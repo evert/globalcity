@@ -53,6 +53,7 @@ import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import { insertLine, nudged, removeLine } from './roveredit.ts';
 import { drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
+import { ProgramShelf } from './roverprograms.ts';
 import { opIcon, opName, regLabel, regTip, whyText } from './roveryard.ts';
 import type { AppState } from './state.ts';
 
@@ -167,6 +168,9 @@ export class MarsPanel {
   private written = false;
   private sel = -1;
   private textMode = false;
+  /** the stored programs (roverprograms.ts), under the program's head once opened */
+  private readonly shelf: ProgramShelf;
+  private shelfOpen = false;
   /** where it is to land (in orbit), and whether it can: a rover there would have its goals in reach (landingGoals);
    *  null while the map's heights round it load */
   private spot: { x: number; y: number } | null = null;
@@ -225,6 +229,7 @@ export class MarsPanel {
     } catch {
       /* (closed) */
     }
+    this.shelf = new ProgramShelf(state, actions, { text: () => this.keepText(), load: (text) => this.load(text) });
     this.text.spellcheck = false;
     this.text.oninput = () => this.readText(false);
     this.text.onblur = () => this.readText(false);
@@ -815,21 +820,28 @@ export class MarsPanel {
     const n = size(p.lines);
     const text = button(`btn small${this.textMode ? ' on' : ''}`, T.text, () => this.toggleText());
     text.setAttribute('aria-pressed', String(this.textMode));
+    const progs = button(`btn small${this.shelfOpen ? ' on' : ''}`, copy.roverYard.programs.title, () => {
+      this.shelfOpen = !this.shelfOpen;
+      this.render();
+    });
+    progs.setAttribute('aria-pressed', String(this.shelfOpen));
     const tabs = el(
       'div',
       'mr-proghead',
       el('h3', '', T.program),
-      ...(p.head ? [el('span', `ry-count${n > this.memory ? ' bad' : ' muted'}`, T.memory(n, this.memory)), el('span', 'ry-spacer'), text] : []),
+      ...(p.head ? [el('span', `ry-count${n > this.memory ? ' bad' : ' muted'}`, T.memory(n, this.memory)), el('span', 'ry-spacer'), progs, text] : []),
     );
+    const shelf = p.head && this.shelfOpen ? [this.shelf.root] : [];
+    if (shelf.length) this.shelf.render();
     if (this.textMode && p.head) {
-      this.progBox.replaceChildren(tabs, this.textBox, this.textErr);
+      this.progBox.replaceChildren(tabs, ...shelf, this.textBox, this.textErr);
       return;
     }
     this.listing(p);
     this.left(p, this.now);
     this.editor(p);
     this.palette(p);
-    this.progBox.replaceChildren(tabs, this.listingBox, ...this.spotLine(p), this.editorBox, this.paletteBox);
+    this.progBox.replaceChildren(tabs, ...shelf, this.listingBox, ...this.spotLine(p), this.editorBox, this.paletteBox);
   }
   /** In orbit, under the Land line: day or night where it would land, when it lands; or that it can't land there. */
   private spotLine(p: PanelModel): HTMLElement[] {
@@ -976,6 +988,7 @@ export class MarsPanel {
   private edited(): void {
     this.saveDraft();
     this.render();
+    this.shelf.refresh();
   }
   private saveDraft(): void {
     this.written = true;
@@ -994,9 +1007,39 @@ export class MarsPanel {
     this.render();
     if (this.textMode) this.text.focus();
   }
+  /** The program to keep as a stored one, as text: null while it has errors or is empty. */
+  private keepText(): string | null {
+    if (!this.textMode) return this.program.length ? programText(this.program) : null;
+    const r = parse(this.text.value);
+    return r.error < 0 && r.program.length ? programText(r.program) : null;
+  }
+  /** A stored program in place of the one written: as text with its error shown, if the rover can't run it. */
+  private load(text: string): void {
+    const r = parse(text, this.kit);
+    if (r.error >= 0) {
+      this.textMode = true;
+      this.text.value = text;
+      showTextError(this.text, this.textErr, r);
+      this.written = true;
+      try {
+        localStorage.setItem(DRAFT_KEY, text);
+      } catch {
+        /* (kept as long as the page is) */
+      }
+      return this.render();
+    }
+    this.program = r.program as Line[];
+    this.sel = this.program.length - 1;
+    if (this.textMode) {
+      this.text.value = programText(this.program);
+      showTextError(this.text, this.textErr, r);
+    }
+    this.edited();
+  }
   private readText(done: boolean): void {
     const r = parse(this.text.value, this.kit);
     showTextError(this.text, this.textErr, r);
+    this.shelf.refresh();
     if (r.error >= 0) return;
     this.program = r.program as Line[];
     this.saveDraft();

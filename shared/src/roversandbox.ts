@@ -25,8 +25,8 @@ export interface SandboxMap {
 /** (its ice: the same under every map) */
 const SANDBOX_SEED = 900;
 /** Where on the Mars crop (client/src/rovercrop.ts) the sandbox's ground lies. */
-const SANDBOX_X0 = 8,
-  SANDBOX_Y0 = 6;
+const SANDBOX_X0 = 16,
+  SANDBOX_Y0 = 12;
 
 export const emptySandbox = (): SandboxMap => ({ tiles: SANDBOX_TILES.clear.repeat(SANDBOX_W * SANDBOX_H), x: 2, y: 7, dir: 1 });
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);

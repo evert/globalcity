@@ -179,6 +179,41 @@ lit, and their own row under a gap if they are not in the top 10. It is asked fo
 rank shows. In the overview each solved level has a chip with the mayor's best rank of its three scores. A click
 on it shows that leaderboard in place of the list, on the score of that rank. Levels not solved have none.
 
+### The sandbox and stored programs (Dec 20)
+
+The user: "i want to add a sandbox mode to the rover yard. Fixed larger size and the user can place rocks and mud.
+Users can store programs and give them names. Programs should be typical programming identifiers and not have spaces
+in case we want to do something more with these later". Then: "rover sandbox might be a full-screen experience".
+
+**The sandbox** (`shared/src/roversandbox.ts`, `client/src/roveryard.ts`): an entry after the levels in the yard's list,
+open to every city with a yard. It fills the window: the map as large as whole pixels allow, the program beside it
+(under it on a phone), the stored programs under the map. Escape or ← goes back to the list.
+
+- The map is 24 × 16, on a fixed piece of the yard's ground (the crop at 16, 12). "Mud" is the yard's sand. Ice under
+  it comes from a hash, the same under every map, so Drill and `D` work.
+- Tools: Rock, Sand, Erase, Rover; a click or a drag paints. Rover puts the start down; a click on it again turns it.
+  The map can't change while a program runs or is on its way; a change puts the rover back at its start.
+- The kit and memory are the city's Mars rover's (`roverKit`, `roverMemory`): a program that runs here fits on Mars.
+- The battery is `ROVER_CAP` (600 Wh), no sun: Wait does nothing. Send, Step, Stop and the speed are the levels'. No
+  goal, no score, no leaderboard.
+- One map a mayor, `PlayerRecord.roverSandbox`: `{ tiles, x, y, dir }`, the tiles a character each (`.` clear, `r`
+  rock, `s` sand). Sent to the server 1.5 s after the last change and on leaving (`{ t: 'roverSandbox', map }`, no
+  answer), checked in full (`sandboxMap`: every tile known, the rover on the map on clear ground); it comes back with
+  `roverYard` as `yard.sandbox`.
+
+**Stored programs** (`client/src/roverprograms.ts`): in the sandbox, in each level (Programs, by Text) and in the Mars
+rover's panel (Programs, on the ground). Save under a name (again with a name taken: Replace, a second click), Load,
+Rename, Delete (a second click). Loading one the kit there can't run shows it as text with its error.
+
+- `PlayerRecord.roverPrograms`: at most `MAX_PROGRAMS` (50), each `{ name, text, at }`. The text is kept as it reads
+  back (`programText`), at most `MAX_TEXT`; one that doesn't read (with any instruction) is refused.
+- A name is an identifier, `^[A-Za-z_][A-Za-z0-9_]{0,31}$` (`PROGRAM_NAME`), checked by the page and by the server.
+  Names are told apart case aside: saving `findIce` over `FindIce` replaces it.
+- `{ t: 'roverPrograms' }` asks for them; `roverProgramSave { name, program }`, `roverProgramRename { name, to }` and
+  `roverProgramDelete { name }` change them. Each is answered `{ t: 'roverPrograms', programs }` to every page of the
+  mayor, or a toast why not (`roverYard.programs.why`). A token bucket per socket for these and the sandbox map.
+- Both are the mayor's: kept through a fresh start, not handed to a monument.
+
 ### The building
 
 `roveryard`, 5x3, $25,000, one per city, no power needed. It can be built once the world has the Mars rovers research

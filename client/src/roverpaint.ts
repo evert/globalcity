@@ -186,7 +186,7 @@ export interface Anim {
   /** the way the picture faces: 1 east, -1 west */
   face: 1 | -1;
   sunk: boolean;
-  doing?: 'drill' | 'look' | 'photo';
+  doing?: 'drill' | 'look' | 'photo' | 'air';
   /** how far through it (0..1) */
   t?: number;
 }
@@ -400,6 +400,17 @@ export class Painter {
     if (t.flag >= 0) this.flag(g, t.flag % t.w, Math.floor(t.flag / t.w), now);
     if (t.target >= 0) this.target(g, t.target % t.w, Math.floor(t.target / t.w));
     this.rover(g, a, now);
+  }
+
+  /** Tile (x, y) of its map as a picture (a sandbox tool's): its ground (and sand), and a rock or the rover on it. */
+  icon(x: number, y: number, what: 'rock' | 'rover' | ''): HTMLCanvasElement {
+    const [c, g] = canvas(CELL, CELL);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(this.worn, x * CELL, y * CELL, CELL, CELL, 0, 0, CELL, CELL);
+    g.translate(-ML - x * CELL, -MT - y * CELL);
+    if (what === 'rock') this.rock(g, x, y, 1);
+    if (what === 'rover') this.rover(g, { x: midX(x), y: midY(y), dir: 1, face: 1, sunk: false }, 0);
+    return c;
   }
 
   /** a marked tile: a dotted square inside it, yellow until drilled */
