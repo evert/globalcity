@@ -16,6 +16,7 @@ import {
   CREW_WORK_MS,
   CREW_FIRE_CLEAR,
   DEPOT_REACH,
+  MARS_GOAL_SCIENCE,
   FIRE,
   LASTFIRE,
   LOMASK,
@@ -127,13 +128,15 @@ const ZONE_OF: Partial<Record<ReturnType<typeof zoneKind>, RepairLay>> = { res: 
 
 /** City p's Mars goals done are `done` now (marsrovers.ts doneOf): kept, its milestones with them. What it newly got
  *  (the depot, its crews rebuilding zones), null if nothing changed. */
-export function marsRewards(p: PlayerRecord, done: MarsGoalKind[]): { depot: boolean; zones: boolean } | null {
+export function marsRewards(p: PlayerRecord, done: MarsGoalKind[]): { depot: boolean; zones: boolean; science: number } | null {
   if (done.length === (p.marsDone?.length ?? 0) && done.every((k) => p.marsDone!.includes(k))) return null;
   const before = depotOf(p.marsDone),
     after = depotOf(done);
+  // (the photo's and the air samples' science, the first time each is done)
+  const science = done.reduce((n, k) => n + (p.marsDone?.includes(k) ? 0 : (MARS_GOAL_SCIENCE[k] ?? 0)), 0);
   p.marsDone = done;
   if (after.depot !== before.depot) refreshMilestoneStats(p);
-  return { depot: after.depot && !before.depot, zones: after.zones && !before.zones };
+  return { depot: after.depot && !before.depot, zones: after.zones && !before.zones, science };
 }
 
 /** The crews' path search's scratch, the size of a depot's reach (DEPOT_REACH, and 2 tiles round it): one search

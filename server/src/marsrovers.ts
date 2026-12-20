@@ -100,10 +100,10 @@ export const PATH_MS = 4_000,
   PATH_MAX = 10;
 /** What a page is sent of the log. */
 export const LOG_SENT = 40;
-/** Wrecks kept: of each city, and in all. */
-export const WRECKS_A_CITY = 3,
-  WRECKS_MAX = 100;
-/** Parked rovers (their surveys done) kept, as wrecks: of each city, and in all. */
+/** Wrecks kept: every city's (Dec 19, the user: all of them stay), the oldest going past this many in all. */
+export const WRECKS_A_CITY = Infinity,
+  WRECKS_MAX = 300;
+/** Parked rovers (their surveys done, their tracks with them) kept: of each city, and in all. */
 export const PARKED_A_CITY = 3,
   PARKED_MAX = 100;
 /** Heat shields kept where they fell, a landing each, as wrecks: of each city, and in all. */

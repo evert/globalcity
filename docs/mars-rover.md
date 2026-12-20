@@ -480,16 +480,20 @@ Built with these defaults, to confirm:
 3. The yard's price ($25,000), and should it need power (and its panel not open without)?
 4. Hidden until the city has found Mars. Or open to every city once the research is in, as a way into space?
 5. Phase 2: memory. Decided Dec 19: 10, growing with each yard level to 50.
-6. Phase 2: how much wear each failure costs, and can a worn rover be repaired? (Default: as above; no repair.)
+6. Phase 2: how much wear each failure costs, and can a worn rover be repaired? Decided Dec 19: as above; no repair.
 7. Phase 2: where rocks and sand come from on the Mars map: its roughness alone, or a hash on top so they're there to
-   find? (Default: both.)
+   find? Decided Dec 19: both.
 8. Phase 2: which goals on Mars, how far apart, and which reward each brings. (Proposed above.) The rim and riverbed:
    decided Dec 19: 20–90 tiles is right; a site with both gets one, the riverbed (the rarer); the heat shield always
    lies on the map, a goal or not. Still open: the riverbed's channels are found in the heights and some are troughs
    that aren't riverbeds; most aren't named.
-9. Phase 2: does a lost rover stay on the map for everyone, and for how long? (Default: yes, the last 3 a city.)
-10. Phase 2: can a city have more than one rover at once? (Default: no.)
-11. Phase 2: photos and air samples: their instructions, what they cost, and what each one is for. (Default: PIC and AIR,
+9. Phase 2: does a lost rover stay on the map for everyone, and for how long? Decided Dec 19: every wreck stays
+   (`WRECKS_MAX` 300 in all, the oldest going); parked rovers, which carry their tracks, stay 3 a city, 100 in all.
+10. Phase 2: can a city have more than one rover at once? Decided Dec 19: one until the city has a Mars base, then a
+    few at once (about 3), with the base (stage 3, docs/mars-colony.md). The base stage opens only once a city's rover
+    has done every goal of its site.
+11. Phase 2: photos and air samples: their instructions, what they cost, and what each one is for. Decided Dec 19: the
+    first photo and the first air samples bring science, 100,000 each (`MARS_GOAL_SCIENCE`). (Default: PIC and AIR,
     above; the air goal is 3 samples 15 tiles apart since Dec 19, not day and night: is 15 tiles and 3 places right?)
 12. Phase 3: make the landing site matter. Partly settled Dec 18: a wrong pick is an inconvenience, not the end
     (dead ends are refused, no hibernation, and a finished survey can be followed by another rover at another site),

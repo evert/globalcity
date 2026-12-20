@@ -314,6 +314,24 @@ describe('Mars rovers', () => {
     expect(r.land(p, next.x, next.y, t)).toBeNull();
   });
 
+  it("keeps every city's wrecks, not just its last few", () => {
+    const { r, inOrbit } = rovers();
+    const p = mayor();
+    let t = T0;
+    for (let n = 0; n < 5; n++) {
+      inOrbit.add('m1');
+      const at = rockEast(flat, 2000 + 40 * n);
+      expect(r.land(p, at.x, at.y, t)).toBeNull();
+      for (let k = 0; k < 4; k++) {
+        r.uplink(p, 'FWD', t);
+        t += 3 * lightMs(t);
+        r.tick(t);
+      }
+      expect(r.hasRover('m1')).toBe(false);
+    }
+    expect(r.map(t + lightMs(t)).wrecks.length).toBe(5);
+  });
+
   it('keeps its log and tracks bounded', () => {
     const { r } = rovers();
     const p = mayor();
@@ -338,7 +356,20 @@ describe('Mars rovers', () => {
     expect(r.uplink(p, 'WHILE a < 2; INC a; IF a = 2; FWD; END; END; @A; JMPIF b > 0 @A', T0)).toBeNull();
     r.tick(T0 + 3_600_000);
     const log = r.mine(p, T0 + 3_600_000)!.log.filter((e) => e.op !== 'LAND' && e.op !== 'UP');
-    expect(log.map((e) => `${e.op} ${e.line}`)).toEqual(['WHILE 0', 'INC 1', 'IF 2', 'END 4', 'END 5', 'INC 1', 'IF 2', 'FWD 3', 'END 4', 'END 5', 'JMPIF 7', 'DONE 8']);
+    expect(log.map((e) => `${e.op} ${e.line}`)).toEqual([
+      'WHILE 0',
+      'INC 1',
+      'IF 2',
+      'END 4',
+      'END 5',
+      'INC 1',
+      'IF 2',
+      'FWD 3',
+      'END 4',
+      'END 5',
+      'JMPIF 7',
+      'DONE 8',
+    ]);
     // (the If's End: lit for as long as the While's, taking nothing from the battery)
     const ifEnd = log.filter((e) => e.op === 'END' && e.line === 4);
     expect(ifEnd.map((e) => e.ms)).toEqual([100, 100]);

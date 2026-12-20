@@ -6,6 +6,7 @@ import {
   DEPOT_MILESTONE,
   CREW_FIRE_CLEAR,
   DEPOT_REACH,
+  MARS_GOAL_SCIENCE,
   DEPOTS_MAX,
   FIRE,
   LASTFIRE,
@@ -87,16 +88,23 @@ describe('the repair depot', () => {
     expect(applyBuild({ world: c.world, players: c.players } as never, c.p, 'depot', 41 + 5 * DEPOTS_MAX, 7)).toMatchObject({ ok: false });
   });
 
+  it('brings science for the first photo and the first air samples', () => {
+    const p = new Players(new World(64, 64), new Places()).create('Sci');
+    expect(marsRewards(p, ['site', 'photo'])!.science).toBe(MARS_GOAL_SCIENCE.photo);
+    expect(marsRewards(p, ['site', 'photo', 'air'])!.science).toBe(MARS_GOAL_SCIENCE.air);
+    expect(marsRewards(p, ['site', 'photo', 'air', 'rim'])!.science).toBe(0);
+  });
+
   it("follows the city's Mars goals: what it newly gets, once, and its milestone with it", () => {
     const c = city(null);
     c.p.marsDone = undefined;
     expect(marsRewards(c.p, [])).toBeNull();
-    expect(marsRewards(c.p, ['photo'])).toEqual({ depot: false, zones: false });
+    expect(marsRewards(c.p, ['photo'])).toEqual({ depot: false, zones: false, science: MARS_GOAL_SCIENCE.photo });
     expect(c.p.unlockOrder ?? []).not.toContain(DEPOT_MILESTONE.id);
-    expect(marsRewards(c.p, ['photo', 'shield'])).toEqual({ depot: true, zones: false });
+    expect(marsRewards(c.p, ['photo', 'shield'])).toEqual({ depot: true, zones: false, science: 0 });
     expect(c.p.unlockOrder).toContain(DEPOT_MILESTONE.id);
     expect(marsRewards(c.p, ['photo', 'shield']), 'no news twice').toBeNull();
-    expect(marsRewards(c.p, ['photo', 'shield', 'ice'])).toEqual({ depot: false, zones: true });
+    expect(marsRewards(c.p, ['photo', 'shield', 'ice'])).toEqual({ depot: false, zones: true, science: 0 });
   });
 
   it('sends a crew out to lay a knocked down road again, for its price, and home', () => {

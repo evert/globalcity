@@ -3,7 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, copy, type WorldId } from '@globalcity/shared';
+import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, copy, scienceNews, type WorldId } from '@globalcity/shared';
 import type { WorldMap } from './worldmap.ts';
 import { Players } from './players.ts';
 import { marsRewards } from './depots.ts';
@@ -78,7 +78,14 @@ export class Game {
       `${hadState ? `${this.players.players.size} players, ${this.players.claims.size} claims` : 'A fresh game'}; clock ${t.year}-${String(t.month + 1).padStart(2, '0')}`,
     );
     this.history = new History(path.join(saveDir, 'history.db'));
-    this.simOptions = { randomFires: !devHooks, hazards: this.loadHazards(), elevation, weather, history: this.history, depotsFile: path.join(saveDir, 'depots.json') };
+    this.simOptions = {
+      randomFires: !devHooks,
+      hazards: this.loadHazards(),
+      elevation,
+      weather,
+      history: this.history,
+      depotsFile: path.join(saveDir, 'depots.json'),
+    };
     // the books a save still holds (from before history.db) go there; the save keeps the last few years
     const carried = this.history.importBudgets(this.players.players.values(), BUDGET_YEARS_SENT);
     if (carried) {
@@ -214,6 +221,11 @@ export class Game {
     if (!got) return;
     this.players.dirty = true;
     if (!news) return;
+    // (science from the photo and the air samples; none at a boot: what was done before was had then)
+    if (got.science) {
+      this.sim.creditScience(p, got.science);
+      this.net.deliverToast({ playerId: id, kind: 'success', msg: `${scienceNews(got.science)}.` });
+    }
     if (got.depot) {
       log(`${p.name} (${p.cityName}) can build a Repair Depot`);
       this.net.deliverToast({ playerId: id, kind: 'success', msg: copy.depot.news.unlocked });
