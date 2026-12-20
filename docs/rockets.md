@@ -207,14 +207,15 @@ in real time, since the game's clock runs far too fast for them:
 | Hazard        | How often                                                                        | What it hits                                                                                                       |
 | ------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Debris strike | each satellite in Earth orbit: 1 chance in 1,000 per real day (about 3% a month) | that one satellite                                                                                                 |
-| Solar storm   | a world event, about every 3 real months                                         | every satellite at once, each lost with 1 chance in 10; the geostationary ring, out of the Earth's shelter, 1 in 5 |
+| Solar storm   | each storm at the Earth (docs/solar-storms.md), once at its start                | every satellite in Earth orbit, each lost with 1 chance in 10; the geostationary ring 1 in 5; half that for a city with a solar watch probe |
 
 - A satellite expects to last about a year and a half: long enough to be worth it, short enough that losing one
   happens.
 - A loss gets a news line, as disasters do ("☄️ Debris destroyed Toronto's weather satellite"). Its effect stops,
   and its slot opens for a new launch.
-- A solar storm is told to every player online, with a sunward glow on the space view while it lasts, and its
-  losses are listed in the news.
+- A solar storm is told to every player online at its start, and its losses are listed in the news. Since Dec 19
+  the storms are the flares' (none while the `solarFlares` setting is off, but those fired by hand); the random one
+  about every 3 months is gone.
 - The rates are first guesses, to tune by play.
 
 **Push notifications (Dec 15).** The 🔔 in Missions' Active tab signs this device up for its mayor's own missions, all

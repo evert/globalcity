@@ -3,8 +3,8 @@
 // the next for its city. Each flies at the real pace (scaled on a sped-up server), and may fail on its climb
 // (failChance, rolled at launch and kept from everyone till it happens). The probe beeps a few days and re-enters;
 // crew come home and splash down; the satellites stay and work, till a space hazard destroys one: debris strikes in
-// Earth orbit, rolled once a real day for each, and solar storms now and then that put every satellite at risk at
-// once. A ship with Venus landers waits in orbit there till they are gone (venusmissions.ts has them). Kept with the Earth's save (launches.json: what each city has flown, and the hazards' clock);
+// Earth orbit, rolled once a real day for each, and the solar storms at the Earth (flares.ts) that put every
+// satellite in Earth orbit at risk at once, at each storm's start (less for a city with a solar watch probe). A ship with Venus landers waits in orbit there till they are gone (venusmissions.ts has them). Kept with the Earth's save (launches.json: what each city has flown, and the hazards' clock);
 // the flights themselves are in the one store of flights (spaceflights.ts), which brings each step in its time to this
 // module. A city's go with it when it ends. The spaceport, research and money checks are the Moon bases' (moonbases.ts
 // cantFly), as the landers share them.
@@ -14,7 +14,8 @@ import crypto from 'node:crypto';
 import {
   DEBRIS_PER_DAY,
   MISSIONS,
-  STORM_EVERY_DAYS,
+  STORM_LOSS_WATCHED,
+  type FlareInfo,
   failChance,
   missionScience,
   flightMsAt,
@@ -61,8 +62,9 @@ interface SaveFile {
   flown?: Record<string, Partial<Record<MissionKind, number>>>;
   /** the last day's debris roll (ms epoch) */
   rolledAt: number;
-  /** when the next solar storm comes (ms epoch) */
-  stormAt: number;
+  /** the start of the last solar storm at the Earth its satellites were put at risk by (ms epoch; absent: none yet.
+   *  Saves from before Dec 19 had `stormAt`, a random storm's time: dropped) */
+  stormRolled?: number;
 }
 
 /** The checks the Moon bases make for every launch (the spaceport, the research, a monument). */
@@ -84,7 +86,9 @@ export class Launches {
   private madeIt = new Map<string, number>();
   private flown = new Map<string, Partial<Record<MissionKind, number>>>();
   private rolledAt = 0;
-  private stormAt = 0;
+  private stormRolled = 0;
+  /** the solar flares shown (flares.ts flashed), on this module's clock */
+  flares: () => readonly FlareInfo[] = () => [];
   hooks: MoonBaseHooks & {
     /** mayor `id`'s mission found a world (the Mars probe): its discovery milestone, unless their city has it; true
      *  when it's new (its news is told then) */
@@ -130,7 +134,7 @@ export class Launches {
         for (const [id, n] of Object.entries(f.madeIt ?? {})) this.madeIt.set(id, n);
         for (const [id, n] of Object.entries(f.flown ?? {})) this.flown.set(id, n);
         this.rolledAt = f.rolledAt ?? 0;
-        this.stormAt = f.stormAt ?? 0;
+        this.stormRolled = f.stormRolled ?? 0;
       }
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
@@ -161,7 +165,7 @@ export class Launches {
       madeIt: Object.fromEntries(this.madeIt),
       flown: Object.fromEntries(this.flown),
       rolledAt: this.rolledAt,
-      stormAt: this.stormAt,
+      ...(this.stormRolled ? { stormRolled: this.stormRolled } : {}),
     };
     atomicWrite(this.file, JSON.stringify(f));
   }
@@ -468,7 +472,6 @@ export class Launches {
   private hazards(now: number): boolean {
     let lost = false;
     if (!this.rolledAt || now - this.rolledAt > CATCH_UP_DAYS * DAY) this.rolledAt = now;
-    if (!this.stormAt) this.stormAt = this.nextStorm(now);
     const atWork = (): FlightRec[] => this.flights.filter((x) => x.arrived && MISSIONS[x.kind].satellite);
     while (now - this.rolledAt >= DAY) {
       this.rolledAt += DAY;
@@ -478,23 +481,23 @@ export class Launches {
           lost = true;
         }
     }
-    if (now >= this.stormAt) {
-      this.stormAt = this.nextStorm(now);
+    // a solar storm at the Earth, once at its start (one that was over while the server was down: none)
+    const starts = this.flares().flatMap((f) => f.hits.filter((h) => h.world === 'earth' && h.start <= now && now < h.end && h.start > this.stormRolled).map((h) => h.start));
+    if (starts.length) {
+      this.stormRolled = Math.max(...starts);
       const at = atWork().filter((x) => MISSIONS[x.kind].stormLoss > 0); // (the probes at Mars and Venus are out of its way)
       log(`A solar storm: ${at.length} satellite(s) at risk`);
       if (at.length) this.hooks.toast({ playerId: '*', kind: 'info', msg: copy.launchEvents.hazards.solarStormSweepingPastEarth });
-      for (const s of at)
-        if (this.rand() < MISSIONS[s.kind].stormLoss) {
+      for (const s of at) {
+        const watched = !!s.ownerId && this.working(s.ownerId, 'sunprobe');
+        if (this.rand() < MISSIONS[s.kind].stormLoss * (watched ? STORM_LOSS_WATCHED : 1)) {
           this.lose(s, 'storm');
           lost = true;
         }
+      }
       this.save();
     }
     return lost;
-  }
-  /** When the storm after `now` comes: at random, STORM_EVERY_DAYS apart on average. */
-  private nextStorm(now: number): number {
-    return now + Math.round(-Math.log(1 - this.rand()) * STORM_EVERY_DAYS * DAY);
   }
 
   private cityOf(id: string | null): string {
@@ -553,7 +556,7 @@ export class Launches {
     this.done.clear();
     this.madeIt.clear();
     this.flown.clear();
-    this.rolledAt = this.stormAt = 0;
+    this.rolledAt = this.stormRolled = 0;
     fs.rmSync(this.file, { force: true });
   }
 }

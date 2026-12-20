@@ -25,6 +25,9 @@ import {
   copy,
   scienceNews,
   missionLower,
+  STORM_LOSS_WATCHED,
+  STORM_MS,
+  type FlareInfo,
   type LaunchKind,
 } from '@globalcity/shared';
 
@@ -230,14 +233,64 @@ describe('launches', () => {
     expect(l.cantLaunch(p, 'weather'), 'its slot free again').toBeNull();
     expect(l.hasDone(p.id, 'weather'), 'flown, once').toBe(true);
 
-    // a storm: each at risk once (the dice say lost, under the storm's odds)
+  });
+
+  it('puts the satellites in Earth orbit at risk once at the start of each solar storm at the Earth, less with a solar watch probe', () => {
+    const storm = (id: number, start: number, world: 'earth' | 'mars' = 'earth'): FlareInfo => ({
+      id,
+      at: start - 3 * 3_600_000,
+      lon: 0,
+      lat: 0,
+      half: 20,
+      hits: [{ world, start, end: start + STORM_MS }],
+    });
     const s = setup();
+    const flares: FlareInfo[] = [];
+    s.l.flares = () => flares;
     s.l.devDone(s.p, ['probe']);
     s.dice.v = 0.999;
     const at = fly(s.l, s.p, 'comms', T0);
+    // no flares (the solarFlares setting off, none fired by hand): no storm, ever, with dice that miss the debris but
+    // would hit in any storm
+    s.dice.v = 0.01;
+    for (let d = 1; d < 400; d += 7) s.l.tick(at + d * DAY);
+    expect(s.l.working(s.p.id, 'comms')).toBe(true);
+    expect(s.toasts.join()).not.toMatch(/solar storm/i);
+    // a storm at Mars: nothing here
+    const t = at + 401 * DAY;
+    flares.push(storm(1, t, 'mars'));
+    s.l.tick(t + 1000);
+    expect(s.l.working(s.p.id, 'comms')).toBe(true);
+    // at the Earth: once, at its start, under the satellite's odds
+    s.dice.v = MISSIONS.comms.stormLoss + 0.01;
+    flares.push(storm(2, t + 2 * 3_600_000));
+    s.l.tick(t + 2 * 3_600_000 + 1000);
+    expect(s.toasts.join()).toMatch(/solar storm is passing/);
+    expect(s.l.working(s.p.id, 'comms'), 'the dice above its odds').toBe(true);
+    s.dice.v = 0;
+    s.l.tick(t + 3 * 3_600_000);
+    expect(s.l.working(s.p.id, 'comms'), 'rolled once: not again in the same storm').toBe(true);
+    flares.push(storm(3, t + 10 * 3_600_000));
     s.dice.v = MISSIONS.comms.stormLoss - 0.01;
-    s.l.tick(at + 700 * DAY); // (past the first storm: the dice put it 628 days on)
+    s.l.tick(t + 10 * 3_600_000 + 1000);
     expect(s.toasts.join()).toMatch(/solar storm destroyed your communications satellite/);
+
+    // with its city's solar watch probe in place: half the odds
+    const w = setup();
+    const wf: FlareInfo[] = [];
+    w.l.flares = () => wf;
+    w.l.devDone(w.p, ['probe', 'sunprobe']);
+    w.dice.v = 0.999;
+    const wat = fly(w.l, w.p, 'comms', T0);
+    wf.push(storm(1, wat + 3_600_000));
+    w.dice.v = MISSIONS.comms.stormLoss * STORM_LOSS_WATCHED + 0.01;
+    w.l.tick(wat + 3_600_000 + 1000);
+    expect(w.l.working(w.p.id, 'comms'), 'kept: halved odds').toBe(true);
+    wf.push(storm(2, wat + 20 * 3_600_000));
+    w.dice.v = MISSIONS.comms.stormLoss * STORM_LOSS_WATCHED - 0.01;
+    w.l.tick(wat + 20 * 3_600_000 + 1000);
+    expect(w.l.working(w.p.id, 'comms')).toBe(false);
+    expect(w.l.working(w.p.id, 'sunprobe'), 'the probe, out of harm’s way').toBe(true);
   });
 
   it('adds each mission’s science to the world’s research when it makes it, once, credited to its mayor', () => {
@@ -614,6 +667,7 @@ describe('launches', () => {
     expect(science).toEqual([]);
     l.devDone(p, ['probe']);
     expect(fs.readFileSync(file, 'utf8')).not.toMatch(/landing/);
+    expect(fs.readFileSync(file, 'utf8'), 'the random storm’s time dropped (Dec 19)').not.toMatch(/stormAt/);
   });
 
   it('crew splash down at sea off their spaceport, and the capsule floats a while', () => {

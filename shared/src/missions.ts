@@ -73,7 +73,8 @@ const VENUS_FLIGHT_MS = 20 * DAY;
 /** A communications satellite's productivity: the city's tax income goes up by this share. */
 export const COMMS_INCOME_BONUS = 0.05; // (was 0.1 till Dec 15)
 
-/** A solar storm destroys each satellite with this chance (the geostationary ring, out of the Earth's shelter, more). */
+/** A solar storm at the Earth destroys each satellite in Earth orbit with this chance (the geostationary ring, out of
+ *  the Earth's shelter, more): launches.ts, at the storm's start. */
 export const STORM_LOSS = 0.1;
 export const STORM_LOSS_GEO = 0.2;
 
@@ -372,19 +373,11 @@ export function rocketArrives(ms: number): string {
  *  left the flat map (FAIL_LEAST_MS). */
 export const FAIL_AFTER_MS = 2 * MIN;
 
-/** Debris strikes each satellite in Earth orbit with this chance per real day (about 3% a month)... */
+/** Debris strikes each satellite in Earth orbit with this chance per real day (about 3% a month). A solar storm at
+ *  the Earth (flares.ts) takes each with its stormLoss once, at the storm's start... */
 export const DEBRIS_PER_DAY = 1 / 1000;
-/** ...and a solar storm comes about this often (real days, on average). */
-export const STORM_EVERY_DAYS = 91;
-
-/** A satellite's chance (0..1) to be lost over `days` real days, its storms counted at their average rate. */
-export function lossChance(kind: MissionKind, days: number): number {
-  const m = MISSIONS[kind];
-  if (!m.satellite) return 0;
-  const debris = m.earthOrbit ? DEBRIS_PER_DAY : 0;
-  const keep = (1 - debris) ** days * (1 - m.stormLoss / STORM_EVERY_DAYS) ** days;
-  return 1 - keep;
-}
+/** ...times this for a city whose solar watch probe is in place (sunwatch.ts). */
+export const STORM_LOSS_WATCHED = 0.5;
 
 /**
  * A flight, as everyone sees it (ServerMsg 'moonBases': the space view, its city's panels): every mission in one
