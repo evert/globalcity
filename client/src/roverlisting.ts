@@ -157,13 +157,10 @@ const wh = copy.roverYard.panel.wh;
  *  what doesn't read is marked while typed, and put back. */
 export function valueField(value: string, regs: readonly string[], onChange: (v: string) => void): HTMLElement {
   const box = document.createElement('span');
-  const list = document.createElement('datalist');
-  list.id = `ry-vals-${++fields}`;
-  for (const r of regs) list.append(new Option(regLabel(r), r));
+  box.className = 'ry-valbox';
   const f = document.createElement('input');
   f.className = 'ry-pick ry-val';
   f.value = regLabel(value);
-  f.setAttribute('list', list.id);
   f.autocomplete = 'off';
   f.spellcheck = false;
   f.size = 5;
@@ -178,20 +175,36 @@ export function valueField(value: string, regs: readonly string[], onChange: (v:
     if (v === null || v === value) f.value = regLabel(value);
     else onChange(v); // (the editor is drawn again)
   };
-  f.oninput = (e) => {
-    f.classList.toggle('bad', read(f.value) === null);
-    // (picked from the offer rather than typed)
-    if (!(e instanceof InputEvent) || e.inputType === 'insertReplacementText') take();
+  // the registers it may read, a tap each, under the field while it has the focus (a number is typed)
+  const pop = document.createElement('span');
+  pop.className = 'ry-valpop hidden';
+  for (const r of regs) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `ry-valchip${r === value ? ' on' : ''}`;
+    b.textContent = regLabel(r);
+    // (pressed, not clicked: the field keeps the focus till it is taken)
+    b.onpointerdown = (e) => {
+      e.preventDefault();
+      f.value = regLabel(r);
+      take();
+    };
+    pop.append(b);
+  }
+  f.onfocus = () => {
+    pop.classList.remove('hidden');
+    f.select();
   };
+  f.onblur = () => pop.classList.add('hidden');
+  f.oninput = () => f.classList.toggle('bad', read(f.value) === null);
   f.onchange = take;
   f.onkeydown = (e) => {
     e.stopPropagation(); // (the map's keys stay off while typing)
     if (e.key === 'Enter') f.blur();
   };
-  box.append(f, list);
+  box.append(f, pop);
   return box;
 }
-let fields = 0;
 
 /** Under a program's text: the line (counted as the text area shows them) of parse()'s `error`, the first piece that
  *  doesn't read (pieces(): split by newlines and ;, a comment one piece); nothing when it all reads. */
