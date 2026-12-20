@@ -150,9 +150,16 @@ void main() {
         col = mix(col, mix(cl.rgb, nightRGB, night * 0.6), cl.a);
       }
       // the auroras, high over the clouds, added as on the flat map
+      // (sampled only away from the tropics: none of the band comes nearer than 35 degrees of latitude; the gradients
+      // first, as a branch that differs from pixel to pixel can't take them)
       if (uAuroraOn > 0.5) {
-        vec4 au = sampleMap(uAurora, uv);
-        col += au.rgb * au.a;
+        vec2 adx = dFdx(uv), ady = dFdy(uv);
+        adx.x -= floor(adx.x + 0.5);
+        ady.x -= floor(ady.x + 0.5);
+        if (abs(uv.y - 0.5) > 0.18) {
+          vec4 au = textureGrad(uAurora, uv, adx, ady);
+          col += au.rgb * au.a;
+        }
       }
       // (over the night, as on the flat map: as plain to read on that side)
       if (uViewOn > 0.5) {
