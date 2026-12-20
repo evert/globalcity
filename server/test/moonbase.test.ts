@@ -17,7 +17,7 @@ import {
   type MyMoonBase,
   type ServerMsg,
 } from '@globalcity/shared';
-import { ANY, TestClient, resetServer, configure, waitFor, settle, moonSkip, moonFlare, textReWith } from './support/client.ts';
+import { ANY, TestClient, resetServer, configure, waitFor, settle, moonSkip, moonFlare, textRe, textReWith } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 type Mine = Extract<ServerMsg, { t: 'myMoonBase' }>;
@@ -392,8 +392,10 @@ describe('a Moon base', () => {
     await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'icemine')?.storm === 'work' || null, 'back to work in storms');
   });
 
-  it('tells of a storm half an hour ahead, or at its flare with a solar watch probe', async () => {
+  it('tells of a storm half an hour ahead, or at its flare with a solar watch probe, and how long it lasts as it comes; the Earth’s mayors as a disaster', async () => {
     const told = /Solar storm at your Moon base in/;
+    // (a mayor with no Moon base: the storm is news only as it hits the Earth)
+    const e = await TestClient.connect('Earthbound');
     // (by day: its ice mine runs, out in the storm)
     for (let h = 0; h < 40 && !(await mine(m)).base!.life!.sunUp; h++) await moonSkip(12, true);
     expect((await mine(m)).base!.life!.sunUp).toBe(true);
@@ -403,6 +405,17 @@ describe('a Moon base', () => {
     expect(m.hasToast(told, n), 'not yet: no probe').toBe(false);
     await moonSkip(2.6);
     await m.toastAfter(n, /Solar storm at your Moon base in 2\d min$/, 10_000);
+    expect(e.hasToast(told, 0), 'not the Earth’s mayors').toBe(false);
+    // it comes: how long it lasts, on the Moon; a disaster's news on the Earth, for those not on the Moon
+    const ne = e.toasts.length,
+      na = a.toasts.length;
+    n = m.toasts.length;
+    await moonSkip(0.6);
+    await m.toastAfter(n, /Solar storm at your Moon base for [56] h$/, 10_000);
+    await e.toastAfter(ne, textRe(copy.disasterEvents.solarStorm.earth), 10_000);
+    expect(e.hasToast(/Solar storm at your Moon base/, ne)).toBe(false);
+    expect(a.hasToast(textRe(copy.disasterEvents.solarStorm.earth), na), 'the Moon’s mayor: the base’s news only').toBe(false);
+    await e.close();
     // with the probe in place: at the flare, three hours ahead
     a.sendRaw({ t: 'devSpace', done: ['sunprobe'] });
     await a.sync();

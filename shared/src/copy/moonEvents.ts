@@ -26,6 +26,7 @@ export const moonEvents = {
   storm: {
     title: 'Moon base',
     stormIn: (h: number, min: number) => `☀ Solar storm at your Moon base in ${h ? `${h} h` : `${min} min`}`,
+    stormFor: (h: number) => `☀ Solar storm at your Moon base for ${h} h`,
     overLimit: (count: number, mSv: number) => `☀ ${count} crew at your Moon base ${count === 1 ? 'is' : 'are'} over ${mSv} mSv`,
     stormSwitchOnly: (name: string) => `The ${name} has no storm setting`,
   },

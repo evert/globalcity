@@ -64,9 +64,6 @@ export const launchEvents = {
     landersBuildMoonBaseWait: (tech: string) => `Moon base landers wait for the ${tech} research.`,
     youCanNowLaunchLanders: 'You can now launch landers to build a Moon base.',
   },
-  hazards: {
-    solarStormSweepingPastEarth: '☀️ A solar storm is passing the Earth. Satellites are at risk',
-  },
   cityOf: {
     mayorSCity: (name: undefined | string) => `${name ?? 'a mayor'}'s city`,
   },

@@ -1964,7 +1964,8 @@ export class UI {
         });
     }
     // a solar storm coming or on, for as long as it lasts (the Earth's and the Moon's: flares.ts)
-    const storm = this.state.hasCity || b ? stormLine(this.state, true) : null;
+    // (news only for mayors on the Moon, as the Moon tab: on the Earth a storm is no matter for the mayor)
+    const storm = this.state.hasMoonBase() || this.state.moonReached() ? stormLine(this.state, true) : null;
     if (storm)
       out.push({
         id: 'storm',

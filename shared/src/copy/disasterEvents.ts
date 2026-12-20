@@ -1,4 +1,7 @@
 export const disasterEvents = {
+  solarStorm: {
+    earth: '☀️ A solar storm hit the Earth.',
+  },
   start: {
     yourCity: (emoji: string, verb: string, cityName: string, warned: boolean) =>
       `${emoji} ${verb} ${cityName || 'your city'}!${warned ? ' Your weather satellite halved the damage.' : ''}`,

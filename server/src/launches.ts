@@ -554,7 +554,8 @@ export class Launches {
       this.stormRolled = Math.max(...starts);
       const at = atWork().filter((x) => MISSIONS[x.kind].stormLoss > 0); // (the probes at Mars and Venus are out of its way)
       log(`A solar storm: ${at.length} satellite(s) at risk`);
-      if (at.length) this.hooks.toast({ playerId: '*', kind: 'info', msg: copy.launchEvents.hazards.solarStormSweepingPastEarth });
+      // (news as a disaster's, for the mayors not on the Moon: those on it hear of it from their base, moonbases.ts)
+      this.hooks.toast({ playerId: '*', kind: 'error', big: true, moon: false, msg: copy.disasterEvents.solarStorm.earth });
       for (const s of at) {
         const watched = !!s.ownerId && this.working(s.ownerId, 'sunprobe');
         if (this.rand() < MISSIONS[s.kind].stormLoss * (watched ? STORM_LOSS_WATCHED : 1)) {
