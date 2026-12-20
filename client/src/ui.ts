@@ -2871,6 +2871,8 @@ export class UI {
     this.venus = new VenusPanel(this.state, this.actions, this.renderer, this.sheet);
     this.mars = new MarsPanel(this.state, this.actions, this.renderer);
     this.roverYard = new RoverYardPanel(this.state, this.actions, this.panels);
+    // (the Mars panel's program tried in the yard's sandbox first)
+    this.mars.onSandbox = (text) => this.roverYard.openSandbox(text);
     const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
     const mods = (this.modulePanel = new ModulePanel(this.state, this.actions, this.panels, toast));
     const base = new BasePanel(this.state, this.actions, this.panels, (m) => {

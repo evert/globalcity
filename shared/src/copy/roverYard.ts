@@ -148,9 +148,8 @@ export const roverYard = {
     // the overview's two groups of levels: those with what every rover has, and those that unlock more
     basic: 'Basic Movement',
     advanced: 'Advanced Controls (optional)',
-    // over the instructions beside each level: what solving it unlocks for the rover, or (basic) what it practises
+    // over the instructions beside each advanced level: what solving it unlocks for the rover
     unlocks: 'Unlocks',
-    practises: 'Practises',
     // the arrow back to the overview
     back: 'Back',
     // opens the level's tip
@@ -213,6 +212,8 @@ export const roverYard = {
     rankN: (n: number) => `#${n}`,
     // the sandbox: a map of the mayor's own, in the level list after the levels, full screen once opened
     sandbox: 'Sandbox',
+    // its button: at the top right of the yard's levels, and in the Mars rover's panel (with the program written there)
+    openSandbox: 'Open Sandbox Mode',
     // its map's tools: lay rocks, lay sand, clear a tile, put the rover down (again on it: it turns)
     tools: { rock: 'Rock', sand: 'Sand', erase: 'Erase', rover: 'Rover' },
   },

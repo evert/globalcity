@@ -92,6 +92,16 @@ function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
 }
 /** A text: each `register` in backticks becomes a register, coloured as in the boxes over the listing; `@A` a label,
  *  in its colour. */
+/** Button b as the sandbox's: the rover on its ground, then `label` (the picture once the rover's art is loaded). */
+export function withSandboxIcon(b: HTMLElement, label: string): void {
+  b.classList.add('ry-sbbtn');
+  b.replaceChildren(label);
+  loadArt(() => {
+    const c = new Painter(SANDBOX, sandboxTest(emptySandbox())).icon(0, 0, 'rover');
+    c.className = 'ry-sbicon';
+    b.prepend(c);
+  });
+}
 /** A register as shown: the battery as 🔋, the rest by their letter (the text of a program keeps P). */
 export const regLabel = (r: string): string => (r === 'P' ? '🔋' : r);
 /** Element e, a register r drawn: what r holds as its tooltip. */
@@ -294,7 +304,10 @@ export class RoverYardPanel {
     });
     this.speedBtn.setAttribute('aria-label', T.speed);
     this.stage.append(this.view);
-    const head = el('div', 'ry-head', this.backBtn, el('h2', '', T.title), this.title, el('span', 'ry-spacer'));
+    // (the sandbox: a small button at the top right of the levels' list, to try a program whenever)
+    const sb = button('btn small ry-sbbtn', '', () => this.begin(SANDBOX.id));
+    withSandboxIcon(sb, T.openSandbox);
+    const head = el('div', 'ry-head', this.backBtn, el('h2', '', T.title), this.title, el('span', 'ry-spacer'), sb);
     const left = (this.left = el('div', 'ry-left', this.toolsBox, this.goal, this.tabs, this.stage, this.result));
     const prog = (this.prog = el(
       'section',
@@ -384,6 +397,12 @@ export class RoverYardPanel {
       this.ready = true;
       this.render();
     });
+  }
+  /** Open it on the sandbox, with program `text` in it (the Mars rover's panel: try it before sending it). */
+  openSandbox(text = ''): void {
+    this.open();
+    this.begin(SANDBOX.id);
+    if (text) this.load(text);
   }
   /** Back to the overview: what runs stops. */
   private showOverview(): void {
@@ -1134,15 +1153,6 @@ export class RoverYardPanel {
     if (shelf) this.shelf.render();
   }
 
-  /** The sandbox's entry's picture: the rover on its ground (its art loaded; else none yet). */
-  private sandboxIcon(): Node {
-    if (!this.ready) return document.createTextNode('');
-    const t = sandboxTest(emptySandbox());
-    const c = new Painter(SANDBOX, t).icon(0, 0, 'rover');
-    c.className = 'ry-sbicon';
-    return c;
-  }
-
   // --- the sandbox -----------------------------------------------------------------------------------------------------------
   /** Its tools, each with its tile's picture (the map's own art), and the battery. */
   private tools(t: YardTest): void {
@@ -1310,17 +1320,9 @@ export class RoverYardPanel {
     // what the city's rover can use: what every rover has, and the instructions and registers of the levels solved
     const kit = roverKit(Object.keys(this.solved).map(Number));
     const have = [...KEYS.filter((o) => o !== 'LABEL' && kit.ops.has(o)).map(opName), ...[...kit.regs].map((r) => `\`${r}\``)];
-    // the sandbox: open to all, after the levels
-    const sb = button('ry-lvl ry-sandbox', '', () => this.begin(SANDBOX.id));
-    sb.append(
-      el('b', '', this.sandboxIcon()),
-      el('span', 'ry-linfo', el('span', 'ry-lvlname', T.sandbox)),
-      el('span', 'ry-lops', el('span', 'ry-mem', T.memoryN(roverMemory(this.solvedIds)))),
-    );
     this.overBox.replaceChildren(
-      ...group(T.basic, T.practises, groups.basic, true),
+      ...group(T.basic, '', groups.basic, true),
       ...group(T.advanced, T.unlocks, groups.advanced, false),
-      el('div', 'ry-grid ry-sbgrid', anySolved ? el('div', 'ry-lrow', sb, el('span', 'ry-rank none')) : sb),
       el(
         'div',
         'ry-overfoot',

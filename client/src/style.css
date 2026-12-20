@@ -4861,17 +4861,20 @@ body.on-venus #toasts {
   flex: 1;
   min-height: 0;
 }
-#roverYard .ry-sbgrid {
-  margin-top: 12px;
+/* the sandbox's button (roveryard.ts withSandboxIcon): the rover on its ground, then its name */
+.ry-sbbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
-#roverYard .ry-sbicon {
-  width: 32px;
-  height: 32px;
-  vertical-align: middle;
+.ry-sbbtn .ry-sbicon {
+  width: 16px;
+  height: 16px;
   image-rendering: pixelated;
 }
-#roverYard .ry-sandbox > b {
-  width: 32px;
+/* at the top right of the levels' list only */
+#roverYard.ry-inlevel .ry-sbbtn {
+  display: none;
 }
 #roverYard .ry-tools {
   display: flex;

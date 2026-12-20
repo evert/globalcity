@@ -54,7 +54,7 @@ import type { Renderer } from './renderer.ts';
 import { insertLine, nudged, removeLine } from './roveredit.ts';
 import { drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
 import { ProgramShelf } from './roverprograms.ts';
-import { opIcon, opName, regLabel, regTip, whyText } from './roveryard.ts';
+import { opIcon, opName, regLabel, regTip, whyText, withSandboxIcon } from './roveryard.ts';
 import type { AppState } from './state.ts';
 
 const T = copy.marsRover.panel,
@@ -168,6 +168,9 @@ export class MarsPanel {
   private written = false;
   private sel = -1;
   private textMode = false;
+  /** the test yard's sandbox opened with the program written here (ui.ts: only for a city with a yard) */
+  onSandbox: ((text: string) => void) | null = null;
+  private readonly sandboxBtn: HTMLButtonElement;
   /** the stored programs (roverprograms.ts), under the program's head once opened */
   private readonly shelf: ProgramShelf;
   private shelfOpen = false;
@@ -222,6 +225,8 @@ export class MarsPanel {
     this.root.setAttribute('role', 'region');
     this.root.setAttribute('aria-label', T.open);
     this.sendBtn = button('btn primary', T.send, () => this.send());
+    this.sandboxBtn = button('btn', '', () => this.onSandbox?.(this.model().landing ? '' : this.textMode ? this.text.value : programText(this.program)));
+    withSandboxIcon(this.sandboxBtn, Y.openSandbox);
     this.stopBtn = button('btn danger', T.stop, () => this.actions.net.send({ t: 'roverStop' }));
     try {
       this.logOpen = localStorage.getItem(LOG_KEY) === '1';
@@ -409,7 +414,9 @@ export class MarsPanel {
     }
     if (this.stateBox.childElementCount) parts.push(this.stateBox);
     if (p.buttons.length) parts.push(this.actionsBox);
-    this.btns.replaceChildren(...p.buttons.flatMap((b, i) => (b === 'stop' ? [this.stopBtn] : i ? [el('span', 'ry-spacer'), this.sendBtn] : [this.sendBtn])));
+    // (Stop on the left; the sandbox, to try the program first, beside Send)
+    const sb = this.onSandbox ? [this.sandboxBtn] : [];
+    this.btns.replaceChildren(...p.buttons.flatMap((k) => (k === 'stop' ? [this.stopBtn] : [el('span', 'ry-spacer'), ...sb, this.sendBtn])));
     if (m.reports.length) parts.push(this.renderReport());
     if (m.log.length) parts.push(this.renderLog());
     if (m.dev)
