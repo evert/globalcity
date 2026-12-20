@@ -269,7 +269,7 @@ describe('launches', () => {
     s.dice.v = MISSIONS.comms.stormLoss + 0.01;
     flares.push(storm(2, t + 2 * 3_600_000));
     s.l.tick(t + 2 * 3_600_000 + 1000);
-    expect(s.toasts.join()).toMatch(/solar storm is passing/);
+    expect(s.toasts, 'news as a disaster’s, for the mayors not on the Moon').toContain(copy.disasterEvents.solarStorm.earth);
     expect(s.l.working(s.p.id, 'comms'), 'the dice above its odds').toBe(true);
     s.dice.v = 0;
     s.l.tick(t + 3 * 3_600_000);

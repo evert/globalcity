@@ -1591,6 +1591,7 @@ export class Net {
     if (p) this.keep(p, t);
     for (const c of this.clients) {
       if (!c.player || (t.needs && !unlockedOf(c.player).includes(t.needs)) || (t.space && !this.inSpace(c.player))) continue;
+      if (t.moon !== undefined && (this.moonBases?.moonUnlocked(c.player.id) ?? false) !== t.moon) continue;
       if (t.playerId === '*' ? c.player.id !== t.except : c.player.id === t.playerId)
         this.toast(c, t.msg, t.kind, t.at && { world: 'earth', ...t.at }, t.big, t.open);
     }

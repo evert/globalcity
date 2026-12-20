@@ -93,6 +93,7 @@ import {
   newLifeModule,
   tileToLonLat,
   lunarSurface,
+  awaitingSite,
   ICE_LOCK,
   ROVER_STRETCH_MS,
   RoverRoute,
@@ -270,6 +271,8 @@ interface BaseRec {
   /** the start of the last solar storm its mayor was told is coming, and was told crew got grounded in */
   stormTold?: number;
   groundTold?: number;
+  /** the start of the last solar storm its mayor was told is on, and for how long */
+  stormOnTold?: number;
 }
 
 /** What the bases tell the rest of the server. */
@@ -300,6 +303,8 @@ export interface MoonBaseHooks {
     big?: boolean;
     at?: { x: number; y: number };
     push?: MissionPush;
+    /** only for mayors who have reached the Moon (true) or haven't (false) */
+    moon?: boolean;
     /** what a click on it opens (the Mars rover's survey report) */
     open?: ToastOpen;
   }): void;
@@ -1316,37 +1321,52 @@ export class MoonBases {
     b.groundTold = told;
     this.tell(b, copy.moonEvents.storm.overLimit(n, DOSE_LIMIT), { title: copy.moonEvents.storm.title, flight: `storm-${b.id}`, url: MOON_PAGE });
   }
-  /** The flares changed (one flashed): the mayors whose crew would be out in a storm coming to the Moon hear of it,
-   *  once a storm. A base whose outside work shelters (or has none then) hears nothing. */
+  /** Has mayor `id` reached the Moon: a base standing there, or its first lander in lunar orbit waiting for a plot (the
+   *  client's state.ts hasMoonBase, moonReached: the Moon tab)? The solar storms are news only for them. */
+  moonUnlocked(id: string, now = this.now()): boolean {
+    const b = this.baseOf(id);
+    return !!b && (b.cx !== null || this.out(b).some((f) => awaitingSite(this.flights.info(f), now)));
+  }
+  /** The flares changed (one flashed): the mayors on the Moon hear of a storm coming (stormNews). */
   flaresChanged(now = this.now()): void {
     this.stormNews(now);
   }
-  /** The storms coming that mayors hear of by `now`: with a solar watch probe at the flare, else STORM_SHORT_WARN_MS
-   *  before (flares.ts stormHeardAt). Each is told once, and only to a mayor whose crew would take an outside dose. */
+  /** The storms that mayors on the Moon (moonUnlocked) hear of by `now`, each once: one coming, how long till it comes
+   *  (heard with a solar watch probe at the flare, else STORM_SHORT_WARN_MS before: flares.ts stormHeardAt); one that
+   *  has come, how long it lasts. Their phones hear of one coming only if their crew would take an outside dose. */
   private stormNews(now: number): void {
-    const coming = this.flares().flatMap((f) => f.hits.filter((h) => h.world === 'earth' && h.start > now).map((h) => ({ at: f.at, start: h.start })));
-    if (!coming.length) return;
+    const hits = this.flares().flatMap((f) => f.hits.filter((h) => h.world === 'earth' && now < h.end).map((h) => ({ at: f.at, start: h.start, end: h.end })));
+    if (!hits.length) return;
     let told = false;
     for (const b of this.bases.values()) {
-      if (!b.ownerId || b.cx === null || b.crew <= 0 || b.emergency) continue;
+      if (!b.ownerId || !this.moonUnlocked(b.ownerId, now)) continue;
       const watch = this.watching(b.ownerId);
-      for (const { at, start } of coming) {
+      for (const { at, start, end } of hits) {
+        if (now >= start) {
+          // (on now: how long for; a storm heard of only now, as it comes, is told this once)
+          if ((b.stormOnTold ?? 0) >= start) continue;
+          b.stormOnTold = start;
+          b.stormTold = Math.max(b.stormTold ?? 0, start);
+          told = true;
+          this.tell(b, copy.moonEvents.storm.stormFor(Math.max(1, Math.round((end - now) / 3_600_000))));
+          continue;
+        }
         if ((b.stormTold ?? 0) >= start || now < stormHeardAt({ start }, at, watch)) continue;
-        this.live(b, now);
-        const lb = this.lifeBase(b);
-        const out = lifeFlows(lb, b.stocks, lunarSurface(lb.lat, lb.lon, gridFloor(start)).sunUp, true).outside;
-        if (out <= 0) continue;
         b.stormTold = start;
         told = true;
         const min = Math.max(1, Math.round((start - now) / 60_000));
-        this.tell(b, copy.moonEvents.storm.stormIn(min >= 90 ? Math.round(min / 60) : 0, min), {
-          title: copy.moonEvents.storm.title,
-          flight: `storm-${b.id}`,
-          url: MOON_PAGE,
-        });
+        const msg = copy.moonEvents.storm.stormIn(min >= 90 ? Math.round(min / 60) : 0, min);
+        if (b.cx === null || b.crew <= 0 || b.emergency || !this.outsideIn(b, now, start)) this.tell(b, msg);
+        else this.tell(b, msg, { title: copy.moonEvents.storm.title, flight: `storm-${b.id}`, url: MOON_PAGE });
       }
     }
     if (told) this.save();
+  }
+  /** Would base `b`'s crew take an outside dose in a storm from `start` (its outside work not sheltering then)? */
+  private outsideIn(b: BaseRec, now: number, start: number): boolean {
+    this.live(b, now);
+    const lb = this.lifeBase(b);
+    return lifeFlows(lb, b.stocks, lunarSurface(lb.lat, lb.lon, gridFloor(start)).sunUp, true).outside > 0;
   }
 
   // ---- dust on the solar arrays (lunardust.ts) ----

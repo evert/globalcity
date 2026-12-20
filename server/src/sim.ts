@@ -354,6 +354,8 @@ export interface SimToast {
   needs?: string;
   /** news from space (launches, landings, the bases): only for mayors whose city has got there (net.ts inSpace) */
   space?: boolean;
+  /** only for mayors who have reached the Moon (true) or haven't (false): moonbases.ts moonUnlocked */
+  moon?: boolean;
   /** what a click on it opens (the Mars rover's survey report), instead of a place */
   open?: ToastOpen;
 }
