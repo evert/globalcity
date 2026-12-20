@@ -2,7 +2,7 @@
 // a plot that comes in again is drawn again only where it changed (map.ts).
 import { describe, expect, it } from 'vitest';
 import { CHUNK } from '@globalcity/shared';
-import { BAND, Heading, buildOrder, buildUntil } from '../src/chunkbuild.ts';
+import { BAND, Heading, buildOrder, buildUntil, probePixels, sameProbe } from '../src/chunkbuild.ts';
 import { TileMap, DIRTY_ALL } from '../src/map.ts';
 
 const plot = (cx: number, cy: number, stands = false) => ({ key: `${cx},${cy}`, cx, cy, stands });
@@ -99,4 +99,16 @@ describe('a plot that comes in again', () => {
     m.setChunk(0, 0, Uint32Array.from(m.getChunk(0, 0)!), land);
     expect(m.takeDirty().get('0,0')).toEqual([DIRTY_ALL]);
   });
+});
+
+describe('reading the tile pictures back from a canvas', () => {
+  const px = probePixels(64, 16);
+  it('is trusted when every pixel comes back', () => expect(sameProbe(px, px.slice())).toBe(true));
+  it('is not when the browser hides them: white, or one pixel off', () => {
+    expect(sameProbe(px, new Uint8ClampedArray(px.length).fill(255))).toBe(false);
+    const speck = px.slice();
+    speck[517] ^= 1;
+    expect(sameProbe(px, speck)).toBe(false);
+  });
+  it('tells most pixels apart', () => expect(new Set(new Uint32Array(px.buffer)).size).toBeGreaterThan(256));
 });

@@ -76,6 +76,44 @@ export class Heading {
 
 const T = TILE_PX,
   H = T / 2;
+
+/** The test picture for readsTrue: `w` x `h` pixels (RGBA), opaque, nearly all of them another colour. */
+export function probePixels(w: number, h: number): Uint8ClampedArray {
+  const px = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) px.set([(i * 37) & 255, (i * 91 + (i >> 8) * 59 + 13) & 255, (i * 53 + 101) & 255, 255], i * 4);
+  return px;
+}
+/** Is what was read back from a canvas (`read`) the picture put there (`put`), pixel for pixel? */
+export function sameProbe(put: Uint8ClampedArray, read: Uint8ClampedArray): boolean {
+  if (put.length !== read.length) return false;
+  for (let i = 0; i < put.length; i++) if (put[i] !== read[i]) return false;
+  return true;
+}
+let readsTrue: boolean | undefined;
+/** Does this browser give back the pixels drawn on a canvas? Not where it hides them against fingerprinting (white,
+ *  random or speckled; Firefox's settings, extensions): the tiles are then drawn one at a time, none put together in
+ *  memory. Tried once, on canvases as SheetPixels reads. */
+export function canvasReadsTrue(): boolean {
+  if (readsTrue !== undefined) return readsTrue;
+  try {
+    const w = 64,
+      h = 16,
+      px = probePixels(w, h);
+    const reads = (opts: CanvasRenderingContext2DSettings): boolean => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const g = c.getContext('2d', opts)!;
+      g.putImageData(new ImageData(px.slice(), w, h), 0, 0);
+      return sameProbe(px, g.getImageData(0, 0, w, h).data);
+    };
+    readsTrue = reads({ willReadFrequently: true }) && reads({ alpha: false });
+  } catch {
+    readsTrue = false;
+  }
+  return readsTrue;
+}
+
 let strip: CanvasRenderingContext2D | null = null;
 
 /** The pictures of a tile sheet as numbers of its colours (a sheet has a few dozen at most): a row of pictures is read
@@ -94,6 +132,7 @@ export class SheetPixels {
 
   /** Picture `i`, `res` px wide and high, into `out` (pixels, `stride` a row) from place `o`; false: not to be had. */
   put(out: Uint32Array, o: number, stride: number, i: number, res: number): boolean {
+    if (!canvasReadsTrue()) return false;
     if (res !== T) return this.putHalf(out, o, stride, i);
     const r = Math.floor(i / this.cols);
     let row = this.rows[r];
