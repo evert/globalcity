@@ -118,6 +118,7 @@ import {
 import { versioned } from './assets.ts';
 import { fmtDuration } from './moonui.ts';
 import { sunAt, sunNow } from './night.ts';
+import { lowGraphics, onLowGraphics } from './lowgfx.ts';
 import { AT_SEA, CAPSULE, CHUTES, PROBE, SATELLITE, SPACECRAFT, VENUS_CAPSULE, VENUS_CHUTES, VENUS_POD, drawPixels, drawPlasma } from './capsule.ts';
 import { VENUS_CRAFT_CELL, venusCraftBurn, venusCraftFrame, venusPods, type VenusCraftLook } from './venuscraft.ts';
 import { MARS_CRAFT_CELL, MARS_PART_X, marsCraftFrame, marsPartFrame, type MarsPart } from './marscraft.ts';
@@ -559,7 +560,8 @@ export class GlobeView {
       },
       { key: 'escape', priority: 5, cockpit: true, run: () => (this.shown && this.inCockpit ? (this.leaveCockpit(), true) : false) },
     );
-    this.gl = this.canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
+    // (no antialiasing in low graphics: in software it is a good part of each frame; read once, at the start)
+    this.gl = this.canvas.getContext('webgl2', { antialias: !lowGraphics(), alpha: true, premultipliedAlpha: true });
     this.space = this.gl ? new SpaceGL(this.gl) : null;
     this.maps = this.space
       ? new SpaceMaps(
@@ -589,6 +591,7 @@ export class GlobeView {
     });
     this.bindInput();
     setInterval(() => this.invalidate(), 60_000); // the sun moves
+    onLowGraphics(() => this.invalidate());
     window.addEventListener('resize', () => this.invalidate());
   }
 

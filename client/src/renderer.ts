@@ -121,6 +121,7 @@ import { Hits, type Hit } from './hits.ts';
 import { CLIMB_TILES, drawRocket, drawRocketFar, drawTail, TAIL_PX, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
 import { AuroraLayer } from './aurora.ts';
+import { onLowGraphics } from './lowgfx.ts';
 import { WeatherLayer, WEATHER_GRID_W, WEATHER_GRID_H } from './weather.ts';
 import { NightLights, type NightImage } from './nightlights.ts';
 import { StationTiles } from './firestations.ts';
@@ -620,6 +621,12 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     this.customs.onChange = () => this.invalidate();
     onReducedMotionChange(() => this.invalidate());
+    // low graphics switched: the night, the auroras and the clouds drawn anew (their versions move on)
+    onLowGraphics(() => {
+      this.night.update();
+      this.aurora.update();
+      this.invalidate();
+    });
     // day and night move with the real sun: check once a minute and redraw when the shade changed
     if (this.animated)
       setInterval(() => {
@@ -1887,7 +1894,7 @@ export class Renderer extends Emitter<RendererEvents> {
     lap('r.customs');
     // 1a. weather: the city dims where it rains (snow lying is drawn in the tiles themselves; cloud shadows and what
     // falls are drawn over everything, see WeatherOverlay)
-    if (this.sky.ready) {
+    if (this.sky.shadeShown) {
       g.imageSmoothingEnabled = true;
       this.drawWorldImage(g, this.sky.shade, this.sky.shade.width, this.sky.shade.height, 0, 0, W, H);
       g.imageSmoothingEnabled = false;
@@ -1898,7 +1905,7 @@ export class Renderer extends Emitter<RendererEvents> {
     {
       const v = this.viewRect();
       const nc = this.night.canvas;
-      g.imageSmoothingEnabled = true;
+      g.imageSmoothingEnabled = !this.night.blocky;
       g.globalAlpha = NIGHT_CITY_DIM;
       this.drawWorldImage(g, nc, nc.width, nc.height, 0, 0, W, H);
       g.globalAlpha = 1;
@@ -2309,8 +2316,9 @@ export class Renderer extends Emitter<RendererEvents> {
     else this.drawWorldImage(g, this.minimap.image, this.minimap.width, this.minimap.height, rx0, ry0, rx1, ry1);
     // night: the real-time shade over the whole map, then the lights of the cities on the dark side, then the clouds
     // (real weather, shaded by the night themselves) over both
-    g.imageSmoothingEnabled = true;
+    g.imageSmoothingEnabled = !this.night.blocky;
     this.drawWorldImage(g, this.night.canvas, this.night.canvas.width, this.night.canvas.height, rx0, ry0, rx1, ry1);
+    g.imageSmoothingEnabled = true;
     if (this.mapTiles.ready && rx1 > rx0 && ry1 > ry0) {
       const lc = (this.lightsLayer ??= document.createElement('canvas'));
       if (lc.width !== rx1 - rx0 || lc.height !== ry1 - ry0) {
@@ -2323,7 +2331,7 @@ export class Renderer extends Emitter<RendererEvents> {
       lg.globalCompositeOperation = 'source-over';
       this.mapTiles.draw(lg, 'lights', level, view, rx0, ry0, rx1, ry1);
       lg.globalCompositeOperation = 'destination-in';
-      lg.imageSmoothingEnabled = true;
+      lg.imageSmoothingEnabled = !this.night.blocky;
       this.drawWorldImage(lg, this.night.mask, this.night.mask.width, this.night.mask.height, rx0, ry0, rx1, ry1);
       lg.globalCompositeOperation = 'source-over';
       lg.setTransform(1, 0, 0, 1, 0, 0);
