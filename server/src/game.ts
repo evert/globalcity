@@ -3,7 +3,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { BUDGET_YEARS_SENT, COMMS_INCOME_BONUS, type WorldId } from '@globalcity/shared';
+import { BUDGET_YEARS_SENT, COMMS_INCOME_BONUS, type FlareInfo, type FlareWorld, type WorldId } from '@globalcity/shared';
+import { settings } from './settings.ts';
 import type { WorldMap } from './worldmap.ts';
 import { Players } from './players.ts';
 import { Places } from './places.ts';
@@ -217,10 +218,20 @@ export class Game {
     this.moonBases?.tick();
     this.launches?.tick();
     if (this.venus?.tick()) this.watchVenus();
-    if (this.flares.tick()) {
-      this.net.flaresChanged();
-      this.moonBases?.flaresChanged();
-    }
+    if (this.flares.tick(Date.now(), settings.solarFlares)) this.flaresChanged();
+  }
+
+  /** A flare flashed or one is over: every page hears, and the Moon's mayors whose crew would be out in its storm. */
+  flaresChanged(): void {
+    this.net.flaresChanged();
+    this.moonBases?.flaresChanged();
+  }
+  /** A flare fired by hand (admin.ts /admin/flare, devFlare: Flares.devFire), heard at once. */
+  fireFlare(now: number, aim: FlareWorld | 'none' | number | null, half?: number, ago = 0): FlareInfo {
+    const f = this.flares.devFire(now, aim, half, ago);
+    this.flares.tick(Date.now(), settings.solarFlares);
+    this.flaresChanged();
+    return f;
   }
 
   /** A new month: the water freezes or thaws, and the map, the ship routes and the watched chunks follow. */

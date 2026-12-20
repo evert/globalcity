@@ -78,4 +78,18 @@ describe('flares on the server', () => {
     // (`ago`: flashed a while back)
     expect(f.devFire(T0, 'earth', 20, 2 * HOUR).at).toBe(T0 - 2 * HOUR);
   });
+
+  it('fires nothing by itself while off; a flare by hand still shows, aimed at a longitude', () => {
+    const f = new Flares(null, dice(7));
+    for (let t = T0; t < T0 + 20 * 24 * HOUR; t += 10 * 60_000) f.tick(t, false);
+    expect(f.sizes()).toMatchObject({ regions: 0, flares: 0 });
+    const t1 = T0 + 20 * 24 * HOUR;
+    const x = f.devFire(t1, 123.5, 25);
+    expect(x.lon).toBe(123.5);
+    expect(f.tick(t1, false)).toBe(true);
+    expect(f.list(t1).map((y) => y.id)).toEqual([x.id]);
+    // (on again: the regions come back)
+    for (let t = t1; t < t1 + 20 * 24 * HOUR; t += 10 * 60_000) f.tick(t, true);
+    expect(f.sizes().regions).toBeGreaterThan(0);
+  });
 });

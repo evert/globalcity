@@ -322,6 +322,10 @@ export class Net {
       (who) => this.adminResetCity(who),
       (who, amount) => this.adminScience(who, amount),
       (who, msg) => this.adminTell(who, msg),
+      (aim, half) => {
+        const f = this.game.fireFlare(Date.now(), aim, half);
+        return { ok: true, id: f.id, lon: f.lon, half: f.half, hits: f.hits };
+      },
     );
     this.notify = opts.notify ?? null;
     this.weather = opts.weather ?? null;
@@ -864,10 +868,7 @@ export class Net {
       const half = isNum(m.half) && m.half > 0 && m.half <= 180 ? m.half : undefined;
       const ago = isNum(m.ago) && m.ago > 0 ? m.ago * 60_000 : 0;
       const now = m.moon === true && this.moonBases ? this.moonBases.now() : Date.now();
-      const flare = this.game.flares.devFire(now, aim, half, ago);
-      this.game.flares.tick();
-      this.flaresChanged();
-      this.moonBases?.flaresChanged();
+      const flare = this.game.fireFlare(now, aim, half, ago);
       this.sendRaw(client, { t: 'devFlare', ok: true, flare });
       return true;
     }

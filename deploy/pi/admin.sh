@@ -13,6 +13,9 @@
 #   deploy/pi/admin.sh settings                # server settings (server/src/settings.ts)
 #   deploy/pi/admin.sh set releaseIdleCities off   # change one (on/off), live and kept across restarts
 #   deploy/pi/admin.sh set venusLanders on     # open the Venus landers (docs/venus.md); they are off until then
+#   deploy/pi/admin.sh set solarFlares on      # the Sun fires flares by itself (docs/solar-storms.md); off until then
+#   deploy/pi/admin.sh flare earth|mars|none|<degrees> [half]  # a solar flare now, by hand: aimed at the Earth and
+#                                              # Moon, at Mars, at neither, or at a heliocentric longitude
 #   deploy/pi/admin.sh reset-at 2026-12-03T12:00:00-05:00 | none   # move (or cancel) the world reset countdown
 #   deploy/pi/admin.sh notify-reset [--again]  # send "the new world is open" to everyone who signed up
 #
@@ -52,8 +55,11 @@ case "$cmd" in
   reset-at)
     at="${2:?usage: admin.sh reset-at <ISO date with time zone, e.g. 2026-12-03T12:00:00-05:00> | none}"
     python3 -c 'import json,sys; print(json.dumps({"at": None if sys.argv[1] == "none" else sys.argv[1]}))' "$at" | call POST /admin/reset-at ;;
+  flare)
+    aim="${2:?usage: admin.sh flare earth|mars|none|<degrees> [half]}"; half="${3:-}"
+    python3 -c 'import json,sys; a=sys.argv[1]; d={"aim": a if a in ("earth","mars","none") else float(a)}; d.update({"half": float(sys.argv[2])} if sys.argv[2] else {}); print(json.dumps(d))' "$aim" "$half" | call POST /admin/flare ;;
   notify-reset)
     again=false; [ "${2:-}" = "--again" ] && again=true
     echo "{\"again\": $again}" | call POST /admin/notify-reset ;;
-  *) echo "unknown command: $cmd (announce | clear | status | grant | signups | mayors | settings | set | reset-at | notify-reset)"; exit 1 ;;
+  *) echo "unknown command: $cmd (announce | clear | status | grant | signups | mayors | settings | set | flare | reset-at | notify-reset)"; exit 1 ;;
 esac

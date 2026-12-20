@@ -12,6 +12,8 @@
 // GET /admin/settings, POST /admin/settings {name: value}: server settings (settings.ts), kept across restarts.
 // GET /admin/mayors: every mayor, most recently seen first, with the browser they last played from (User-Agent).
 // Tell one mayor: POST /admin/tell {name | id (prefix) | city, msg}: into their inbox, and a toast now or on their next visit.
+// A solar flare by hand: POST /admin/flare {aim: 'earth' | 'mars' | 'none' | degrees (heliocentric longitude), half?}:
+// it flashes now, its storm comes as any flare's (flares.ts; the solarFlares setting fires them by themselves).
 // Only from the machine itself (loopback, and never through the Cloudflare tunnel, which also connects
 // from loopback but adds cf-* headers) and with the token in <data dir>/admin-token (created at boot, 0600).
 import fs from 'node:fs';
@@ -35,6 +37,8 @@ export type TellResult = { ok: true; id: string; name: string; cityName: string;
 /** id and name: the mayor credited; absent for a grant to the world's pool alone ({ world: true }) */
 export type ScienceResult = { ok: true; id?: string; name?: string; science?: number; pool: number } | { ok: false; error: string };
 export type Who = { id?: string; name?: string; city?: string };
+/** the flare fired: its id, where it's aimed, how wide, and the worlds it hits when */
+export type FlareResult = { ok: true; id: number; lon: number; half: number; hits: { world: string; start: number; end: number }[] } | { ok: false; error: string };
 
 export class Admin {
   version = '';
@@ -54,6 +58,7 @@ export class Admin {
     private readonly onResetCity: (who: Who) => ResetCityResult = () => ({ ok: false, error: 'resets not available' }),
     private readonly onScience: (who: Who | null, amount: number) => ScienceResult = () => ({ ok: false, error: 'science grants not available' }),
     private readonly onTell: (who: Who, msg: string) => TellResult = () => ({ ok: false, error: 'messages not available' }),
+    private readonly onFlare: (aim: 'earth' | 'mars' | 'none' | number, half?: number) => FlareResult = () => ({ ok: false, error: 'flares not available' }),
   ) {
     this.versionFile = path.join(clientDist, 'version.json');
     this.readVersion();
@@ -323,6 +328,36 @@ export class Admin {
         }
         const r = this.onScience(who, amount);
         if (r.ok) log(`admin: ${amount} science from ${r.name && r.id ? `${r.name} (${r.id.slice(0, 8)})` : 'the world'}; pool now ${r.pool}`);
+        reply(r.ok ? 200 : 400, r);
+      });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/admin/flare') {
+      let body = '';
+      req.on('data', (c) => {
+        body += c;
+        if (body.length > 4096) req.destroy();
+      });
+      req.on('end', () => {
+        let j: { aim?: unknown; half?: unknown };
+        try {
+          j = JSON.parse(body);
+        } catch {
+          reply(400, { error: 'invalid JSON' });
+          return;
+        }
+        const aim = j.aim === 'earth' || j.aim === 'mars' || j.aim === 'none' ? j.aim : typeof j.aim === 'number' && Number.isFinite(j.aim) ? j.aim : null;
+        if (aim === null) {
+          reply(400, { error: "aim must be 'earth', 'mars', 'none' or a longitude in degrees" });
+          return;
+        }
+        const half = j.half === undefined ? undefined : typeof j.half === 'number' && j.half > 0 && j.half <= 180 ? j.half : null;
+        if (half === null) {
+          reply(400, { error: 'half must be a number of degrees from 1 to 180' });
+          return;
+        }
+        const r = this.onFlare(aim, half);
+        if (r.ok) log(`admin: solar flare #${r.id} at ${r.lon}°, ${r.half}° each side${r.hits.length ? `, hits ${r.hits.map((h) => h.world).join(', ')}` : ''}`);
         reply(r.ok ? 200 : 400, r);
       });
       return true;

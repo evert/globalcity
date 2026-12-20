@@ -141,7 +141,9 @@ Default: **Work**, so bases behave as they do today until the mayor acts (see Q1
   cone's edges for drawing, and the dose constants. Tests in `shared/test/flares.test.ts`.
 - `server/src/flares.ts` (new): the active regions, the next flare (server only, never sent, so clients can't read the
   future) and the last flares, saved in `DATA_DIR/flares.json`; `{t:'flares'}` to everyone on hello and when one
-  flashes or ends. `devFlare` (DEV_HOOKS) fires one now.
+  flashes or ends. The Sun fires flares by itself only while the `solarFlares` setting is on (off by default:
+  `deploy/pi/admin.sh set solarFlares on`); by hand, `deploy/pi/admin.sh flare earth|mars|none|<degrees> [half]`
+  (`POST /admin/flare`) fires one now, on prod too, and `devFlare` (DEV_HOOKS, `?flare=` on the test server).
 - `shared/src/lunarlife.ts` (step B): `LifeBase` gets `storms` (start/end pairs at the Moon) and `dose: number[]` (one
   per crew member). In `lifeFlows`, a module set to shelter doesn't run while a storm is on (the night path) and `idle`
   doesn't clean. `step` adds dose and recovery, lowest dose first, so a base stepped in pieces comes out the same as one

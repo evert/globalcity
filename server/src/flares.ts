@@ -1,7 +1,9 @@
 // The Sun's active regions and their flares (docs/solar-storms.md; shared/src/flares.ts). A few regions are active at
 // a time; each lives some weeks, turns with the Sun and fires now and then, aimed where it is then. When a region will
 // fire next is kept here alone (never sent: clients hear of a flare as it flashes), saved in DATA_DIR/flares.json. All
-// of it is bounded: at most REGION_MAX regions and FLARES_KEPT flares of the last FLARES_KEPT_MS.
+// of it is bounded: at most REGION_MAX regions and FLARES_KEPT flares of the last FLARES_KEPT_MS. They fire by
+// themselves only while the solarFlares setting is on (settings.ts; off by default): else only by hand (fire: the
+// admin's /admin/flare, or devFlare).
 import fs from 'node:fs';
 import { FLARE_SHOWN_MS, SUN_TURN_DAYS, flareHits, footOf, lonNorm, type FlareInfo, type FlareWorld } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
@@ -112,7 +114,31 @@ export class Flares {
 
   /** The Sun at `now`: regions are born and die, they fire, old flares go. Returns true when the flares shown changed
    *  (one flashed, or one is over). */
-  tick(now = Date.now()): boolean {
+  tick(now = Date.now(), auto = true): boolean {
+    let dirty = false;
+    // (off: no regions, so none fire; hand-fired flares still show and go)
+    if (!auto && this.s.regions.length) {
+      this.s.regions = [];
+      this.s.birth = 0;
+      dirty = true;
+    }
+    if (auto) dirty = this.regionsTick(now) || dirty;
+    const kept = this.s.flares.filter((f) => f.at > now - FLARES_KEPT_MS).slice(-FLARES_KEPT);
+    if (kept.length !== this.s.flares.length) {
+      this.s.flares = kept;
+      dirty = true;
+    }
+    if (dirty) this.save();
+    const shown = this.list(now)
+      .map((f) => f.id)
+      .join(',');
+    const changed = shown !== this.shownWas;
+    this.shownWas = shown;
+    return changed;
+  }
+
+  /** The regions at `now`: born, dead, firing. Returns true when they changed. */
+  private regionsTick(now: number): boolean {
     let dirty = false;
     // (regions that died; a server down for long: no flares out of the past)
     const before = this.s.regions.length;
@@ -137,18 +163,7 @@ export class Flares {
       }
       if (r.next <= now) r.next = now + this.gap(REGION_FLARE_MS);
     }
-    const kept = this.s.flares.filter((f) => f.at > now - FLARES_KEPT_MS).slice(-FLARES_KEPT);
-    if (kept.length !== this.s.flares.length) {
-      this.s.flares = kept;
-      dirty = true;
-    }
-    if (dirty) this.save();
-    const shown = this.list(now)
-      .map((f) => f.id)
-      .join(',');
-    const changed = shown !== this.shownWas;
-    this.shownWas = shown;
-    return changed;
+    return dirty;
   }
 
   /** The flares that have flashed by `now` and still show (their cones, their storms). */
@@ -166,12 +181,13 @@ export class Flares {
     return { regions: this.s.regions.length, flares: this.s.flares.length };
   }
 
-  /** devFlare: a flare now (or `ago` ms back), aimed at a world's field line (or at random: null, or away from both:
-   *  'none'), `half` wide (default: as the dice say). */
-  devFire(now: number, aim: FlareWorld | 'none' | null, half?: number, ago = 0): FlareInfo {
+  /** A flare fired by hand (the admin's /admin/flare; devFlare): now (or `ago` ms back), aimed at a world's field line
+   *  (or at random: null, or away from both: 'none', or at heliocentric longitude `aim` degrees), `half` wide (default:
+   *  as the dice say). */
+  devFire(now: number, aim: FlareWorld | 'none' | number | null, half?: number, ago = 0): FlareInfo {
     const at = now - Math.max(0, Math.min(ago, FLARE_SHOWN_MS));
     const h = half ?? this.half();
-    let lon = this.between(0, 360);
+    let lon = typeof aim === 'number' ? aim : this.between(0, 360);
     if (aim === 'earth' || aim === 'mars') lon = footOf(aim, at) + this.between(-h, h) * 0.5;
     else if (aim === 'none') {
       // (the middle of the widest stretch no world's field line is in)
