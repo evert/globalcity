@@ -1,5 +1,6 @@
 {
   "alerts.alertTray.close": "Close",
+  "alerts.alertTray.needsYou": "Needs attention",
   "alerts.set.needsYou": "Needs you: {words}",
   "app.boot.buildObservatorySeeBeyondEarth": "🔭 Space view needs an observatory",
   "app.boot.drawWithOneFingerMove": "Draw with one finger · move the map with two",
@@ -1938,7 +1939,6 @@
   "space.card.way": "{pct}% of the way",
   "space.distanceText.auMillionBillionKm": "{km} AU ({?km2 < 1e9: {kmText} million | {km3} billion} km)",
   "space.distanceText.millionKm": "{km} million km",
-  "space.drawOrbiter.home": "{cityName} · home",
   "space.drawSplashdowns.sCapsule": "{cityName}’s capsule",
   "space.nameIn.the": "the {idName}",
   "space.periodText.days": "{days} days",

@@ -1,8 +1,4 @@
 {
-  "alerts.alertTray.needsYou": {
-    "text": "Needs you",
-    "new": "Needs attention"
-  },
   "moonPanel.moonHud.crewRoomForInHabitats": {
     "text": "{crew} crew, room for {room} in habitats with power{?lander: . {lander.text}{?lander.fix: . {lander.fix}}}{?idle: . {idle} without work: click a module to assign them}{?homeward: . {homeward} on the way home}",
     "new": "{crew} crew, room for {room} in habitats with power{?lander: . {lander.text}. {lander.fix}}{?idle: . {idle} without work: click a module to assign them}{?homeward: . {homeward} on the way home}"
@@ -10,10 +6,6 @@
   "moonPanel.power.notNow": {
     "text": "Idle",
     "comment": "check how this is used"
-  },
-  "moonStats.moonStats.allTold": {
-    "text": "All time",
-    "comment": "This is a weird one"
   },
   "toolbar.researchLock.needsWhichWorldsUniversitiesResearching": {
     "text": "needs {name}{?year = null:  |  ({year})}: {pct}% researched, {?isResearched: ready | {est}}{?unlocked:  (see 🔬 Research)}",

@@ -13,9 +13,6 @@ offshore.benefits.mustBePlacedEntirelyOn: Must stand entirely on water
 ## moonPanel.power
 notNow: Now: idle
   for: Idle
-## moonStats.moonStats
-allTold: Totals
-  for: All time
 ## progress.research
 everyCityWithUniversityContributes: Every city with a university adds to it.
   for: Every city with a university contributes to global research.
