@@ -17,7 +17,7 @@ export const moonStats = {
     landerInFlight: 'lander in flight',
     landersInFlight: 'landers in flight',
     landersOnWayMoon: (outCount: number, homeCount: number) => `${plural(outCount, 'lander', 'landers')} on the way to the Moon, ${n(homeCount)} flying home`,
-    allTold: 'All time',
+    allTold: 'Totals',
     modulesBuilt: 'modules built',
     modulesStandingAtBases: 'Modules at the bases',
     helium3Mined: 'helium 3 mined',
