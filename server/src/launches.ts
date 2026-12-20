@@ -140,6 +140,7 @@ export class Launches {
         for (const [id, n] of Object.entries(f.flown ?? {})) this.flown.set(id, n);
         this.rolledAt = f.rolledAt ?? 0;
         this.stormRolled = f.stormRolled ?? 0;
+        if ('stormAt' in f) this.save(); // (the random storm's time, from before Dec 19: gone from the file now)
       }
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);

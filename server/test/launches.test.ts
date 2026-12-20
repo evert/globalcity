@@ -655,6 +655,7 @@ describe('launches', () => {
       }),
     );
     const { l, p, toasts, science } = setup(file);
+    expect(fs.readFileSync(file, 'utf8'), 'the random storm’s time dropped at once (Dec 19)').not.toMatch(/stormAt/);
     expect(
       l.list().map((f) => f.kind),
       'the landings dropped',
@@ -671,7 +672,6 @@ describe('launches', () => {
     expect(science).toEqual([]);
     l.devDone(p, ['probe']);
     expect(fs.readFileSync(file, 'utf8')).not.toMatch(/landing/);
-    expect(fs.readFileSync(file, 'utf8'), 'the random storm’s time dropped (Dec 19)').not.toMatch(/stormAt/);
   });
 
   it('crew splash down at sea off their spaceport, and the capsule floats a while', () => {
