@@ -765,6 +765,8 @@ export class Sim {
   storms: { flares: () => readonly FlareInfo[]; watching: (id: string) => boolean } | null = null;
   /** the cities whose grid is out this tick */
   private gridOut = new Set<string>();
+  /** the city being stepped has its grid out: its zones are held as they are (decide) */
+  private zonesHeld = false;
   /** wall-clock time of the last regrowth pass (rubble turning back into landscape) */
   private lastRegrow = Date.now();
   isFrozen(id: string): boolean {
@@ -1650,6 +1652,8 @@ export class Sim {
   // -------------------------------------------------------------------------
   private cityStep(p: PlayerRecord, power: PowerScan, newMonth: boolean): void {
     const tiles = this.world.tiles;
+    // (a grid a solar storm tripped: its zones neither grow nor decline while it's out, gridtrip.ts)
+    this.zonesHeld = this.gridOut.has(p.id);
     // snow on the city's roads (real weather, at its first plot) slows its drives: more traffic on the roads
     const first = p.chunks[0] ? parseChunkKey(p.chunks[0]) : null;
     const wx = first ? this.weather?.at((first.cx + 0.5) * CHUNK, (first.cy + 0.5) * CHUNK, this.world.W, this.world.H) : null;
@@ -1939,6 +1943,7 @@ export class Sim {
           break;
       }
     });
+    this.zonesHeld = false;
     this.roadCount.set(p.id, c.roads);
     if (radiation > 0) this.radiated.add(p.id);
     else this.radiated.delete(p.id);
@@ -2480,6 +2485,7 @@ export class Sim {
 
   /** Grow (true) / shrink (false) / nothing (null) decision shared by all zone kinds. */
   private decide(serviced: boolean, demand: number, growP: number, x: number, y: number): boolean | null {
+    if (this.zonesHeld) return null;
     if (!serviced) return chance(NO_SERVICE_SHRINK_P) ? false : null;
     // next to a launch pad nobody wants to live or work: no growth, and it empties as at strongly negative demand
     if (this.spaceports.length && this.spaceports.some((o) => chebyshev(o, x, y, this.world.W) <= SPACEPORT_DANGER_RANGE))

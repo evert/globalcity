@@ -8,6 +8,7 @@ import { Places } from '../src/places.ts';
 import { Sim } from '../src/sim.ts';
 import { applyBuild } from '../src/tools.ts';
 import { GridTrips } from '../src/gridtrip.ts';
+import { countHouses } from '../src/zones.ts';
 
 const T0 = Date.UTC(2030, 0, 1);
 const MIN = 60_000;
@@ -41,7 +42,10 @@ function city(cx: number, cy: number, dice = 0) {
   };
   const storm = (start: number): void =>
     void flares.push({ id: flares.length + 1, at: start - 3 * 3_600_000, lon: 0, lat: 0, half: 20, hits: [{ world: 'earth', start, end: start + STORM_MS }] });
-  return { sim, p, powered, tick, storm, flares };
+  /** houses on the homes' lot (it has no road: unserved, it empties once it can) */
+  const houses = (): number => countHouses(world, x0 + 13, y0 + 3);
+  const addHouse = (): void => (sim as unknown as { placeHouse(x: number, y: number, v: number): void }).placeHouse(x0 + 13, y0 + 3, 0);
+  return { sim, p, powered, tick, storm, flares, houses, addHouse };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -91,6 +95,23 @@ describe('power grids in a solar storm', () => {
     const calm = city(1, 0);
     for (let m = 0; m <= 30; m++) calm.tick(T0 + m * MIN);
     expect(calm.powered(), 'no storm').toBe(true);
+  });
+
+  it('holds its zones as they are while it is out: nothing moves out, then life goes on', () => {
+    const c = city(1, 0);
+    for (let m = 0; m <= 12; m++) c.tick(T0 + m * MIN);
+    for (let k = 0; k < 4; k++) c.addHouse();
+    const before = c.houses();
+    expect(before).toBeGreaterThan(2);
+    const s = T0 + 20 * MIN;
+    c.storm(s);
+    // (a tick every 3 seconds through the outage: an unserved lot loses a house in 1 of 8)
+    for (let t = s + 1000; t < s + GRID_TRIP_MS; t += 3000) c.tick(t);
+    expect(c.powered()).toBe(false);
+    expect(c.houses(), 'none lost while out').toBe(before);
+    for (let t = s + GRID_TRIP_MS + 1000, k = 0; k < 80; k++, t += 3000) c.tick(t);
+    expect(c.powered()).toBe(true);
+    expect(c.houses(), 'held only while out (no road: it empties as before)').toBeLessThan(before);
   });
 
   it('rolls the odds: dice above them, no trip', () => {
