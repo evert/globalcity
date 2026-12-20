@@ -1,6 +1,5 @@
 {
   "alerts.alertTray.close": "Close",
-  "alerts.alertTray.needsYou": "Needs you",
   "alerts.set.needsYou": "Needs you: {words}",
   "app.boot.buildObservatorySeeBeyondEarth": "🔭 Space view needs an observatory",
   "app.boot.drawWithOneFingerMove": "Draw with one finger · move the map with two",
