@@ -210,7 +210,6 @@ butBasesWaterFallsHour: {text}. The base’s water still falls {r} an hour: {who
 butItsTanksFull: {text}. Its tanks are full ({he3}) until a lander takes it home
 storedNextLanderHomeTakes: {text}. Stored: {he3} of {he3Text}
 butFoodStoresFull: {text}. The food stores are full: the rest is lost
-butBasesFoodFallsHour: {text}. The base’s food still falls {r} an hour: its {crew} eat {crewText}
 trackingLandersLaunchedOrFrom: Tracking: flights to and from the base take {trackedTrip}% less time
 ## moonModules.fuelCellNow
 nothingShortAtNight: Enough power, and no sunlight to store at night
@@ -252,7 +251,6 @@ nothingFoundSinceIce: Nothing found yet
 itDoesntTheyDontWork: ⚡ {darkCount}. Link {?darkDarkCount = 1: it | them} to a solar array or fuel cell plant with a power line.
 whenPowerRunsShort: When power runs short, modules shut down in this order: helium 3 mines, garage, dish, labs, ice mines, hydroponics, habitats.
 ## moonPanel.moonHud
-crewRoomForInHabitats: {crew} crew, room for {room} in habitats with power{?lander: . {lander.text}. {lander.fix}}{?idle: . {idle} without work: click a module to assign them}{?homeward: . {homeward} on the way home}
 noFreeLandingPad: No free landing pad: place another, or fly a lander home
 noLandingPad: No landing pad: no other lander can fly here
 noLandingPadCrashRisk: No landing pad: 1 in {bareCrashOdds} landings beside the base crash
@@ -339,8 +337,6 @@ unlock: Have your universities add 1,000 science to the world's research
 benefits.withObservatory: Opens the 🌐 Globe view
 ## science.estimateText
 stalledNoFundedUniversitiesRight: stalled: no funded universities
-## toolbar.researchLock
-needsWhichWorldsUniversitiesResearching: needs {name} ({year}): {pct}% researched, {?isResearched: ready | {est}}{?unlocked:  (see 🔬 Research)}
 ## toolbar.facilities
 homesWithPoweredSchool: Homes with a school (elementary within {schoolRange} tiles, university within {universitySchoolRange}): {school} ({schoolStrength}). With a park, woods or water within {parkReach}: {park} ({parkStrength}). Click for the map view.
 ## toolbar.tools
@@ -400,7 +396,6 @@ everythingElseKeepsRealTime: These run in real time, the same for everyone:
 -: 🌙 Night: no power until sunrise
 ## welcome.welcome
 wholeEarthOneGiantSimcity: One SimCity map of the whole Earth, shared by everyone. Claim a 64×64 plot (the first is free) and build a city next to your neighbours.
-meetYourNeighbours: Meet your neighbours and suggest features on 
 plotClaimedHappyBuilding: Plot claimed
 ## welcome.about
 massivelyMultiplayerSimcityClassicStyle: A massively multiplayer game in the style of SimCity Classic, on a map of the whole Earth.

@@ -112,7 +112,6 @@ export const moonEvents = {
     lostCrewOnMoon: (cityName: string, count: number) => `🕯 ${cityName} lost ${count} crew on the Moon.`,
   },
   switch: {
-    noModuleYourBaseThere: 'No module of your base there',
     cantBeSwitchedOff: (name: string) => `The ${name} can’t be switched off`,
     // a habitat switched off
     crewDoesntFit: 'The crew doesn’t fit in the other habitats and landers',
@@ -123,7 +122,6 @@ export const moonEvents = {
     takesOneWorkerUpWorkers: (name: string, workers: number) => `The ${name} takes ${workers === 1 ? 'one worker' : `up to ${workers} workers`}`,
   },
   tank: {
-    noModuleYourBaseThere: 'No module of your base there',
     isntStorageTank: (modName: string) => `The ${modName} isn’t a storage tank`,
     storageTankHolds: (tankHolds: string) => `A storage tank holds ${tankHolds}`,
   },
