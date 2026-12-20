@@ -76,6 +76,12 @@ function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
  *  in its colour. */
 /** A register as shown: the battery as 🔋, the rest by their letter (the text of a program keeps P). */
 export const regLabel = (r: string): string => (r === 'P' ? '🔋' : r);
+/** Element e, a register r drawn: what r holds as its tooltip. */
+export function regTip<E extends HTMLElement>(e: E, r: string): E {
+  const tips = copy.roverYard.regs as Record<string, string>;
+  if (Object.hasOwn(tips, r)) e.title = tips[r];
+  return e;
+}
 export function rich(cls: string, text: string): HTMLElement {
   const parts = text.split('`');
   return el(
@@ -86,7 +92,7 @@ export function rich(cls: string, text: string): HTMLElement {
         ? p
         : p.startsWith('@')
           ? el('span', `lab l${p.slice(1)}`, p.slice(1))
-          : el('span', `ry-var${(MINE as readonly string[]).includes(p) ? '' : ' ro'}`, regLabel(p)),
+          : regTip(el('span', `ry-var${(MINE as readonly string[]).includes(p) ? '' : ' ro'}`, regLabel(p)), p),
     ),
   );
 }
@@ -574,8 +580,9 @@ export class RoverYardPanel {
       const opts = kind === 'label' && l.op !== 'LABEL' && have.length ? have : this.options(kind);
       // (a number typed in the text that isn't in the list stays)
       if (!opts.includes(l.args[k])) opts.push(l.args[k]);
-      for (const o of opts) s.append(new Option(kind === 'label' ? `@${o}` : o, o));
+      for (const o of opts) s.append(kind === 'reg' ? regTip(new Option(o, o), o) : new Option(kind === 'label' ? `@${o}` : o, o));
       s.value = l.args[k];
+      if (kind === 'reg') regTip(s, s.value);
       s.onchange = () => {
         l.args[k] = s.value;
         this.changed();
@@ -914,7 +921,7 @@ export class RoverYardPanel {
     );
     // registers
     const cell = (r: Reg): HTMLElement =>
-      el('span', `ry-reg${(MINE as readonly string[]).includes(r) ? '' : ' ro'}`, el('b', '', regLabel(r)), String(m.regs[r]));
+      regTip(el('span', `ry-reg${(MINE as readonly string[]).includes(r) ? '' : ' ro'}`, el('b', '', regLabel(r)), String(m.regs[r])), r);
     const info: HTMLElement[] = [el('div', 'ry-row ry-regline', ...readable(l.id).map(cell))];
     info.push(
       el(

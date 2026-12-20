@@ -266,6 +266,8 @@ export class MarsRovers {
       if (fs.existsSync(file)) {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile;
         for (const r of f.rovers ?? []) this.rovers.set(r.ownerId, seenAsDone(r));
+        // (rovers from before H, the way it faces, Dec 20)
+        for (const r of this.rovers.values()) r.m.regs.H ??= r.m.pose.dir;
         // (from before the End instruction, Dec 19: a run's end was logged as 'END')
         for (const r of this.rovers.values()) for (const e of r.log) if ((e.op as string) === 'END' && (e.why || e.line < 0)) e.op = 'DONE';
         for (const [id, c] of Object.entries(f.cities ?? {})) this.cities.set(id, c);

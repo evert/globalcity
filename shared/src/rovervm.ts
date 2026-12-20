@@ -126,7 +126,8 @@ export const TEXT_ONLY: readonly Op[] = ['JMPIF', 'CALL', 'RET', 'STOP', 'NOTE']
  *  text has. */
 export const KEYS: readonly Op[] = OPS.filter((o) => o !== 'END' && !TEXT_ONLY.includes(o));
 export const MINE = ['a', 'b', 'c'] as const;
-export const SENSORS = ['X', 'Y', 'L', 'D', 'P'] as const;
+/** H: the way it faces (0 north, 1 east, 2 south, 3 west; Dec 20, the user) */
+export const SENSORS = ['X', 'Y', 'H', 'L', 'D', 'P'] as const;
 export type Mine = (typeof MINE)[number];
 export type Sensor = (typeof SENSORS)[number];
 export type Reg = Mine | Sensor;
@@ -440,7 +441,7 @@ export interface Event {
 export function boot(start: Pose, regs: Partial<Record<Mine, number>>, cap: number): Machine {
   return {
     pose: { ...start },
-    regs: { a: regs.a ?? 0, b: regs.b ?? 0, c: regs.c ?? 0, X: start.x, Y: start.y, L: UNREAD, D: UNREAD, P: cap },
+    regs: { a: regs.a ?? 0, b: regs.b ?? 0, c: regs.c ?? 0, X: start.x, Y: start.y, H: start.dir, L: UNREAD, D: UNREAD, P: cap },
     pc: 0,
     stack: [],
     cycles: 0,
@@ -514,9 +515,11 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
     }
     case 'LFT':
       m.pose = { ...m.pose, dir: ((m.pose.dir + 3) % 4) as Dir };
+      m.regs.H = m.pose.dir;
       break;
     case 'RGT':
       m.pose = { ...m.pose, dir: ((m.pose.dir + 1) % 4) as Dir };
+      m.regs.H = m.pose.dir;
       break;
     case 'LOOK':
       m.regs.L = ahead(m.pose.dir);

@@ -53,7 +53,7 @@ import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import { insertLine, nudged, removeLine } from './roveredit.ts';
 import { drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
-import { opIcon, opName, regLabel, whyText } from './roveryard.ts';
+import { opIcon, opName, regLabel, regTip, whyText } from './roveryard.ts';
 import type { AppState } from './state.ts';
 
 const T = copy.marsRover.panel,
@@ -127,7 +127,9 @@ const HEADS_UP_MS = 20_000;
 /** The zoom the map flies to, to watch the rover (its landing reads well there). */
 const WATCH_ZOOM = 3;
 /** The rover's registers in the log's order (RoverLogEntry regs). */
-const LOG_REGS = ['a', 'b', 'c', 'L', 'D', 'P'] as const;
+const LOG_REGS = ['a', 'b', 'c', 'H', 'L', 'D', 'P'] as const;
+/** a log entry's register r (H from the way it faced; the rest kept in its regs, LOG_REGS without H) */
+const logReg = (e: RoverLogEntry, r: (typeof LOG_REGS)[number]): number => (r === 'H' ? e.dir : e.regs[LOG_REGS.filter((q) => q !== 'H').indexOf(r as never)]);
 
 export class MarsPanel {
   readonly root: HTMLElement;
@@ -495,7 +497,7 @@ export class MarsPanel {
                   'div',
                   'ry-row ry-regline',
                   ...regs.map((r) =>
-                    el('span', `ry-reg${(MINE as readonly string[]).includes(r) ? '' : ' ro'}`, el('b', '', regLabel(r)), String(l.regs[LOG_REGS.indexOf(r)])),
+                    regTip(el('span', `ry-reg${(MINE as readonly string[]).includes(r) ? '' : ' ro'}`, el('b', '', regLabel(r)), String(logReg(l, r))), r),
                   ),
                 ),
               ]
@@ -895,8 +897,9 @@ export class MarsPanel {
         const have = [...new Set(this.program.filter((p) => p.op === 'LABEL').map((p) => p.args[0]))];
         const opts = kind === 'label' && l.op !== 'LABEL' && have.length ? have : this.options(kind);
         if (!opts.includes(l.args[k])) opts.push(l.args[k]);
-        for (const o of opts) s.append(new Option(kind === 'label' ? `@${o}` : o, o));
+        for (const o of opts) s.append(kind === 'reg' ? regTip(new Option(o, o), o) : new Option(kind === 'label' ? `@${o}` : o, o));
         s.value = l.args[k];
+        if (kind === 'reg') regTip(s, s.value);
         s.onchange = () => {
           l.args[k] = s.value;
           this.edited();
