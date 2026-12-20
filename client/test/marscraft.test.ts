@@ -23,7 +23,11 @@ describe('the Mars craft', () => {
     }
   });
   it('has its aeroshell and cruise stage apart, each turned as the craft would be, the aeroshell ahead', () => {
-    for (const nose of [[1, 0, 0], [0, 1, 2], [-1, -1, -1]]) {
+    for (const nose of [
+      [1, 0, 0],
+      [0, 1, 2],
+      [-1, -1, -1],
+    ]) {
       const whole = marsCraftFrame(nose, CAM, 'coasting');
       expect(marsPartFrame(nose, CAM, 'aeroshell')).toEqual(whole);
       expect(marsPartFrame(nose, CAM, 'cruise')).toEqual({ col: whole.col, row: whole.row + 5 });

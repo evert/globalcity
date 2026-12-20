@@ -366,7 +366,7 @@ export class RoverYardPanel {
     this.pick = -1;
     this.tip.open = false;
     if (this.textMode) this.text.value = read.error >= 0 ? text : programText(this.program);
-    showTextError(this.text, this.textErr, this.textMode ? read.error : -1);
+    showTextError(this.text, this.textErr, this.textMode ? read : null);
     this.loadTest();
     this.save();
     this.fit();
@@ -570,7 +570,7 @@ export class RoverYardPanel {
           }),
         );
       const s = el('select', `ry-pick${kind === 'label' ? ' lab' : ''}`) as HTMLSelectElement;
-      const have = LABELS.filter((x) => this.program.some((p) => p.op === 'LABEL' && p.args[0] === x));
+      const have = [...new Set(this.program.filter((p) => p.op === 'LABEL').map((p) => p.args[0]))];
       const opts = kind === 'label' && l.op !== 'LABEL' && have.length ? have : this.options(kind);
       // (a number typed in the text that isn't in the list stays)
       if (!opts.includes(l.args[k])) opts.push(l.args[k]);
@@ -817,7 +817,7 @@ export class RoverYardPanel {
   }
   private readText(done: boolean): void {
     const r = parse(this.text.value, kitOf(this.level.id));
-    showTextError(this.text, this.textErr, r.error);
+    showTextError(this.text, this.textErr, r);
     if (r.error >= 0) return this.save();
     this.program = r.program;
     if (done) {

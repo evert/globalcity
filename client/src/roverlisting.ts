@@ -3,7 +3,7 @@
 // colour, its row a header ("While `a` > 0"), the lines in it indented behind a bar in that colour, and its End
 // closing it. A Call's arc is dashed, with a head at both ends: there and back. Comments are rows of muted text, never
 // read as words (their text is the player's own, shown as text only). Its edits (roveredit.ts) keep the blocks whole.
-import { MAX_NUMBER, blocks, copy, linePower, pieces, type Program } from '@globalcity/shared';
+import { MAX_NUMBER, SPEC, blocks, copy, linePower, pieces, type Op, type Parsed, type Program } from '@globalcity/shared';
 import { lineWords, opIcon, regLabel, rich } from './roveryard.ts';
 
 /** a row's height (px; style.css .ry-line) */
@@ -195,13 +195,18 @@ let fields = 0;
 
 /** Under a program's text: the line (counted as the text area shows them) of parse()'s `error`, the first piece that
  *  doesn't read (pieces(): split by newlines and ;, a comment one piece); nothing when it all reads. */
-export function showTextError(area: HTMLTextAreaElement, box: HTMLElement, error: number): void {
+export function showTextError(area: HTMLTextAreaElement, box: HTMLElement, read: Pick<Parsed, 'error' | 'why' | 'word'> | null): void {
+  const error = read?.error ?? -1;
   counters.get(area)?.();
   area.classList.toggle('error', error >= 0);
   box.classList.toggle('hidden', error < 0);
-  if (error < 0) return void area.parentElement?.querySelector('.ry-textnums .bad')?.classList.remove('bad');
+  if (!read || error < 0) return void area.parentElement?.querySelector('.ry-textnums .bad')?.classList.remove('bad');
   const line = (pieces(area.value)[error]?.row ?? area.value.split('\n').length - 1) + 1;
-  box.textContent = copy.roverYard.panel.textError(line);
+  const T = copy.roverYard.panel.textErrors,
+    w = read.word ?? '';
+  box.textContent = read.why
+    ? T[read.why](line, w, read.why === 'count' && Object.hasOwn(SPEC, w) ? SPEC[w as Op].args.length : 0)
+    : copy.roverYard.panel.textError(line);
   // (and its number marked, where the area has numbers)
   const nums = area.parentElement?.querySelector('.ry-textnums');
   nums?.querySelectorAll('.bad').forEach((n) => n.classList.remove('bad'));

@@ -880,7 +880,7 @@ export class MarsPanel {
             }),
           );
         const s = el('select', `ry-pick${kind === 'label' ? ' lab' : ''}`) as HTMLSelectElement;
-        const have = LABELS.filter((x) => this.program.some((p) => p.op === 'LABEL' && p.args[0] === x));
+        const have = [...new Set(this.program.filter((p) => p.op === 'LABEL').map((p) => p.args[0]))];
         const opts = kind === 'label' && l.op !== 'LABEL' && have.length ? have : this.options(kind);
         if (!opts.includes(l.args[k])) opts.push(l.args[k]);
         for (const o of opts) s.append(new Option(kind === 'label' ? `@${o}` : o, o));
@@ -981,7 +981,7 @@ export class MarsPanel {
   }
   private readText(done: boolean): void {
     const r = parse(this.text.value, this.kit);
-    showTextError(this.text, this.textErr, r.error);
+    showTextError(this.text, this.textErr, r);
     if (r.error >= 0) return;
     this.program = r.program as Line[];
     this.saveDraft();

@@ -89,6 +89,8 @@ export const roverYard = {
     // (in the text only: a jump to a label that Return comes back from, to the line after it)
     CALL: 'Call',
     RET: 'Return',
+    // (in the text only: the program ends there)
+    STOP: 'Stop',
     // (a comment line, "# text": in the text only, run as nothing; its name over its text when picked in the listing)
     NOTE: 'Comment',
   },
@@ -142,6 +144,18 @@ export const roverYard = {
     text: 'Text',
     // under the text of a program that doesn't read: the first line that doesn't
     textError: (line: number) => `Error on line ${line}`,
+    // ...and why it doesn't read (rovervm.ts parse): w the word it is about, n how many values the instruction takes
+    textErrors: {
+      long: (line: number) => `Too long at line ${line}`,
+      word: (line: number, w: string) => `Line ${line}: no instruction ${w}`,
+      kit: (line: number, w: string) => `Line ${line}: ${w} can't be used here`,
+      count: (line: number, w: string, n: number) =>
+        n === 0 ? `Line ${line}: nothing goes after ${w}` : `Line ${line}: ${w} takes ${n} value${n === 1 ? '' : 's'}`,
+      value: (line: number, w: string) => `Line ${line}: can't read ${w}`,
+      end: (line: number) => `Line ${line}: END without IF or WHILE`,
+      open: (line: number, w: string) => `Line ${line}: ${w} has no END`,
+      label: (line: number, w: string) => `Line ${line}: no label ${w}`,
+    },
     // Send is the Mars rover panel's (marsRover.panel.send), as is its status block's other words: a program sent
     // takes 5 s to reach the yard's rover, as one sent to Mars takes the light time. The leg out, over its countdown:
     toRover: 'Reaches the rover in',

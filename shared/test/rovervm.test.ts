@@ -335,9 +335,10 @@ describe('calls and comments', () => {
       'RET',
     ]);
     expect(parse(back).program).toEqual(program);
-    expect(parse('call @a; return').program).toEqual([
+    expect(parse('call @a; return; @a').program).toEqual([
       { op: 'CALL', args: ['A'] },
       { op: 'RET', args: [] },
+      { op: 'LABEL', args: ['A'] },
     ]);
     // (the pieces a text is read in, each with its row: a comment one, ; and all)
     expect(pieces('FWD; LFT # a; b\n\n# c; d\n;RGT').map((x) => [x.text, x.row])).toEqual([
@@ -389,13 +390,66 @@ describe('calls and comments', () => {
   it('halts a call too deep', () => {
     const { m } = run(parse('@A; INC a; CALL @A').program);
     expect([m.end, m.why, m.regs.a, m.stack?.length]).toEqual(['fail', 'stack', MAX_STACK + 1, MAX_STACK]);
-    expect(run(parse('CALL @C').program).m.why).toBe('label');
+    expect(run([{ op: 'CALL', args: ['C'] }]).m.why).toBe('label');
   });
 
   it('ends at a Return with nothing to return to, as at the end, for nothing', () => {
     const { m, lines } = run(parse('FWD; RET; FWD').program);
     expect([m.why, m.pose.x, lines]).toEqual(['end', 1, [0]]);
     expect(m.used).toBe(SPEC.FWD.power);
+  });
+
+  it('ends at a Stop, wherever it is, for nothing: functions can follow it', () => {
+    const { m, lines } = run(parse('CALL @A; STOP\n@A:\nFWD; RET\n@B:\nFWD; FWD').program);
+    expect([m.why, m.pose.x]).toEqual(['end', 1]);
+    expect(lines).toEqual([0, 3, 4]);
+    expect(m.used).toBe(2 * SPEC.JMP.power + SPEC.FWD.power);
+    // (inside a call too: the whole program ends)
+    expect(run(parse('CALL @A; FWD\n@A:\nSTOP').program).m.pose.x).toBe(0);
+    // (read as typed or in full, written back as STOP; it takes nothing)
+    expect(parse('halt; Exit; stop').program).toEqual([
+      { op: 'STOP', args: [] },
+      { op: 'STOP', args: [] },
+      { op: 'STOP', args: [] },
+    ]);
+    expect(programText(parse('FWD; STOP').program)).toBe('FWD\nSTOP');
+    expect(parse('STOP 3').error).toBe(0);
+    expect(TEXT_ONLY).toContain('STOP');
+  });
+
+  it('reads comparisons with no spaces round them', () => {
+    expect(parse('WHILE a<4\nFWD\nEND').program[0]).toEqual({ op: 'WHILE', args: ['a', '<', '4'] });
+    expect(parse('IF a!=-3\nFWD\nEND').program[0]).toEqual({ op: 'IF', args: ['a', '≠', '-3'] });
+    expect(parse('@A; JMPIF X>a @A').program[1]).toEqual({ op: 'JMPIF', args: ['X', '>', 'a', 'A'] });
+    expect(parse('IF b=c\nEND').error).toBe(-1);
+  });
+
+  it('says why a line does not read, and what about', () => {
+    const why = (t: string, kit?: ReturnType<typeof roverKit>) => {
+      const r = parse(t, kit);
+      return [r.error, r.why, r.word];
+    };
+    expect(why('FWD\nWHILE a < 4\nFWD')).toEqual([1, 'open', 'WHILE']);
+    expect(why('FWD\nEND')).toEqual([1, 'end', 'END']);
+    expect(why('JUMPY')).toEqual([0, 'word', 'JUMPY']);
+    expect(why('FWD 3')).toEqual([0, 'count', 'FWD']);
+    expect(why('SET a lots')).toEqual([0, 'value', 'lots']);
+    expect(why('LOOK', roverKit([]))).toEqual([0, 'kit', 'LOOK']);
+    expect(parse('FWD').why).toBeUndefined();
+  });
+
+  it('reads labels with names of their own, matched as first written, and refuses a jump to none', () => {
+    const { program, error } = parse('CALL @findIce; STOP\n@FindIce:\nDRL; RET');
+    expect(error).toBe(-1);
+    expect(program[0]).toEqual({ op: 'CALL', args: ['FindIce'] });
+    expect(program[2]).toEqual({ op: 'LABEL', args: ['FindIce'] });
+    expect(programText(program)).toContain('@FindIce:');
+    expect(parse('@go_on; FWD; JMP @GO_ON').program[2].args).toEqual(['go_on']);
+    const r = parse('FWD; JMP @nowhere; @there');
+    expect([r.error, r.why, r.word]).toEqual([1, 'label', '@nowhere']);
+    // (one word, a letter first, 16 at most)
+    expect(parse('@2go').error).toBe(0);
+    expect(parse(`@${'a'.repeat(17)}`).error).toBe(0);
   });
 
   it('costs nothing for comments, and a Jump for a Call or Return', () => {
