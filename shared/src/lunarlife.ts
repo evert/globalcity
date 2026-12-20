@@ -25,7 +25,7 @@ import {
   type TankHolds,
 } from './lunar.ts';
 import { moveDust } from './lunardust.ts';
-import { DOSE_HEAL, DOSE_IN, DOSE_LIMIT, DOSE_MAX, DOSE_OUT, STORM_INSIDE, STORM_OUTSIDE, STORM_WORK_DEFAULT } from './flares.ts';
+import { DOSE_HEAL, DOSE_IN, DOSE_LIMIT, DOSE_MAX, DOSE_OUT, NIGHT_DOSE, STORM_INSIDE, STORM_OUTSIDE, STORM_WORK_DEFAULT } from './flares.ts';
 import { lunarSurface } from './sun.ts';
 
 /** One step: ten minutes. */
@@ -168,17 +168,17 @@ export function doseFor(dose: readonly number[] | undefined, crew: number): numb
 }
 
 /**
- * A step of `h` hours in a storm with `out` crew outside and `inside` in a work module or a lander: the dose, given to
- * the crew with the least first (the outside work rotates; the grounded last, as they don't work), then (storm or not)
- * everyone not grounded heals a little. In place.
+ * A step of `h` hours in a storm with `out` crew outside and `inside` in a work module or a lander: the dose (times
+ * `factor`: NIGHT_DOSE by lunar night), given to the crew with the least first (the outside work rotates; the grounded last,
+ * as they don't work), then (storm or not) everyone not grounded heals a little. In place.
  */
-export function stepDose(dose: number[], out: number, inside: number, h: number): void {
+export function stepDose(dose: number[], out: number, inside: number, h: number, factor = 1): void {
   if (out + inside > 0) {
     const over = (i: number) => (dose[i] >= DOSE_LIMIT ? 1 : 0);
     const order = dose.map((_, i) => i).sort((a, b) => over(a) - over(b) || dose[a] - dose[b] || a - b);
     order.forEach((i, k) => {
       const rate = k < out ? DOSE_OUT : k < out + inside ? DOSE_IN : 0;
-      if (rate) dose[i] = Math.min(DOSE_MAX, dose[i] + rate * h);
+      if (rate) dose[i] = Math.min(DOSE_MAX, dose[i] + rate * factor * h);
     });
   }
   for (let i = 0; i < dose.length; i++) if (dose[i] < DOSE_LIMIT && dose[i] > 0) dose[i] = Math.max(0, dose[i] - (DOSE_HEAL * h) / 24);
@@ -654,7 +654,9 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
       arrays.forEach((i, k) => (modules[i].dust = dust[k]));
     }
     if (dose.length) {
-      stepDose(dose, r.f.outside, r.f.inside, STEP_H);
+      // (by lunar night, at the base's own sun, less)
+      const exposed = r.f.outside + r.f.inside > 0;
+      stepDose(dose, r.f.outside, r.f.inside, STEP_H, exposed && !sunAt(now, t) ? NIGHT_DOSE : 1);
       if (grounded === null && groundedOf(dose) > wasGrounded) grounded = t;
     }
     if (r.inLander > 0) lander ??= t;

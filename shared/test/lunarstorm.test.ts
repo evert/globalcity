@@ -10,6 +10,7 @@ import {
   groundedOf,
   lifeFlows,
   LIFE_STEP_MS,
+  NIGHT_DOSE,
   newLifeModule,
   nextSunChange,
   NO_STOCKS,
@@ -67,6 +68,30 @@ describe('the dose', () => {
 });
 
 describe('a base in a storm', () => {
+  it('takes NIGHT_DOSE of it by lunar night, hour by hour at its own sun: a storm across sunset mixes', () => {
+    const sunset = nextSunChange(0, 0, SUNRISE).at;
+    const night = sunset + 2 * DAY;
+    /** the dose a 6-hour storm from `t0` leaves, all told, and what it would be at the rates of the flows then */
+    const run = (t0: number) => advanceLife(base(6, { storms: [[t0, t0 + 6 * H]] }), FULL, t0, t0 + 6 * H).dose.reduce((t, d) => t + d, 0);
+    const rate = (sunUp: boolean) => {
+      const f = lifeFlows(base(6), FULL, sunUp, true);
+      return f.outside * DOSE_OUT + f.inside * DOSE_IN;
+    };
+    const healed = (6 * DOSE_HEAL * 6) / 24;
+    expect(rate(false), 'some crew still at work by night').toBeGreaterThan(0);
+    const d = run(day),
+      n = run(night);
+    expect(d).toBeGreaterThan(6 * rate(true) - healed - 1e-9);
+    expect(n).toBeLessThanOrEqual(6 * rate(false) * NIGHT_DOSE + 1e-9);
+    expect(n).toBeGreaterThanOrEqual(6 * rate(false) * NIGHT_DOSE - healed);
+    // across sunset: three hours of day, three of night (to a step)
+    const x = run(sunset - 3 * H);
+    const step = LIFE_STEP_MS / H;
+    const mixed = 3 * rate(true) + 3 * rate(false) * NIGHT_DOSE;
+    expect(x).toBeLessThan(mixed + step * rate(true));
+    expect(x).toBeGreaterThan(mixed - step * rate(true) - healed);
+  });
+
   it('has no storm outside its times', () => {
     expect(stormOn({ storms: [storm] }, storm[0] - 1)).toBe(false);
     expect(stormOn({ storms: [storm] }, storm[0])).toBe(true);
