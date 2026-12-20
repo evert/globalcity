@@ -136,6 +136,12 @@ async function devCall(msg: object): Promise<{ ok: boolean; error?: string } & R
 
 /** The Moon's clock jumps `hours` ahead (devMoon): Moon base life, and landers' times; with `fill`, every base's
  *  stocks are filled to what it can hold first. */
+/** A solar flare (devFlare): aimed at the Earth, `half` degrees each side, on the Moon's clock (moonSkip moves it). */
+export async function moonFlare(half = 30, ago = 0): Promise<void> {
+  const r = await devCall({ t: 'devFlare', aim: 'earth', half, ago, moon: true });
+  if (!r.ok) throw new Error('devFlare failed');
+}
+
 export async function moonSkip(hours: number, fill = false): Promise<void> {
   const r = await devCall({ t: 'devMoon', hours, fill });
   if (!r.ok) throw new Error('devMoon: no Moon bases on this server');

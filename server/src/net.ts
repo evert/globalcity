@@ -74,6 +74,7 @@ import {
   type Manifest,
   isFuelCellMode,
   isTankHolds,
+  isStormSwitch,
   type MissionKind,
   type SpaceProgram,
   MISSION_KINDS,
@@ -857,13 +858,16 @@ export class Net {
     }
     if (m.t === 'devFlare') {
       // {t:'devFlare', aim?: 'earth'|'mars'|'none', half?, ago?}: a solar flare now (or `ago` minutes back), aimed at a
-      // world (or away from both; absent: anywhere), `half` degrees each side; answered {t:'devFlare', ok, flare}
+      // world (or away from both; absent: anywhere), `half` degrees each side; `moon`: on the Moon's clock (devMoon
+      // skips it ahead: tests); answered {t:'devFlare', ok, flare}
       const aim = m.aim === 'earth' || m.aim === 'mars' || m.aim === 'none' ? m.aim : null;
       const half = isNum(m.half) && m.half > 0 && m.half <= 180 ? m.half : undefined;
       const ago = isNum(m.ago) && m.ago > 0 ? m.ago * 60_000 : 0;
-      const flare = this.game.flares.devFire(Date.now(), aim, half, ago);
+      const now = m.moon === true && this.moonBases ? this.moonBases.now() : Date.now();
+      const flare = this.game.flares.devFire(now, aim, half, ago);
       this.game.flares.tick();
       this.flaresChanged();
+      this.moonBases?.flaresChanged();
       this.sendRaw(client, { t: 'devFlare', ok: true, flare });
       return true;
     }
@@ -1784,7 +1788,10 @@ export class Net {
       const why = mb.landHere(p, msg.cx, msg.cy);
       if (why) this.toast(client, why, 'error');
     } else if (msg.t === 'moonSwitch') {
-      const why = msg.holds !== undefined ? mb.setTank(p, msg.x, msg.y, msg.holds) : mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers, msg.mode);
+      const why =
+        msg.holds !== undefined
+          ? mb.setTank(p, msg.x, msg.y, msg.holds)
+          : mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers, msg.mode, undefined, msg.storm);
       if (why) this.toast(client, why, 'error'); // (as a refused landing or flight home)
     } else if (msg.t === 'moonSendHome') {
       const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined);
@@ -2194,6 +2201,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
             ...(isInt(m.workers) ? { workers: m.workers } : {}),
             ...(isFuelCellMode(m.mode) ? { mode: m.mode } : {}),
             ...(isTankHolds(m.holds) ? { holds: m.holds } : {}),
+            ...(isStormSwitch(m.storm) ? { storm: m.storm } : {}),
           }
         : null;
     case 'moonSendHome':

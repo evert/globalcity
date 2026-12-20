@@ -140,6 +140,16 @@ import {
   type Resource,
   type TankHolds,
   type ToolId,
+  type FlareInfo,
+  type StormSwitch,
+  DOSE_LIMIT,
+  doseFor,
+  groundedOf,
+  hasStormSwitch,
+  isStormSwitch,
+  shelters,
+  stormOn,
+  stormsOn,
   copy,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
@@ -226,7 +236,7 @@ interface BaseRec {
   homeward?: HomeRec[];
   /** the placed modules' switches (by the module's key, padKey); absent: on, with its kind's night setting. A solar
    *  array's: its dust (lunardust.ts; absent: clean, as all in saves from before dust) */
-  switches: Record<string, { on: boolean; night: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds; dust?: number }>;
+  switches: Record<string, { on: boolean; night: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds; dust?: number; storm?: StormSwitch }>;
   /** the solar array its crew is cleaning (its key) */
   cleaning?: string;
   /** the dust on the solar arrays in its stock, all told: one taken up is no cleaner when it's placed again */
@@ -253,6 +263,11 @@ interface BaseRec {
   /** when a lander last brought it supplies (food, water, oxygen or hydrogen), ms epoch; absent: none since this was
    *  kept (Dec 18), unless the save's resupplied.json gave it */
   suppliedAt?: number;
+  /** each crew member's dose from solar storms, mSv (lunarlife.ts doseFor: as many as the crew); absent: all 0 */
+  dose?: number[];
+  /** the start of the last solar storm its mayor was told is coming, and was told crew got grounded in */
+  stormTold?: number;
+  groundTold?: number;
 }
 
 /** What the bases tell the rest of the server. */
@@ -325,6 +340,8 @@ export class MoonBases {
   /** the other missions (launches.ts): a city's crewed orbit opens its base */
   launches: Launches | null = null;
   hooks: MoonBaseHooks = { changed: () => {}, changedFor: () => {}, toast: () => {}, science: () => {} };
+  /** the solar flares that have flashed (flares.ts): the Earth's storms are the Moon's */
+  flares: () => readonly FlareInfo[] = () => [];
   /** capsules down at sea (crews home from orbit and from the Moon) */
   readonly splashes = new Splashdowns();
   /** the Moon's clock runs this far ahead of the real one (devMoon: tests skip hours of life) */
@@ -609,9 +626,12 @@ export class MoonBases {
       ...(p.id === 'solar' ? mines(p) : {}),
     }));
     const cleaning = b.cleaning === undefined ? -1 : placed.findIndex((p) => p.key === b.cleaning);
+    const storms = stormsOn(this.flares(), 'earth');
     return {
       ...{ lat, lon, crew: b.crew, seats: b.landers.length * LANDER_SEATS, modules, keys: placed.map((p) => p.key) },
       ...(cleaning >= 0 ? { cleaning } : {}),
+      ...(storms.length ? { storms } : {}),
+      ...(b.dose?.length ? { dose: doseFor(b.dose, b.crew) } : {}),
     };
   }
   /** Each placed module's power grid (lunarlife.ts LifeModule.grid): modules share one when they touch, or when power
@@ -663,7 +683,8 @@ export class MoonBases {
   /** How the base runs now: its power, and who lives in the habitats and who in the landers. */
   private flowsNow(b: BaseRec, now: number): { lb: LifeBase & { keys: string[] }; f: LifeFlows } {
     const lb = this.lifeBase(b);
-    return { lb, f: lifeFlows(lb, b.stocks, lunarSurface(lb.lat, lb.lon, gridFloor(Math.max(now, b.lifeAt))).sunUp) };
+    const t = gridFloor(Math.max(now, b.lifeAt));
+    return { lb, f: lifeFlows(lb, b.stocks, lunarSurface(lb.lat, lb.lon, t).sunUp, stormOn(lb, t)) };
   }
   /** The crew there and on their way. */
   private crewToCome(b: BaseRec): number {
@@ -677,7 +698,8 @@ export class MoonBases {
    *  landed), and the room the habitats with power have for them, with the work as `lb` gives it (by night a fuel cell
    *  plant needs its worker to power the habitats), at `now` (no earlier than its life). */
   private workforce(b: BaseRec, lb = this.lifeBase(b), now = b.lifeAt): { crew: number; room: number } {
-    const crew = b.crew;
+    // (the grounded don't work)
+    const crew = b.crew - groundedOf(lb.dose);
     if (crew <= 0) return { crew, room: 0 };
     const sunUp = lunarSurface(lb.lat, lb.lon, gridFloor(Math.max(now, b.lifeAt))).sunUp;
     return { crew, room: lifeFlows({ ...lb, crew }, b.stocks, sunUp).room };
@@ -1051,6 +1073,7 @@ export class MoonBases {
     b.landers.push({ pad: m.landPad ?? null, ...(m.n ? { n: m.n } : {}) });
     const crew = m.crew ?? 0;
     b.crew += crew;
+    this.crewChanged(b);
     const manifest = m.manifest ?? {};
     for (const s of SUPPLY_IDS) b.stocks[s] += supplyKg(s, manifest[s] ?? 0);
     // (fuel cell charge, by the tonne: hydrogen and 8 times as much oxygen. Not packed since Dec 16: this can go once
@@ -1240,6 +1263,9 @@ export class MoonBases {
     this.firstHelium3(b);
     b.stocks = r.stocks;
     b.lifeAt = r.at;
+    this.setDose(b, r.dose);
+    // (crew over the dose limit: their work stops, and their mayor hears once a storm)
+    if (r.grounded !== null) this.grounded(b, lb, r.grounded);
     lb.modules.forEach((m, i) => m.id === 'solar' && this.setDust(b, lb.keys[i], r.dust[i]));
     if (r.cleaning === undefined) delete b.cleaning;
     else b.cleaning = lb.keys[r.cleaning];
@@ -1257,6 +1283,56 @@ export class MoonBases {
     if (this.changedNow(b, now)) this.hooks.changed();
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
+  }
+
+  // ---- solar storms (flares.ts, docs/solar-storms.md) ----
+
+  /** The crew came or went: their doses, as many as the crew (those who left took the most with them, the grounded
+   *  first; those who came start at 0). */
+  private crewChanged(b: BaseRec): void {
+    this.setDose(b, doseFor(b.dose, b.crew));
+  }
+  /** Kept only while some of the crew has a dose. */
+  private setDose(b: BaseRec, dose: number[]): void {
+    if (dose.some((d) => d > 0)) b.dose = dose.map((d) => Math.round(d * 1000) / 1000);
+    else delete b.dose;
+  }
+  /** Crew went over DOSE_LIMIT at step `at` of a life run from `lb`: their work stops, and their mayor hears, once in a
+   *  storm. */
+  private grounded(b: BaseRec, lb: LifeBase, at: number): void {
+    const freed = this.fitWorkers(b);
+    const n = groundedOf(b.dose);
+    log(`Moon base ${b.cityName}: ${n} crew over ${DOSE_LIMIT} mSv${freed ? `, ${freed} jobs freed` : ''}`);
+    const storm = lb.storms?.find(([s, e]) => s <= at && at < e);
+    const told = storm ? storm[0] : at;
+    if (b.groundTold === told) return;
+    b.groundTold = told;
+    this.tell(b, copy.moonEvents.storm.overLimit(n, DOSE_LIMIT), { title: copy.moonEvents.storm.title, flight: `storm-${b.id}`, url: MOON_PAGE });
+  }
+  /** The flares changed (one flashed): the mayors whose crew would be out in a storm coming to the Moon hear of it,
+   *  once a storm. A base whose outside work shelters (or has none then) hears nothing. */
+  flaresChanged(now = this.now()): void {
+    const coming = stormsOn(this.flares(), 'earth').filter(([s]) => s > now);
+    if (!coming.length) return;
+    let told = false;
+    for (const b of this.bases.values()) {
+      if (!b.ownerId || b.cx === null || b.crew <= 0 || b.emergency) continue;
+      for (const [start] of coming) {
+        if ((b.stormTold ?? 0) >= start) continue;
+        this.live(b, now);
+        const lb = this.lifeBase(b);
+        const out = lifeFlows(lb, b.stocks, lunarSurface(lb.lat, lb.lon, gridFloor(start)).sunUp, true).outside;
+        if (out <= 0) continue;
+        b.stormTold = start;
+        told = true;
+        this.tell(b, copy.moonEvents.storm.stormIn(Math.max(1, Math.round((start - now) / HOUR_MS))), {
+          title: copy.moonEvents.storm.title,
+          flight: `storm-${b.id}`,
+          url: MOON_PAGE,
+        });
+      }
+    }
+    if (told) this.save();
   }
 
   // ---- dust on the solar arrays (lunardust.ts) ----
@@ -1281,7 +1357,7 @@ export class MoonBases {
     if (!dust.some((d) => d >= DUST_SEEN)) return {};
     const looks = arrays.flatMap((p, i): [number, number, DustLook][] => (dustLook(dust[i]) ? [[p.x, p.y, dustLook(dust[i])]] : []));
     const at =
-      !b.emergency && this.flowsNow(b, b.lifeAt).f.idle > 0
+      !b.emergency && this.flowsNow(b, b.lifeAt).f.cleaners > 0
         ? arrays[
             toClean(
               dust,
@@ -1293,7 +1369,7 @@ export class MoonBases {
   }
   /** What everyone sees of its modules at work: those that need power or crew and stand still now, as its panel has
    *  them (life), each its top-left tile. Kept till the bases are saved or its life steps on; `fresh`: worked out anew. */
-  private stoppedSeen(b: BaseRec, now = this.now(), fresh = false): Pick<MoonBaseInfo, 'stopped'> {
+  private stoppedSeen(b: BaseRec, now = this.now(), fresh = false): Pick<MoonBaseInfo, 'stopped' | 'shelter'> {
     if (b.cx === null) return {};
     const at = `${this.saves}|${gridFloor(Math.max(now, b.lifeAt))}`,
       was = this.stoppedKept.get(b.id);
@@ -1306,11 +1382,19 @@ export class MoonBases {
       const [x, y] = lb.keys[i].split(',').map(Number);
       return [[x, y]];
     });
-    const seen = stopped.length ? { stopped } : {};
+    // (the modules whose crew walk to a habitat in a storm: set to shelter, and at work but for the storm)
+    const sheltering = b.crew > 0 && !b.emergency ? lb.modules.flatMap((m, i) => (shelters(m) && m.workers > 0 ? [i] : [])) : [];
+    const g = sheltering.length && f.storm ? lifeFlows(lb, b.stocks, f.sunUp, false) : f;
+    const shelter = sheltering.flatMap((i): [number, number, number][] => {
+      if (!g.running.includes(i) || !g.workers[i]) return [];
+      const [x, y] = lb.keys[i].split(',').map(Number);
+      return [[x, y, g.workers[i]]];
+    });
+    const seen = { ...(stopped.length ? { stopped } : {}), ...(shelter.length ? { shelter } : {}) };
     this.stoppedKept.set(b.id, { at, seen });
     return seen;
   }
-  private readonly stoppedKept = new Map<string, { at: string; seen: Pick<MoonBaseInfo, 'stopped'> }>();
+  private readonly stoppedKept = new Map<string, { at: string; seen: Pick<MoonBaseInfo, 'stopped' | 'shelter'> }>();
   /** Whether what everyone sees of the base moving by itself changed since last asked: its rover (roverNow), the dust on
    *  its arrays, who cleans them, which modules stand still. */
   private changedNow(b: BaseRec, now: number): boolean {
@@ -1487,6 +1571,7 @@ export class MoonBases {
       this.leave(b, b.landers[0], crew, now);
       b.crew -= crew;
     }
+    this.crewChanged(b);
     this.fitWorkers(b);
   }
   /** Parked lander `l` lifts off for the Earth with `crew` aboard, and flies home (a bare one: the lander module at
@@ -1551,6 +1636,7 @@ export class MoonBases {
     const n = b.crew;
     b.lost += n;
     b.crew = 0;
+    this.crewChanged(b);
     this.fitWorkers(b);
     b.emergency = null;
     this.changedNow(b, this.now());
@@ -1568,7 +1654,17 @@ export class MoonBases {
 
   /** p switches their base's module at (x, y) on or off, sets whether it runs at night, its workers, or (a fuel cell
    *  plant) its mode. Returns why not, or null. */
-  setSwitch(p: PlayerRecord, x: number, y: number, on?: boolean, night?: boolean, workers?: number, mode?: FuelCellMode, now = this.now()): string | null {
+  setSwitch(
+    p: PlayerRecord,
+    x: number,
+    y: number,
+    on?: boolean,
+    night?: boolean,
+    workers?: number,
+    mode?: FuelCellMode,
+    now = this.now(),
+    storm?: StormSwitch,
+  ): string | null {
     const b = this.baseOf(p.id);
     const mod = b && this.placed(b).find((m) => m.x === x && m.y === y);
     if (!b || !mod) return copy.moonEvents.switch.noModuleYourBaseThere;
@@ -1582,6 +1678,7 @@ export class MoonBases {
       if (mod.id !== 'fuelcell') return copy.moonEvents.switch.hasNoModes(name);
       if (!isFuelCellMode(mode)) return copy.moonEvents.switch.fuelCellPlantsModeAuto;
     }
+    if (storm !== undefined && (!hasStormSwitch(mod.id) || !isStormSwitch(storm))) return copy.moonEvents.storm.stormSwitchOnly(name);
     this.live(b, now);
     if (mod.id === 'habitat') {
       night = undefined; // (just on or off)
@@ -1605,6 +1702,7 @@ export class MoonBases {
       ...(cur.mode !== 'auto' ? { mode: cur.mode } : {}),
       ...(sw?.holds ? { holds: sw.holds } : {}),
       ...(sw?.dust ? { dust: sw.dust } : {}),
+      ...((storm ?? sw?.storm) ? { storm: storm ?? sw?.storm } : {}),
     };
     // (a fuel cell plant's worker taken off, or its mode, can take the habitats' power by night; a habitat off, its room)
     this.fitHoused(b, now);
@@ -1667,6 +1765,7 @@ export class MoonBases {
     if (crew < must) return copy.moonEvents.sendHome.crewLiveInLanderS(inLander, b.landers.length, must);
     this.leave(b, l, crew, now, at);
     b.crew -= crew;
+    this.crewChanged(b);
     this.fitWorkers(b);
     this.changedNow(b, now);
     log(`Moon base ${b.cityName}: a lander went home with ${crew} crew`);
@@ -1928,6 +2027,7 @@ export class MoonBases {
     }
     if (b.crew > 0) log(`Moon base ${b.cityName}: its city is gone; ${b.crew} crew flown home`);
     b.crew = 0;
+    this.crewChanged(b);
     this.fitWorkers(b);
     b.emergency = null;
     this.flights.dropWhere((f) => f.base === b.id && !f.home);
@@ -2041,7 +2141,9 @@ export class MoonBases {
                 ? 'unstaffed'
                 : f.dry.includes(i)
                   ? 'dry'
-                  : 'off';
+                  : f.storm && shelters(lb.modules[i]) && lb.modules[i].on && (f.sunUp || lb.modules[i].night)
+                    ? 'storm'
+                    : 'off';
     const pads = lb.modules.filter((m) => m.id === 'pad').length;
     const home = habitatCrew(lb, f);
     const room = lb.modules.filter((m, i) => m.id === 'habitat' && m.on && state(i) !== 'dark' && state(i) !== 'shed').length * HABITAT_ROOM;
@@ -2049,10 +2151,13 @@ export class MoonBases {
     const jobs = lb.modules.reduce((n, m) => n + m.workers, 0);
     const force = this.workforce(b, lb, now);
     const free = Math.max(0, Math.min(force.crew, force.room) - jobs);
+    const dose = doseFor(b.dose, b.crew);
     return {
       crew: b.crew,
-      // (those given no work: crew given work in a mine short of its shift wait there)
-      idle: Math.max(0, housed - jobs),
+      // (those given no work: crew given work in a mine short of its shift wait there. The grounded don't work)
+      idle: Math.max(0, Math.min(housed, b.crew - f.grounded) - jobs),
+      dose: dose.map((d) => Math.round(d)),
+      grounded: f.grounded,
       free,
       // (the habitats that work: one that's off or has no power houses no one)
       room,
@@ -2085,6 +2190,7 @@ export class MoonBases {
         if (m.id === 'habitat') info.crew = home[i];
         if (m.id === 'fuelcell') info.mode = m.mode ?? 'auto';
         if (m.id === 'tank') info.holds = m.holds ?? 'water';
+        if (hasStormSwitch(m.id)) info.storm = shelters(m) ? 'shelter' : 'work';
         if (m.contents) info.contents = m.contents;
         if (m.rich) info.rich = true;
         if ((m.dust ?? 0) >= DUST_SEEN) info.dust = Math.round(m.dust! * 1000) / 1000;

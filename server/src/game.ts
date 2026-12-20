@@ -120,6 +120,7 @@ export class Game {
     moonReset({ saveDir, earth, moon, notify });
     const flights = (this.flights = new SpaceFlights(path.join(saveDir, 'flights.json')));
     const bases = (this.moonBases = new MoonBases(path.join(saveDir, 'moonbases.json'), earth, moon, Math.random, flights));
+    bases.flares = () => this.flares.flashed(bases.now()); // (the Earth's solar storms are the Moon's)
     moon?.persist.flush(); // (modules it grew or took up, moonbases.ts growOldModules: saved with the bases' stock)
     const hooks: MoonBaseHooks = {
       changed: () => net.moonBasesChanged(),
@@ -216,7 +217,10 @@ export class Game {
     this.moonBases?.tick();
     this.launches?.tick();
     if (this.venus?.tick()) this.watchVenus();
-    if (this.flares.tick()) this.net.flaresChanged();
+    if (this.flares.tick()) {
+      this.net.flaresChanged();
+      this.moonBases?.flaresChanged();
+    }
   }
 
   /** A new month: the water freezes or thaws, and the map, the ship routes and the watched chunks follow. */

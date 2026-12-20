@@ -104,3 +104,28 @@ export function eclipticDir(lon: number, lat = 0): [number, number, number] {
   const c = Math.cos(lat * RAD);
   return eclToSky([c * Math.cos(lon * RAD), c * Math.sin(lon * RAD), Math.sin(lat * RAD)]);
 }
+
+/** Every storm on `world` among `flares`: its start and end, ms epoch. */
+export const stormsOn = (flares: readonly FlareInfo[], world: FlareWorld): [number, number][] =>
+  flares.flatMap((f) => f.hits.filter((h) => h.world === world).map((h): [number, number] => [h.start, h.end]));
+
+// ---- the dose a Moon base's crew takes in a storm (lunarlife.ts). Working answers (docs/solar-storms.md), not yet
+// confirmed by the user: all here, to tune ----
+
+/** mSv an hour outside: at a mine, driving the rover. */
+export const DOSE_OUT = 50;
+/** mSv an hour inside a work module (a lab, a hydroponics bay, the fuel cell plant) or a parked lander. A running
+ *  habitat: none. */
+export const DOSE_IN = 10;
+/** Over this (mSv) a crew member is grounded: no work, no cleaning, till a lander takes them home. */
+export const DOSE_LIMIT = 600;
+/** mSv a day a crew member's dose falls (not while grounded). */
+export const DOSE_HEAL = 10;
+/** A dose is kept no higher than this, mSv. */
+export const DOSE_MAX = 1000;
+/** The modules whose crew are outside (DOSE_OUT): these have the storm switch (work on, or shelter in a habitat). */
+export const STORM_OUTSIDE = ['icemine', 'he3mine', 'garage'] as const;
+/** The work modules whose crew are inside (DOSE_IN), with no switch. */
+export const STORM_INSIDE = ['lab', 'hydroponics', 'fuelcell'] as const;
+/** By default an outside module works on through a storm (false: its crew shelter). */
+export const STORM_WORK_DEFAULT = true;
