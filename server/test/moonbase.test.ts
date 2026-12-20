@@ -365,31 +365,27 @@ describe('a Moon base', () => {
     await waitFor(() => (a.stats!.science ?? 0) > sci, 'the lab’s science');
   });
 
-  it('in a solar storm, the crew at work take a dose; an outside module can shelter instead', async () => {
+  it('in a solar storm, the crew at work take a dose; without a solar watch probe there is no storm switch', async () => {
     const mods = (await mine(m)).base!.life!.modules;
     const ice = mods.find((x) => x.id === 'icemine')!,
       lab = mods.find((x) => x.id === 'lab')!;
-    expect(ice.storm, 'works through storms to begin with').toBe('work');
+    expect(ice.storm, 'no probe: no switch').toBeUndefined();
     expect(lab.storm, 'an inside module: no switch').toBeUndefined();
-    const n = m.toasts.length;
+    let n = m.toasts.length;
     m.send({ t: 'moonSwitch', x: lab.x, y: lab.y, storm: 'shelter' });
     await m.toastAfter(n, /has no storm setting/);
+    n = m.toasts.length;
     m.send({ t: 'moonSwitch', x: ice.x, y: ice.y, storm: 'shelter' });
-    await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'icemine')?.storm === 'shelter' || null, 'the ice mine shelters');
+    await m.toastAfter(n, /has no storm setting/);
     expect((await mine(m)).base!.life!.dose).toEqual([0, 0, 0, 0]);
     // a flare at the Earth: the storm comes 3 hours on, here on the Moon's clock; two hours of it
     await moonFlare();
     await moonSkip(5);
     const life = (await mine(m)).base!.life!;
     expect(life.dose).toHaveLength(4);
-    // (the fuel cell plant always runs, its worker inside: a dose, but little)
     expect(life.dose!.reduce((t, d) => t + d, 0)).toBeGreaterThan(0);
-    expect(Math.max(...life.dose!)).toBeLessThan(100);
     expect(life.grounded).toBe(0);
-    const mine2 = life.modules.find((x) => x.id === 'icemine')!;
-    if (life.sunUp) expect(mine2.state, 'the ice mine stands still, its crew sheltering').toBe('storm');
-    m.send({ t: 'moonSwitch', x: ice.x, y: ice.y, storm: 'work' });
-    await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'icemine')?.storm === 'work' || null, 'back to work in storms');
+    expect(life.modules.find((x) => x.id === 'icemine')!.state, 'the ice mine works on through it').not.toBe('storm');
   });
 
   it('tells of a storm half an hour ahead, or at its flare with a solar watch probe, and how long it lasts as it comes; the Earth’s mayors as a disaster', async () => {
@@ -422,6 +418,21 @@ describe('a Moon base', () => {
     n = m.toasts.length;
     await moonFlare();
     await m.toastAfter(n, /Solar storm at your Moon base in 3 h$/, 10_000);
+  });
+
+  it('with a solar watch probe, an outside module can shelter in a storm instead', async () => {
+    // (the probe is in place since the test before)
+    await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'icemine')?.storm === 'work' || null, 'the switch, working');
+    const ice = (await mine(m)).base!.life!.modules.find((x) => x.id === 'icemine')!;
+    m.send({ t: 'moonSwitch', x: ice.x, y: ice.y, storm: 'shelter' });
+    await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'icemine')?.storm === 'shelter' || null, 'the ice mine shelters');
+    await moonFlare(30, 175);
+    await moonSkip(0.2);
+    const life = (await mine(m)).base!.life!;
+    const mine2 = life.modules.find((x) => x.id === 'icemine')!;
+    if (life.sunUp) expect(mine2.state, 'the ice mine stands still, its crew sheltering').toBe('storm');
+    m.send({ t: 'moonSwitch', x: ice.x, y: ice.y, storm: 'work' });
+    await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'icemine')?.storm === 'work' || null, 'back to work in storms');
   });
 
   it('takes up the cable a habitat’s power runs through: the habitat just has no power, and no one is hurt', async () => {

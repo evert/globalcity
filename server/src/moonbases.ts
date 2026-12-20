@@ -636,6 +636,9 @@ export class MoonBases {
       ...(rich(p) ? { rich: true } : {}),
       ...(p.id === 'solar' ? mines(p) : {}),
     }));
+    // (the storm switch is there only with the city's solar watch probe in place: without, they work through a storm;
+    // a setting from before is kept, for when it comes)
+    if (!this.stormSwitches(b)) for (const m of modules) delete m.storm;
     const cleaning = b.cleaning === undefined ? -1 : placed.findIndex((p) => p.key === b.cleaning);
     const storms = stormsOn(this.flares(), 'earth');
     return {
@@ -1362,6 +1365,10 @@ export class MoonBases {
     }
     if (told) this.save();
   }
+  /** Has base `b` the storm switches: its city's solar watch probe is in place (sunwatch.ts)? */
+  private stormSwitches(b: BaseRec): boolean {
+    return !!b.ownerId && this.watching(b.ownerId);
+  }
   /** Would base `b`'s crew take an outside dose in a storm from `start` (its outside work not sheltering then)? */
   private outsideIn(b: BaseRec, now: number, start: number): boolean {
     this.live(b, now);
@@ -1712,7 +1719,7 @@ export class MoonBases {
       if (mod.id !== 'fuelcell') return copy.moonEvents.switch.hasNoModes(name);
       if (!isFuelCellMode(mode)) return copy.moonEvents.switch.fuelCellPlantsModeAuto;
     }
-    if (storm !== undefined && (!hasStormSwitch(mod.id) || !isStormSwitch(storm))) return copy.moonEvents.storm.stormSwitchOnly(name);
+    if (storm !== undefined && (!hasStormSwitch(mod.id) || !isStormSwitch(storm) || !this.stormSwitches(b))) return copy.moonEvents.storm.stormSwitchOnly(name);
     this.live(b, now);
     if (mod.id === 'habitat') {
       night = undefined; // (just on or off)
@@ -2224,7 +2231,7 @@ export class MoonBases {
         if (m.id === 'habitat') info.crew = home[i];
         if (m.id === 'fuelcell') info.mode = m.mode ?? 'auto';
         if (m.id === 'tank') info.holds = m.holds ?? 'water';
-        if (hasStormSwitch(m.id)) info.storm = shelters(m) ? 'shelter' : 'work';
+        if (hasStormSwitch(m.id) && this.stormSwitches(b)) info.storm = shelters(m) ? 'shelter' : 'work';
         if (m.contents) info.contents = m.contents;
         if (m.rich) info.rich = true;
         if ((m.dust ?? 0) >= DUST_SEEN) info.dust = Math.round(m.dust! * 1000) / 1000;
