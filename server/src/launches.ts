@@ -117,7 +117,8 @@ export class Launches {
       describe: (f) => {
         const o = f.ownerId ? this.players.players.get(f.ownerId) : undefined;
         const venus = f.kind === 'venus' && f.arrived && f.ownerId ? this.venus?.ship(f.ownerId) : undefined;
-        return { cityName: o?.cityName ?? '', mayor: o?.name ?? '', color: o?.color ?? '#ffffff', venus };
+        const marsLand = (f.kind === 'marsrover' && f.ownerId && this.mars?.landingOf(f.ownerId)) || undefined;
+        return { cityName: o?.cityName ?? '', mayor: o?.name ?? '', color: o?.color ?? '#ffffff', venus, ...(marsLand && { marsLand }) };
       },
     });
     try {
@@ -238,6 +239,11 @@ export class Launches {
   marsRoverFlight(id: string): { arriveAt: number; arrived: boolean } | null {
     const f = this.flights.find((x) => x.ownerId === id && x.kind === 'marsrover');
     return f ? { arriveAt: f.arriveAt, arrived: !!f.arrived } : null;
+  }
+  /** Mayor `id`'s rover was sent Land here: everyone hears of its flight's landing (describe's marsLand). */
+  marsRoverLanding(id: string): void {
+    this.hooks.changed();
+    this.hooks.changedFor(id);
   }
   /** Mayor `id`'s rover has landed: its flight is over. */
   marsRoverLanded(id: string): void {

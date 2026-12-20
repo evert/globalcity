@@ -261,6 +261,12 @@ async function boot(): Promise<void> {
     if (!spaceLocked(false) || groundLegAt(f, Date.now() + state.serverOffset)) journey.follow(f.id);
   };
   ui.venus.inSpace = () => globe.supported && !spaceLocked(false);
+  ui.mars.follow = () => {
+    const f = flightsNow().list.find((x) => x.marsLand && x.ownerId === state.me?.id);
+    if (!f || !globe.supported || spaceLocked(false)) return false;
+    journey.follow(f.id);
+    return true;
+  };
   let warming = 0;
   ui.venus.warm = () => {
     clearInterval(warming);

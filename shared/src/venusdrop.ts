@@ -71,8 +71,8 @@ export interface DropPath {
   pole: number[];
 }
 /** `ship`: where it is, km from the planet's centre; `way`: the way it flies; `spot`: the spot's direction (unit), in the
- *  same axes. */
-export function dropPath(ship: Vec3, way: Vec3, spot: Vec3): DropPath {
+ *  same axes; `r`: the planet's radius (km; a Mars rover's comes down the same way, marsentry.ts). */
+export function dropPath(ship: Vec3, way: Vec3, spot: Vec3, r = R_KM): DropPath {
   const a = norm(ship),
     ahead = norm(plus(way, a, -dot(way, a)));
   const far = Math.acos(Math.max(-1, Math.min(1, dot(a, spot))));
@@ -82,7 +82,7 @@ export function dropPath(ship: Vec3, way: Vec3, spot: Vec3): DropPath {
   const pole = cross(a, to);
   // (a spot behind it: the burn all but stops it there, and it turns back close by)
   const u = Math.min(ON, far / 2) * (0.6 + 0.4 * dot(ahead, to));
-  return { a, on: plus(scale(a, Math.cos(u)), ahead, Math.sin(u)), b: [...spot], from: Math.hypot(...ship) - R_KM, pole };
+  return { a, on: plus(scale(a, Math.cos(u)), ahead, Math.sin(u)), b: [...spot], from: Math.hypot(...ship) - r, pole };
 }
 function between(a: Vec3, b: Vec3, k: number, pole: Vec3): number[] {
   const w = Math.acos(Math.max(-1, Math.min(1, dot(a, b)))),
@@ -92,11 +92,11 @@ function between(a: Vec3, b: Vec3, k: number, pole: Vec3): number[] {
   if (w > 3.13) return norm(plus(scale(a, Math.cos(w * k)), cross(pole, a), Math.sin(w * k)));
   return plus(scale(a, Math.sin((1 - k) * w) / s), b, Math.sin(k * w) / s);
 }
+/** Its direction from the planet's centre (unit) `k` of the way along (0 to 1). */
+export const dropDir = (p: DropPath, k: number): number[] => norm(between(between(p.a, p.on, k, p.pole), between(p.on, p.b, k, p.pole), k, p.pole));
 /** Where it is `t` ms after letting go, km from the planet's centre (before that: where its ship let it go). */
 export function dropAt(p: DropPath, t: number): number[] {
-  const k = dropRound(t);
-  const dir = norm(between(between(p.a, p.on, k, p.pole), between(p.on, p.b, k, p.pole), k, p.pole));
-  return scale(dir, R_KM + dropHeight(t, p.from));
+  return scale(dropDir(p, dropRound(t)), R_KM + dropHeight(t, p.from));
 }
 
 /** A drop as everyone hears of it (FlightInfo.venus): the lander's number, the spot it comes

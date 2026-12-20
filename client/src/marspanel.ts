@@ -192,6 +192,8 @@ export class MarsPanel {
   onCard: (card: FlightCard, cssX: number, cssY: number) => void = () => {};
   /** a heads-up toast, its button's words, and what it (or a click on it) does (UI.toast) */
   onHeadsUp: (msg: string, button: string, go: () => void) => void = () => {};
+  /** (main.ts) follow my rover on its way down from orbit in the space view, if it can be */
+  follow: () => boolean = () => false;
 
   constructor(
     private readonly state: AppState,
@@ -596,7 +598,8 @@ export class MarsPanel {
     this.warned.add(next.at);
     if (this.watching(next.x, next.y)) return;
     const msg = T.headsUp[next.kind];
-    const go = (): void => this.watch(next.x, next.y);
+    // (a landing: its way down in space, where that can be followed; then the map has it)
+    const go = (): void => void ((next.kind === 'land' && this.follow()) || this.watch(next.x, next.y));
     if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
       const url = `/?world=mars#x=${next.x + 0.5}&y=${next.y + 0.5}&z=${WATCH_ZOOM}`;
       void navigator.serviceWorker.ready

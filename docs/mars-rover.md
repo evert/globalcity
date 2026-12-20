@@ -287,6 +287,13 @@ The user hasn't answered the Phase 2 questions yet. It is built with these:
 - **The landing is the first delayed command** (Dec 18): Land is a one-line program. It takes the light time to
   reach Mars, then the 30 s descent plays, seen live; the rover is on the map, and its battery counts, from touchdown.
   Day or night at the site is judged for when it lands.
+- **Its way down from orbit, in space** (Dec 19): the rover's flight stays in orbit, with its landing
+  (`FlightInfo.marsLand`), till touchdown. Its last 15 s before the map's landing (`MARS_ENTRY_MS`,
+  shared/src/marsentry.ts) the space view shows it come down, as a Venus lander's drop: it turns round and fires the
+  cruise stage's thrusters, lets go of the cruise stage (which drifts off, tumbling, and fades), the aeroshell turns
+  heat shield first and goes into the air glowing, slows, opens its parachute, and the camera that follows it hands
+  over to the Mars map's landing as that starts. Nothing is caught up for anyone not watching. The 20 s heads-up's
+  Watch follows it there when space is open to the player (else the map, as before).
 - **Survey reports, and another survey** (Dec 18): each landing has a report, kept by its city (the last 10,
   `SurveyReport`, saved): the site and its latitude, the shallowest ice drilled, the base site's ice on average once
   all drilled, the hours of daylight over the last sol and the longest night seen, the rocks and sand of the area

@@ -105,14 +105,14 @@ export class Journey {
     if (this.host.spaceLocked(true)) return;
     if (!this.globe.isShown) {
       this.letGo();
-      if (f.drop) return this.upTo(id);
+      if (f.drop || f.marsLand) return this.upTo(id);
       this.globe.show(s.renderer.cam.x, s.renderer.cam.y);
       s.globeShown(true);
     }
     this.globe.follow(id);
   }
 
-  /** From the flat map up to Venus lander `id` without a cut: out to the space view's scale, and from there to it. (Not if
+  /** From the flat map up to Venus lander `id` (or a Mars rover on its way down) without a cut: out to the space view's scale, and from there to it. (Not if
    *  the player moves the map meanwhile.) */
   private upTo(id: string): void {
     const r = this.host.renderer,

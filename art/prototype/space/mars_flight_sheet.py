@@ -11,6 +11,10 @@ Sheet layout: column i = heading i * 360/32 degrees, counter-clockwise from its 
 Rows: for each of VARIANTS (coasting, firing: puffs from the thrusters round the cruise stage's rim), each of PITCHES
 (how far its nose points towards us, degrees). Writes client/public/assets/mars-flight.png, and previews here.
 
+And its parts apart, as it comes down (shared/src/marsentry.ts): the aeroshell alone, heat shield and backshell, and the
+cruise stage alone, each in the middle of its cell, in the same columns, their rows each of PITCHES:
+client/public/assets/mars-entry.png.
+
     python3 art/prototype/space/mars_flight_sheet.py    (needs numpy)
 """
 
@@ -24,6 +28,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 DEST = os.path.join(ROOT, 'client', 'public', 'assets', 'mars-flight.png')
+ENTRY_DEST = os.path.join(ROOT, 'client', 'public', 'assets', 'mars-entry.png')
 HEADINGS = 32
 VARIANTS = ('coasting', 'firing')
 PITCHES = (65, 35, 0, -35, -65)
@@ -58,6 +63,8 @@ TUBES = [
     (-7.4, -9.6, 11.6, 3.6, 'cells'),  # its back, a shallow cone of solar cells
     (-9.6, -10.8, 3.6, 3.0, 'hub'),
 ]
+# its parts apart: what of it each is, and the middle of it (x)
+PARTS = {'aeroshell': ({'shield', 'seal', 'back'}, -0.7), 'cruise': ({'cruise', 'cells', 'hub'}, -8.6)}
 # its thrusters, round the cruise stage's rim: where (radius, angle) and their puffs back along it
 THRUSTERS = [(10.0, a) for a in (45, 135, 225, 315)]
 PUFF_X = (-7.4, -11.4)
@@ -77,13 +84,15 @@ def shade(n):
     return np.where(k > 0.42, 0, np.where(k > -0.12, 1, 2))
 
 
-def view(ax, variant):
-    """The craft seen so, at 8x: colours (RGBA)."""
+def view(ax, variant, part=None):
+    """The craft seen so, at 8x: colours (RGBA). `part`: only that of it (PARTS), in the middle."""
+    only, mid = PARTS[part] if part else (None, 0.0)
     N = CELL * STEP
     s = (np.arange(N) + 0.5) / STEP - CELL / 2
     X, Y = np.meshgrid(s, -s)
     M = np.stack(ax)  # rows: the craft's axes on the screen
     P = np.stack([X, Y, np.full_like(X, 40.0)], -1) @ M.T / SCALE
+    P[..., 0] += mid
     D = -M[:, 2]
     best = np.full(X.shape, np.inf)
     col = np.zeros(X.shape + (4,), np.uint8)
@@ -127,6 +136,8 @@ def view(ax, variant):
 
     with np.errstate(all='ignore'):
         for x0, x1, r0, r1, what in TUBES:
+            if only and what not in only:
+                continue
             sides, lo, hi = tube(x0, x1, r0, r1)
             for t, at, n, ok in sides:
                 if what == 'shield':
@@ -189,24 +200,35 @@ def down(big):
 
 
 def row(of):
-    variant, pitch = of
-    return [down(view(axes(i * 360 / HEADINGS, pitch), variant)) for i in range(HEADINGS)]
+    variant, pitch, *part = of
+    return [down(view(axes(i * 360 / HEADINGS, pitch), variant, *part)) for i in range(HEADINGS)]
 
 
-def main():
-    rows = [(v, p) for v in VARIANTS for p in PITCHES]
+def sheet(rows, dest):
     out = Image.new('RGBA', (CELL * HEADINGS, CELL * len(rows)))
     with Pool(4) as pool:
         for j, frames in enumerate(pool.imap(row, rows)):
             for i, im in enumerate(frames):
                 out.paste(im, (i * CELL, j * CELL))
-    out.save(DEST, optimize=True)
+    out.save(dest, optimize=True)
+    return out
+
+
+def preview(out, name):
     prev = Image.new('RGBA', (CELL * 16, out.height), (12, 14, 28, 255))
     for i in range(16):
         col = out.crop((2 * i * CELL, 0, (2 * i + 1) * CELL, out.height))
         prev.alpha_composite(col, (i * CELL, 0))
-    prev.resize((prev.width * 3, prev.height * 3), Image.NEAREST).save(os.path.join(HERE, 'mars_flight_preview@3x.png'))
+    prev.resize((prev.width * 3, prev.height * 3), Image.NEAREST).save(os.path.join(HERE, name))
+
+
+def main():
+    out = sheet([(v, p) for v in VARIANTS for p in PITCHES], DEST)
+    preview(out, 'mars_flight_preview@3x.png')
     print(f'mars flight: cell {CELL}px, sheet {out.size} -> {os.path.relpath(DEST, ROOT)} ({os.path.getsize(DEST)} bytes)')
+    out = sheet([('coasting', p, part) for part in PARTS for p in PITCHES], ENTRY_DEST)
+    preview(out, 'mars_entry_preview@3x.png')
+    print(f'mars entry: sheet {out.size} -> {os.path.relpath(ENTRY_DEST, ROOT)} ({os.path.getsize(ENTRY_DEST)} bytes)')
 
 
 if __name__ == '__main__':

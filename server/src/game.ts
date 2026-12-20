@@ -188,6 +188,7 @@ export class Game {
       mine: (id) => net.myMarsRoverChanged(id),
       map: () => net.marsRoversChanged(),
       landed: (id) => launches.marsRoverLanded(id),
+      landing: (id) => launches.marsRoverLanding(id),
       flight: (id) => launches.marsRoverFlight(id),
       sites: () => net.marsSitesChanged(),
       goals: (id) => this.marsRewards(id, true),

@@ -74,6 +74,21 @@ const hash = (a: number, b: number): number => {
   return ((h ^ (h >>> 16)) >>> 0) / 4_294_967_296;
 };
 
+/** Art px to a tile. */
+const ART_TILE = 16;
+/** Where the camera that follows a landing down looks (crafts.ts), `t` ms into it, from the middle of its tile
+ *  (tiles): at its bridle's knot under the chute, close up; once cut, down to the ground by its tile. */
+export function marsLandingOffset(t: number): { x: number; y: number } {
+  const knot =
+    t < FIRE_AT
+      ? HIGH_PX - (HIGH_PX - STOP_PX - 6) * (Math.max(0, t) / FIRE_AT)
+      : t < CUT_AT
+        ? STOP_PX + 6 * (1 - Math.min(1, (t - FIRE_AT) / (CUT_AT - FIRE_AT - 400))) ** 2
+        : STOP_PX * (1 - ease((t - CUT_AT) / 1_500));
+  return { x: (-WEST_PX * (1 - ease((t - CUT_AT) / 3_000))) / ART_TILE, y: (GROUND_Y - knot) / ART_TILE };
+}
+const ease = (k: number): number => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
+
 /** ms into a rover's landing at `now` (server ms; below 0: to come, as pages hear of it a little early); Infinity when
  *  there is none, or it is over (LANDING_SHOWN_MS on). */
 export function landingAge(landed: number | undefined, now: number): number {
@@ -252,9 +267,13 @@ export function drawMarsLanding(
  *  down over its spot, then bouncing; the dot itself once the rover is out. */
 function drawFar(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number, t: number, artPx: number): number {
   if (t >= REVEAL_MS) return Infinity;
-  const s = Math.max(3, Math.round(3 * Math.max(1, artPx * 4))),
-    cx = Math.round(v.dx(x)),
-    cy = Math.round(v.dy(y));
+  drawMarsFar(g, Math.round(v.dx(x)), Math.round(v.dy(y)), t, Math.max(3, Math.round(3 * Math.max(1, artPx * 4))));
+  return 80;
+}
+/** The landing `t` ms in from far out, over the ground point (cx, cy) (device px), its ball `s` device px across a half:
+ *  as drawFar has it (the space view draws it so too, as the map takes over: globe.ts). */
+export function drawMarsFar(g: CanvasRenderingContext2D, cx: number, cy: number, t: number, s: number): void {
+  if (t >= REVEAL_MS) return;
   let up = 0;
   if (t < CUT_AT) {
     up = Math.round(s * (0.5 + 5 * (1 - t / CUT_AT)));
@@ -276,7 +295,6 @@ function drawFar(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number
   g.fillRect(cx - s - 1, cy - up - s - 1, 2 * s + 2, 2 * s + 2);
   g.fillStyle = t < SAG_AT ? '#ffffff' : '#bfbfbf';
   g.fillRect(cx - s, cy - up - s, 2 * s, 2 * s);
-  return 80;
 }
 
 /** A heat shield lying where it fell, on the tile whose middle is (x, y). */
