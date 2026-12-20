@@ -268,6 +268,8 @@ export class MarsRovers {
         for (const r of f.rovers ?? []) this.rovers.set(r.ownerId, seenAsDone(r));
         // (rovers from before H, the way it faces, Dec 20)
         for (const r of this.rovers.values()) r.m.regs.H ??= r.m.pose.dir;
+        // (rovers from before the battery was doubled, Dec 20: theirs is too)
+        for (const r of this.rovers.values()) r.m.cap = ROVER_CAP;
         // (from before the End instruction, Dec 19: a run's end was logged as 'END')
         for (const r of this.rovers.values()) for (const e of r.log) if ((e.op as string) === 'END' && (e.why || e.line < 0)) e.op = 'DONE';
         for (const [id, c] of Object.entries(f.cities ?? {})) this.cities.set(id, c);
@@ -882,11 +884,13 @@ export class MarsRovers {
     // (the battery as charged or drained since, if that is newer)
     const pw = r.power.filter((e) => e[1] <= now).pop();
     if (last && pw && pw[0] > last.at) last = { ...last, regs: [...last.regs.slice(0, 5), pw[2]] as RoverLogEntry['regs'], wear: Math.max(last.wear, pw[3]) };
-    let running = false;
-    for (const e of seen) {
-      if (e.op === 'UP') running = true;
-      if (e.why) running = false;
-    }
+    // (as the newest arrival or end seen says; none in the log kept, a run longer than it: as the rover is)
+    let running = r.running;
+    for (let i = seen.length - 1; i >= 0; i--)
+      if (seen[i].op === 'UP' || seen[i].why) {
+        running = !seen[i].why;
+        break;
+      }
     const lost = !!last && seen.some((e) => e.op === 'LOST');
     return {
       ...base,
