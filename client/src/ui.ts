@@ -156,7 +156,6 @@ import {
   type TechDef,
 } from '@globalcity/shared';
 import {
-  FACILITY_NAG_BELOW,
   FACILITY_SHOW_WITHOUT,
   PARK_REACH,
   UNIVERSITY_SCHOOL_RANGE,
@@ -1184,7 +1183,8 @@ export class UI {
       park = !!f && felt(f.park, f.parkStrength);
     this.facilityText.classList.toggle('hidden', !school && !park);
     if (!f || (!school && !park)) return;
-    const part = (icon: string, share: number): HTMLElement => el('span', { class: share < FACILITY_NAG_BELOW ? 'bad' : 'warn' }, `${icon} ${pct(share)}`);
+    // (shown only once it is out of hand: red)
+    const part = (icon: string, share: number): HTMLElement => el('span', { class: 'bad' }, `${icon} ${pct(share)}`);
     this.facilityText.replaceChildren(
       ...(school ? [part('🏫', f.school)] : []),
       ...(school && park ? [' · '] : []),

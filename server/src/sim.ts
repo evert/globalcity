@@ -58,7 +58,7 @@ import {
   FACILITY_ENOUGH,
   facilityShortfall,
   FACILITY_GRACE_MONTHS,
-  FACILITY_NAG_BELOW,
+  FACILITY_SHOW_WITHOUT,
   FACILITY_NAG_MONTHS,
   FACILITY_SCHOOL_CAP,
   FACILITY_PARK_CAP,
@@ -2666,7 +2666,7 @@ export class Sim {
     const gaps = [
       { what: 'school', share: school, strength: schoolStrength },
       { what: copy.cityEvents.facilityNews.parkWoodsOrWater, share: park, strength: parkStrength },
-    ].filter((g) => g.strength > 0 && g.share < FACILITY_NAG_BELOW);
+    ].filter((g) => g.strength > 0 && 1 - g.share > FACILITY_SHOW_WITHOUT);
     const worst = gaps.sort((a, b) => a.share - b.share)[0];
     if (worst) this.toasts.push({ playerId: p.id, kind: 'info', msg: copy.cityEvents.facilityNews.residentsComplain(inTen(1 - worst.share), worst.what) });
   }

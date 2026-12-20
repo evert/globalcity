@@ -47,13 +47,12 @@ export const resDeclineStrength = (peak: number): number => Math.max(0, Math.min
 export const SMOG_ALERT_SHARE = 0.1;
 /** A city that was already past the thresholds when facilities came in gets this many game months to catch up. */
 export const FACILITY_GRACE_MONTHS = 12;
+/** A school or a park is missing for "many" homes once more than this share of them go without one: only then does the
+ *  R/C/I panel's facilities line show it, and residents complain (FACILITY_NAG_MONTHS). A few homes without are the
+ *  mayor's to find (the Query tool, the Facilities view). */
+export const FACILITY_SHOW_WITHOUT = 0.25;
 /** Residents complain this often (game months) while a facility is missing for many homes. */
 export const FACILITY_NAG_MONTHS = 24;
-/** ... "many": fewer than this share of homes have it. */
-export const FACILITY_NAG_BELOW = 0.7;
-/** The R/C/I panel's facilities line shows a school or a park only once more than this share of homes go without
- *  one: a few homes without are the mayor's to find (the Query tool, the Facilities view). */
-export const FACILITY_SHOW_WITHOUT = 0.25;
 
 /** A city with this share of its homes covered meets the expectation: the last few homes don't count. */
 export const FACILITY_ENOUGH = 0.9;

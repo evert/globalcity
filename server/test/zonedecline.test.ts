@@ -2,7 +2,7 @@
 // no school) loses a floor now and then, over game years, and grows back once the cause is gone; a small city's don't.
 // The share of residents in smog is in the stats (stats.smog), and the query tool says why a home isn't growing.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FACILITY_PARK_CAP, LOMASK, RES_DECLINE_FROM, RZB, SMOG_FROM_PEAK, STEPS_PER_MONTH, lotHash, resBuildingCenter } from '@globalcity/shared';
+import { FACILITY_NAG_MONTHS, FACILITY_PARK_CAP, FACILITY_SHOW_WITHOUT, LOMASK, copy, inTen, RES_DECLINE_FROM, RZB, SMOG_FROM_PEAK, STEPS_PER_MONTH, lotHash, resBuildingCenter } from '@globalcity/shared';
 import { World } from '../src/world.ts';
 import { Players } from '../src/players.ts';
 import { Places } from '../src/places.ts';
@@ -188,5 +188,28 @@ describe('a home without a park in a city with parks enough elsewhere', () => {
     c.tick(100 * STEPS);
     expect(c.density()).toBe(3);
     expect(c.why()).toEqual({ stuck: ['full'], shrink: [] });
+  });
+});
+
+describe('residents complaining about a missing park or school', () => {
+  it(`do so only once more than ${FACILITY_SHOW_WITHOUT * 100}% of homes go without one`, () => {
+    const c = city(2_000_000);
+    const sim = c.sim as unknown as {
+      toasts: { playerId: string; msg: string }[];
+      facilityNews(p: unknown, peak: number, school: number, park: number, schoolStrength: number, parkStrength: number, newMonth: boolean): void;
+    };
+    /** a complaint month (FACILITY_NAG_MONTHS) with these shares of homes covered: did they complain? */
+    const complains = (school: number, park: number): boolean => {
+      c.p.facilityMonths = FACILITY_NAG_MONTHS - 1;
+      sim.toasts.length = 0;
+      sim.facilityNews(c.p, 2_000_000, school, park, 1, 1, true);
+      const said = (share: number, what: string): string => copy.cityEvents.facilityNews.residentsComplain(inTen(1 - share), what);
+      const complaints = [said(school, 'school'), said(park, copy.cityEvents.facilityNews.parkWoodsOrWater)];
+      return sim.toasts.some((t) => complaints.includes(t.msg));
+    };
+    expect(complains(1, 1 - FACILITY_SHOW_WITHOUT + 0.01)).toBe(false);
+    expect(complains(1 - FACILITY_SHOW_WITHOUT + 0.01, 1)).toBe(false);
+    expect(complains(1, 1 - FACILITY_SHOW_WITHOUT - 0.05)).toBe(true);
+    expect(complains(1 - FACILITY_SHOW_WITHOUT - 0.05, 1)).toBe(true);
   });
 });
