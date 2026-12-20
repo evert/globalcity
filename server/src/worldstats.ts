@@ -74,6 +74,8 @@ export class WorldStatsCounter {
   private landPlots = -1;
   /** each chunk's commonest land biome, counted once */
   private readonly biomeOf = new Map<number, number>();
+  /** the biomes this world's land has (the Earth's, the Moon's...), found once */
+  private hasBiome: boolean[] | null = null;
 
   constructor(
     private readonly world: World,
@@ -115,6 +117,16 @@ export class WorldStatsCounter {
       let n = 0;
       for (let cy = 0; cy < w.CY; cy++) for (let cx = 0; cx < w.CX; cx++) if (w.landCount(cx, cy) >= MIN_LAND_TILES_TO_CLAIM) n++;
       this.landPlots = n;
+    }
+    if (!this.hasBiome) {
+      // every 4th tile each way is plenty (a biome it misses still shows once a city is on it)
+      const has = new Array<boolean>(BIOME_COUNT).fill(false);
+      for (let y = 0; y < w.H; y += 4)
+        for (let x = 0; x < w.W; x += 4) {
+          const v = w.base[y * w.W + x];
+          if (!(v & BASE_WATER)) has[v & BASE_BIOME_MASK] = true;
+        }
+      this.hasBiome = has;
     }
     let population = 0,
       cities = 0,
@@ -236,7 +248,7 @@ export class WorldStatsCounter {
       seaRoutes: this.sim.shipping.routes.length,
       disasters,
       activeDisasters: this.sim.disasters.active().length,
-      biomes,
+      biomes: biomes.map((c, b) => (this.hasBiome![b] || c ? c : null)),
     };
   }
 }

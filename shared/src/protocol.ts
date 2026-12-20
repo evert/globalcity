@@ -75,8 +75,8 @@ export interface WorldStats {
   /** disasters in the last 24 hours, by kind (Disaster), and those on the go */
   disasters: number[];
   activeDisasters: number;
-  /** claimed plots by their commonest biome (Biome) */
-  biomes: number[];
+  /** claimed plots by their commonest biome (Biome); null for a biome this world doesn't have */
+  biomes: (number | null)[];
   /** world population over the world's life: [game year, people], oldest first, at most ~500 points (each the
    *  average of its stretch of years; the last is exact). Absent from old servers. */
   history?: [number, number][];

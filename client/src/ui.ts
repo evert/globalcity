@@ -1516,11 +1516,12 @@ export class UI {
           : null,
       ),
     );
-    const totalBiome = s.biomes.reduce((a: number, b: number) => a + b, 0) || 1;
+    const totalBiome = s.biomes.reduce((a: number, b: number | null) => a + (b ?? 0), 0) || 1;
     const biomes = el(
       'div',
       { class: 'ws-bars' },
-      ...s.biomes.map((c: number, b: number) => {
+      ...s.biomes.flatMap((c: number | null, b: number) => {
+        if (c === null) return []; // (another world's biome)
         const bar = el('div', { class: 'ws-bar-fill' });
         bar.style.width = `${(c / totalBiome) * 100}%`;
         const ground = GROUND_PALETTES[b as Biome]?.dirt; // (the bar in the biome's ground colour)

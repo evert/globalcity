@@ -1,7 +1,7 @@
 // World population and climate history: one point per game year in the world stats, oldest first; long histories
 // are sent as at most HISTORY_POINTS averaged points. A coal plant makes the world emit CO2 (for what it powers) and all its power dirty.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { START_PPM } from '@globalcity/shared';
+import { START_PPM, Biome } from '@globalcity/shared';
 import { resetServer, closeAll, TestClient, waitFor, settle } from './support/client.ts';
 import { at } from './support/fixture.ts';
 import { bucketed } from '../src/worldstats.ts';
@@ -42,6 +42,10 @@ describe('world population and climate history', () => {
     expect(cl.co2).toBeGreaterThan(START_PPM - 1);
     expect(cl.history.map((p) => p[0])).toEqual(h.map((p) => p[0]));
     expect(cl.warming).toBe(Math.round(cl.history[cl.history.length - 1][1] * 100) / 100);
+    // the biome list has this world's biomes only: the test world is Earth, so no Moon, Mars or Venus ground
+    expect(s.biomes[Biome.Temperate]).toBeGreaterThan(0);
+    expect(s.biomes[Biome.Desert]).not.toBeNull();
+    for (const b of [Biome.Regolith0, Biome.Rust3, Biome.PolarCap, Biome.Basalt5]) expect(s.biomes[b]).toBeNull();
   });
 
   it('sends a long history as averaged buckets, the last point exact', () => {
