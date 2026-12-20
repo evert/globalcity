@@ -89,6 +89,30 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
     case 'myVenus':
       state.setMyVenus(msg.mine);
       break;
+    case 'roverYard':
+      state.setRoverYard(msg.yard);
+      break;
+    case 'roverBoard':
+      state.setRoverBoard(msg.level, msg.board ?? null);
+      break;
+    case 'roverRanks':
+      state.setRoverRanks(msg.ranks);
+      break;
+    case 'marsRover':
+      state.setMyMars(msg.mine, msg.now, msg.v);
+      break;
+    case 'marsRoverDelta':
+      if (!state.changeMyMars(msg, msg.now)) ui.actions.askMarsAgain('mine');
+      break;
+    case 'marsSites':
+      state.setMarsSites(msg.sites);
+      break;
+    case 'marsRovers':
+      state.setMarsRovers(msg.rovers, msg.wrecks, msg.now, msg.shields, msg.v);
+      break;
+    case 'marsRoversDelta':
+      if (!state.changeMarsRovers(msg, msg.now)) ui.actions.askMarsAgain('map');
+      break;
     case 'venusRecord':
       state.setVenusRecord(msg.record);
       break;
@@ -127,13 +151,20 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
       ui.showQuery(msg.info);
       break;
     case 'toast':
-      ui.toast(msg.msg, msg.kind, msg.big ? BIG_TOAST_MS : undefined, msg.place, msg.big);
+      {
+        const t = ui.toast(msg.msg, msg.kind, msg.big ? BIG_TOAST_MS : undefined, msg.place, msg.big);
+        if (msg.open) ui.toastOpens(t, msg.open);
+      }
       break;
     case 'leaderboard':
       state.setLeaderboard(msg.entries, msg.me, msg.monuments);
       break;
     case 'presence':
       state.setPresence(Array.isArray(msg.players) ? msg.players : []);
+      break;
+    case 'crews':
+      renderer.crews.set(msg.legs, msg.now, msg.all);
+      renderer.invalidate();
       break;
     case 'fireHelis':
       renderer.fireHelis.set(msg.legs, msg.now, msg.all);

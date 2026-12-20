@@ -2,6 +2,8 @@
 
 import crypto from 'node:crypto';
 import {
+  type YardBest,
+  type YardSolves,
   STARTING_FUNDS,
   startClimate,
   climateYear,
@@ -56,6 +58,10 @@ import {
   MOONBASE_MILESTONE,
   HELIUM3_MILESTONE,
   FUSION_MILESTONE,
+  ROVER_LAUNCH_MILESTONE,
+  DEPOT_MILESTONE,
+  depotOf,
+  type MarsGoalKind,
   fireHelicopters,
   venusDone,
   VENUS_MILESTONE,
@@ -63,6 +69,7 @@ import {
   type RoadSet,
   type InboxItem,
   copy,
+  topLevel,
 } from '@globalcity/shared';
 import { World } from './world.ts';
 import type { Places } from './places.ts';
@@ -101,6 +108,14 @@ export interface PlayerRecord {
   fusionPower?: boolean;
   /** its solar watch probe got to its place (sunwatch.ts): it unlocks the ground station, for the city's life */
   sunWatch?: boolean;
+  /** when its first Mars rover lifted off (the Moon's clock, launches.ts; one that failed on its climb too) */
+  roverLiftoffAt?: number;
+  /** ...and YARD_AFTER_LAUNCH_MS after that, the rover milestone (discover.ts ROVER_LAUNCH_MILESTONE), which unlocks
+   *  the Rover Test Yard; for good. Given at once to a city from before it (a yard, a rover sent: launches.ts) */
+  roverLaunched?: boolean;
+  /** the goals its Mars rovers have done (marsrovers.ts doneOf, as seen from the Earth): the depot's milestone and what
+   *  its crews do (depot.ts depotOf); till a fresh start */
+  marsDone?: MarsGoalKind[];
   /** the bodies of the solar system the mayor has flown to in space (double-clicked) (solar.ts ids): named from then on; the mayor's,
    *  kept through a fresh start */
   bodiesSeen?: string[];
@@ -110,6 +125,12 @@ export interface PlayerRecord {
   /** how good the city is at fighting fire: how many Venus landers have done their work for it (venus.ts), 0 (absent)
    *  to 4. The only thing their effects, and its fire stations' look, go by; raised by launches.ts */
   fireLevel?: number;
+  /** the rover test yard's levels the mayor has solved (roveryard.ts), by level: the best scores and the program
+   *  that last solved it. The mayor's: kept through a fresh start, not handed to a monument */
+  roverYard?: Record<number, YardBest>;
+  /** ...and, by level, the programs behind its first solve and its best scores, with when (shared keepSolve): for
+   *  the leaderboards (roveryard.ts boardOf). Kept on the server only */
+  roverYardSolves?: Record<number, YardSolves>;
   /** set by the admin: the mayor and city names can no longer be changed by the player */
   namesLocked?: boolean;
   /** a retired city kept as a monument (a record of its own, no player behind it): frozen, never released */
@@ -390,6 +411,8 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...(p.moonBase ? [MOONBASE_MILESTONE.id] : []),
       ...(p.helium3 ? [HELIUM3_MILESTONE.id] : []),
       ...(p.fusionPower ? [FUSION_MILESTONE.id] : []),
+      ...(p.roverLaunched ? [ROVER_LAUNCH_MILESTONE.id] : []),
+      ...(depotOf(p.marsDone).depot ? [DEPOT_MILESTONE.id] : []),
       ...(venusDone(p.fireLevel ?? 0) ? [VENUS_MILESTONE.id] : []),
       ...(fireHelicopters(p.fireLevel ?? 0) ? ['helibase'] : []),
       ...(p.sunWatch ? ['groundstation'] : []),
@@ -753,6 +776,9 @@ export class Players {
     delete p.helium3;
     delete p.fusionPower;
     delete p.sunWatch;
+    delete p.roverLiftoffAt; // (its space program goes with the city: launches.ts cityEnded)
+    delete p.roverLaunched;
+    delete p.marsDone; // (its Mars records go with the city: marsrovers.ts cityEnded)
     delete p.he3; // (its stock would say it had mined some)
     delete p.bikeSet; // the next city decides its own
     delete p.fireLevel;
@@ -783,6 +809,7 @@ export class Players {
       citySci: p.citySci,
       ...(p.helium3 ? { helium3: true } : {}),
       ...(p.fusionPower ? { fusionPower: true } : {}),
+      ...(p.roverLaunched ? { roverLaunched: true } : {}),
       ...(p.fireLevel ? { fireLevel: p.fireLevel } : {}),
       namesLocked: true,
       createdAt: p.createdAt,
@@ -923,6 +950,8 @@ export class Players {
     };
     if (p.monument) info.monument = true;
     if (p.fireLevel) info.fireLevel = p.fireLevel;
+    const yard = topLevel(p.roverYard);
+    if (yard) info.yardLevel = yard;
     return info;
   }
 

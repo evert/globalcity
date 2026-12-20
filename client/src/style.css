@@ -3166,6 +3166,58 @@ body.bare > :not(canvas) {
     display: none;
   }
 }
+/* from three worlds on, a menu in the switch's place (ui.ts): the world on the screen, ▾ */
+#topbar .world-menu-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #121a28;
+}
+#topbar .world-menu-btn.hidden {
+  display: none;
+}
+#topbar .world-menu-btn[aria-expanded='true'] {
+  background: #26344f;
+  border-color: #3b4a66;
+}
+#topbar .world-menu-btn .ws-name {
+  font-weight: 700;
+}
+#topbar .world-menu-btn .ws-caret {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+#topbar #backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#worldMenu {
+  position: fixed;
+  top: var(--overlay-top, 48px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  min-width: 150px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+#worldMenu.hidden {
+  display: none;
+}
+#worldMenu .wm-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: var(--fg);
+}
+#worldMenu .wm-opt.on {
+  background: #26344f;
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--accent, #5bb4ff);
+}
 #moonHud .mb-hud-idle {
   color: #ffd27a;
 }
@@ -3268,7 +3320,7 @@ body.bare > :not(canvas) {
 }
 
 /* the Venus landers' panel, beside Venus' map (venuspanel.ts) */
-#venusPanel {
+:is(#venusPanel, #marsPanel) {
   position: fixed;
   z-index: 20;
   top: 48px;
@@ -3281,22 +3333,22 @@ body.bare > :not(canvas) {
   flex-direction: column;
   overflow: hidden;
 }
-#venusPanel .vp-head {
+:is(#venusPanel, #marsPanel) .vp-head {
   flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 0 0 0 12px;
 }
-#venusPanel .vp-head strong {
+:is(#venusPanel, #marsPanel) .vp-head strong {
   color: var(--accent);
   font-size: 15px;
 }
-#venusPanel .vp-count {
+:is(#venusPanel, #marsPanel) .vp-count {
   flex: 1;
   color: var(--muted);
 }
-#venusPanel .vp-fold {
+:is(#venusPanel, #marsPanel) .vp-fold {
   width: 48px;
   height: 38px;
   border: 0;
@@ -3305,37 +3357,37 @@ body.bare > :not(canvas) {
   font: inherit;
   cursor: pointer;
 }
-#venusPanel .vp-fold:hover {
+:is(#venusPanel, #marsPanel) .vp-fold:hover {
   color: var(--fg);
 }
-#venusPanel.folded .vp-fold {
+:is(#venusPanel, #marsPanel).folded .vp-fold {
   transform: scaleY(-1);
 }
-#venusPanel.folded .vp-body,
-#venusPanel.folded .vp-foot {
+:is(#venusPanel, #marsPanel).folded .vp-body,
+:is(#venusPanel, #marsPanel).folded .vp-foot {
   display: none;
 }
-#venusPanel .vp-body {
+:is(#venusPanel, #marsPanel) .vp-body {
   overflow: hidden auto;
   overscroll-behavior: contain;
   padding: 2px 12px 10px;
   scrollbar-gutter: stable;
 }
-#venusPanel .vp-foot {
+:is(#venusPanel, #marsPanel) .vp-foot {
   flex: none;
   padding: 8px 12px 10px;
   border-top: 1px solid var(--panel-border);
 }
-#venusPanel h3 {
+:is(#venusPanel, #marsPanel) h3 {
   margin: 14px 0 6px;
   font-size: 13px;
   color: var(--accent);
 }
-#venusPanel .small,
+:is(#venusPanel, #marsPanel) .small,
 .vp-asks .small {
   font-size: 11px;
 }
-#venusPanel .vp-ship {
+:is(#venusPanel, #marsPanel) .vp-ship {
   display: block;
   width: 100%;
   height: 88px;
@@ -3370,7 +3422,7 @@ body.bare > :not(canvas) {
 }
 /* (what's wanted and the steps stay in sight while the rest scrolls, where there's room) */
 @media (min-width: 700px) and (min-height: 700px) {
-  #venusPanel .vp-top {
+  :is(#venusPanel, #marsPanel) .vp-top {
     position: sticky;
     top: -2px;
     z-index: 1;
@@ -3378,39 +3430,39 @@ body.bare > :not(canvas) {
     background: #0e121c; /* (--panel, solid) */
   }
 }
-#venusPanel .vp-steps {
+:is(#venusPanel, #marsPanel) .vp-steps {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   margin-bottom: 10px;
 }
-#venusPanel .vp-steps .btn.on {
+:is(#venusPanel, #marsPanel) .vp-steps .btn.on {
   background: rgba(88, 196, 255, 0.15);
   border-color: var(--accent);
 }
-#venusPanel .vp-hint {
+:is(#venusPanel, #marsPanel) .vp-hint {
   padding: 10px 0;
   text-align: center;
   font-weight: bold;
 }
-#venusPanel .vp-kv {
+:is(#venusPanel, #marsPanel) .vp-kv {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 3px 14px;
   margin: 2px 0;
 }
-#venusPanel .vp-kv > :nth-child(odd) {
+:is(#venusPanel, #marsPanel) .vp-kv > :nth-child(odd) {
   color: var(--muted);
 }
-#venusPanel .vp-kv > :nth-child(even) {
+:is(#venusPanel, #marsPanel) .vp-kv > :nth-child(even) {
   text-align: right;
 }
-#venusPanel .vp-go {
+:is(#venusPanel, #marsPanel) .vp-go {
   width: 100%;
   padding: 8px 10px;
   font-weight: bold;
 }
-#venusPanel .vp-line {
+:is(#venusPanel, #marsPanel) .vp-line {
   display: grid;
   grid-template-columns: 22px 64px 1fr auto;
   align-items: baseline;
@@ -3427,26 +3479,26 @@ body.bare > :not(canvas) {
   text-align: left;
   cursor: pointer;
 }
-#venusPanel .vp-line:hover {
+:is(#venusPanel, #marsPanel) .vp-line:hover {
   border-color: var(--accent);
 }
-#venusPanel .vp-num {
+:is(#venusPanel, #marsPanel) .vp-num {
   color: var(--accent);
   font-weight: bold;
 }
-#venusPanel .vp-icon {
+:is(#venusPanel, #marsPanel) .vp-icon {
   flex: none;
   width: 32px;
   height: 32px;
   border-radius: 3px;
   image-rendering: pixelated;
 }
-#venusPanel .vp-hold {
+:is(#venusPanel, #marsPanel) .vp-hold {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
 }
-#venusPanel .vp-hold > span {
+:is(#venusPanel, #marsPanel) .vp-hold > span {
   display: grid;
   grid-template-columns: 32px 1fr;
   align-items: center;
@@ -3455,17 +3507,17 @@ body.bare > :not(canvas) {
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.04);
 }
-#venusPanel .vp-hold i {
+:is(#venusPanel, #marsPanel) .vp-hold i {
   grid-column: 1 / 3;
   font-size: 11px;
   font-style: normal;
   color: var(--muted);
   white-space: nowrap;
 }
-#venusPanel .vp-hold .none {
+:is(#venusPanel, #marsPanel) .vp-hold .none {
   opacity: 0.4;
 }
-#venusPanel .vp-part {
+:is(#venusPanel, #marsPanel) .vp-part {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3475,71 +3527,71 @@ body.bare > :not(canvas) {
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.04);
 }
-#venusPanel .vp-part .name {
+:is(#venusPanel, #marsPanel) .vp-part .name {
   flex: 1;
   min-width: 0;
 }
-#venusPanel .vp-part.off .name {
+:is(#venusPanel, #marsPanel) .vp-part.off .name {
   opacity: 0.6;
 }
-#venusPanel .vp-part > .small {
+:is(#venusPanel, #marsPanel) .vp-part > .small {
   white-space: nowrap;
 }
-#venusPanel .vp-count2 {
+:is(#venusPanel, #marsPanel) .vp-count2 {
   display: grid;
   grid-template-columns: 34px 22px 34px;
   align-items: center;
   justify-items: center;
   color: var(--muted);
 }
-#venusPanel .vp-count2 .on {
+:is(#venusPanel, #marsPanel) .vp-count2 .on {
   color: var(--fg);
   font-weight: bold;
 }
-#venusPanel .vp-count2 .btn,
-#venusPanel .btn.sq {
+:is(#venusPanel, #marsPanel) .vp-count2 .btn,
+:is(#venusPanel, #marsPanel) .btn.sq {
   width: 34px;
   height: 34px;
   padding: 0;
 }
-#venusPanel .vp-part .btn.sq + .btn.sq {
+:is(#venusPanel, #marsPanel) .vp-part .btn.sq + .btn.sq {
   margin-left: -4px;
 }
-#venusPanel .vp-row {
+:is(#venusPanel, #marsPanel) .vp-row {
   display: flex;
   justify-content: space-between;
   gap: 8px;
 }
-#venusPanel .vp-row.big {
+:is(#venusPanel, #marsPanel) .vp-row.big {
   font-size: 22px;
   font-weight: bold;
 }
-#venusPanel .vp-top {
+:is(#venusPanel, #marsPanel) .vp-top {
   align-items: center;
   margin-bottom: 8px;
 }
-#venusPanel .vp-bar {
+:is(#venusPanel, #marsPanel) .vp-bar {
   height: 8px;
   margin: 4px 0 8px;
   overflow: hidden;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.12);
 }
-#venusPanel .vp-bar > i {
+:is(#venusPanel, #marsPanel) .vp-bar > i {
   display: block;
   height: 100%;
   background: #7fb2ff;
 }
-#venusPanel .vp-bar > i.warn {
+:is(#venusPanel, #marsPanel) .vp-bar > i.warn {
   background: #ff8a5c;
 }
-#venusPanel .vp-adds {
+:is(#venusPanel, #marsPanel) .vp-adds {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   margin: 8px 0;
 }
-#venusPanel .vp-add {
+:is(#venusPanel, #marsPanel) .vp-add {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -3553,44 +3605,44 @@ body.bare > :not(canvas) {
   text-align: left;
   cursor: pointer;
 }
-#venusPanel .vp-add:hover:enabled {
+:is(#venusPanel, #marsPanel) .vp-add:hover:enabled {
   border-color: var(--accent);
 }
-#venusPanel .vp-add:disabled {
+:is(#venusPanel, #marsPanel) .vp-add:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
-#venusPanel .vp-add .small {
+:is(#venusPanel, #marsPanel) .vp-add .small {
   display: block;
   font-size: 10px;
   white-space: nowrap;
 }
-#venusPanel .vp-chips {
+:is(#venusPanel, #marsPanel) .vp-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   margin: 8px 0 10px;
 }
-#venusPanel .vp-chip {
+:is(#venusPanel, #marsPanel) .vp-chip {
   padding: 2px 7px;
   border: 1px solid #2f9a56;
   border-radius: 4px;
   font-size: 12px;
 }
-#venusPanel .vp-chip.dead {
+:is(#venusPanel, #marsPanel) .vp-chip.dead {
   border-color: #a83a3a;
   color: var(--bad);
   text-decoration: line-through;
 }
-#venusPanel .erupt {
+:is(#venusPanel, #marsPanel) .erupt {
   color: #ff9a3c;
   font-weight: bold;
 }
-#venusPanel .vp-failed {
+:is(#venusPanel, #marsPanel) .vp-failed {
   margin: 6px 0;
   line-height: 1.45;
 }
-#venusPanel .vp-answer {
+:is(#venusPanel, #marsPanel) .vp-answer {
   margin: 8px 0;
   padding: 8px;
   border: 1px solid #2f9a56;
@@ -3599,39 +3651,39 @@ body.bare > :not(canvas) {
   background: rgba(255, 255, 255, 0.05);
   line-height: 1.4;
 }
-#venusPanel .vp-answer.half {
+:is(#venusPanel, #marsPanel) .vp-answer.half {
   border-color: var(--panel-border);
 }
-#venusPanel .vp-answer .what {
+:is(#venusPanel, #marsPanel) .vp-answer .what {
   display: flex;
   gap: 8px;
   margin-bottom: 6px;
   font-weight: bold;
 }
-#venusPanel .vp-answer .gain {
+:is(#venusPanel, #marsPanel) .vp-answer .gain {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-top: 8px;
   color: var(--good);
 }
-#venusPanel .vp-reward {
+:is(#venusPanel, #marsPanel) .vp-reward {
   flex: none;
   image-rendering: pixelated;
 }
-#venusPanel .vp-none {
+:is(#venusPanel, #marsPanel) .vp-none {
   margin: 8px 0;
   font-weight: bold;
 }
-#venusPanel .vp-photo {
+:is(#venusPanel, #marsPanel) .vp-photo {
   margin-top: 8px;
   overflow: hidden;
 }
-#venusPanel .vp-photo canvas {
+:is(#venusPanel, #marsPanel) .vp-photo canvas {
   display: block;
   image-rendering: pixelated;
 }
-#venusPanel .vp-photo .sides {
+:is(#venusPanel, #marsPanel) .vp-photo .sides {
   display: grid;
   grid-template-columns: repeat(9, 1fr);
   width: 112.5%;
@@ -3640,22 +3692,22 @@ body.bare > :not(canvas) {
   font-size: 11px;
   text-align: center;
 }
-#venusPanel .vp-cap {
+:is(#venusPanel, #marsPanel) .vp-cap {
   margin: 2px 0 8px;
   color: var(--muted);
 }
-#venusPanel .vp-dev {
+:is(#venusPanel, #marsPanel) .vp-dev {
   display: flex;
   gap: 6px;
   margin-top: 16px;
 }
-#venusPanel .vp-dev .btn {
+:is(#venusPanel, #marsPanel) .vp-dev .btn {
   flex: 1;
   padding: 4px;
   font-size: 11px;
 }
 /* a plan or a run along its time: the ship overhead, the jobs, how hot it got, what is known of the eruptions */
-#venusPanel .vp-strip {
+:is(#venusPanel, #marsPanel) .vp-strip {
   position: relative;
   height: 62px;
   margin: 6px 0 8px;
@@ -3664,58 +3716,58 @@ body.bare > :not(canvas) {
   border-radius: 4px;
   background: #0b0f17;
 }
-#venusPanel .vp-strip.hot {
+:is(#venusPanel, #marsPanel) .vp-strip.hot {
   height: 112px;
 }
-#venusPanel .vp-strip > * {
+:is(#venusPanel, #marsPanel) .vp-strip > * {
   position: absolute;
 }
-#venusPanel .vp-strip svg {
+:is(#venusPanel, #marsPanel) .vp-strip svg {
   inset: 0 0 auto;
   width: 100%;
   height: calc(100% - 14px);
 }
-#venusPanel .pass {
+:is(#venusPanel, #marsPanel) .pass {
   top: 0;
   bottom: 14px;
   border: 1px solid var(--accent);
   border-width: 0 1px;
   background: rgba(88, 196, 255, 0.2);
 }
-#venusPanel .job {
+:is(#venusPanel, #marsPanel) .job {
   top: 10px;
   height: 22px;
   border-right: 1px solid #0b0f17;
   border-radius: 2px;
 }
-#venusPanel .job.cut {
+:is(#venusPanel, #marsPanel) .job.cut {
   clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 25%, 100% 50%, calc(100% - 4px) 75%, 100% 100%, 0 100%);
   border-right: 2px solid var(--bad);
   opacity: 0.6;
 }
-#venusPanel .job.torn {
+:is(#venusPanel, #marsPanel) .job.torn {
   clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 17%, 100% 33%, calc(100% - 4px) 50%, 100% 67%, calc(100% - 4px) 83%, 100% 100%, 0 100%);
   background: linear-gradient(180deg, #e6e9f0 0 45%, #5d6575 45%);
 }
-#venusPanel .job.lacks {
+:is(#venusPanel, #marsPanel) .job.lacks {
   min-width: 6px;
   border: 1px dashed var(--bad);
   background: none;
 }
-#venusPanel .skip {
+:is(#venusPanel, #marsPanel) .skip {
   top: 34px;
   height: 9px;
   border: 1px solid var(--bad);
   background-image: repeating-linear-gradient(135deg, #0b0f17 0 3px, transparent 3px 5px);
   opacity: 0.85;
 }
-#venusPanel .flat {
+:is(#venusPanel, #marsPanel) .flat {
   top: 0;
   bottom: 0;
   border-left: 2px solid var(--bad);
   background: rgba(8, 10, 15, 0.72);
 }
-#venusPanel .tick {
+:is(#venusPanel, #marsPanel) .tick {
   bottom: 0;
   height: 13px;
   padding-left: 2px;
@@ -3724,58 +3776,58 @@ body.bare > :not(canvas) {
   font-size: 10px;
   line-height: 13px;
 }
-#venusPanel .vp-strip .now {
+:is(#venusPanel, #marsPanel) .vp-strip .now {
   top: 0;
   bottom: 0;
   width: 1px;
   background: #fff;
 }
-#venusPanel .broke {
+:is(#venusPanel, #marsPanel) .broke {
   top: 50px;
   bottom: 14px;
   width: 1px;
   background: var(--bad);
 }
-#venusPanel .mark {
+:is(#venusPanel, #marsPanel) .mark {
   bottom: 15px;
   height: 8px;
   min-width: 3px;
 }
-#venusPanel .mark.puff,
-#venusPanel .vp-key i {
+:is(#venusPanel, #marsPanel) .mark.puff,
+:is(#venusPanel, #marsPanel) .vp-key i {
   background: #ff7f00;
 }
-#venusPanel .vp-key i {
+:is(#venusPanel, #marsPanel) .vp-key i {
   display: inline-block;
   width: 10px;
   height: 8px;
   margin-right: 6px;
 }
-#venusPanel .vp-dot {
+:is(#venusPanel, #marsPanel) .vp-dot {
   flex: none;
   width: 6px;
   height: 30px;
   border-radius: 2px;
 }
-#venusPanel .j-photo {
+:is(#venusPanel, #marsPanel) .j-photo {
   background-color: #58c4ff;
 }
-#venusPanel .j-air {
+:is(#venusPanel, #marsPanel) .j-air {
   background-color: #c9b3ff;
 }
-#venusPanel .j-drill {
+:is(#venusPanel, #marsPanel) .j-drill {
   background-color: #ffb347;
 }
-#venusPanel .j-listen {
+:is(#venusPanel, #marsPanel) .j-listen {
   background-color: #7ddc5c;
 }
-#venusPanel .j-send {
+:is(#venusPanel, #marsPanel) .j-send {
   background-color: #e6e9f0;
 }
-#venusPanel .j-wait {
+:is(#venusPanel, #marsPanel) .j-wait {
   background-color: #4a5670;
 }
-#venusPanel .j-hold {
+:is(#venusPanel, #marsPanel) .j-hold {
   background: repeating-linear-gradient(90deg, #e6e9f0 0 2px, transparent 2px 5px);
 }
 /* (news over the map, not over the panel) */
@@ -3794,14 +3846,14 @@ body.on-venus #toasts {
 }
 /* (clear of the dock at the bottom) */
 @media (max-width: 1320px) {
-  #venusPanel {
+  :is(#venusPanel, #marsPanel) {
     max-height: max(280px, calc(100vh - var(--top, 48px) - 90px));
     max-height: max(280px, calc(100dvh - var(--top, 48px) - 90px));
   }
 }
 /* a phone: along the bottom, the map above it */
 @media (max-width: 760px) {
-  #venusPanel {
+  :is(#venusPanel, #marsPanel) {
     top: auto;
     bottom: 0;
     left: 0;
@@ -3813,18 +3865,18 @@ body.on-venus #toasts {
     border-width: 1px 0 0;
     border-radius: 10px 10px 0 0;
   }
-  #venusPanel.half {
+  :is(#venusPanel, #marsPanel).half {
     max-height: 30vh;
     max-height: 30dvh;
   }
-  #venusPanel .vp-head {
+  :is(#venusPanel, #marsPanel) .vp-head {
     position: relative;
     cursor: pointer;
     touch-action: none;
     user-select: none;
   }
   /* (its handle) */
-  #venusPanel .vp-head::before {
+  :is(#venusPanel, #marsPanel) .vp-head::before {
     content: '';
     position: absolute;
     top: 5px;
@@ -3835,10 +3887,10 @@ body.on-venus #toasts {
     background: var(--muted);
     opacity: 0.5;
   }
-  #venusPanel .vp-fold {
+  :is(#venusPanel, #marsPanel) .vp-fold {
     height: 46px;
   }
-  #venusPanel .vp-ship {
+  :is(#venusPanel, #marsPanel) .vp-ship {
     display: none;
   }
 }
@@ -3865,4 +3917,1394 @@ body.on-venus #toasts {
 /* an outside module's storm setting: a row of its own under on and night */
 #modulePanel .mb-toggle.mb-storm-toggle {
   flex-basis: 100%;
+}
+
+/* the rover test yard's practice panel (roveryard.ts): the map and its tests on the left, the program on the right; on a
+   phone all of the screen, the program under the map */
+#roverYard {
+  width: min(1180px, calc(100vw - 32px));
+  height: min(820px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+}
+#roverYard .ry-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 36px;
+  margin-bottom: 8px;
+}
+#roverYard .ry-head h2 {
+  margin: 0;
+}
+#roverYard .ry-lname {
+  font-weight: 700;
+}
+#roverYard .ry-spacer {
+  flex: 1;
+}
+#roverYard .ry-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#roverYard .ry-small {
+  font-size: 12px;
+}
+#roverYard .ry-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+}
+#roverYard .ry-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+}
+#roverYard .ry-right {
+  width: 380px;
+  flex: none;
+  display: flex;
+  min-height: 0;
+}
+#roverYard .ry-goal,
+#roverYard .ry-result,
+#roverYard .ry-prog {
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: rgba(7, 10, 16, 0.6);
+  padding: 8px 10px;
+}
+#roverYard .ry-gtext {
+  font-size: 14px;
+  line-height: 1.4;
+  margin-bottom: 4px;
+}
+#roverYard .ry-tip {
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+#roverYard .ry-tip summary {
+  width: max-content;
+  color: var(--accent);
+  cursor: pointer;
+}
+#roverYard .ry-tiptext {
+  margin-top: 2px;
+  line-height: 1.4;
+}
+#roverYard .ry-facts {
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+#roverYard .ry-new {
+  color: var(--accent);
+}
+#roverYard .ry-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  min-height: 28px;
+  margin-bottom: -8px;
+  padding-left: 4px;
+}
+#roverYard .ry-tabs > .muted {
+  align-self: center;
+}
+#roverYard .ry-status {
+  align-self: center;
+}
+#roverYard .ry-tab {
+  min-width: 34px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--panel-border);
+  border-bottom: none;
+  background: var(--panel);
+  color: var(--muted);
+  border-radius: 4px 4px 0 0;
+  font: 13px var(--font);
+  cursor: pointer;
+  white-space: nowrap;
+}
+#roverYard .ry-tab.on {
+  height: 32px;
+  color: var(--fg);
+  background: #0b0f17;
+  border-color: var(--accent);
+  border-bottom: 2px solid #0b0f17;
+  margin-bottom: -1px;
+  position: relative;
+  z-index: 1;
+}
+#roverYard .ry-tab.pass {
+  background: #1d3a26;
+  color: var(--good);
+}
+#roverYard .ry-tab.fail {
+  background: #3e1d1d;
+  color: var(--bad);
+}
+#roverYard .ry-stage {
+  flex: none;
+  line-height: 0;
+}
+#roverYard .ry-view {
+  image-rendering: pixelated;
+  border: 1px solid var(--panel-border);
+  cursor: crosshair;
+}
+#roverYard .ry-result .ry-row {
+  padding: 2px 0;
+}
+#roverYard .ry-big {
+  font-size: 15px;
+}
+#roverYard .ry-val {
+  font-weight: 700;
+  min-width: 40px;
+  text-align: right;
+}
+#roverYard .ry-best {
+  min-width: 70px;
+  text-align: right;
+  font-size: 12px;
+}
+#roverYard .ry-wide {
+  width: 100%;
+  margin-top: 6px;
+}
+#roverYard .btn.small {
+  padding: 2px 8px;
+  min-width: 0;
+}
+#roverYard .btn.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* the program */
+#roverYard .ry-prog {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-height: 0;
+}
+:is(#roverYard, #marsPanel) .ry-count {
+  font-size: 13px;
+}
+:is(#roverYard, #marsPanel) .ry-regline {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+:is(#roverYard, #marsPanel) .ry-reg {
+  font-size: 14px;
+  background: #0b0f17;
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  padding: 2px 6px;
+  min-width: 46px;
+  display: inline-flex;
+  gap: 6px;
+}
+:is(#roverYard, #marsPanel) .ry-reg b,
+:is(#roverYard, #marsPanel) .ry-var {
+  color: var(--accent);
+}
+:is(#roverYard, #marsPanel) .ry-reg.ro b,
+:is(#roverYard, #marsPanel) .ry-var.ro {
+  color: var(--warn);
+}
+:is(#roverYard, #marsPanel) .ry-reg {
+  border-color: var(--accent);
+}
+:is(#roverYard, #marsPanel) .ry-reg.ro {
+  border-color: var(--warn);
+}
+/* a register named in a level text: the same letter colour as its box, with a border in that colour */
+:is(#roverYard, #marsPanel) .ry-var {
+  font-weight: bold;
+  background: #0b0f17;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 0 4px;
+  margin: 0 1px;
+}
+:is(#roverYard, #marsPanel) .ry-listing {
+  position: relative;
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+  background: #070a10;
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  padding: 4px 0;
+  font-size: 14px;
+}
+:is(#roverYard, #marsPanel) .ry-listing .arcs {
+  position: absolute;
+  left: 30px;
+  top: 4px;
+  pointer-events: none;
+}
+:is(#roverYard, #marsPanel) .ry-listing .arcs {
+  shape-rendering: crispEdges;
+}
+:is(#roverYard, #marsPanel) .arc {
+  fill: none;
+  stroke-width: 2;
+  opacity: 0.8;
+}
+:is(#roverYard, #marsPanel) .arc.on {
+  stroke-width: 3;
+  opacity: 1;
+}
+:is(#roverYard, #marsPanel) .ry-line {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+:is(#roverYard, #marsPanel) .ry-line {
+  padding-right: 8px;
+}
+:is(#roverYard, #marsPanel) .ry-line .num {
+  width: 26px;
+  text-align: right;
+  color: #4a5468;
+  font-size: 12px;
+  margin-right: var(--gutter, 30px);
+  flex: none;
+}
+:is(#roverYard, #marsPanel) .ry-line .small {
+  font-size: 11px;
+}
+:is(#roverYard, #marsPanel) .ry-line .op,
+:is(#roverYard, #marsPanel) .ry-edit .op {
+  font-weight: 700;
+  min-width: 48px;
+}
+:is(#roverYard, #marsPanel) .ry-line .lab {
+  font-weight: 700;
+}
+:is(#roverYard, #marsPanel) .ry-line.sel {
+  background: #16233a;
+}
+:is(#roverYard, #marsPanel) .ry-line.now {
+  background: #3a3212;
+}
+:is(#roverYard, #marsPanel) .ry-line.now .num {
+  color: var(--warn);
+}
+:is(#roverYard, #marsPanel) .ry-line.end .muted {
+  color: #4a5468;
+}
+/* a label: a header for the lines after it */
+:is(#roverYard, #marsPanel) .ry-line.label {
+  background: color-mix(in srgb, var(--lc) 12%, transparent);
+}
+:is(#roverYard, #marsPanel) .ry-line.label.sel {
+  background: color-mix(in srgb, var(--lc) 12%, #16233a);
+}
+:is(#roverYard, #marsPanel) .ry-line.label.now {
+  background: #3a3212;
+}
+:is(#roverYard, #marsPanel) .ry-line .ry-lhead {
+  color: var(--lc);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+:is(#roverYard, #marsPanel) .ry-line .ry-lhead .lab {
+  font-size: 17px;
+}
+:is(#roverYard, #marsPanel) .ry-line .ry-rule {
+  flex: 1;
+  min-width: 8px;
+  height: 2px;
+  background: var(--lc);
+  opacity: 0.5;
+}
+/* dragging a line (or a key into the listing): pressed on, a swipe still scrolls; held, it's lifted */
+:is(#roverYard, #marsPanel) .ry-line,
+:is(#roverYard, #marsPanel) .ry-add {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
+}
+:is(#roverYard, #marsPanel) .ry-listing.locked .ry-line {
+  cursor: default;
+}
+:is(#roverYard, #marsPanel) .ry-line.lifted {
+  opacity: 0.3;
+}
+:is(#roverYard, #marsPanel) .ry-line.lifted.gone {
+  background: #3a1418;
+}
+:is(#roverYard, #marsPanel) .ry-ghost {
+  position: fixed;
+  z-index: 50;
+  margin: 0;
+  pointer-events: none;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: #1a2233;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.6);
+}
+:is(#roverYard, #marsPanel) .ry-line.ry-ghost {
+  font-size: 14px;
+  height: 36px;
+  box-sizing: border-box;
+}
+:is(#roverYard, #marsPanel) .ry-ghost.out {
+  border-color: var(--bad);
+  background: #3a1418;
+  opacity: 0.85;
+}
+:is(#roverYard, #marsPanel) .ry-ghost.out > * {
+  text-decoration: line-through;
+}
+:is(#roverYard, #marsPanel) .ry-ghost.away {
+  opacity: 0.6;
+}
+:is(#roverYard, #marsPanel) .ry-mark {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  height: 2px;
+  /* (over the dragged copy too) */
+  z-index: 60;
+  background: var(--accent);
+  pointer-events: none;
+}
+:is(#roverYard, #marsPanel) .ry-mark::before,
+:is(#roverYard, #marsPanel) .ry-mark::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+}
+:is(#roverYard, #marsPanel) .ry-mark::before {
+  left: 0;
+}
+:is(#roverYard, #marsPanel) .ry-mark::after {
+  right: 0;
+}
+#roverYard.ry-dragging,
+#roverYard.ry-dragging * {
+  cursor: grabbing !important;
+}
+/* each line's remove: on hover, or on the line picked (a touch screen has no hover) */
+:is(#roverYard, #marsPanel) .ry-x {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-right: -4px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--muted);
+  font: 12px var(--font);
+  cursor: pointer;
+  visibility: hidden;
+}
+:is(#roverYard, #marsPanel) .ry-line.sel .ry-x {
+  visibility: visible;
+}
+@media (hover: hover) {
+  #roverYard .ry-line:hover .ry-x {
+    visibility: visible;
+  }
+}
+:is(#roverYard, #marsPanel) .ry-x:hover {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+:is(#roverYard, #marsPanel) .ry-listing.locked .ry-x,
+#roverYard.ry-dragging .ry-x {
+  visibility: hidden;
+}
+/* one colour for each label: its letter, its row, its jumps' arcs */
+:is(#roverYard, #marsPanel) .lA {
+  --lc: #58c4ff;
+  color: #58c4ff;
+  stroke: #58c4ff;
+  fill: #58c4ff;
+}
+:is(#roverYard, #marsPanel) .lB {
+  --lc: #ff9f43;
+  color: #ff9f43;
+  stroke: #ff9f43;
+  fill: #ff9f43;
+}
+:is(#roverYard, #marsPanel) .lC {
+  --lc: #7bd88f;
+  color: #7bd88f;
+  stroke: #7bd88f;
+  fill: #7bd88f;
+}
+:is(#roverYard, #marsPanel) .lD {
+  --lc: #e07be0;
+  color: #e07be0;
+  stroke: #e07be0;
+  fill: #e07be0;
+}
+:is(#roverYard, #marsPanel) .lE {
+  --lc: #ffd75e;
+  color: #ffd75e;
+  stroke: #ffd75e;
+  fill: #ffd75e;
+}
+:is(#roverYard, #marsPanel) .lF {
+  --lc: #3fe0c0;
+  color: #3fe0c0;
+  stroke: #3fe0c0;
+  fill: #3fe0c0;
+}
+:is(#roverYard, #marsPanel) .lG {
+  --lc: #a58cff;
+  color: #a58cff;
+  stroke: #a58cff;
+  fill: #a58cff;
+}
+:is(#roverYard, #marsPanel) .lH {
+  --lc: #c9d3e6;
+  color: #c9d3e6;
+  stroke: #c9d3e6;
+  fill: #c9d3e6;
+}
+/* If and While: each block its own colour (--bc), its row a header, the lines in it behind a bar, its End a rule */
+:is(#roverYard, #marsPanel) .bk0 {
+  --bc: #8fd16a;
+}
+:is(#roverYard, #marsPanel) .bk1 {
+  --bc: #f07f7f;
+}
+:is(#roverYard, #marsPanel) .bk2 {
+  --bc: #6fa8ff;
+}
+:is(#roverYard, #marsPanel) .bk3 {
+  --bc: #e8c26a;
+}
+:is(#roverYard, #marsPanel) .ry-line.blk {
+  background: color-mix(in srgb, var(--bc) 12%, transparent);
+}
+:is(#roverYard, #marsPanel) .ry-line.blk.sel {
+  background: color-mix(in srgb, var(--bc) 12%, #16233a);
+}
+:is(#roverYard, #marsPanel) .ry-line.blk.now {
+  background: #3a3212;
+}
+:is(#roverYard, #marsPanel) .ry-line .ry-bhead {
+  color: var(--bc);
+  font-weight: 700;
+}
+:is(#roverYard, #marsPanel) .ry-line.bend .ry-bhead {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+:is(#roverYard, #marsPanel) .ry-line.bend .ry-rule {
+  background: var(--bc);
+}
+/* (each bar under the icon of its If or While: a bar and the row's gap a level) */
+:is(#roverYard, #marsPanel) .ry-ind {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  margin-right: -8px;
+}
+:is(#roverYard, #marsPanel) .ry-bar {
+  position: relative;
+  width: 22px;
+}
+:is(#roverYard, #marsPanel) .ry-bar::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--bc);
+  opacity: 0.75;
+}
+:is(#roverYard, #marsPanel) path.arc {
+  fill: none;
+}
+:is(#roverYard, #marsPanel) path.head {
+  stroke: none;
+}
+/* a Call's arc: dashed, there and back */
+:is(#roverYard, #marsPanel) path.arc.call {
+  stroke-dasharray: 4 3;
+}
+/* a comment: muted text, not an instruction */
+:is(#roverYard, #marsPanel) .ry-line.note .num {
+  color: #333b4a;
+}
+:is(#roverYard, #marsPanel) .ry-note {
+  color: #7d889c;
+  font-size: 13px;
+  font-style: italic;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-width: 0;
+}
+:is(#roverYard, #marsPanel) .ry-edit .ry-note {
+  flex: 10 1 0;
+  white-space: nowrap;
+}
+:is(#roverYard, #marsPanel) .ry-edit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  background: #16233a;
+  border-radius: 3px;
+  font-size: 14px;
+}
+:is(#roverYard, #marsPanel) .ry-pick {
+  font: 14px var(--font);
+  background: #0b0f17;
+  color: var(--fg);
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  padding: 3px 4px;
+}
+/* the instructions' keys, as the Venus lander's jobs (#venusPanel .vp-add) */
+:is(#roverYard, #marsPanel) .ry-palette {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+:is(#roverYard, #marsPanel) .ry-add {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 2px;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: #1a2233;
+  color: inherit;
+  font: 12px var(--font);
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+:is(#roverYard, #marsPanel) .ry-add:hover:enabled {
+  border-color: var(--accent);
+}
+:is(#roverYard, #marsPanel) .ry-add.new {
+  border-color: var(--accent);
+  background: rgba(88, 196, 255, 0.12);
+}
+:is(#roverYard, #marsPanel) .ry-add:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+:is(#roverYard, #marsPanel) .ry-add .small {
+  display: block;
+  font-size: 10px;
+  white-space: nowrap;
+}
+:is(#roverYard, #marsPanel) .ry-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 3px;
+  image-rendering: pixelated;
+}
+:is(#roverYard, #marsPanel) .ry-text {
+  flex: 1;
+  min-height: 200px;
+  background: #070a10;
+  color: var(--fg);
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  font: 14px/24px var(--font);
+  padding: 4px 8px;
+  resize: none;
+}
+:is(#roverYard, #marsPanel) .ry-text.error {
+  border-color: var(--bad);
+}
+:is(#roverYard, #marsPanel) .ry-controls .btn {
+  min-width: 56px;
+}
+
+/* the overview of the levels, in their two groups: each a row with its number, name, state and the instructions it
+   unlocks (or practises) */
+/* (the overview alone: a narrower panel, as tall as its list) */
+#roverYard:not(.ry-inlevel) {
+  width: min(600px, calc(100vw - 32px));
+  height: auto;
+  max-height: min(820px, calc(100vh - 48px));
+}
+#roverYard .ry-over {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px 2px 8px;
+}
+#roverYard .ry-back {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  min-width: 0;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+#roverYard .ry-ghead {
+  margin: 10px 0 6px;
+}
+#roverYard .ry-ghead:first-child {
+  margin-top: 2px;
+}
+#roverYard .ry-ghead h3 {
+  margin: 0;
+  font-size: 14px;
+}
+#roverYard .ry-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+#roverYard .ry-lvl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 8px;
+  background: #0b0f17;
+  color: var(--fg);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+#roverYard .ry-lvl:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+#roverYard .ry-lvl > b {
+  flex: none;
+  width: 22px;
+  font-size: 18px;
+  text-align: center;
+  color: var(--muted);
+}
+#roverYard .ry-lvl.solved > b {
+  color: var(--good);
+}
+#roverYard .ry-lvl.next {
+  border-color: var(--accent);
+}
+#roverYard .ry-lvl.next > b {
+  color: var(--accent);
+}
+#roverYard .ry-lvl:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#roverYard .ry-linfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+#roverYard .ry-lvlname {
+  font-weight: 700;
+}
+#roverYard .ry-lbest {
+  font-size: 11px;
+  color: var(--muted);
+}
+#roverYard .ry-lbest.good {
+  color: var(--good);
+}
+#roverYard .ry-lbest:empty {
+  display: none;
+}
+#roverYard .ry-lops {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+/* a level just solved, and the one it opened: lit up a moment (FLASH_MS) */
+#roverYard .ry-lvl.flash {
+  animation: ry-flash 2.4s ease-out both;
+}
+@keyframes ry-flash {
+  0%,
+  35% {
+    background: #1d3a26;
+    border-color: var(--good);
+    box-shadow: 0 0 0 2px rgba(125, 220, 92, 0.45);
+  }
+}
+#roverYard .ry-overfoot {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#roverYard .ry-firmware {
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+/* each level's leaderboard (under a level solved, or from its rank in the list): a tab a score, the top ten */
+#roverYard .ry-lrow {
+  display: flex;
+  gap: 6px;
+}
+#roverYard .ry-lrow > .ry-lvl {
+  flex: 1;
+  min-width: 0;
+}
+#roverYard .ry-rank {
+  flex: none;
+  width: 46px;
+  padding: 0;
+  background: #0b0f17;
+  color: var(--muted);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  font: 700 13px var(--font);
+  cursor: pointer;
+}
+#roverYard .ry-rank:hover {
+  border-color: var(--muted);
+  color: var(--fg);
+}
+#roverYard .ry-rank.none {
+  visibility: hidden;
+}
+#roverYard .ry-rank.r1,
+#roverYard .ry-brow.r1 .ry-brank {
+  color: #ffd54f;
+}
+#roverYard .ry-rank.r2,
+#roverYard .ry-brow.r2 .ry-brank {
+  color: #cfd8dc;
+}
+#roverYard .ry-rank.r3,
+#roverYard .ry-brow.r3 .ry-brank {
+  color: #d8a070;
+}
+#roverYard .ry-board {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--panel-border);
+}
+#roverYard .ry-boardpage .ry-board {
+  margin-top: 2px;
+  padding-top: 0;
+  border-top: none;
+}
+#roverYard .ry-bhead {
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+#roverYard .ry-btabs {
+  display: flex;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+#roverYard .ry-btab {
+  padding: 3px 8px;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  font: 12px var(--font);
+  cursor: pointer;
+}
+#roverYard .ry-btab + .ry-btab {
+  border-left: 1px solid var(--panel-border);
+}
+#roverYard .ry-btab.on {
+  background: #0b0f17;
+  color: var(--accent);
+}
+#roverYard .ry-blist {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+#roverYard .ry-brow {
+  display: grid;
+  grid-template-columns: 30px 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 3px;
+}
+#roverYard .ry-brow:nth-child(even) {
+  background: rgba(255, 255, 255, 0.03);
+}
+#roverYard .ry-brow.me {
+  background: rgba(88, 196, 255, 0.14);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+#roverYard .ry-brank {
+  color: var(--muted);
+  text-align: right;
+  font-weight: 700;
+}
+#roverYard .ry-sw {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+#roverYard .ry-who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#roverYard .ry-who .muted {
+  margin-left: 6px;
+  font-size: 11px;
+}
+#roverYard .ry-bval {
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#roverYard .ry-bgap {
+  text-align: center;
+  color: var(--muted);
+  line-height: 1;
+  padding: 1px 0;
+}
+
+@media (max-width: 760px) {
+  #roverYard {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    border-radius: 0;
+    padding: calc(8px + var(--safe-top)) 8px calc(8px + var(--safe-bottom));
+    overflow-y: auto;
+    display: block;
+  }
+  #roverYard:not(.ry-inlevel) {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+  }
+  #roverYard .ry-main {
+    flex-direction: column;
+    gap: 8px;
+  }
+  #roverYard .ry-left {
+    overflow: visible;
+  }
+  #roverYard .ry-right {
+    width: auto;
+  }
+  #roverYard .ry-listing {
+    flex: none;
+    max-height: 30vh;
+  }
+  #roverYard .ry-tabs {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  #roverYard .ry-tabs .ry-status {
+    flex-basis: 100%;
+    order: -1;
+    min-height: 18px;
+  }
+  /* (in a level, the level's name alone beside the arrow) */
+  #roverYard.ry-inlevel .ry-head h2 {
+    display: none;
+  }
+}
+
+/* ---- the Mars rover's panel (marspanel.ts): the Venus panel's looks, the test yard's listing */
+#marsPanel h3 {
+  margin: 12px 0 4px;
+}
+/* how it is: three to a row, a small label over each */
+#marsPanel .mr-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 2px 0 8px;
+}
+#marsPanel .mr-stat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+#marsPanel .mr-stat > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#marsPanel .mr-stat .vp-bar {
+  height: 4px;
+  margin: 3px 0 0;
+  border-radius: 0;
+}
+#marsPanel .mr-place {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#marsPanel .mr-place:hover > :last-child {
+  color: var(--accent);
+}
+/* what it does, as last heard */
+#marsPanel .mr-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-weight: bold;
+}
+#marsPanel .mr-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--muted);
+}
+#marsPanel .mr-dot.good {
+  background: var(--good);
+}
+#marsPanel .mr-dot.bad {
+  background: var(--bad);
+}
+#marsPanel .ry-regline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 4px;
+}
+#marsPanel .ry-reg {
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 13px;
+}
+/* the goals: done box, the instruction that does it, its name and how, where */
+#marsPanel .mr-goal {
+  display: grid;
+  grid-template-columns: 16px 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#marsPanel .mr-goal .vp-box {
+  margin: 0;
+}
+#marsPanel .mr-goal:hover:enabled {
+  border-color: var(--accent);
+}
+#marsPanel .mr-goal:disabled {
+  cursor: default;
+}
+#marsPanel .mr-goal.done .ry-icon,
+#marsPanel .mr-goal.done .mr-gtext {
+  opacity: 0.55;
+}
+#marsPanel .mr-gtext {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+#marsPanel .mr-gtext > *,
+#marsPanel .mr-goal > :last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* the program: its head, the listing, the keys */
+#marsPanel .mr-proghead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+#marsPanel .mr-proghead h3 {
+  margin: 0;
+}
+#marsPanel .mr-proghead .btn.small {
+  padding: 2px 10px;
+}
+#marsPanel .mr-proghead .btn.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#marsPanel .mr-prog .ry-listing {
+  max-height: none;
+  margin-bottom: 6px;
+}
+#marsPanel .mr-prog .ry-text {
+  width: 100%;
+  min-height: 180px;
+}
+#marsPanel .ry-edit {
+  margin-bottom: 6px;
+}
+#marsPanel .mr-more {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 12px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+#marsPanel .mr-more:hover {
+  color: var(--fg);
+}
+#marsPanel .ry-add.locked {
+  opacity: 0.45;
+  background: none;
+  border-style: dashed;
+  cursor: default;
+}
+#marsPanel .ry-add.locked .ry-icon {
+  filter: grayscale(1);
+}
+/* the log: folded, its newest line beside its head */
+#marsPanel .mr-arrow {
+  flex: none;
+  display: inline-block;
+  width: 10px;
+  color: var(--muted);
+}
+#marsPanel .open > .mr-arrow,
+#marsPanel .mr-more.open > .mr-arrow {
+  transform: rotate(90deg);
+}
+#marsPanel .mr-log {
+  margin-top: 12px;
+}
+#marsPanel .mr-logh {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--panel-border);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#marsPanel .mr-logtitle {
+  flex: none;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: bold;
+}
+#marsPanel .mr-logh .mr-logline {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+}
+#marsPanel .mr-logline {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 2px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+#marsPanel .mr-logline > * {
+  white-space: nowrap;
+}
+#marsPanel .mr-logwhat {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#marsPanel .mr-loglines .mr-logwhat {
+  white-space: normal;
+}
+#marsPanel .vp-dev {
+  flex-wrap: wrap;
+}
+/* the survey reports: a column a landing site, sideways when there are many; the labels stay put */
+#marsPanel .mr-rwrap {
+  overflow-x: auto;
+  max-width: 100%;
+  padding-bottom: 4px;
+}
+#marsPanel .mr-rtable {
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#marsPanel .mr-rtable :is(th, td) {
+  padding: 2px 8px 2px 0;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+  font-weight: normal;
+}
+#marsPanel .mr-rtable tr > th:first-child {
+  position: sticky;
+  left: 0;
+  background: #0e121c;
+}
+#marsPanel .mr-rtable tr:first-child > * {
+  border-bottom: 1px solid var(--panel-border);
+}
+#marsPanel .mr-rsite {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+}
+/* the claimed base site: its column's head and its mark; a small Claim button on the other sites drilled */
+#marsPanel .mr-claimed {
+  color: var(--good);
+  font-weight: bold;
+}
+#marsPanel .mr-rtable th.mr-rclaim .mr-rsite {
+  color: var(--good);
+}
+#marsPanel .mr-claim {
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 16px;
+}
+#marsPanel .mr-logline.bad {
+  color: #ff8a5c;
+}
+#marsPanel .mr-logline.good {
+  color: var(--good);
+}
+#marsPanel .mr-logline.new {
+  animation: mr-new 2.4s steps(6) 1;
+}
+@keyframes mr-new {
+  from {
+    background: rgba(88, 196, 255, 0.35);
+  }
+  to {
+    background: transparent;
+  }
+}
+/* what it does now, under the program; then what is on its way, over Stop and Send */
+#marsPanel .mr-statebox {
+  margin-top: 8px;
+}
+#marsPanel .mr-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 0 4px;
+  border-top: 1px solid var(--panel-border);
+  border-bottom: 1px solid var(--panel-border);
+}
+#marsPanel .mr-btns:empty,
+:is(#marsPanel, #roverYard) .mr-links:empty {
+  display: none;
+}
+:is(#marsPanel, #roverYard) .mr-links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+:is(#marsPanel, #roverYard) .mr-link {
+  --lc: var(--accent);
+}
+:is(#marsPanel, #roverYard) .mr-link.stop {
+  --lc: #ff8a5c;
+}
+:is(#marsPanel, #roverYard) .mr-linkrow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+:is(#marsPanel, #roverYard) .mr-what {
+  font-size: 13px;
+  font-weight: bold;
+  color: var(--lc);
+}
+:is(#marsPanel, #roverYard) .mr-leg {
+  font-size: 13px;
+  color: var(--muted);
+}
+:is(#marsPanel, #roverYard) .mr-clock {
+  font-size: 26px;
+  line-height: 1.1;
+  color: var(--lc);
+  font-variant-numeric: tabular-nums;
+}
+/* (a pixel bar: square, in blocks, a notch where it reaches Mars) */
+:is(#marsPanel, #roverYard) .mr-track {
+  position: relative;
+  height: 10px;
+  margin: 4px 0 2px;
+  border: 1px solid var(--panel-border);
+  background: #070a10;
+}
+:is(#marsPanel, #roverYard) .mr-track .fill {
+  position: absolute;
+  inset: 1px auto 1px 1px;
+  max-width: calc(100% - 2px);
+  background: repeating-linear-gradient(90deg, var(--lc) 0 4px, transparent 4px 6px);
+}
+:is(#marsPanel, #roverYard) .mr-track .mid {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--fg);
+}
+:is(#marsPanel, #roverYard) .mr-times {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+}
+/* (the time it reaches Mars, under the notch) */
+:is(#marsPanel, #roverYard) .mr-times .mr-at {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+}
+/* a program running: its part of the bar, after the notch, marching */
+:is(#marsPanel, #roverYard) .mr-track.running .fill {
+  background: repeating-linear-gradient(90deg, var(--lc) 0 4px, transparent 4px 6px);
+  animation: mr-march 0.8s steps(3) infinite;
+}
+@keyframes mr-march {
+  to {
+    background-position: 6px 0;
+  }
+}
+/* in orbit, under the Land line: the sun where it lands, or that it can't */
+#marsPanel .mr-spot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 6px;
+  font-size: 13px;
+}
+#marsPanel .mr-btns {
+  display: flex;
+  gap: 8px;
+}
+#marsPanel .ry-spacer {
+  flex: 1;
+}
+/* Send while a program is on its way: busy, in stripes */
+:is(#marsPanel, #roverYard) .btn.busy:disabled {
+  opacity: 1;
+  color: var(--muted);
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0 4px, transparent 4px 8px);
+  border-color: var(--panel-border);
+}
+/* (a phone: the foot smaller, so the half sheet keeps room) */
+@media (max-width: 760px) {
+  :is(#marsPanel, #roverYard) .mr-clock {
+    font-size: 22px;
+  }
+  :is(#marsPanel, #roverYard) .mr-times {
+    display: none;
+  }
+}
+/* a value operand typed: a number or a register (roverlisting.ts valueField) */
+:is(#roverYard, #marsPanel) .ry-val {
+  width: 8ch;
+  text-align: right;
+}
+:is(#roverYard, #marsPanel) .ry-val::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+:is(#roverYard, #marsPanel) .ry-val.bad {
+  border-color: #c0503a;
+}
+/* under a program's text that doesn't read: its first bad line (roverlisting.ts showTextError) */
+:is(#roverYard, #marsPanel) .ry-texterr {
+  color: var(--bad);
+  font-size: 13px;
+  padding: 2px 0;
+}
+/* a program's text with its line numbers (roverlisting.ts numberedText) */
+:is(#roverYard, #marsPanel) .ry-textbox {
+  flex: 1;
+  display: flex;
+  min-height: 200px;
+}
+:is(#roverYard, #marsPanel) .ry-textbox .ry-text {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  white-space: pre;
+  overflow-x: auto;
+}
+:is(#roverYard, #marsPanel) .ry-textnums {
+  flex: none;
+  overflow: hidden;
+  min-width: 3ch;
+  padding: 5px 6px 4px;
+  background: #0b0f17;
+  border: 1px solid var(--panel-border);
+  border-right: none;
+  border-radius: 3px 0 0 3px;
+  color: var(--muted);
+  font: 14px/24px var(--font);
+  text-align: right;
+  user-select: none;
+}
+:is(#roverYard, #marsPanel) .ry-textnums .bad {
+  color: var(--bad);
+  font-weight: bold;
+}
+/* Base site's other reward: the rover's memory */
+#roverYard .ry-mem {
+  font-size: 12px;
+  padding: 1px 5px;
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  color: var(--fg);
+  white-space: nowrap;
 }

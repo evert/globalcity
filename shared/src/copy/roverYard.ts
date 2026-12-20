@@ -1,0 +1,186 @@
+// The rover test yard (docs/mars-rover.md): its levels and its panel.
+export const roverYard = {
+  // each level's name, its goal over the map, and its tip (under the goal, closed until opened)
+  // a register in `backticks` shows as a register, as in the boxes over the listing
+  levels: {
+    forward: {
+      name: 'Forward',
+      goal: 'Drill the marked tile.',
+      tip: 'Forward moves the rover one tile the way it faces. Drill works on the tile the rover is on.',
+    },
+    turning: {
+      name: 'Turning',
+      goal: 'Take a photo of the target from the marked tile.',
+      tip: 'Use turns to move the rover to the marked spot, and face the right way to take a photo.',
+    },
+    longDrive: {
+      name: 'Long drive',
+      goal: 'Reach the flag.',
+      tip: 'Jump goes back to a Label. Use it to repeat Forward.',
+    },
+    count: {
+      name: 'Count',
+      goal: 'Drill only the marked tile. It is `a` tiles ahead.',
+      tip: 'While `a` is above 0: Forward, then Count down `a`.',
+    },
+    surveyLine: {
+      name: 'Survey line',
+      goal: 'Drill only the marked tiles. There is one every `a` tiles.',
+      tip: 'Count tiles in `b`. Set it to 0 after each drill.',
+    },
+    boulders: {
+      name: 'Boulders',
+      goal: 'Reach the flag. Avoid rocks and sand.',
+      tip: 'Look before each Forward. `L` is 0 when the way is clear. Rocks are never next to each other, and the row above the rover is always clear.',
+    },
+    coordinates: {
+      name: 'Coordinates',
+      goal: 'Reach the flag at `X` = `a`, `Y` = `b`.',
+      tip: 'Drive forward or back until `X` = `a`. Then turn and do the same for `Y` and `b`.',
+    },
+    baseSite: {
+      name: 'Base site',
+      goal: 'Drill only the 16 tiles of the site. Its top-left corner is at `X` = `a`, `Y` = `b`.',
+      tip: 'Put the right edge, `a` + 3, in `c`. Drill a row up to it, move down, and drive back to `X` = `a`.',
+    },
+    shallowIce: {
+      name: 'Shallow ice',
+      goal: 'Drill every marked tile, then stop on the one with the shallowest ice. Drill puts the depth in `D` (cm).',
+      tip: 'Keep the smallest `D` in `b` and its `X` in `c`. Then drive back to that `X`.',
+    },
+    battery: {
+      name: 'Battery',
+      goal: 'Reach the flag. `P` is the battery. Wait charges it.',
+      tip: 'Forward costs 5 Wh, While and Jump 1 Wh each. Wait until `P` covers a whole loop.',
+    },
+    longHaul: {
+      name: 'Long haul',
+      goal: 'Drill only the marked tile. It is `a` tiles east and `b` tiles south.',
+      tip: "Add the rover's `X` to `a` and its `Y` to `b`. Then wait for power, avoid rocks and sand, and turn south at `X` = `a`.",
+    },
+  },
+  // each instruction's name, on its key
+  ops: {
+    FWD: 'Forward',
+    BCK: 'Back',
+    LFT: 'Turn left',
+    RGT: 'Turn right',
+    LOOK: 'Look',
+    DRL: 'Drill',
+    WAIT: 'Wait',
+    SET: 'Set',
+    ADD: 'Add',
+    SUB: 'Subtract',
+    INC: 'Count up',
+    DEC: 'Count down',
+    IF: 'If',
+    WHILE: 'While',
+    // (closes an If or a While)
+    END: 'End',
+    LABEL: 'Label',
+    JMP: 'Jump',
+    // (in the text only: If and While have its keys' place)
+    JMPIF: 'Jump if',
+    // (the real rover's own, on Mars)
+    PIC: 'Photo',
+    AIR: 'Air sample',
+    // (the Mars rover's one instruction in orbit)
+    LAND: 'Land',
+    // (in the text only: a jump to a label that Return comes back from, to the line after it)
+    CALL: 'Call',
+    RET: 'Return',
+    // (a comment line, "# text": in the text only, run as nothing; its name over its text when picked in the listing)
+    NOTE: 'Comment',
+  },
+  // a line of the program in words (the other instructions are their names): r a register, v a number or register,
+  // l a label, c a comparison (< > = ≠)
+  line: {
+    SET: (r: string, v: string) => `Set ${r} to ${v}`,
+    ADD: (r: string, v: string) => `Add ${v} to ${r}`,
+    SUB: (r: string, v: string) => `Subtract ${v} from ${r}`,
+    INC: (r: string) => `Count up ${r}`,
+    DEC: (r: string) => `Count down ${r}`,
+    IF: (v: string, c: string, w: string) => `If ${v} ${c} ${w}`,
+    WHILE: (v: string, c: string, w: string) => `While ${v} ${c} ${w}`,
+    LABEL: (l: string) => `Label ${l}`,
+    JMP: (l: string) => `Jump to ${l}`,
+    JMPIF: (v: string, c: string, w: string, l: string) => `Jump to ${l} if ${v} ${c} ${w}`,
+    LAND: (x: string, y: string) => `Land at X ${x} · Y ${y}`,
+    CALL: (l: string) => `Call ${l}`,
+  },
+  // why a run stopped
+  why: {
+    end: 'End of program',
+    label: 'No label',
+    // an If or While without its End (only a program that never reads can have one)
+    block: 'No End',
+    power: (wh: number) => `Battery too low: ${wh} Wh left`,
+    edge: 'Hit the edge',
+    rock: 'Hit a rock',
+    sand: 'Stuck in sand',
+    time: 'Too many steps',
+    // a Call with too many Calls not yet returned from
+    stack: 'Too many calls',
+    unmarked: 'Drilled an unmarked tile',
+    park: 'Not on the shallowest ice',
+  },
+  panel: {
+    title: 'Rover Test Yard',
+    // the overview's two groups of levels: those with what every rover has, and those that unlock more
+    basic: 'Basic Movement',
+    advanced: 'Advanced Controls (optional)',
+    // over the instructions beside each level: what solving it unlocks for the rover, or (basic) what it practises
+    unlocks: 'Unlocks',
+    practises: 'Practises',
+    // the arrow back to the overview
+    back: 'Back',
+    // opens the level's tip
+    tip: 'Tip',
+    close: 'Close',
+    levels: 'Levels',
+    program: 'Program',
+    text: 'Text',
+    // under the text of a program that doesn't read: the first line that doesn't
+    textError: (line: number) => `Error on line ${line}`,
+    // Send is the Mars rover panel's (marsRover.panel.send), as is its status block's other words: a program sent
+    // takes 5 s to reach the yard's rover, as one sent to Mars takes the light time. The leg out, over its countdown:
+    toRover: 'Reaches the rover in',
+    step: 'Step',
+    stop: 'Stop',
+    test: 'Test',
+    testN: (n: number) => `Test ${n}`,
+    solved: 'Solved',
+    locked: 'Locked',
+    maxInstructions: (n: number) => `Max ${n} instructions`,
+    battery: (wh: number) => `Battery ${wh} Wh`,
+    wh: (wh: number) => `${wh} Wh`,
+    newOps: (ops: string) => `New: ${ops}`,
+    // what each level gives the city's rover besides instructions: room for this many of them
+    memoryN: (n: number) => `${n} instructions`,
+    instructions: 'Instructions',
+    cycles: 'Cycles',
+    power: 'Power',
+    best: (v: string) => `best ${v}`,
+    // the columns of a solved level's scores in the level list
+    scoreKey: 'instructions · cycles · power',
+    // the battery used (and its size, where nothing charges it)
+    powerIs: (used: number, cap: number | null) => (cap === null ? `${used} Wh` : `${used} of ${cap} Wh`),
+    tile: (x: number, y: number) => `X ${x} · Y ${y}`,
+    // the instructions and registers the city's Mars rover can use
+    firmware: 'Rover',
+    moveUp: 'Move up',
+    moveDown: 'Move down',
+    remove: 'Remove',
+    speed: 'Speed',
+    speedN: (n: number) => `${n}×`,
+    // each level's leaderboard: shown under a level's result once solved, and from the rank by it in the level list.
+    // Its tabs are the scores' own words (instructions, cycles, power)
+    board: 'Leaderboard',
+    // my own row's mayor
+    you: 'You',
+    // a place on a leaderboard; by a solved level in the list, my best place on its board
+    rankN: (n: number) => `#${n}`,
+  },
+  // the server didn't take a solution
+  notSolved: 'Not solved',
+};

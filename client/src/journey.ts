@@ -4,12 +4,9 @@
 // moves the camera from one to the other, each taking over at the other's place and scale, and the page to the other
 // world where it comes down there, while the camera is still in space. Dragging the map, going anywhere else or Escape
 // lets go; zooming doesn't.
-import { cameDownAt, groundLegAt, landersNow, nextGroundLeg, type FlightInfo, type GroundLeg, type WorldId } from '@globalcity/shared';
+import { cameDownAt, groundLegAt, nextGroundLeg, type FlightInfo, type GroundLeg, type WorldId } from '@globalcity/shared';
+import { craftAt, lookOf } from './crafts.ts';
 import { DESCEND_MS, type GlobeView } from './globe.ts';
-import { landingOffset } from './landings.ts';
-import { launchedRocketAt } from './rockets.ts';
-import { capsuleOffset } from './splashdown.ts';
-import { fallOffset } from './venuslanders.ts';
 import type { CameraTrack, Renderer } from './renderer.ts';
 import { closeZoom } from './zoom.ts';
 import type { AppState } from './state.ts';
@@ -108,14 +105,14 @@ export class Journey {
     if (this.host.spaceLocked(true)) return;
     if (!this.globe.isShown) {
       this.letGo();
-      if (f.drop) return this.upTo(id);
+      if (f.drop || f.marsLand) return this.upTo(id);
       this.globe.show(s.renderer.cam.x, s.renderer.cam.y);
       s.globeShown(true);
     }
     this.globe.follow(id);
   }
 
-  /** From the flat map up to Venus lander `id` without a cut: out to the space view's scale, and from there to it. (Not if
+  /** From the flat map up to Venus lander `id` (or a Mars rover on its way down) without a cut: out to the space view's scale, and from there to it. (Not if
    *  the player moves the map meanwhile.) */
   private upTo(id: string): void {
     const r = this.host.renderer,
@@ -127,27 +124,6 @@ export class Journey {
       this.host.globeShown(true);
       this.globe.follow(id, true);
     }, UP_MS + 60);
-  }
-
-  /** Is a craft drawn on the flat map at (x, y) (CSS px)? `follow` it, double-clicked. */
-  pick(x: number, y: number, follow: boolean): boolean {
-    const now = this.now,
-      r = this.host.renderer;
-    let best: { f: FlightInfo; leg: GroundLeg } | null = null,
-      bestD = Math.max(16, 1.6 * r.tilePx());
-    for (const f of this.host.flights().list) {
-      const leg = groundLegAt(f, now);
-      if (!leg || leg.world !== this.here || now >= leg.to) continue;
-      // (zoomed out only the capsules show)
-      if (!r.isTileMode() && lookOf(leg) !== 'capsule') continue;
-      const p = craftAt(f, leg, now);
-      const at = r.tileToScreen(p.x, p.y),
-        d = Math.hypot(at.x - x, at.y - y);
-      if (d < bestD) [best, bestD] = [{ f, leg }, d];
-    }
-    if (!best) return false;
-    if (follow) this.onMap(best.f, best.leg);
-    return true;
   }
 
   /** The space view follows flight `key` from now on (a double-click there), or none. */
@@ -335,25 +311,4 @@ export class Journey {
       letGo: () => this.letGo(),
     };
   }
-}
-
-const lookOf = (leg: GroundLeg): CameraTrack['look'] =>
-  leg.world === 'moon' ? 'lander' : leg.world === 'venus' ? 'venus' : leg.way === 'up' ? 'rocket' : 'capsule';
-
-/** Where flight `f` is drawn on the flat map on its part `leg` at `now` (the server's time): the middle of it, tiles. */
-function craftAt(f: FlightInfo, leg: GroundLeg, now: number): { x: number; y: number } {
-  const share = Math.max(0, Math.min(1, (now - leg.from) / Math.max(1, leg.to - leg.from)));
-  if (leg.world === 'venus') {
-    const d = fallOffset(share);
-    return { x: leg.x + d.x, y: leg.y + d.y };
-  }
-  if (leg.world === 'earth') {
-    if (leg.way === 'up') return launchedRocketAt(leg, now - leg.from);
-    const d = capsuleOffset(share);
-    return { x: leg.x + d.x, y: leg.y + d.y };
-  }
-  // (off the Moon and out of the map's sight: as high as it got, till the space view has it)
-  const l = landersNow([f], leg.way === 'up' ? Math.min(now, leg.to - 1) : now)[0];
-  const d = l ? landingOffset(l) : { x: 0, y: 0 };
-  return { x: leg.x + d.x, y: leg.y + d.y };
 }

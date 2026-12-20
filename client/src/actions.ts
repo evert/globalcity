@@ -60,6 +60,35 @@ export class Actions {
     return this.net.send({ t: 'myVenus' });
   }
 
+  /** Ask for my rover on Mars (answered with 'marsRover'). */
+  askMars(): boolean {
+    return this.net.send({ t: 'marsRover' });
+  }
+  private marsAsked = { mine: 0, map: 0 };
+  /** A change to my rover or the Mars map came that was not from the version this page has: ask for all of it again
+   *  (once in a while: the changes keep coming till it is here). */
+  askMarsAgain(what: 'mine' | 'map'): void {
+    const now = Date.now();
+    if (now - this.marsAsked[what] < 3000) return;
+    this.marsAsked[what] = now;
+    this.net.send(what === 'mine' ? { t: 'marsRover' } : { t: 'marsRovers' });
+  }
+  /** Ask for my rover test yard (answered with 'roverYard'). */
+  askRoverYard(): boolean {
+    return this.net.send({ t: 'roverYard' });
+  }
+  /** A solution of a test yard level, for the server to check and keep (answered with 'roverYard'). */
+  solveYard(level: number, program: string): boolean {
+    return this.net.send({ t: 'roverSolve', level, program });
+  }
+  /** A yard level's leaderboard (answered with 'roverBoard'); my best rank on each level solved ('roverRanks'). */
+  askRoverBoard(level: number): boolean {
+    return this.net.send({ t: 'roverBoard', level });
+  }
+  askRoverRanks(): boolean {
+    return this.net.send({ t: 'roverRanks' });
+  }
+
   /** Land my first lander, waiting in lunar orbit, on plot (cx, cy): my base's from then on (on the Moon). */
   landOnMoon(cx: number, cy: number): boolean {
     return this.net.send({ t: 'moonSite', cx, cy });

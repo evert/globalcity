@@ -184,7 +184,7 @@ describe('missions', () => {
     // the landers are there at once, locked till their research is done, switched off or on; none flies
     const locked = (await unasked(l, 'venus')).space!;
     expect(locked.cant.venus).toBe('Needs Heat-proof electronics research');
-    expect(locked.research).toEqual({ venus: 'Heat-proof electronics' });
+    expect(locked.research.venus).toBe('Heat-proof electronics');
     const t = a.toasts.length;
     a.sendRaw({ t: 'launch', kind: 'venus' });
     await a.toastAfter(t, /error: Needs Heat-proof electronics research/);

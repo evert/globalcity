@@ -360,6 +360,8 @@ export class OverlayLayer {
   farStations: () => string = () => '';
   /** set by the renderer: centres of the powered universities (a school for the homes around: facilities.ts) */
   universities: () => { x: number; y: number }[] = () => [];
+  /** set by the renderer: centres of the rover test yards (a school for the homes around) */
+  yards: () => { x: number; y: number }[] = () => [];
   /** set by the renderer: the kind of custom building on (x, y) (the Routes view: JOB_BUILDINGS have jobs) */
   buildingKindAt: (x: number, y: number) => string | undefined = () => undefined;
   /** set by the renderer: is the custom building on (x, y) a park (the 2x2 parks: facilities.ts PARK_BUILDINGS) */
@@ -627,6 +629,8 @@ export class OverlayLayer {
     const U = UNIVERSITY_SCHOOL_RANGE;
     for (const u of this.universities())
       for (let dy = -U; dy <= U; dy++) for (let dx = -U; dx <= U; dx++) this.uniSchoolCover.add((u.y + dy) * 65536 + (u.x + dx));
+    const S = SCHOOL_RANGE;
+    for (const t of this.yards()) for (let dy = -S; dy <= S; dy++) for (let dx = -S; dx <= S; dx++) this.schoolCover.add((t.y + dy) * 65536 + (t.x + dx));
     for (const [key, tiles] of this.map.chunks) {
       let info = this.reach.get(key);
       if (!info) {

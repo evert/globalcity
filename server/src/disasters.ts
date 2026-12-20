@@ -118,6 +118,8 @@ interface Run {
 
 export interface DisasterHooks {
   ignite(x: number, y: number): boolean;
+  /** what stands on (x, y) is about to be destroyed (the repair depots write it down: depots.ts) */
+  wrecked?(x: number, y: number): void;
   /** a wildfire broke out in this city: its fires surge (spread faster, past fire stations) until `until` (ms) */
   wildfire?(playerId: string, until: number): void;
   isFrozen(id: string): boolean;
@@ -396,6 +398,7 @@ export class Disasters {
         (id >= FIRE && id <= LASTFIRE)
       )
         continue;
+      this.hooks.wrecked?.(xx, yy);
       w.set(xx, yy, RADTILE);
       this.players.fallout.set(chunkKey(Math.floor(xx / CHUNK), Math.floor(yy / CHUNK)), now);
       n++;
@@ -507,6 +510,7 @@ export class Disasters {
           break;
         }
         const i = tiles.splice(randInt(tiles.length), 1)[0];
+        this.hooks.wrecked?.(i % this.world.W, Math.floor(i / this.world.W));
         this.world.set(i % this.world.W, Math.floor(i / this.world.W), rubble());
       }
     }
@@ -547,12 +551,16 @@ export class Disasters {
       const z = findZoneCenter(w, x, y);
       if (z && this.inCity(p, z.cx, z.cy)) {
         const nuclear = (w.get(z.cx, z.cy) & LOMASK) === NUCLEAR;
+        this.hooks.wrecked?.(x, y);
         clearFootprint(w, z, () => rubble());
         if (nuclear && melts) this.meltdown(p, z.cx, z.cy);
         return;
       }
     }
-    if (isTree(v) || isRoad(v) || isRail(v) || isWire(v) || v & BURNBIT) w.set(x, y, rubble());
+    if (isTree(v) || isRoad(v) || isRail(v) || isWire(v) || v & BURNBIT) {
+      this.hooks.wrecked?.(x, y);
+      w.set(x, y, rubble());
+    }
   }
 
   private spreadFlood(r: Run): void {
@@ -577,6 +585,7 @@ export class Disasters {
         if (id >= WATER_LOW && id <= WATER_HIGH) continue;
         if (!(v & BULLBIT) && id !== DIRT) continue; // what can't be bulldozed can't be flooded either
         if (this.elevation.at(xx, yy) > FLOOD_MAX_ELEV) continue; // the water stays below the high ground
+        this.hooks.wrecked?.(xx, yy);
         if (isBuildingTile(v)) {
           const z = findZoneCenter(w, xx, yy);
           if (z && this.inCity(r.p, z.cx, z.cy)) clearFootprint(w, z, () => rubble());

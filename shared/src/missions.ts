@@ -24,7 +24,7 @@ import { AU_KM, heliocentric } from './sky.ts';
 /** A leg of a flight: a burn and what the craft is in after it (the cockpit's lamps, cockpitfeed.ts). */
 export type LegId = 'climb' | 'climbPolar' | 'gto' | 'geo' | 'tli' | 'loi' | 'descent';
 
-export type MissionKind = 'probe' | 'weather' | 'comms' | 'mars' | 'venusprobe' | 'venus' | 'sunprobe' | 'crewed' | 'lander';
+export type MissionKind = 'probe' | 'weather' | 'comms' | 'mars' | 'marsrover' | 'venusprobe' | 'venus' | 'sunprobe' | 'crewed' | 'lander';
 export interface MissionDef {
   kind: MissionKind;
   name: string;
@@ -164,6 +164,27 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 0,
     stormLoss: 0,
   },
+  marsrover: {
+    kind: 'marsrover',
+    name: copy.missions.missions.marsrover.name,
+    emoji: '🔴',
+    where: copy.missions.missions.marsrover.where,
+    does: copy.missions.missions.marsrover.does,
+    needs: 'mars', // (no row till the city's probe is there: launches.ts knows)
+    tech: 'marsrovers',
+    science: 0, // (its goals are its reward: docs/mars-rover.md)
+    price: 3_000_000,
+    legs: ['climb'],
+    flightMs: 30 * DAY, // (as the Mars probe's: 3 real days at the server's pace)
+    stayMs: null, // (in orbit till its mayor picks where it lands: server marsrovers.ts)
+    homeMs: 0,
+    crew: 0,
+    satellite: false,
+    repeatable: true, // (another, once the last is lost)
+    earthOrbit: false,
+    altKm: 0,
+    stormLoss: 0,
+  },
   venusprobe: {
     kind: 'venusprobe',
     name: copy.missions.missions.venusprobe.name,
@@ -276,8 +297,8 @@ export const isMissionKind = (v: unknown): v is MissionKind => typeof v === 'str
 
 /** The planets missions fly to, and the missions that do (planetflight.ts), each to its planet. */
 export type MissionPlanet = 'mars' | 'venus';
-export type PlanetKind = 'mars' | 'venusprobe' | 'venus';
-const PLANET_OF: Record<PlanetKind, MissionPlanet> = { mars: 'mars', venusprobe: 'venus', venus: 'venus' };
+export type PlanetKind = 'mars' | 'marsrover' | 'venusprobe' | 'venus';
+const PLANET_OF: Record<PlanetKind, MissionPlanet> = { mars: 'mars', marsrover: 'mars', venusprobe: 'venus', venus: 'venus' };
 export const isPlanetKind = (k: MissionKind): k is PlanetKind => Object.hasOwn(PLANET_OF, k);
 export const planetOf = (k: PlanetKind): MissionPlanet => PLANET_OF[k];
 /** How far the planet is when its mission takes its `flightMs` (km): Mars as on Dec 15 2026, Venus about its median. */
@@ -325,7 +346,9 @@ export const missionsShown = (space: SpaceProgram | null): MissionKind[] =>
 /** What technology `t` unlocks, for the Research panel of a mayor with this program; null when that is a mission to a
  *  planet they aren't told of (missionsShown). */
 export function techUnlocksFor(t: TechDef, space: SpaceProgram | null): string | null {
-  const secret = MISSION_KINDS.some((k) => isPlanetKind(k) && MISSIONS[k].tech === t.id && !missionsShown(space).includes(k));
+  // (the Mars rovers research is no secret: its name says what it is for; its test yard is a secret till the city's
+  // rover has lifted off, tools.ts)
+  const secret = MISSION_KINDS.some((k) => isPlanetKind(k) && k !== 'marsrover' && MISSIONS[k].tech === t.id && !missionsShown(space).includes(k));
   return secret ? null : techUnlocks(t);
 }
 /** A mission flown again adds this share of the science its city's last one did. */
@@ -430,6 +453,9 @@ export interface FlightInfo {
   // ---- a ship's with Venus landers, there ----
   /** the landers it has left, and the one on its way down or at work (venusdrop.ts) */
   venus?: { left: number; drop?: VenusDropInfo };
+  /** a Mars rover's, sent Land here: the tile it comes down on, when the landing the Mars map shows starts (Land here
+   *  reaches it; the space view shows it go down before that, marsentry.ts) and when it is down (server ms) */
+  marsLand?: { x: number; y: number; at: number; down: number };
   // ---- one of those on its way down, as a flight of its own (venusdrop.ts withDrops; never sent) ----
   drop?: VenusDropInfo;
 }

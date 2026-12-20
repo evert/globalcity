@@ -37,6 +37,7 @@ export interface HeliView {
   over: number;
   dx: number;
   dy: number;
+  base: readonly [number, number];
 }
 
 export class FireHeliLayer {
@@ -83,7 +84,7 @@ export class FireHeliLayer {
   now(): number {
     return Date.now() + this.offset;
   }
-  /** Those in the air. */
+  /** Those in the air (`base`: its base's centre tile). */
   flying(now = this.now()): HeliView[] {
     const out: HeliView[] = [];
     for (const [id, l] of this.legs) {
@@ -93,7 +94,7 @@ export class FireHeliLayer {
         continue;
       }
       const p = heliNow(l, now);
-      out.push({ x: p.x, y: p.y, up: p.up, over: p.over, dx: l.x1 - l.x0, dy: l.y1 - l.y0 });
+      out.push({ x: p.x, y: p.y, up: p.up, over: p.over, dx: l.x1 - l.x0, dy: l.y1 - l.y0, base: l.base });
     }
     return out;
   }

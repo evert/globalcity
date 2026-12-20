@@ -34,6 +34,7 @@ import { TICK_MS, DEFAULT_PORT, STEPS_PER_MONTH, EARTH_W, EARTH_H, configureWorl
 import { OLD_EARTH_SAVE } from './persist.ts';
 import { Game } from './game.ts';
 import { FireHelis } from './firehelis.ts';
+import { Depots } from './depots.ts';
 import { WorldMap, hasWorld, readWorldInfo } from './worldmap.ts';
 import { Notify } from './notify.ts';
 import { Weather } from './weather.ts';
@@ -107,6 +108,7 @@ try {
   process.exit(1);
 }
 FireHelis.tickMs = tickMs;
+Depots.tickMs = tickMs;
 game.start();
 
 /** Tick times, logged every TICK_LOG_EVERY ticks (average and slowest), so a long-running server shows its load. */

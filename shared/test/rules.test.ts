@@ -43,6 +43,8 @@ import {
   HELIUM3_MILESTONE,
   VENUS_MILESTONE,
   FUSION_MILESTONE,
+  ROVER_LAUNCH_MILESTONE,
+  DEPOT_MILESTONE,
   type BuildBuilding,
   type BuildPlayer,
   type BuildWorld,
@@ -80,6 +82,8 @@ describe('milestones', () => {
       MOONBASE_MILESTONE.id,
       HELIUM3_MILESTONE.id,
       FUSION_MILESTONE.id,
+      ROVER_LAUNCH_MILESTONE.id,
+      DEPOT_MILESTONE.id,
     ];
     expect(MILESTONE_TOTAL).toBe(all.length);
     const everything = TECHS.at(-1)!.cost;
@@ -106,12 +110,14 @@ describe('milestones', () => {
       MOONBASE_MILESTONE.id,
       HELIUM3_MILESTONE.id,
       FUSION_MILESTONE.id,
+      ROVER_LAUNCH_MILESTONE.id,
+      DEPOT_MILESTONE.id,
     ];
     const gated = MILESTONE_LADDER.filter((b) => techFor(b));
     expect(gated).toEqual(['bikelane', 'nuclear', 'offshore']);
-    expect(milestonePercent(all, 0), 'no research: 15 of 18').toBe(Math.round((100 * 15) / 18));
-    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 16 of 18').toBe(89);
-    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 17 of 18').toBe(94);
+    expect(milestonePercent(all, 0), 'no research: 17 of 20').toBe(Math.round((100 * 17) / 20));
+    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 18 of 20').toBe(Math.round((100 * 18) / 20));
+    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 19 of 20').toBe(Math.round((100 * 19) / 20));
     expect(milestonePercent(all, techFor('offshore')!.cost)).toBe(100);
   });
 });

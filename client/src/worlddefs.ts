@@ -3,6 +3,7 @@
 // building are the server's; predict.ts and the Moon's toolbar in moonui.ts have their own.)
 import { lunarSurface, marsSurface, tileToLonLat, venusSurface, VENUS_ROUGH_MAX, type WorldId, copy } from '@globalcity/shared';
 import { sunNow } from './night.ts';
+import type { UiIcon } from './uiicons.ts';
 
 /** A line of a queried tile's card. */
 export interface Row {
@@ -11,9 +12,27 @@ export interface Row {
   muted?: boolean;
 }
 
+/** A button of the dock (ui.ts refreshDock), with its ☰ menu item on phones. The my-… ones fly to what is mine there
+ *  (☰ has one item for them, homeItem); the rest open a panel. */
+export type DockItem =
+  | 'myCity'
+  | 'myBase'
+  | 'myLanders'
+  | 'milestones'
+  | 'research'
+  | 'budget'
+  | 'base'
+  | 'venus'
+  | 'rover'
+  | 'missions'
+  | 'worldStats'
+  | 'moonStats'
+  | 'venusStats';
+
 export interface WorldDef {
   id: WorldId;
-  icon: string;
+  /** its planet in the top bar's world switch and menu (uiicons.ts) */
+  icon: UiIcon;
   /** what a mayor can have there: their city, its Moon base, or nothing built (what has landed there opens its flat map:
    *  state.ts canLookAt) */
   home: 'city' | 'base' | null;
@@ -37,6 +56,8 @@ export interface WorldDef {
   surface(x: number, y: number, metres?: number, rough?: number): Row[];
   /** the longitude the globe opens facing, when there's nothing of mine to show */
   facing(): number;
+  /** its dock, in order (each shows once it means something: ui.ts refreshDock); what isn't here never shows there */
+  dock: readonly DockItem[];
 }
 
 const metres = (m: number): string => Math.abs(m).toLocaleString('en-US');
@@ -45,7 +66,7 @@ const from = (datum: string) => (m: number) => `⛰ ${metres(m)} m ${m < 0 ? 'be
 export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
   earth: {
     id: 'earth',
-    icon: '🌍',
+    icon: 'earth',
     home: 'city',
     arrivals: 'splashdowns',
     craft: 'rocket',
@@ -58,10 +79,11 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
       m < 0 ? copy.worlddefs.worldDefs.earth.elevation.mBelowSeaLevel(metres(m)) : copy.worlddefs.worldDefs.earth.elevation.elevationM(metres(m)),
     surface: () => [],
     facing: () => (-new Date().getTimezoneOffset() / 60) * 15, // (our own part of the Earth, by the timezone)
+    dock: ['myCity', 'milestones', 'research', 'budget', 'missions', 'worldStats'],
   },
   moon: {
     id: 'moon',
-    icon: '🌙',
+    icon: 'moon',
     home: 'base',
     arrivals: 'landings',
     craft: 'lander',
@@ -92,10 +114,11 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
       ];
     },
     facing: () => 0, // (the near side)
+    dock: ['myBase', 'milestones', 'research', 'base', 'missions', 'moonStats'],
   },
   mars: {
     id: 'mars',
-    icon: '🔴',
+    icon: 'mars',
     home: null,
     arrivals: null,
     craft: null,
@@ -122,10 +145,12 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
       ];
     },
     facing: () => 0,
+    // (the world's panel first: what a mayor checks on most there; it flies to my rover too, so no my-… of its own)
+    dock: ['rover', 'missions', 'milestones', 'research'],
   },
   venus: {
     id: 'venus',
-    icon: '🟠',
+    icon: 'venus',
     home: null,
     arrivals: 'venus',
     craft: 'lander',
@@ -143,5 +168,6 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
       ];
     },
     facing: () => 0,
+    dock: ['venus', 'myLanders', 'missions', 'milestones', 'research', 'venusStats'],
   },
 };

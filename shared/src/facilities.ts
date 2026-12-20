@@ -45,7 +45,7 @@ export const facilityShortfall = (share: number): number => Math.max(0, FACILITY
 export const facilityStrength = (peak: number, from: number): number => Math.max(0, Math.min(1, (peak - from) / FACILITY_RAMP));
 
 /** Custom-layer buildings that count as parks (the 2x2 parks, the Christmas tree). */
-export const PARK_BUILDINGS: ReadonlySet<string> = new Set([...BIG_PARKS, 'christmastree']);
+export const PARK_BUILDINGS: ReadonlySet<string> = new Set([...BIG_PARKS, 'christmastree', 'roveryard']);
 
 /** A stadium's tile (empty or with a game on, or the game's animated cells). */
 const isStadiumTile = (t: number): boolean => (t >= STADIUMBASE && t < FULLSTADIUMBASE + 16) || (t >= FOOTBALLGAME1 && t < VBRDG0);

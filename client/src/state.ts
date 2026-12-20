@@ -1,7 +1,7 @@
 // The game's state, shared by net, renderer, input and ui: the mayor, their city and base, the date, the research, the
 // flights, the same whichever world is on the screen. What only that world's map has is in `here` (worldview.ts).
 import type { ClaimInfo, FlareInfo, GameTime, LeaderboardEntry, MonumentEntry, PlayerPublic, PlayerStats, Presence, ToolId, WorldId } from '@globalcity/shared';
-import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING_FUNDS, START_YEAR, copy, groundLegAt } from '@globalcity/shared';
+import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING_FUNDS, START_YEAR, WORLD_IDS, copy, groundLegAt } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
 import { WorldView } from './worldview.ts';
 import { WORLD_DEFS } from './worlddefs.ts';
@@ -22,6 +22,17 @@ import {
   type VenusCityInfo,
   type VenusLanderInfo,
   type VenusRecord,
+  type YardBoard,
+  type YardInfo,
+  type MarsRoverInfo,
+  type MarsShield,
+  type MarsSite,
+  type MarsWreck,
+  type MyMarsRover,
+  applyMarsMapDelta,
+  applyMyMarsDelta,
+  type MarsMapDelta,
+  type MyMarsDelta,
 } from '@globalcity/shared';
 
 export type StateEvents = {
@@ -48,6 +59,12 @@ export type StateEvents = {
   venus: void;
   /** a solar flare flashed, or one is over (flares.ts) */
   flares: void;
+  /** my rover test yard's solved levels came (roveryard.ts) */
+  roverYard: void;
+  /** a yard level's leaderboard, or my ranks on them, came */
+  roverBoard: void;
+  /** the rovers on Mars, or my own, changed (marsrover.ts) */
+  mars: void;
 };
 
 export interface LeaderboardMe {
@@ -222,6 +239,7 @@ export class AppState extends Emitter<StateEvents> {
   }
   private landedOn(w: WorldId): boolean {
     if (w === 'venus') return !!this.myVenus?.open;
+    if (w === 'mars' && this.myMars && this.myMars.stage !== 'flying') return true;
     const now = Date.now() + this.serverOffset,
       id = this.me?.id;
     return this.flights.some((f) => {
@@ -236,7 +254,13 @@ export class AppState extends Emitter<StateEvents> {
     return (
       !!this.me &&
       home !== 'city' &&
-      (home === 'base' ? this.myMoonBase === undefined : this.here.world === 'venus' ? this.myVenus === undefined : !this.flightsHeard)
+      (home === 'base'
+        ? this.myMoonBase === undefined
+        : this.here.world === 'venus'
+          ? this.myVenus === undefined
+          : this.here.world === 'mars'
+            ? this.myMars === undefined && !this.flightsHeard
+            : !this.flightsHeard)
     );
   }
   private flightsHeard = false;
@@ -279,6 +303,68 @@ export class AppState extends Emitter<StateEvents> {
     for (const n of this.venusRecords.keys()) if (n > (mine?.records.at(-1)?.n ?? 0) + 1) this.venusRecords.delete(n);
     this.emit('venus', undefined);
   }
+  /** my rover on Mars as the Earth sees it (null: none, nor one on its way; undefined: not heard) */
+  myMars: MyMarsRover | null | undefined = undefined;
+  /** every rover and wreck on Mars, while its map is watched */
+  marsRovers: MarsRoverInfo[] = [];
+  marsWrecks: MarsWreck[] = [];
+  /** the landings' heat shields where they fell */
+  marsShields: MarsShield[] = [];
+  /** the versions of the Mars map and of my rover as last heard (their changes come from there: marsdelta.ts) */
+  marsV = -1;
+  myMarsV = -1;
+  setMyMars(mine: MyMarsRover | null, now: number, v = -1): void {
+    this.myMars = mine;
+    this.myMarsV = v;
+    this.serverOffset = now - Date.now();
+    this.emit('mars', undefined);
+  }
+  /** every city's claimed base site on Mars, while its map is watched */
+  marsSites: MarsSite[] = [];
+  setMarsSites(sites: MarsSite[]): void {
+    this.marsSites = sites;
+    this.emit('mars', undefined);
+  }
+  /** What changed of my rover; false: not from the version heard (ask for it all again). */
+  changeMyMars(d: MyMarsDelta, now: number): boolean {
+    const mine = this.myMars ? applyMyMarsDelta(this.myMars, this.myMarsV, d) : null;
+    if (!mine) return false;
+    this.setMyMars(mine, now, d.v);
+    return true;
+  }
+  setMarsRovers(rovers: MarsRoverInfo[], wrecks: MarsWreck[], now: number, shields: MarsShield[] = [], v = -1): void {
+    this.marsRovers = rovers;
+    this.marsWrecks = wrecks;
+    this.marsShields = shields;
+    this.marsV = v;
+    this.serverOffset = now - Date.now();
+    this.emit('mars', undefined);
+  }
+  /** What changed on the Mars map; false: not from the version heard (ask for the whole map again). */
+  changeMarsRovers(d: MarsMapDelta, now: number): boolean {
+    const m = applyMarsMapDelta({ v: this.marsV, rovers: this.marsRovers, wrecks: this.marsWrecks, shields: this.marsShields }, d);
+    if (!m) return false;
+    this.setMarsRovers(m.rovers, m.wrecks, now, m.shields, m.v);
+    return true;
+  }
+  /** my rover test yard: the levels solved (null: not heard yet) */
+  roverYard: YardInfo | null = null;
+  setRoverYard(y: YardInfo): void {
+    this.roverYard = y;
+    this.emit('roverYard', undefined);
+  }
+  /** the yard's leaderboards heard, by level (null: refused, not solved by me) */
+  roverBoards = new Map<number, YardBoard | null>();
+  /** my best rank on each level I have solved */
+  roverRanks: Record<number, number> = {};
+  setRoverBoard(level: number, b: YardBoard | null): void {
+    this.roverBoards.set(level, b);
+    this.emit('roverBoard', undefined);
+  }
+  setRoverRanks(r: Record<number, number>): void {
+    this.roverRanks = r;
+    this.emit('roverBoard', undefined);
+  }
   setVenusRecord(r: VenusRecord): void {
     this.venusRecords.set(r.n, r);
     this.emit('venus', undefined);
@@ -296,6 +382,11 @@ export class AppState extends Emitter<StateEvents> {
     if (this.myMoonBase) return this.myMoonBase.cx !== null;
     const id = this.me?.id;
     return !!id && this.moonBases.some((b) => b.ownerId === id && b.cx !== null);
+  }
+  /** The worlds my city can go to, in WORLD_IDS' order: the Earth, the Moon once my base stands there, any other once
+   *  its map is open to me (canLookAt). The top bar's world switch (just the Earth and the Moon), else its menu. */
+  openWorlds(): WorldId[] {
+    return WORLD_IDS.filter((w) => this.worlds.includes(w) && (w === 'earth' || (w === 'moon' ? this.hasMoonBase() : this.canLookAt(w))));
   }
   /** My lander is in lunar orbit, waiting for me to pick its plot. */
   moonLanderWaiting(): boolean {

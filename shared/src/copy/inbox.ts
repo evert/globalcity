@@ -11,6 +11,8 @@ export const inbox = {
     close: 'Close',
     notificationsNew: (count: number) => `Notifications: ${count} new`,
     goThere: 'Go there ›',
+    // news that opens something (the Mars rover's survey report)
+    open: 'Open ›',
     goTile: (x: number, y: number) => `Go to tile ${x}, ${y}`,
     nothingYet: 'Nothing yet',
   },

@@ -188,6 +188,7 @@ export interface FlightFinder {
   toSea(x: number, y: number): void;
   /** to Venus' map, with my landers' panel */
   toVenus(): void;
+  toMars(): void;
   /** the mayor whose missions these are (for the 🔔), and how to tell them something went wrong */
   mayor(): PushPlayer;
   toast(msg: string, kind: 'error'): void;
@@ -277,12 +278,14 @@ export class LaunchPanel {
     this.panels.register(this.root);
     state.on('moon', () => this.render());
     state.on('venus', () => this.render());
+    state.on('mars', () => this.render());
   }
 
   toggle(): void {
     if (this.panels.toggle(this.root)) {
       this.actions.askMoonBase();
       this.actions.askVenus();
+      this.actions.askMars();
       // (Active, once nothing is under way any more: back to the missions)
       if (this.tab === 'active' && !this.activeCards().length) this.tab = 'missions';
       this.render();
@@ -469,6 +472,17 @@ export class LaunchPanel {
   private fireLevel(): number {
     return this.state.space?.fireLevel ?? 0;
   }
+  /** The way to my rover, once it is at Mars. */
+  private marsWork(): HTMLElement[] {
+    const stage = this.state.myMars?.stage;
+    if (stage !== 'orbit' && stage !== 'ground') return [];
+    const b = el('button', { class: 'btn primary', type: 'button', text: copy.marsRover.panel.open });
+    b.onclick = () => {
+      this.panels.close(this.root, false);
+      this.finder.toMars();
+    };
+    return [el('div', { class: 'mb-field' }, b)];
+  }
   /** What the scientists want of my Venus landers, and the way to them once my ship is there. */
   private venusWork(): HTMLElement[] {
     const mine = this.state.myVenus;
@@ -575,6 +589,7 @@ export class LaunchPanel {
       el('h3', { class: 'mb-mtitle', text: `${m.emoji} ${m.name}` }),
       el('p', { text: `${m.does}.` }),
       ...(k === 'venus' ? this.venusWork() : []),
+      ...(k === 'marsrover' ? this.marsWork() : []),
       ...science,
       el('p', { class: 'muted small', text: facts.join(' · ') }),
       ...(k === 'lander' || over
@@ -620,23 +635,22 @@ export class LaunchPanel {
       to = f.arriveAt,
       head: string,
       line: string;
+    const toMars = f.kind === 'mars' || f.kind === 'marsrover';
     if (stage === 'up') {
-      head =
-        f.kind === 'mars'
-          ? copy.moonPanel.flightCard.onWayMars
-          : f.kind === 'sunprobe' && now >= climbEnd(f)
-            ? copy.moonPanel.flightCard.onWaySun
-            : isPlanetKind(f.kind)
+      head = toMars
+        ? copy.moonPanel.flightCard.onWayMars
+        : f.kind === 'sunprobe' && now >= climbEnd(f)
+          ? copy.moonPanel.flightCard.onWaySun
+          : isPlanetKind(f.kind)
             ? copy.moonPanel.flightCard.onWayVenus
             : copy.moonPanel.flightCard.climbingOrbit;
-      line =
-        f.kind === 'mars'
-          ? copy.moonPanel.flightCard.reachesMarsIn(fmtDuration(f.arriveAt - now))
-          : f.kind === 'venus' || f.kind === 'venusprobe'
-            ? copy.moonPanel.flightCard.reachesVenusIn(fmtDuration(f.arriveAt - now))
-            : f.kind === 'sunprobe'
-              ? copy.moonPanel.flightCard.reachesPlaceIn(fmtDuration(f.arriveAt - now))
-              : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
+      line = toMars
+        ? copy.moonPanel.flightCard.reachesMarsIn(fmtDuration(f.arriveAt - now))
+        : f.kind === 'venus' || f.kind === 'venusprobe'
+          ? copy.moonPanel.flightCard.reachesVenusIn(fmtDuration(f.arriveAt - now))
+          : f.kind === 'sunprobe'
+            ? copy.moonPanel.flightCard.reachesPlaceIn(fmtDuration(f.arriveAt - now))
+            : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
     } else if (stage === 'there' && m.satellite) {
       // (at work for good: a full bar)
       from = to = f.arriveAt;
@@ -654,6 +668,17 @@ export class LaunchPanel {
           : f.kind === 'sunprobe'
             ? copy.moonPanel.flightCard.upFor(fmtDuration(now - f.arriveAt))
             : copy.moonPanel.flightCard.atMarsUpFor(f.kind === 'mars', fmtDuration(now - f.arriveAt));
+    } else if (stage === 'there' && f.kind === 'marsrover' && f.marsLand) {
+      // (Land here sent: on its way down)
+      from = f.arriveAt;
+      to = f.marsLand.down;
+      head = copy.moonPanel.flightCard.roundMars;
+      line = copy.space.card.touchdownIn(fmtDuration(Math.max(0, f.marsLand.down - now)));
+    } else if (stage === 'there' && f.kind === 'marsrover') {
+      // (in orbit till I pick where it lands)
+      from = to = f.arriveAt;
+      head = copy.moonPanel.flightCard.roundMars;
+      line = copy.marsRover.panel.pickSpot;
     } else if (stage === 'there' && f.kind === 'venus') {
       from = to = f.arriveAt;
       head = copy.moonPanel.flightCard.shipRoundVenus;

@@ -31,6 +31,7 @@ import {
   type MissionPlanet,
   geoSlot,
   scienceNews,
+  YARD_AFTER_LAUNCH_MS,
   type FlightInfo,
   type LaunchKind,
   type MissionKind,
@@ -38,12 +39,13 @@ import {
   copy,
 } from '@globalcity/shared';
 import { settings } from './settings.ts';
-import { spend, type Players, type PlayerRecord } from './players.ts';
+import { refreshMilestoneStats, spend, type Players, type PlayerRecord } from './players.ts';
 import { mapLink, type MoonBaseHooks } from './moonbases.ts';
 import { atomicWrite } from './persist.ts';
 import { SpaceFlights, type FlightRec } from './spaceflights.ts';
 import type { Splashdowns } from './splash.ts';
 import type { VenusMissions } from './venusmissions.ts';
+import type { MarsRovers } from './marsrovers.ts';
 import { config } from './config.ts';
 import { log, warn } from './util.ts';
 
@@ -100,6 +102,8 @@ export class Launches {
   site: LaunchSite | null = null;
   /** the cities' work on Venus */
   venus: VenusMissions | null = null;
+  /** the cities' rovers on Mars */
+  mars: MarsRovers | null = null;
 
   /** file: where they are saved; players: the Earth's mayors; rand: the dice (failures, hazards; seeded in tests);
    *  store: every flight (spaceflights.ts; by default one of its own, beside `file`). */
@@ -117,7 +121,8 @@ export class Launches {
       describe: (f) => {
         const o = f.ownerId ? this.players.players.get(f.ownerId) : undefined;
         const venus = f.kind === 'venus' && f.arrived && f.ownerId ? this.venus?.ship(f.ownerId) : undefined;
-        return { cityName: o?.cityName ?? '', mayor: o?.name ?? '', color: o?.color ?? '#ffffff', venus };
+        const marsLand = (f.kind === 'marsrover' && f.ownerId && this.mars?.landingOf(f.ownerId)) || undefined;
+        return { cityName: o?.cityName ?? '', mayor: o?.name ?? '', color: o?.color ?? '#ffffff', venus, ...(marsLand && { marsLand }) };
       },
     });
     try {
@@ -232,7 +237,25 @@ export class Launches {
       );
     // (the solar watch probe: a secret till the Sun is found in space, or one has flown)
     if (kind === 'sunprobe') return !!p.bodiesSeen?.includes('sun') || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || this.hasDone(p.id, kind);
+    if (kind === 'marsrover')
+      return this.hasDone(p.id, 'mars') || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || !!this.mars?.hasRover(p.id);
     return !isPlanetKind(kind) || this.found(p, planetOf(kind));
+  }
+  /** Mayor `id`'s rover on its way to Mars (when it gets there), or in orbit there; null: neither. */
+  marsRoverFlight(id: string): { arriveAt: number; arrived: boolean } | null {
+    const f = this.flights.find((x) => x.ownerId === id && x.kind === 'marsrover');
+    return f ? { arriveAt: f.arriveAt, arrived: !!f.arrived } : null;
+  }
+  /** Mayor `id`'s rover was sent Land here: everyone hears of its flight's landing (describe's marsLand). */
+  marsRoverLanding(id: string): void {
+    this.hooks.changed();
+    this.hooks.changedFor(id);
+  }
+  /** Mayor `id`'s rover has landed: its flight is over. */
+  marsRoverLanded(id: string): void {
+    this.store.dropWhere((f) => f.kind === 'marsrover' && f.ownerId === id);
+    this.hooks.changed();
+    this.hooks.changedFor(id);
   }
 
   /** Why p can't launch mission `kind` now, or null when they can. `at`: as cantFly's. */
@@ -248,6 +271,10 @@ export class Launches {
       if (this.venus?.allAnswered(p.id)) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind && f.arrived)) return copy.venusMissions.cantDrop.landersLeft;
       if (this.flying(p.id, kind)) return copy.venusMissions.cantDrop.onItsWay;
+    } else if (kind === 'marsrover') {
+      if (this.flying(p.id, kind)) return copy.launchEvents.cantLaunch.yourCitysUnderWay(missionLower(kind));
+      if (this.mars?.hasRover(p.id) || this.flights.some((f) => f.ownerId === p.id && f.kind === kind))
+        return copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower(kind));
     } else if (m.satellite && !m.repeatable) {
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind)) return copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower(kind));
     } else if (this.hasDone(p.id, kind) && !m.repeatable) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
@@ -283,6 +310,7 @@ export class Launches {
     const splash = pad && m.crew > 0 && f.endAt !== null ? this.site?.splashFor?.(pad, f.id, f.endAt) : null;
     if (splash) f.splash = splash;
     this.store.launch(f);
+    if (kind === 'marsrover' && p.roverLiftoffAt === undefined) p.roverLiftoffAt = now; // (the rover milestone's clock: roverYards)
     log(`${p.name} (${p.cityName}) launched the ${missionLower(kind)}${f.fails ? ' (fails)' : ''}`);
     this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: copy.launchEvents.launch.launches(this.cityOf(p.id), a(missionLower(kind))) });
     this.hooks.changed();
@@ -290,11 +318,44 @@ export class Launches {
     return null;
   }
 
-  /** The hazards as their times come (the flights' own steps are the store's: spaceflights.ts). */
+  /** The hazards as their times come (the flights' own steps are the store's: spaceflights.ts), and the rover
+   *  milestones due. */
   tick(now = this.now()): void {
     if (this.hazards(now)) {
       this.save();
       this.hooks.changed();
+    }
+    this.roverYards(now);
+  }
+
+  /** YARD_AFTER_LAUNCH_MS after a city's first Mars rover lifted off: the rover milestone, which unlocks the Rover Test
+   *  Yard, with news for its mayor. */
+  private roverYards(now: number): void {
+    for (const p of this.players.players.values()) {
+      if (p.roverLiftoffAt === undefined || p.roverLaunched || p.monument || now < p.roverLiftoffAt + YARD_AFTER_LAUNCH_MS) continue;
+      p.roverLaunched = true;
+      refreshMilestoneStats(p);
+      this.players.dirty = true;
+      log(`${p.name} (${p.cityName}) reached the rover milestone`);
+      this.hooks.toast({ playerId: p.id, kind: 'success', msg: copy.marsRover.milestone.news });
+    }
+  }
+
+  /** On load: the rover milestone, without news, for the cities that had a Mars rover before it came (one sent before
+   *  lift-offs were kept, on its way or there, landed or lost) or have a Rover Test Yard (`yards`: their mayors' ids).
+   *  Nothing they had is taken away. */
+  grantOldRovers(yards: ReadonlySet<string>): void {
+    for (const p of this.players.players.values()) {
+      if (p.roverLaunched) continue;
+      const f = this.flights.find((x) => x.ownerId === p.id && x.kind === 'marsrover');
+      const sent = !!f && p.roverLiftoffAt === undefined;
+      if (sent) p.roverLiftoffAt = f.launchAt;
+      // (done: one got there)
+      const had = sent || yards.has(p.id) || this.hasDone(p.id, 'marsrover') || !!this.mars?.hasRover(p.id);
+      if (!had) continue;
+      p.roverLaunched = true;
+      refreshMilestoneStats(p);
+      this.players.dirty = true;
     }
   }
 
@@ -352,6 +413,11 @@ export class Launches {
       }
       this.own(f, copy.launchEvents.arrived.sunProbeInPlace, copy.launchEvents.arrived.yourSunProbeInPlace(m.emoji, sci));
       this.all(f, copy.launchEvents.arrived.sSunProbeInPlace(m.emoji, this.cityOf(id)));
+    } else if (f.kind === 'marsrover') {
+      // (in orbit, till its mayor picks where it lands: marsrovers.ts)
+      this.succeeded(id, 'marsrover');
+      this.own(f, copy.marsRover.news.orbitTitle, copy.marsRover.news.orbit(m.emoji));
+      this.all(f, copy.marsRover.news.sOrbit(m.emoji, this.cityOf(id)));
     } else if (f.kind === 'probe') {
       const sci = this.succeeded(id, 'probe');
       this.own(f, copy.launchEvents.arrived.probeInOrbit, copy.launchEvents.arrived.yourProbeInOrbitAnd(this.afterProbe(), sci));
@@ -519,6 +585,7 @@ export class Launches {
     const gone = this.store.dropWhere((s) => s.kind !== 'lander' && s.ownerId === p.id);
     const had = [this.done, this.madeIt, this.flown].map((m) => m.delete(p.id)).some(Boolean);
     this.venus?.cityEnded(p.id); // (last: they aren't told of the landers any more)
+    this.mars?.cityEnded(p.id);
     if (!gone && !had) return;
     this.save();
     this.hooks.changed();
@@ -545,6 +612,15 @@ export class Launches {
         this.players.dirty = true;
         this.hooks.cityChanged?.(p);
       }
+      // (a Mars rover: in orbit there, waiting for its landing spot)
+      if (k === 'marsrover' && !this.mars?.hasRover(p.id) && !this.flights.some((f) => f.kind === k && f.ownerId === p.id && f.arrived)) {
+        const at = this.now() - 60_000;
+        this.store.dropWhere((f) => f.kind === k && f.ownerId === p.id);
+        this.store.add({ id: crypto.randomUUID(), kind: k, ownerId: p.id, launchAt: at - 60_000, arriveAt: at, leaveAt: null, endAt: null, arrived: true });
+        this.hooks.changed();
+      }
+      // (as if it lifted off long ago: the rover milestone comes with the next tick)
+      if (k === 'marsrover') p.roverLiftoffAt ??= this.now() - YARD_AFTER_LAUNCH_MS;
       this.markDone(p.id, k);
     }
     this.save();

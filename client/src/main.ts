@@ -209,6 +209,7 @@ async function boot(): Promise<void> {
     splashdowns: state.splashdowns,
     bursts: state.bursts,
   });
+  renderer.flights = flightsNow; // (a click on a craft on the map: hits.ts)
   const globe: GlobeView = new GlobeView(
     canvas,
     {
@@ -277,6 +278,12 @@ async function boot(): Promise<void> {
     if (!spaceLocked(false) || groundLegAt(f, Date.now() + state.serverOffset)) journey.follow(f.id);
   };
   ui.venus.inSpace = () => globe.supported && !spaceLocked(false);
+  ui.mars.follow = () => {
+    const f = flightsNow().list.find((x) => x.marsLand && x.ownerId === state.me?.id);
+    if (!f || !globe.supported || spaceLocked(false)) return false;
+    journey.follow(f.id);
+    return true;
+  };
   let warming = 0;
   ui.venus.warm = () => {
     clearInterval(warming);
@@ -551,6 +558,11 @@ async function boot(): Promise<void> {
     renderer.setFlares(state.flares, state.flaresOffset);
     globe.invalidate();
   });
+  state.on('mars', () => {
+    ui.setFlatLocked(!state.canLookAt());
+    if (!state.homeUnheard) whenHeard?.();
+    renderer.invalidate();
+  });
   state.on('venus', () => {
     if (state.here.world === 'venus') showDescents();
     ui.setFlatLocked(!state.canLookAt());
@@ -562,15 +574,24 @@ async function boot(): Promise<void> {
   // ---- input ----
   const input = new Input(renderer, state, actions, {
     onQueryClick: (x, y) => ui.queryPendingAt(x, y),
-    onVehicleClick: (v, x, y) => ui.showVehicle(v, x, y),
+    // (what was drawn over the tiles: hits.ts)
+    onHit: (hit, x, y) => {
+      if (hit.kind === 'flight') ui.showFlight(hit.ref, x, y);
+      else if (hit.kind === 'marsRover') ui.mars.showRover(hit.ref, x, y);
+      else if (hit.kind === 'marsSite') ui.mars.showSite(hit.ref, x, y);
+      else ui.showVehicle(hit, x, y);
+    },
+    onFollow: (id) => journey.follow(id),
     onClearOverlay: () => ui.clearOverlay(),
     onHome: () => ui.goHome(),
     onInteract: () => ui.hideQuery(),
-    onCraft: (x, y, follow) => {
-      if (journey.pick(x, y, follow)) return true;
-      if (follow || state.here.world !== 'venus') return false;
-      const t = renderer.screenToTile(x, y);
-      if (!ui.venus.pick(Math.floor(t.x), Math.floor(t.y))) return false;
+    onPickTile: (x, y) => {
+      if (state.here.world === 'mars') {
+        if (!ui.mars.pick(x, y)) return false;
+        ui.hideQuery();
+        return true;
+      }
+      if (state.here.world !== 'venus' || !ui.venus.pick(x, y)) return false;
       ui.hideQuery();
       return true;
     },

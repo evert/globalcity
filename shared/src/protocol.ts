@@ -1,6 +1,7 @@
 import type { ActiveDisaster } from './disasters.ts';
 import type { HeliLeg } from './fireheli.ts';
 import type { FlareInfo } from './flares.ts';
+import type { CrewLeg } from './depot.ts';
 import type { WorldId } from './worlds.ts';
 import type { ToolId } from './tools.ts';
 import type { ScienceInfo } from './science.ts';
@@ -14,6 +15,9 @@ import type { BurstInfo } from './burst.ts';
 import type { SplashInfo } from './splash.ts';
 import type { LanderSpan, MyVenus, VenusCityInfo, VenusLanderInfo, VenusRecord } from './venuslander.ts';
 import type { He3Stats } from './helium3.ts';
+import type { YardBoard, YardInfo } from './roveryard.ts';
+import type { MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMarsRover } from './marsrover.ts';
+import type { MarsMapDelta, MyMarsDelta } from './marsdelta.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -36,6 +40,8 @@ export interface ClaimInfo {
   monument?: boolean;
   /** the city's fire level (venus.ts), 1 to 4: its fire stations' look and reach (absent: 0) */
   fireLevel?: number;
+  /** the highest rover yard level its mayor has solved (roveryard.ts topLevel), on its yard's roof (absent: 0) */
+  yardLevel?: number;
 }
 
 /** The whole planet at a glance (the world stats dialog). Counted over every claimed plot, refreshed every 30 s. */
@@ -351,7 +357,11 @@ export interface InboxItem {
   kind: 'info' | 'error' | 'success';
   at?: { x: number; y: number };
   big?: boolean;
+  /** what a click on it opens, instead of a place */
+  open?: ToastOpen;
 }
+/** What news can open: the Mars rover's survey report (its panel). */
+export type ToastOpen = 'marsReport';
 /** the same news again this soon after (a second fire) moves its inbox item up to now instead of adding another */
 export const INBOX_REPEAT_MS = 10 * 60_000;
 
@@ -417,6 +427,25 @@ export type ClientMsg =
   | { t: 'venusRecord'; n: number }
   /** land one of my ship's landers on a tile of Venus, with this pack and these jobs (packFrom, jobsFrom check them) */
   | { t: 'venusDrop'; x: number; y: number; pack: unknown; jobs: unknown; quick?: boolean } // quick: not seen from space, down at once
+  /** my rover test yard's solved levels (answered with 'roverYard'; roveryard.ts) */
+  | { t: 'roverYard' }
+  /** a solution of yard level `level` (the server runs it on every test before it counts; answered with 'roverYard') */
+  | { t: 'roverSolve'; level: number; program: string }
+  /** yard level `level`'s leaderboard (answered with 'roverBoard': without a board till I have solved it) */
+  | { t: 'roverBoard'; level: number }
+  /** my best rank on each yard level I have solved (answered with 'roverRanks') */
+  | { t: 'roverRanks' }
+  /** my rover on Mars (answered with 'marsRover'; marsrover.ts) */
+  | { t: 'marsRover' }
+  /** the whole Mars map again (answered with 'marsRovers'): a change came that was not from the version this page has */
+  | { t: 'marsRovers' }
+  /** land my rover, in orbit round Mars, on tile (x, y) of its map */
+  | { t: 'roverLand'; x: number; y: number }
+  /** send my rover a program; Stop it (each reaches it a light time later) */
+  | { t: 'roverUplink'; program: string }
+  | { t: 'roverStop' }
+  /** claim the base site of my survey report `id` as my city's on Mars (marsrover.ts MarsSite) */
+  | { t: 'marsClaim'; id: string }
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   /** I opened the inbox: everything up to `time` (the newest item's) is read */
@@ -468,7 +497,7 @@ export type ServerMsg =
   /** `place`: clickable, go there (whichever world is on the screen); `at`: the same for pages from before `place`,
    *  which fly there on the map they show, so only with that world's map; `big`: news to notice (a disaster), shown
    *  larger and longer */
-  | { t: 'toast'; msg: string; kind: 'info' | 'error' | 'success'; place?: Place; at?: { x: number; y: number }; big?: boolean }
+  | { t: 'toast'; msg: string; kind: 'info' | 'error' | 'success'; place?: Place; at?: { x: number; y: number }; big?: boolean; open?: ToastOpen }
   | { t: 'leaderboard'; entries: LeaderboardEntry[]; me?: { rank: number; population: number }; monuments?: MonumentEntry[] } // top cities (and monuments, absent from old servers); also pushed periodically
   | { t: 'presence'; players: Presence[] } // every PRESENCE_INTERVAL_MS, online players except the receiver
   | { t: 'santa'; trees: SantaTree[]; now: number } // Christmas trees Santa visits: empty outside December or below SANTA_MIN_TREES; `now` = server clock ms
@@ -524,6 +553,8 @@ export type ServerMsg =
     }
   | { t: 'disasters'; list: ActiveDisaster[] } // natural disasters on the go (on welcome, and whenever they change)
   | { t: 'flares'; list: FlareInfo[]; now: number } // solar flares that have flashed and still show (flares.ts): on hello, and when one flashes or is over
+  /** the repair depots' crews' legs as they start (`all`: every one's, on starting to watch; depot.ts); `now` the server clock */
+  | { t: 'crews'; legs: CrewLeg[]; now: number; all?: boolean }
   | { t: 'fireHelis'; legs: HeliLeg[]; now: number; all?: boolean } // fire helicopters' legs as they start (`all`: every one's, on starting to watch); `now` the server clock
   /** every Moon base and the landers on their way (lunar.ts): on welcome and whenever they change; `now` the server clock */
   | { t: 'moonBases'; bases: MoonBaseInfo[]; flights: FlightInfo[]; splashdowns?: SplashInfo[]; pads?: PadWait[]; bursts?: BurstInfo[]; now: number } // `flights`: every flight, the landers too (missions.ts); `splashdowns`: capsules floating at sea (splash.ts); `pads`: the spaceports waiting for their next rocket; `bursts`: rockets just lost on their climb (burst.ts)
@@ -536,6 +567,21 @@ export type ServerMsg =
   | { t: 'venusLanders'; landers: VenusLanderInfo[]; gone: number[]; older: [number, number][]; cities: VenusCityInfo[]; now: number }
   /** my own city's work on Venus (null: none yet, or the landers are switched off), on asking and when it changes */
   | { t: 'myVenus'; mine: MyVenus | null }
+  /** my rover test yard: the levels I have solved (roveryard.ts) */
+  | { t: 'roverYard'; yard: YardInfo }
+  /** a yard level's leaderboard (no board: not solved by me) */
+  | { t: 'roverBoard'; level: number; board?: YardBoard }
+  /** by level solved, my best rank on its leaderboard (of its three scores) */
+  | { t: 'roverRanks'; ranks: Record<number, number> }
+  /** my rover on Mars as the Earth sees it now (null: none) */
+  | { t: 'marsRover'; mine: MyMarsRover | null; now: number; v?: number }
+  /** what changed of my rover since the 'marsRover' or change of version `base` (marsdelta.ts) */
+  | ({ t: 'marsRoverDelta'; now: number } & MyMarsDelta)
+  /** every rover and wreck on Mars, as the Earth sees them now: for those watching its map; then its changes */
+  | { t: 'marsRovers'; rovers: MarsRoverInfo[]; wrecks: MarsWreck[]; shields?: MarsShield[]; now: number; v?: number }
+  | ({ t: 'marsRoversDelta'; now: number } & MarsMapDelta)
+  /** every city's claimed base site on Mars: for those watching its map */
+  | { t: 'marsSites'; sites: MarsSite[] }
   /** (known: the times my city has recorded that matter there: eruptions; minutes after a touchdown) */
   | { t: 'venusSpot'; x: number; y: number; passes: LanderSpan[]; eruptions: number[] }
   /** one of my landers: on asking, and every minute of its as it works */

@@ -1,7 +1,8 @@
 import { copy } from './copy/index.ts';
 import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
-import { DISCOVERIES } from './discover.ts';
+import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
+import { DEPOT_MILESTONE } from './depot.ts';
 import { CANISTER_HOLDS, canisterKind, MODULES, MOONBASE_MILESTONE, type CanisterHolds, type ModuleId } from './lunar.ts';
 import {
   UPKEEP_OFFSHORE,
@@ -63,6 +64,8 @@ export type ToolId =
   | 'moonrockmuseum'
   | 'helibase'
   | 'groundstation'
+  | 'roveryard'
+  | 'depot'
   // the Moon base's modules (lunar.ts): placed on the Moon from what landed, never from the toolbar
   | 'moon_lander'
   | 'moon_habitat'
@@ -270,6 +273,36 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     hotkey: '',
     icon: T.CUSTOMCENTRE,
   },
+  // practice for the city's Mars rover (roveryard.ts): researched with Mars rovers, and a secret until 10 minutes after
+  // the city's first rover lifted off (discover.ts ROVER_LAUNCH_MILESTONE)
+  roveryard: {
+    id: 'roveryard',
+    name: copy.buildings.tools.roveryard.name,
+    cost: 25_000,
+    size: 5,
+    w: 5,
+    h: 3,
+    custom: 'roveryard',
+    milestone: ROVER_LAUNCH_MILESTONE.id,
+    hotkey: '',
+    icon: T.CUSTOMCENTRE,
+    tradeoff: copy.buildings.tools.roveryard.tradeoff,
+  },
+  // the reward for the city's Mars rover's drive (depot.ts): its robot crews rebuild what disasters knock down; a
+  // secret till then
+  depot: {
+    id: 'depot',
+    name: copy.buildings.tools.depot.name,
+    cost: 15_000,
+    size: 4,
+    w: 4,
+    h: 4,
+    custom: 'depot',
+    milestone: DEPOT_MILESTONE.id,
+    hotkey: '',
+    icon: T.CUSTOMCENTRE,
+    tradeoff: copy.buildings.tools.depot.tradeoff,
+  },
   ...moduleTools(),
 };
 /** The Moon base's modules as tools (lunar.ts MODULES): free to place, from what has landed. */
@@ -304,6 +337,7 @@ export const TOOL_ORDER: ToolId[] = [
   'industrial',
   'fire',
   'helibase',
+  'depot',
   'police',
   'christmastree',
   'coal',
@@ -318,6 +352,7 @@ export const TOOL_ORDER: ToolId[] = [
   'observatory',
   'groundstation',
   'moonrockmuseum',
+  'roveryard',
   'stadium',
   'seaport',
   'airport',
@@ -592,7 +627,8 @@ export const isSeasonal = (b: MilestoneBuilding): boolean => MILESTONE_BUILDINGS
 export const MILESTONE_LADDER: readonly MilestoneBuilding[] = MILESTONE_ORDER.filter((b) => !isSeasonal(b));
 /** Milestones not won by population: Grand Central (a rail link), contributing to science (science.ts), the hidden
  *  discoveries of the Moon and Mars (discover.ts), a base on the Moon (lunar.ts), its first helium 3 and the city's
- *  first fusion power (helium3.ts). Venus' (venus.ts) counts by its steps, where its landers can fly. */
+ *  first fusion power (helium3.ts), its first rover to Mars (discover.ts). Venus' (venus.ts) counts by its steps,
+ *  where its landers can fly. */
 export const SPECIAL_MILESTONES: readonly string[] = [
   'grandcentral',
   'science',
@@ -600,6 +636,8 @@ export const SPECIAL_MILESTONES: readonly string[] = [
   MOONBASE_MILESTONE.id,
   HELIUM3_MILESTONE.id,
   FUSION_MILESTONE.id,
+  ROVER_LAUNCH_MILESTONE.id,
+  DEPOT_MILESTONE.id,
 ];
 /** Everything the Milestones panel lists: the population ladder plus the special milestones. */
 export const MILESTONE_TOTAL = MILESTONE_LADDER.length + SPECIAL_MILESTONES.length;
@@ -795,6 +833,28 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
     w: 2,
     h: 2,
     image: '/assets/buildings/groundstation.png',
+    nightFrames: 2,
+    nightFrameMs: 700,
+    biomeArt: true,
+  },
+  // the rover test yard (art/prototype/mars/roveryard.py): its panel is client/src/roveryard.ts
+  roveryard: {
+    name: copy.buildings.customBuildings.roveryard.name,
+    w: 5,
+    h: 3,
+    image: '/assets/buildings/roveryard.png',
+    nightFrames: 2,
+    nightFrameMs: 700,
+    noPower: true,
+    biomeArt: true,
+  },
+  // the repair depot (art/prototype/mars/depot.py): its crews (crew.png) are drawn by client/src/crews.ts, parked in its
+  // bays while home
+  depot: {
+    name: copy.buildings.customBuildings.depot.name,
+    w: 4,
+    h: 4,
+    image: '/assets/buildings/depot.png',
     nightFrames: 2,
     nightFrameMs: 700,
     biomeArt: true,

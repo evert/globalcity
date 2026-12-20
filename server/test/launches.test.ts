@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   discoveryOf,
+  ROVER_LANDING_MS,
   BURST_MS,
   FAIL_AFTER_MS,
   FAIL_FIRST,
@@ -28,6 +29,9 @@ import {
   STORM_LOSS_WATCHED,
   STORM_MS,
   type FlareInfo,
+  toolHidden,
+  ROVER_LAUNCH_MILESTONE,
+  YARD_AFTER_LAUNCH_MS,
   type LaunchKind,
 } from '@globalcity/shared';
 
@@ -37,7 +41,7 @@ import { Splashdowns } from '../src/splash.ts';
 import { Launches } from '../src/launches.ts';
 import { config } from '../src/config.ts';
 import { settings } from '../src/settings.ts';
-import type { Players, PlayerRecord } from '../src/players.ts';
+import { unlockedOf, type Players, type PlayerRecord } from '../src/players.ts';
 import type { VenusMissions } from '../src/venusmissions.ts';
 
 const DAY = 86_400_000;
@@ -686,3 +690,152 @@ describe('launches', () => {
     expect(splashes.current(f.endAt! + FLOAT_MS), 'picked up').toHaveLength(0);
   });
 });
+
+describe('the Mars rover mission', () => {
+  it('flies once the city has its Mars probe there and the research, waits in orbit, and lands from there', async () => {
+    const { MarsRovers } = await import('../src/marsrovers.ts');
+    const { l, p, players } = setup();
+    const mars = new MarsRovers(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mr-')), 'marsrovers.json'), { at: () => 0 });
+    l.mars = mars;
+    mars.hooks.flight = (id) => l.marsRoverFlight(id);
+    mars.hooks.landed = (id) => l.marsRoverLanded(id);
+    mars.hooks.landing = (id) => l.marsRoverLanding(id);
+    p.discovered = [discoveryOf('mars')!.id];
+    fly(l, p, 'probe', T0);
+    expect(l.knows(p, 'marsrover'), 'not before the probe is there').toBe(false);
+    fly(l, p, 'mars', T0 + DAY);
+    expect(l.knows(p, 'marsrover')).toBe(true);
+    players.science = techById('heatproof')!.cost;
+    expect(l.cantLaunch(p, 'marsrover')).toBe(needsResearchFor('marsrovers'));
+    players.science = techById('marsrovers')!.cost;
+    const t = T0 + 40 * DAY;
+    expect(l.launch(p, 'marsrover', t)).toBeNull();
+    expect(l.cantLaunch(p, 'marsrover', t + 1)).toMatch(/under ?way/i);
+    const f = l.list().find((x) => x.kind === 'marsrover')!;
+    expect(f.arriveAt - f.launchAt).toBe(pace(flightMsAt('marsrover', t)));
+    expect(mars.mine(p, f.arriveAt - 1)!.stage).toBe('flying');
+    l.tick(f.arriveAt);
+    expect(mars.mine(p, f.arriveAt)!.stage).toBe('orbit');
+    expect(l.cantLaunch(p, 'marsrover', f.arriveAt)).not.toBeNull();
+    // it lands: its flight stays in orbit, with its landing, till it is down (the space view shows it go down); then
+    // it is over, its rover on the ground; another only once it is lost
+    let y = 2000;
+    while (mars.land(p, 3000, y, f.arriveAt + 1)) y++;
+    const land = mars.landingOf(p.id, f.arriveAt + 1)!;
+    expect(land).toMatchObject({ x: 3000, y, at: land.down - ROVER_LANDING_MS });
+    expect(l.list().find((x) => x.kind === 'marsrover')?.marsLand).toEqual(land);
+    mars.tick(land.down - 1);
+    expect(l.list().some((x) => x.kind === 'marsrover')).toBe(true);
+    mars.tick(land.down);
+    expect(l.list().some((x) => x.kind === 'marsrover')).toBe(false);
+    expect(mars.mine(p, f.arriveAt + 1)!.stage).toBe('ground');
+    expect(l.cantLaunch(p, 'marsrover', f.arriveAt + 2)).toBe(copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower('marsrover')));
+    // its survey done, it parks: the city may send another, to survey another site
+    const done = f.arriveAt + DAY / 4;
+    expect(mars.devDone(p.id, done)).toBe(true);
+    expect(l.cantLaunch(p, 'marsrover', done)).toBeNull();
+    expect(l.launch(p, 'marsrover', done)).toBeNull();
+    const g = l.list().find((x) => x.kind === 'marsrover')!;
+    l.tick(g.arriveAt);
+    mars.tick(g.arriveAt + 1);
+    expect(l.list().some((x) => x.id === g.id), 'the next one stays in orbit').toBe(true);
+    y = 2300;
+    while (mars.land(p, 3000, y, g.arriveAt + 1)) y++;
+    // its city gone: the working one a wreck, the parked one parked still
+    l.cityEnded(p);
+    expect(mars.map(g.arriveAt + DAY).wrecks.length).toBe(1);
+    expect(mars.map(g.arriveAt + DAY).rovers.map((r) => r.parked)).toEqual([done]);
+  });
+});
+
+describe('the Rover Test Yard', () => {
+  /** p with its Mars probe there and the world's research: ready to send a rover */
+  function ready() {
+    const s = setup();
+    s.p.discovered = [discoveryOf('mars')!.id];
+    fly(s.l, s.p, 'probe', T0);
+    fly(s.l, s.p, 'mars', T0 + DAY);
+    s.toasts.length = 0;
+    return s;
+  }
+  const hidden = (p: PlayerRecord): boolean => toolHidden('roveryard', unlockedOf(p));
+
+  it('is no tool till 10 minutes after the first rover lifts off, then news', () => {
+    const { l, p, toasts } = ready();
+    const t = T0 + 40 * DAY;
+    l.tick(t);
+    expect(hidden(p), 'before its launch').toBe(true);
+    expect(l.launch(p, 'marsrover', t)).toBeNull();
+    l.tick(t + YARD_AFTER_LAUNCH_MS - 60_000);
+    expect(hidden(p), '9 minutes after').toBe(true);
+    expect(toasts).not.toContain(copy.marsRover.milestone.news);
+    l.tick(t + YARD_AFTER_LAUNCH_MS);
+    expect(hidden(p), '10 minutes after').toBe(false);
+    expect(unlockedOf(p)).toContain(ROVER_LAUNCH_MILESTONE.id);
+    expect(toasts.filter((x) => x === copy.marsRover.milestone.news)).toHaveLength(1);
+    l.tick(t + 2 * YARD_AFTER_LAUNCH_MS);
+    expect(
+      toasts.filter((x) => x === copy.marsRover.milestone.news),
+      'told once',
+    ).toHaveLength(1);
+    // (and the research still: the build rules check it apart, as for every researched building)
+    expect(techById('marsrovers')!.tools).toContain('roveryard');
+  });
+
+  it('counts a launch that failed on its climb, and keeps the first lift-off', () => {
+    const { l, p, dice, toasts } = ready();
+    dice.v = 0; // (it fails)
+    const t = T0 + 40 * DAY;
+    expect(l.launch(p, 'marsrover', t)).toBeNull();
+    expect(failsAfter()).toBeLessThan(YARD_AFTER_LAUNCH_MS);
+    l.tick(t + failsAfter());
+    expect(
+      l.list().some((f) => f.kind === 'marsrover'),
+      'gone',
+    ).toBe(false);
+    expect(hidden(p)).toBe(true);
+    dice.v = 0.999;
+    expect(l.launch(p, 'marsrover', t + 5 * 60_000)).toBeNull();
+    l.tick(t + YARD_AFTER_LAUNCH_MS);
+    expect(hidden(p), 'from the first').toBe(false);
+    expect(toasts).toContain(copy.marsRover.milestone.news);
+  });
+
+  it('is open at once, with no news, for cities from before: a yard, a rover sent, landed or lost', () => {
+    const { l, p, players, toasts } = ready();
+    const mk = (id: string): PlayerRecord => {
+      const q = { ...p, id, stats: { ...p.stats } } as PlayerRecord;
+      (players.players as Map<string, PlayerRecord>).set(id, q);
+      return q;
+    };
+    const yard = mk('yard'),
+      none = mk('none'),
+      flying = mk('flying'),
+      justOff = mk('justOff');
+    // one whose rover got there (its flight over: landed, lost or parked; Launches knows it was done)
+    l.devDone(p, ['marsrover']);
+    delete p.roverLiftoffAt;
+    const t = T0 + 40 * DAY;
+    for (const q of [flying, justOff]) l.devDone(q, ['probe', 'mars']);
+    expect(l.launch(flying, 'marsrover', t - DAY)).toBeNull();
+    expect(l.launch(justOff, 'marsrover', t - 60_000)).toBeNull();
+    delete flying.roverLiftoffAt; // (launched before lift-offs were kept)
+    l.grantOldRovers(new Set(['yard']));
+    expect(hidden(p), 'a rover there').toBe(false);
+    expect(hidden(yard), 'a yard').toBe(false);
+    expect(hidden(flying), 'on its way since before').toBe(false);
+    expect(flying.roverLiftoffAt).toBe(t - DAY);
+    expect(hidden(none)).toBe(true);
+    expect(hidden(justOff), 'lifted off a minute ago, kept').toBe(true);
+    l.tick(t);
+    expect(hidden(justOff)).toBe(true);
+    expect(toasts).not.toContain(copy.marsRover.milestone.news);
+    l.tick(t - 60_000 + YARD_AFTER_LAUNCH_MS);
+    expect(hidden(justOff)).toBe(false);
+    expect(
+      toasts.filter((x) => x === copy.marsRover.milestone.news),
+      'its own news',
+    ).toHaveLength(1);
+  });
+});
+const needsResearchFor = (id: string): string => copy.missions.needsResearch.needsResearch(techById(id)!.name);

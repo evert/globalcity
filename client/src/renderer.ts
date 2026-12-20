@@ -58,8 +58,8 @@ import {
   windShare,
   copy,
 } from '@globalcity/shared';
-import type { ClaimInfo, CustomBuilding, Flight, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId, Voyage } from '@globalcity/shared';
-import { BURST_MS, dropId, MODULES, fireStationRange, onPad } from '@globalcity/shared';
+import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
+import { BURST_MS, dropId, groundLegAt, MODULES, fireStationRange, onPad, type FlightInfo } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
@@ -108,7 +108,16 @@ import { VenusSurfaceLayer } from './venussurface.ts';
 import { CleanerLayer, ShelterLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
+import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
+import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
+import { CREW_IMAGE, CREW_MIN_TILE, CrewLayer, drawParked } from './crews.ts';
+import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
+import { drawYardNumber } from './yardnumber.ts';
+import { drawYardRover } from './yardrover.ts';
+import { MARS_ROVER } from './marsroversprite.ts';
+import { craftAt, lookOf } from './crafts.ts';
+import { Hits, type Hit } from './hits.ts';
 import { CLIMB_TILES, drawRocket, drawRocketFar, drawTail, TAIL_PX, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
 import { AuroraLayer } from './aurora.ts';
@@ -120,6 +129,8 @@ import { StationTiles } from './firestations.ts';
 const AURORA_CITY = 0.35;
 /** How much of the night shade the zoomed-in city gets: dim, never dark, so building stays easy at night. */
 const NIGHT_CITY_DIM = 0.8;
+/** The night side again while a Mars landing spot is picked (alpha), so day and night read plainly. */
+const MARS_PICK_NIGHT = 0.55;
 const DIM = `rgba(${OVERLAY_DIM.join(',')})`;
 /** How strong the city lights are on the world map once they are on. */
 const NIGHT_MAP_LIGHTS = 0.8;
@@ -160,7 +171,7 @@ export { TILE_MODE_ZOOM, MAX_ZOOM };
 /** A craft the camera stays with (journey.ts). */
 export interface CameraTrack {
   id: string;
-  look: 'rocket' | 'lander' | 'capsule' | 'venus';
+  look: 'rocket' | 'lander' | 'capsule' | 'venus' | 'mars';
   /** where it is drawn at `now` (ms, this page's clock; tiles), zoomed in */
   at(now: number): { x: number; y: number };
   /** the ground straight under it, where the space view has it: zoomed out to `minZoom` (the space view takes over
@@ -204,6 +215,8 @@ const EMPTY_RECT: ChunkRect = { cx0: 0, cy0: 0, cx1: -1, cy1: -1 };
 /** Moving things (traffic, trains, boats, planes, other mayors' pointers) are drawn at most this often, ms: half the
  *  usual screen rate is smooth enough for them, and a busy city on screen is redrawn half as often. */
 const MOVING_FRAME_MS = 33;
+/** The Mars map's clock follows the server's at 10% faster or slower, unless that is out by more than this. */
+const MARS_OFFSET_JUMP_MS = 1000;
 /** Tile animation cadence (Micropolis animates at ~5 fps). */
 export const ANIM_MS = 200;
 const FLASH_MS = 2000;
@@ -426,12 +439,17 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly splashLayer = new SplashLayer();
   /** the fire stations' helicopters, out to a fire (firehelis.ts) */
   readonly fireHelis = new FireHeliLayer();
+  /** the repair depots' crews (crews.ts) */
+  readonly crews = new CrewLayer();
   /** landers coming down on the Moon (the Moon's map) */
   readonly landingLayer = new LandingLayer();
   /** the cities' landers on Venus, and the spot picked for my next (Venus' map) */
   readonly venusLayer = new VenusLanders();
   private readonly venusScrap = new VenusScrapLayer();
   venusSpot: TilePos | null = null;
+  /** my rover's goals on Mars, and where I mean it to land (marspanel.ts) */
+  marsMine: MarsMine | null = null;
+  private marsTimer: ReturnType<typeof setTimeout> | null = null;
   /** The capsules or landers changed: draw them, and again as the next one comes into view (nothing to do till then). */
   wakeForDescents(): void {
     if (this.descentTimer) clearTimeout(this.descentTimer);
@@ -457,8 +475,15 @@ export class Renderer extends Emitter<RendererEvents> {
   /** map overlays (power, fire, crime, traffic, land value), zoomed-in view only */
   overlay!: OverlayLayer;
   private readonly venusSurface = new VenusSurfaceLayer(venusGroundLoader);
+  private readonly marsRocks = new MarsRockLayer(() => this.invalidate());
+  /** Mars' heights as the rocks have them (the rover panel's check of a landing site). */
+  get marsHeights(): MarsHeights {
+    return this.marsRocks.heights;
+  }
   /** custom-building layer: non-square buildings drawn as one image */
   readonly customs = new CustomLayer();
+  /** what this frame drew over the tiles, for a click to find (pickAt) */
+  readonly hits = new Hits();
   /** the Moon's rovers and the ice they found (rovers.ts) */
   private readonly rovers = new RoverLayer(this.customs);
   /** the crew out cleaning the Moon's solar arrays (cleaner.ts) */
@@ -572,6 +597,8 @@ export class Renderer extends Emitter<RendererEvents> {
       }
       return out;
     };
+    // (the rover test yard is a school too, with or without power)
+    this.overlay.yards = () => [...this.customs.ofKind('roveryard')].map((b) => ({ x: b.x + 1, y: b.y + 1 }));
     // the facilities view: a 2x2 park counts as a park for the homes around it
     this.overlay.windAt = (x, y) => this.sky.windAt(x, y);
     this.overlay.buildingKindAt = (x, y) => this.customs.at(x, y)?.kind;
@@ -872,6 +899,8 @@ export class Renderer extends Emitter<RendererEvents> {
     } else if (t.look === 'venus') {
       const img = this.customs.ready(VENUS_LANDER_IMAGE);
       if (img) drawLanderFar(g, img, x, y, s, VENUS_LANDER_FRAMES);
+    } else if (t.look === 'mars') {
+      // (the rovers' layer draws its landing, near and far: marslanding.ts)
     } else {
       const px = Math.max(1, Math.round(2 * this.dpr));
       drawToSea(g, x, y, px, 0);
@@ -996,36 +1025,33 @@ export class Renderer extends Emitter<RendererEvents> {
     const tp = this.tilePx();
     return { x: tx * tp + this.cornerX() / this.dpr, y: ty * tp + this.cornerY() / this.dpr };
   }
-  /** The plane or ship drawn under a screen point (CSS px), if any: the nearest within reach of its sprite. */
-  pickVehicle(cssX: number, cssY: number): { kind: 'plane'; flight: Flight } | { kind: 'ship'; voyage: Voyage } | null {
-    const reach = Math.max(14, this.isTileMode() ? this.tilePx() * 1.5 : 10);
-    let best: { kind: 'plane'; flight: Flight } | { kind: 'ship'; voyage: Voyage } | null = null,
-      bestD = reach;
-    const dist = (tx: number, ty: number): number => {
-      let d = Infinity;
-      for (const off of [0, -WORLD_W, WORLD_W]) {
-        const p = this.tileToScreen(tx + off, ty);
-        d = Math.min(d, Math.hypot(p.x - cssX, p.y - cssY));
-      }
-      return d;
-    };
-    if (this.flightLayer.interCity)
-      for (const f of this.flightLayer.flights()) {
-        const d = dist(f.x, f.y);
-        if (d < bestD) {
-          bestD = d;
-          best = { kind: 'plane', flight: f };
-        }
-      }
-    for (const v of this.shipLayer.voyages()) {
-      const d = dist(v.x, v.y);
-      if (d < bestD) {
-        bestD = d;
-        best = { kind: 'ship', voyage: v };
-      }
+  /** What was drawn over the tiles under a screen point (CSS px), if anything (hits.ts): what the last frame drew, and
+   *  the missions' crafts near the ground, over it all. */
+  pickAt(cssX: number, cssY: number): Hit | null {
+    const n = this.hits.size,
+      d = this.dpr;
+    // (the crafts: found from the flights, as the camera that follows one has them; only now, not each frame)
+    const { list, offset } = this.flights(),
+      now = Date.now() + offset,
+      here = this.state.here.world,
+      close = this.isTileMode(),
+      reach = Math.max(16, 1.6 * this.tilePx()) * d;
+    for (const f of list) {
+      const leg = groundLegAt(f, now);
+      // (a Mars rover coming down: the rovers' layer has it)
+      if (!leg || leg.world !== here || now >= leg.to || leg.world === 'mars') continue;
+      // (zoomed out only the capsules show)
+      if (!close && lookOf(leg) !== 'capsule') continue;
+      const p = craftAt(f, leg, now),
+        at = this.tileToScreen(p.x, p.y);
+      this.hits.around('flight', f.id, at.x * d, at.y * d, reach);
     }
-    return best;
+    const hit = this.hits.at(cssX * d, cssY * d, d);
+    this.hits.cut(n);
+    return hit;
   }
+  /** The missions' flights (main.ts), and the server's clock less ours. */
+  flights: () => { list: readonly FlightInfo[]; offset: number } = () => ({ list: [], offset: 0 });
 
   /** Visible world rect in tile units. */
   viewRect(): { x0: number; y0: number; x1: number; y1: number } {
@@ -1115,6 +1141,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.santaLayer.set([], Date.now());
     this.splashLayer.set([], [], 0);
     this.fireHelis.set([], Date.now(), true);
+    this.crews.set([], Date.now(), true);
     this.landingLayer.set([], 0);
     this.bursts = [];
     this.venusLayer.set([], [], null, 0);
@@ -1125,6 +1152,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.overlay.invalidate();
     this.sprites?.clear();
     this.night.setWorld(this.state.here.world);
+    this.marsRocks.clear();
     this.mapTiles.close();
     Object.assign(this.minimap, proceduralMinimap());
     this.openMap();
@@ -1337,6 +1365,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.visibleAnim.length = 0;
     this.visibleRotors.length = 0;
     this.drawnClaims.clear();
+    this.hits.clear();
     if (this.isTileMode()) {
       this.ovCache = null;
       this.ovLastZoom = NaN;
@@ -1344,6 +1373,11 @@ export class Renderer extends Emitter<RendererEvents> {
     } else this.renderOverview(g);
     this.renderFlights(g);
     if (this.state.here.def.arrivals === 'venus') this.drawVenus(g);
+    if (this.state.here.world === 'mars') {
+      // (zoomed in, the rovers are the ground's, drawn under the night's shade: renderTiles)
+      if (!this.isTileMode()) this.drawMarsRovers(g);
+      this.drawMarsPick(g);
+    }
     if (this.trackedFar) this.drawTracked(g);
     this.renderDisasters(g, now);
     if (!this.scenic) {
@@ -1450,8 +1484,20 @@ export class Renderer extends Emitter<RendererEvents> {
       return null;
     };
     let visible = 0;
-    for (const f of flights) if (toPx(f.x, f.y)) visible++;
-    for (const v of ships) if (toPx(v.x, v.y)) visible++;
+    // (a click on a plane or a ship: its card; the sprites are 3 tiles, zoomed out a 10 px arrow)
+    const reach = (tile ? 1.5 * this.tilePx() : 7) * d;
+    for (const f of flights) {
+      const at = toPx(f.x, f.y);
+      if (!at) continue;
+      visible++;
+      this.hits.around('plane', f, at.x, at.y, reach);
+    }
+    for (const v of ships) {
+      const at = toPx(v.x, v.y);
+      if (!at) continue;
+      visible++;
+      this.hits.around('ship', v, at.x, at.y, reach);
+    }
     if (sleigh && toPx(sleigh.x, sleigh.y)) visible++;
     const far = this.trackedFar ? this.track!.id : null;
     for (const c of capsules) {
@@ -1493,6 +1539,8 @@ export class Renderer extends Emitter<RendererEvents> {
         if (!at) continue;
         visible++;
         drawFireHeli(g, at.x, at.y, art, h, () => this.invalidate());
+        // (a click on it: its base's)
+        this.hits.around('tile', null, at.x, at.y, this.tilePx() * d, h.base[0], h.base[1]);
       }
       if (this.fireHelis.landed()) this.invalidate(); // (it stands on its pad now)
     }
@@ -1707,6 +1755,7 @@ export class Renderer extends Emitter<RendererEvents> {
       }
     });
     if (this.state.here.def.views === 'ground' && !isGroundMode(this.overlay.mode)) this.drawVenusSurface(g, r);
+    if (this.state.here.world === 'mars') this.drawMarsRocks(g);
     lap('r.chunks');
     // 1. custom-layer buildings: one image over the whole footprint (+ the unpowered bolt for your own)
     let customAnimMs = Infinity;
@@ -1753,6 +1802,18 @@ export class Renderer extends Emitter<RendererEvents> {
           g.drawImage(src, f * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
           if (ms) customAnimMs = Math.min(customAnimMs, ms - (Date.now() % ms) + 5);
         } else if (img) g.drawImage(def?.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img, x0, y0, x1 - x0, y1 - y0);
+        // a rover test yard: its mayor's highest level solved, on its roof, and its rover driving the course
+        if (img && b.kind === 'roveryard') {
+          const n = this.state.here.claimAt(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK))?.yardLevel;
+          if (n) drawYardNumber(g, n, x0, y0, x1, y1);
+          const rover = this.customs.ready(MARS_ROVER.image);
+          if (rover) customAnimMs = Math.min(customAnimMs, drawYardRover(g, rover, b.x, b.y, x0, y0, x1, Date.now(), this.animated));
+        }
+        if (img && b.kind === 'depot' && (x1 - x0) / b.w >= CREW_MIN_TILE) {
+          // its crews, parked in their bays while they aren't out
+          const crew = this.customs.ready(CREW_IMAGE);
+          if (crew) drawParked(g, crew, x0, y0, (x1 - x0) / (16 * b.w), (bay) => this.crews.out(b.x, b.y, bay));
+        }
         if (img && b.kind === 'helibase' && !this.fireHelis.out(b.x + 1, b.y + 1)) {
           // its helicopter, on its pad while it isn't out
           const parked = this.customs.ready(HELI_PARKED);
@@ -1782,6 +1843,18 @@ export class Renderer extends Emitter<RendererEvents> {
         }
       }
     }
+    // the repair depots' crews out (crews.ts): driving, or at work where they stopped; zoomed in only, those in view
+    if (this.crews.any && this.isTileMode()) {
+      const crewPx = this.tilePx() * this.dpr;
+      const crew = crewPx >= CREW_MIN_TILE ? this.customs.ready(CREW_IMAGE) : null;
+      if (crew) {
+        const view = this.viewRect();
+        const to = (tx: number, ty: number): { x: number; y: number } | null =>
+          tx < view.x0 - 1 || tx > view.x1 + 1 || ty < view.y0 - 1 || ty > view.y1 + 1 ? null : { x: this.dx(tx), y: this.dy(ty) };
+        const ms = this.crews.draw(g, crew, to, crewPx / 16);
+        if (this.animated) customAnimMs = Math.min(customAnimMs, ms === 0 ? MOVING_FRAME_MS : ms);
+      }
+    }
     // offshore wind farms' rotors, turning with the wind like the land turbines' (over their tiles, drawn without blades)
     const rotor = this.visibleRotors.length ? this.customs.ready(OFFSHORE_ROTOR) : null;
     if (rotor) {
@@ -1807,6 +1880,9 @@ export class Renderer extends Emitter<RendererEvents> {
     // landers: those parked on the other bases' pads (my own: drawModuleState), and those coming down
     if (rovers) this.drawLandings(g, rovers, landings);
     if (this.trackedFar && this.track!.look === 'lander') this.drawTracked(g, true);
+    // Mars' rovers, their tracks, wrecks and heat shields, and my rover's goals: on the ground, as its rocks
+    if (this.state.here.world === 'mars' && this.state.marsSites.length) drawMarsSites(g, this.roverView(), this.isTileMode(), this.state.marsSites);
+    if (this.state.here.world === 'mars') this.drawMarsRovers(g);
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
     lap('r.customs');
     // 1a. weather: the city dims where it rains (snow lying is drawn in the tiles themselves; cloud shadows and what
@@ -1877,6 +1953,8 @@ export class Renderer extends Emitter<RendererEvents> {
       g.globalCompositeOperation = 'source-over';
       g.imageSmoothingEnabled = false;
     }
+    // (my rover's goals' flags and pegs on Mars: over the shade, to read at night)
+    if (this.state.here.world === 'mars') this.drawMarsMarks(g);
     lap('r.night');
     // (the flames of landers coming down on the Moon shine by night too)
     if (landings.length) this.drawLandings(g, [], landings, true);
@@ -1932,7 +2010,9 @@ export class Renderer extends Emitter<RendererEvents> {
     lap('r.overlay');
     if (this.overlay.mode === 'none') this.renderSprites(g, now);
     lap('r.sprites');
-    // 2. chunk borders + claims (not in scenic mode: the map alone)
+    // 2. chunk borders + claims (not in scenic mode: the map alone); the borders only where a plot can be had (a city's on
+    // the Earth, a base's on the Moon): elsewhere they'd be seams in the ground
+    const plots = this.state.here.def.home !== null;
     g.lineWidth = Math.max(1, Math.round(this.dpr));
     const me = this.state.me;
     const labelFont = `${Math.round(12 * this.dpr)}px ui-monospace, Menlo, Consolas, monospace`;
@@ -1990,7 +2070,7 @@ export class Renderer extends Emitter<RendererEvents> {
           g.fillStyle = st.abandoned ? '#b8b8b8' : st.color;
           g.fillText(st.label, lx + px + px / 2, ly + py + Math.round(2 * this.dpr));
         }
-      } else {
+      } else if (plots) {
         g.strokeStyle = 'rgba(255,255,255,0.08)';
         g.lineWidth = Math.max(1, Math.round(this.dpr));
         g.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1);
@@ -2168,6 +2248,11 @@ export class Renderer extends Emitter<RendererEvents> {
     });
     g.imageSmoothingEnabled = was;
   }
+  /** The rocks and sand on Mars (marsrocks.ts), over its ground. */
+  private drawMarsRocks(g: CanvasRenderingContext2D): void {
+    const v = this.viewRect();
+    this.pendingBuilds += this.marsRocks.draw(g, v.x0, v.y0, v.x1, v.y1, this.tilePx() * this.dpr, this.dx(0), this.dy(0), this.animated);
+  }
   /** Venus' height, heat or roughness (venusviews.ts) over the screen rectangle (rx0, ry0)-(rx1, ry1) (device pixels). */
   private drawGroundView(g: CanvasRenderingContext2D, rx0: number, ry0: number, rx1: number, ry1: number): void {
     const mode = this.overlay.mode,
@@ -2265,8 +2350,8 @@ export class Renderer extends Emitter<RendererEvents> {
       const on = this.venusSurface.world();
       if (on) this.drawWorldImage(g, on, on.width, on.height, rx0, ry0, rx1, ry1);
     }
-    // chunk grid at the higher overview zooms
-    if (this.cam.zoom >= 0.125 && !this.passing) {
+    // chunk grid at the higher overview zooms (where a plot can be had: renderTiles)
+    if (this.cam.zoom >= 0.125 && !this.passing && this.state.here.def.home !== null) {
       const r = vr;
       g.strokeStyle = 'rgba(255,255,255,0.06)';
       g.lineWidth = 1;
@@ -2671,12 +2756,17 @@ export class Renderer extends Emitter<RendererEvents> {
           const c = this.venusScrap.square(q.no, fallen, q.older, scrap);
           g.imageSmoothingEnabled = false;
           if (c) g.drawImage(c, x0, y0, this.dx(q.x + VENUS_SQUARE) - x0, this.dy(q.y + VENUS_SQUARE) - y0);
-          for (const l of standing.sort((a, b) => a.y - b.y || a.x - b.x))
+          for (const l of standing.sort((a, b) => a.y - b.y || a.x - b.x)) {
             moves = drawVenusLander(g, img, wreck, l, this.dx(l.x), this.dy(l.y), s, t, followed(l)) || moves;
+            // (a click on it: the tile it stands on; the sprite is 2 tiles, its foot a little left of and under its middle)
+            if (l.down >= 1) this.hits.add('tile', null, this.dx(l.x) - 7 * s, this.dy(l.y) - 14 * s, this.dx(l.x) + 25 * s, this.dy(l.y) + 18 * s, l.x, l.y);
+          }
         } else {
           const { lander: l, scrap: mine } = this.venusLayer.farOut({ ...q, landers: q.landers.filter((a) => !(this.trackedFar && followed(a))) }, followed);
-          if (l) drawVenusLanderSmall(g, l, Math.round(this.dx(l.x + 1)), Math.round(this.dy(l.y) + tile / 2), 2 * px, t);
-          else if (mine) drawVenusScrapSmall(g, x0 + size / 2, y0 + size / 2, px, mine);
+          if (l) {
+            drawVenusLanderSmall(g, l, Math.round(this.dx(l.x + 1)), Math.round(this.dy(l.y) + tile / 2), 2 * px, t);
+            if (l.down >= 1) this.hits.around('tile', null, this.dx(l.x + 1), this.dy(l.y) + tile / 2, 4 * px, l.x, l.y);
+          } else if (mine) drawVenusScrapSmall(g, x0 + size / 2, y0 + size / 2, px, mine);
           moves ||= !!l && l.dead < 0;
         }
       }
@@ -2693,6 +2783,62 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     if (moves) this.invalidateMoving();
   }
+  /** Where my rover is to land on Mars, and its plot (marsmap.ts): over the night's shade, and while it is picked the
+   *  night side darker again. */
+  private drawMarsPick(g: CanvasRenderingContext2D): void {
+    const mine = this.state.myMars ? this.marsMine : null;
+    if (!mine) return;
+    // (picking where to land: the night side darker, in the night grid's own blocks)
+    if (mine.shade) {
+      this.night.update();
+      const nc = this.night.canvas;
+      g.imageSmoothingEnabled = false;
+      g.globalAlpha = MARS_PICK_NIGHT;
+      this.drawWorldImage(g, nc, nc.width, nc.height, 0, 0, g.canvas.width, g.canvas.height);
+      g.globalAlpha = 1;
+    }
+    drawMarsPick(g, this.roverView(), this.isTileMode(), mine);
+  }
+  /** My rover's goals' flags, pegs and board (marsmap.ts drawMarsMarks): after drawMarsRovers, over the night's shade. */
+  private drawMarsMarks(g: CanvasRenderingContext2D): void {
+    if (this.state.myMars && this.marsMine) drawMarsMarks(g, this.roverView(), this.isTileMode(), this.marsMine);
+  }
+  /** The rovers on Mars, their tracks and wrecks, and my rover's goals (marsmap.ts); again when one has moved on. */
+  private drawMarsRovers(g: CanvasRenderingContext2D): void {
+    const { marsRovers, marsWrecks, marsShields, myMars, me } = this.state;
+    if (!marsRovers.length && !marsWrecks.length && !marsShields.length && !this.marsMine) return;
+    const img = this.customs.ready(MARS_ROVER.image);
+    // (the server's clock as heard, eased: each message's own delay would make a driving rover jerk)
+    const t = performance.now(),
+      off = this.state.serverOffset;
+    if (Math.abs(off - this.marsOffset) > MARS_OFFSET_JUMP_MS) this.marsOffset = off;
+    else this.marsOffset += clamp(off - this.marsOffset, -0.1 * (t - this.marsOffsetAt), 0.1 * (t - this.marsOffsetAt));
+    this.marsOffsetAt = t;
+    const ms = drawMars(
+      g,
+      this.roverView(),
+      this.isTileMode(),
+      Date.now() + this.marsOffset,
+      marsRovers,
+      marsWrecks,
+      myMars ? this.marsMine : null,
+      img,
+      me?.id,
+      this.customs.ready(LANDING_IMAGE),
+      marsShields,
+      this.customs.ready(SHIELD_IMAGE),
+    );
+    // (one driving in view: every frame)
+    if (ms <= 0) this.invalidate();
+    else if (ms < Infinity && this.animated && !this.marsTimer)
+      this.marsTimer = setTimeout(() => {
+        this.marsTimer = null;
+        this.invalidate();
+      }, ms);
+  }
+  /** the server's clock offset the Mars map's rovers go by (drawMarsRovers), and when it was last eased */
+  private marsOffset = 0;
+  private marsOffsetAt = 0;
   /** The Moon's bases as this page knows them: my own from its fresher message. */
   moonRoverBases(): MoonBaseInfo[] {
     const mine = this.state.myMoonBase;
@@ -2713,7 +2859,7 @@ export class Renderer extends Emitter<RendererEvents> {
   private stoppedFrom: { bases: readonly MoonBaseInfo[]; mine: MyMoonBase | null | undefined; set: ReadonlySet<string> } | null = null;
   private roverView(): RoverView {
     const v = this.viewRect();
-    return { ...v, dx: (tx) => this.dx(tx), dy: (ty) => this.dy(ty), tile: this.tilePx() * this.dpr };
+    return { ...v, dx: (tx) => this.dx(tx), dy: (ty) => this.dy(ty), tile: this.tilePx() * this.dpr, hits: this.hits };
   }
   /** The rovers (rovers.ts) and the crew cleaning solar arrays (cleaner.ts), and the next frame while one moves in view: when it has moved an art pixel on. */
   private drawRovers(g: CanvasRenderingContext2D, bases: readonly MoonBaseInfo[]): void {

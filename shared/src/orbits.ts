@@ -22,7 +22,17 @@ export const EARTH_MU = 398_600;
  *  as the space station's, the communications satellite on the equator (it climbs in a tilted orbit, as steep as its
  *  spaceport is far from the equator, and levels out on the way up). A spaceport further from the equator than this
  *  launches as steep as it must. */
-export const ORBIT_INC: Partial<Record<MissionKind, number>> = { probe: 65, weather: 98.7, crewed: 51.6, comms: 0, mars: 28.5, venusprobe: 51.6, venus: 51.6, sunprobe: 28.5 };
+export const ORBIT_INC: Partial<Record<MissionKind, number>> = {
+  probe: 65,
+  weather: 98.7,
+  crewed: 51.6,
+  comms: 0,
+  mars: 28.5,
+  marsrover: 28.5,
+  venusprobe: 51.6,
+  venus: 51.6,
+  sunprobe: 28.5,
+};
 /** How far round the Earth the climb goes, its pull and the speed it gains bending it over (radians, ~2,200 km). */
 export const CLIMB_RAD = 0.35;
 /** The communications satellite and what flies to a planet climb to a parking orbit this high (km) before the transfer. */

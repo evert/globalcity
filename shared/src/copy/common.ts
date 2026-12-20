@@ -36,7 +36,7 @@ export const common = {
   },
   ui: {
     backEarth: 'Back to the Earth',
-    backToEarthButton: '🌍 Back to Earth',
+    backToEarthButton: 'Back to Earth',
     energy: '⚡ Energy',
     timeInGlobalcity: '📅 Time in GlobalCity',
   },
