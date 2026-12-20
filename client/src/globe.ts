@@ -1792,7 +1792,7 @@ export class GlobeView {
         clock = (u: number): number => sunAt(u - offset);
       return t < tr.t1 ? { body: null, p: planetProbeAt(tr, t, clock) } : { body: planetOf(f.kind), p: planetOrbitAt(tr, t) };
     }
-    return { body: 'earth', p: orbitAt(f, this.orbitPlanOf(f, offset, this.earthPole()), t).pos };
+    return { body: 'earth', p: orbitAt(f, this.orbitPlanOf(f, offset), t).pos };
   }
 
   // ---------- the cockpit ----------
@@ -2380,7 +2380,7 @@ export class GlobeView {
     if (!earth) return null;
     const stage = flightStage(f, serverNow);
     if (stage === 'over' || (stage === 'home' && f.leaveAt === null)) return null;
-    const plan = this.orbitPlanOf(f, offset, this.earthPole());
+    const plan = this.orbitPlanOf(f, offset);
     const st = orbitAt(f, plan, serverNow);
     if (!this.apart(earth, len(st.pos))) return null;
     if (stage !== 'there') this.invalidate(); // (moving fast: every frame)
@@ -2798,7 +2798,7 @@ export class GlobeView {
     let tr = this.planetTransfers.get(f.id);
     if (!tr) {
       if (this.planetTransfers.size > 64) this.planetTransfers.clear(); // (five a city, ever: bounded all the same)
-      tr = planetTransfer(f, this.orbitPlanOf(f, offset, this.earthPole()), (t) => sunAt(t - offset));
+      tr = planetTransfer(f, this.orbitPlanOf(f, offset), (t) => sunAt(t - offset));
       this.planetTransfers.set(f.id, tr);
     }
     return tr;
@@ -2827,8 +2827,17 @@ export class GlobeView {
     return applyFrame(this.frameOf('earth', sunAt(t - offset)), unitOf(tileToLonLat(tile.x + 0.5, tile.y + 0.5, w, h)), true);
   }
   /** Flight `f`'s orbit (orbits.ts), from its city's spaceport where it was at liftoff and, for crew, the splashdown
-   *  spot where it will be when they come down. */
-  private orbitPlanOf(f: FlightInfo, offset: number, P: readonly number[]): OrbitPlan {
+   *  spot where it will be when they come down; worked out again once the flight is news or the clocks drift apart. */
+  private orbitPlanOf(f: FlightInfo, offset: number): OrbitPlan {
+    const had = this.orbitPlans.get(f.id);
+    if (had && had.f === f && Math.abs(had.offset - offset) < 1000) return had.plan;
+    if (this.orbitPlans.size > 256) this.orbitPlans.clear(); // (bounded)
+    const plan = this.workOrbitPlan(f, offset, this.earthPole());
+    this.orbitPlans.set(f.id, { f, offset, plan });
+    return plan;
+  }
+  private readonly orbitPlans = new Map<string, { f: FlightInfo; offset: number; plan: OrbitPlan }>();
+  private workOrbitPlan(f: FlightInfo, offset: number, P: readonly number[]): OrbitPlan {
     const pad = f.pad ? this.earthTileAt(f.pad, f.launchAt, offset) : null;
     const splash = f.splash && f.endAt !== null ? this.earthTileAt(f.splash, f.endAt, offset) : null;
     // (the communications satellite parks over its city: the city where it will be when it gets there)
