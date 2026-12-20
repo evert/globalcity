@@ -335,9 +335,10 @@ describe('calls and comments', () => {
       'RET',
     ]);
     expect(parse(back).program).toEqual(program);
-    expect(parse('call @a; return').program).toEqual([
+    expect(parse('call @a; return; @a').program).toEqual([
       { op: 'CALL', args: ['A'] },
       { op: 'RET', args: [] },
+      { op: 'LABEL', args: ['A'] },
     ]);
     // (the pieces a text is read in, each with its row: a comment one, ; and all)
     expect(pieces('FWD; LFT # a; b\n\n# c; d\n;RGT').map((x) => [x.text, x.row])).toEqual([
@@ -389,7 +390,7 @@ describe('calls and comments', () => {
   it('halts a call too deep', () => {
     const { m } = run(parse('@A; INC a; CALL @A').program);
     expect([m.end, m.why, m.regs.a, m.stack?.length]).toEqual(['fail', 'stack', MAX_STACK + 1, MAX_STACK]);
-    expect(run(parse('CALL @C').program).m.why).toBe('label');
+    expect(run([{ op: 'CALL', args: ['C'] }]).m.why).toBe('label');
   });
 
   it('ends at a Return with nothing to return to, as at the end, for nothing', () => {
@@ -435,6 +436,20 @@ describe('calls and comments', () => {
     expect(why('SET a lots')).toEqual([0, 'value', 'lots']);
     expect(why('LOOK', roverKit([]))).toEqual([0, 'kit', 'LOOK']);
     expect(parse('FWD').why).toBeUndefined();
+  });
+
+  it('reads labels with names of their own, matched as first written, and refuses a jump to none', () => {
+    const { program, error } = parse('CALL @findIce; STOP\n@FindIce:\nDRL; RET');
+    expect(error).toBe(-1);
+    expect(program[0]).toEqual({ op: 'CALL', args: ['FindIce'] });
+    expect(program[2]).toEqual({ op: 'LABEL', args: ['FindIce'] });
+    expect(programText(program)).toContain('@FindIce:');
+    expect(parse('@go_on; FWD; JMP @GO_ON').program[2].args).toEqual(['go_on']);
+    const r = parse('FWD; JMP @nowhere; @there');
+    expect([r.error, r.why, r.word]).toEqual([1, 'label', '@nowhere']);
+    // (one word, a letter first, 16 at most)
+    expect(parse('@2go').error).toBe(0);
+    expect(parse(`@${'a'.repeat(17)}`).error).toBe(0);
   });
 
   it('costs nothing for comments, and a Jump for a Call or Return', () => {

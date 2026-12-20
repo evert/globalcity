@@ -133,6 +133,12 @@ export type Reg = Mine | Sensor;
 export const CMPS = ['<', '>', '=', '≠'] as const;
 export type Cmp = (typeof CMPS)[number];
 export const LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const;
+/** A label's name as written: one word, a letter or _ first, up to 16 (A to H the keys' own; the text may name its
+ *  own, "@findIce"). */
+const LABEL_NAME = /^[A-Za-z_]\w{0,15}$/;
+/** A label as kept: a one-letter one in capitals (the keys'), a longer one as first written (parse matches the others
+ *  to it, case aside). */
+const labelName = (v: string): string => (v.length === 1 ? v.toUpperCase() : v);
 /** a sensor register before its first reading */
 export const UNREAD = -1;
 /** what LOOK sees ahead (L) */
@@ -284,7 +290,7 @@ export function pieces(text: string): { text: string; row: number }[] {
  *  that doesn't read, uses what the kit hasn't got, or opens or closes a block that isn't closed or open (blocks()),
  *  -1 when all do; `program` has the lines before it; `why` it doesn't, and `word` the word it is about (an
  *  instruction, a value). Comparisons read with or without spaces round them ("WHILE a<4"). */
-export type ParseWhy = 'long' | 'word' | 'kit' | 'count' | 'value' | 'end' | 'open';
+export type ParseWhy = 'long' | 'word' | 'kit' | 'count' | 'value' | 'end' | 'open' | 'label';
 export interface Parsed {
   program: Program;
   error: number;
@@ -324,9 +330,9 @@ export function parse(text: string, kit?: Kit): Parsed {
           .trim()
           .split(/\s+/),
       ];
-    if (/^@[A-H]$/i.test(t[0]) && t.length === 1) {
+    if (t[0].startsWith('@') && LABEL_NAME.test(t[0].slice(1)) && t.length === 1) {
       if (!jumps) return refuse(k, 'kit', t[0]);
-      program.push({ op: 'LABEL', args: [t[0].slice(1).toUpperCase()] });
+      program.push({ op: 'LABEL', args: [labelName(t[0].slice(1))] });
       continue;
     }
     const op = ALIASES[t[0].toUpperCase()] ?? t[0].toUpperCase();
@@ -342,8 +348,8 @@ export function parse(text: string, kit?: Kit): Parsed {
         v = v.toLowerCase();
         ok = isMine(v);
       } else if (spec[i] === 'label') {
-        v = v.replace(/^@/, '').toUpperCase();
-        ok = (LABELS as readonly string[]).includes(v);
+        v = labelName(v.replace(/^@/, ''));
+        ok = LABEL_NAME.test(v);
       } else if (spec[i] === 'cmp') {
         v = v === '!=' || v === '<>' ? '≠' : v === '==' ? '=' : v;
         ok = (CMPS as readonly string[]).includes(v);
@@ -361,8 +367,20 @@ export function parse(text: string, kit?: Kit): Parsed {
     if (opens(op as Op)) open.push(k);
     program.push({ op: op as Op, args });
   }
-  // (an If or While never closed)
-  if (open.length) return { program: program.slice(0, open[0]), error: open[0], why: 'open', word: program[open[0]].op };
+  // (a jump to a label that isn't there; the others named as their label is, case aside)
+  const named = new Map(program.filter((l) => l.op === 'LABEL').map((l) => [l.args[0].toLowerCase(), l.args[0]]));
+  let lost = -1;
+  for (let k = 0; k < program.length && lost < 0; k++) {
+    const l = program[k];
+    if (l.op !== 'JMP' && l.op !== 'JMPIF' && l.op !== 'CALL') continue;
+    const n = l.args.length - 1,
+      to = named.get(l.args[n].toLowerCase());
+    if (to) l.args[n] = to;
+    else lost = k;
+  }
+  // (an If or While never closed; whichever comes first)
+  if (open.length && (lost < 0 || open[0] < lost)) return { program: program.slice(0, open[0]), error: open[0], why: 'open', word: program[open[0]].op };
+  if (lost >= 0) return { program: program.slice(0, lost), error: lost, why: 'label', word: `@${program[lost].args[program[lost].args.length - 1]}` };
   return { program, error: -1 };
 }
 

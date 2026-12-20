@@ -570,7 +570,7 @@ export class RoverYardPanel {
           }),
         );
       const s = el('select', `ry-pick${kind === 'label' ? ' lab' : ''}`) as HTMLSelectElement;
-      const have = LABELS.filter((x) => this.program.some((p) => p.op === 'LABEL' && p.args[0] === x));
+      const have = [...new Set(this.program.filter((p) => p.op === 'LABEL').map((p) => p.args[0]))];
       const opts = kind === 'label' && l.op !== 'LABEL' && have.length ? have : this.options(kind);
       // (a number typed in the text that isn't in the list stays)
       if (!opts.includes(l.args[k])) opts.push(l.args[k]);

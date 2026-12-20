@@ -154,6 +154,7 @@ export const roverYard = {
       value: (line: number, w: string) => `Line ${line}: can't read ${w}`,
       end: (line: number) => `Line ${line}: END without IF or WHILE`,
       open: (line: number, w: string) => `Line ${line}: ${w} has no END`,
+      label: (line: number, w: string) => `Line ${line}: no label ${w}`,
     },
     // Send is the Mars rover panel's (marsRover.panel.send), as is its status block's other words: a program sent
     // takes 5 s to reach the yard's rover, as one sent to Mars takes the light time. The leg out, over its countdown:
