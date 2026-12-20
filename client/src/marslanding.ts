@@ -97,8 +97,7 @@ export function landingAge(landed: number | undefined, now: number): number {
 export const LANDING_SHOWN_MS = ROVER_LANDING_MS + AFTER_MS;
 
 /** Whether a landing on tile (x, y) can show in view: the chute high above it, its shadow far east. */
-export const landingInView = (x: number, y: number, v: RoverView): boolean =>
-  x > v.x0 - 8 && x < v.x1 + 3 && y > v.y0 - 3 && y < v.y1 + HIGH_PX / 16 + 3;
+export const landingInView = (x: number, y: number, v: RoverView): boolean => x > v.x0 - 8 && x < v.x1 + 3 && y > v.y0 - 3 && y < v.y1 + HIGH_PX / 16 + 3;
 
 /** The canvas: where the art pixel (ax, ay) from the ground point goes, with ox, oy its device px (whole). */
 let ox = 0,
@@ -137,7 +136,8 @@ function puff(g: CanvasRenderingContext2D, cx: number, age: number, much: number
       py = Math.round(Math.sin(a) * far * 0.45 - 3 * hash(i, seed + 9) * Math.sin(Math.PI * k));
     g.fillStyle = DUST[Math.floor(hash(i, seed + 7) * 3)];
     for (let j = -r; j <= r; j++)
-      for (let q = -r; q <= r; q++) if (j * j + q * q <= r * r + 0.5 && hash(i * 31 + j, q + seed) > k * (0.7 + 0.5 * hash(i, seed + 11))) g.fillRect(X(px + q), Y(py + j), p, p);
+      for (let q = -r; q <= r; q++)
+        if (j * j + q * q <= r * r + 0.5 && hash(i * 31 + j, q + seed) > k * (0.7 + 0.5 * hash(i, seed + 11))) g.fillRect(X(px + q), Y(py + j), p, p);
   }
 }
 
@@ -193,9 +193,7 @@ export function drawMarsLanding(
   if (t < CUT_AT) {
     // under the chute: down at its pace, swaying; slowed hard as the rockets fire
     const knot =
-      t < FIRE_AT
-        ? HIGH_PX - (HIGH_PX - STOP_PX - 6) * (t / FIRE_AT)
-        : STOP_PX + 6 * (1 - Math.min(1, (t - FIRE_AT) / (CUT_AT - FIRE_AT - 400))) ** 2;
+      t < FIRE_AT ? HIGH_PX - (HIGH_PX - STOP_PX - 6) * (t / FIRE_AT) : STOP_PX + 6 * (1 - Math.min(1, (t - FIRE_AT) / (CUT_AT - FIRE_AT - 400))) ** 2;
     const sway = knot > STOP_PX + 8 ? Math.round(Math.sin(t / 900)) : 0,
       cx = -WEST_PX + sway;
     const bridle = t < LOWER_AT ? 0 : BRIDLE_PX * Math.min(1, (t - LOWER_AT) / LOWER_MS),
@@ -243,14 +241,7 @@ export function drawMarsLanding(
     return 40;
   }
   // on its spot: the bags let down, the petals open, the rover out (marsmap.ts draws it on top)
-  const f =
-    t < SAG_AT + 2 * SAG_MS
-      ? SAG + Math.floor((t - SAG_AT) / SAG_MS)
-      : t < PETALS_AT
-        ? FLAT
-        : t < PETALS_AT + PETALS_MS
-          ? PETALS
-          : PETALS + 1;
+  const f = t < SAG_AT + 2 * SAG_MS ? SAG + Math.floor((t - SAG_AT) / SAG_MS) : t < PETALS_AT ? FLAT : t < PETALS_AT + PETALS_MS ? PETALS : PETALS + 1;
   const fade = t < ROVER_LANDING_MS ? 1 : 1 - (t - ROVER_LANDING_MS) / AFTER_MS;
   g.globalAlpha = fade;
   shadow(g, 2, 0, f >= PETALS ? 11 : 8, 1, 0.25);

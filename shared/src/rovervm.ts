@@ -6,7 +6,7 @@
 // End after them closes (blocks nest): If's runs its lines once if its condition holds, While's over and over while
 // it holds. Jump if (JMPIF) is the same jump done by hand; it has no key but reads and runs from the text, as do Call
 // (CALL @A: a jump to the label that remembers the line after it) and Return (RET: back to the line after the latest
-// Call), and comments ("# text", a line of their own, run as nothing). Registers: a, b, c (the program's),
+// Call), Stop (STOP: the program ends there, as at the listing's end), and comments ("# text", a line of their own, run as nothing). Registers: a, b, c (the program's),
 // and, read only, X and Y (where the rover is), P (its battery) and one for each sensor's last reading: L (LOOK: what
 // is ahead), D (DRL: how deep the ice is under it, cm).
 
@@ -44,6 +44,7 @@ export type Op =
   | 'LAND'
   | 'CALL'
   | 'RET'
+  | 'STOP'
   | 'NOTE';
 /** an operand: a register the program writes, a value (a number or any register it may read), a comparison, a label,
  *  a comment's text */
@@ -86,6 +87,8 @@ export const SPEC: Readonly<Record<Op, OpSpec>> = {
   // (a Call and a Return cost what a Jump does)
   CALL: { args: ['label'], power: 1, secs: 0.1 },
   RET: { args: [], power: 1, secs: 0.1 },
+  // (the program ends there, for nothing: as at the listing's end)
+  STOP: { args: [], power: 0, secs: 0 },
   // (a comment: skipped as a label is, for nothing)
   NOTE: { args: ['text'], power: 0, secs: 0 },
 };
@@ -114,10 +117,11 @@ export const OPS: readonly Op[] = [
   'LAND',
   'CALL',
   'RET',
+  'STOP',
   'NOTE',
 ];
-/** The instructions only the text has (and the listing shows): Jump if, Call, Return, comments. */
-export const TEXT_ONLY: readonly Op[] = ['JMPIF', 'CALL', 'RET', 'NOTE'];
+/** The instructions only the text has (and the listing shows): Jump if, Call, Return, Stop, comments. */
+export const TEXT_ONLY: readonly Op[] = ['JMPIF', 'CALL', 'RET', 'STOP', 'NOTE'];
 /** The instructions with a key, in OPS order: all but End, which comes with each If and While, and those only the
  *  text has. */
 export const KEYS: readonly Op[] = OPS.filter((o) => o !== 'END' && !TEXT_ONLY.includes(o));
@@ -168,7 +172,7 @@ export interface Kit {
 /** Can a program with this kit use `op`? End and Jump if come with If or While; labels with the jumps, and Call and
  *  Return with labels; comments with anything. */
 export function kitHas(kit: Kit, op: Op): boolean {
-  if (op === 'NOTE') return true;
+  if (op === 'NOTE' || op === 'STOP') return true;
   if (op === 'CALL' || op === 'RET') return kitHas(kit, 'LABEL');
   const block = kit.ops.has('IF') || kit.ops.has('WHILE');
   if (op === 'END') return block;
@@ -261,6 +265,8 @@ const ALIASES: Readonly<Record<string, string>> = {
   PHOTO: 'PIC',
   JUMP: 'JMP',
   RETURN: 'RET',
+  HALT: 'STOP',
+  EXIT: 'STOP',
 };
 /** A program's text in the pieces parse() reads, a line of the program each, and the row of the text (0 on) each is
  *  on: its rows split by ;, blank pieces left out, but a # and what follows it on its row one piece (a comment). */
@@ -276,12 +282,21 @@ export function pieces(text: string): { text: string; row: number }[] {
 /** The listing from text, one instruction a line (or split by ;). A # starts a comment, to the end of its line (a ;
  *  in it too): one after an instruction becomes a comment line of its own, after it. `error`: the first line (0 on)
  *  that doesn't read, uses what the kit hasn't got, or opens or closes a block that isn't closed or open (blocks()),
- *  -1 when all do; `program` has the lines before it. */
-export function parse(text: string, kit?: Kit): { program: Program; error: number } {
+ *  -1 when all do; `program` has the lines before it; `why` it doesn't, and `word` the word it is about (an
+ *  instruction, a value). Comparisons read with or without spaces round them ("WHILE a<4"). */
+export type ParseWhy = 'long' | 'word' | 'kit' | 'count' | 'value' | 'end' | 'open';
+export interface Parsed {
+  program: Program;
+  error: number;
+  why?: ParseWhy;
+  word?: string;
+}
+export function parse(text: string, kit?: Kit): Parsed {
   const program: Program = [];
-  if (text.length > MAX_TEXT) return { program, error: 0 };
+  const refuse = (error: number, why: ParseWhy, word?: string): Parsed => ({ program, error, why, ...(word === undefined ? {} : { word }) });
+  if (text.length > MAX_TEXT) return refuse(0, 'long');
   const lines = pieces(text).map((x) => x.text);
-  if (lines.length > MAX_LINES) return { program, error: MAX_LINES };
+  if (lines.length > MAX_LINES) return refuse(MAX_LINES, 'long');
   const jumps = !kit || kitHas(kit, 'LABEL');
   /** the blocks open: their lines */
   const open: number[] = [];
@@ -296,16 +311,29 @@ export function parse(text: string, kit?: Kit): { program: Program; error: numbe
       .replace(/^([a-z])\s*=\s*(\S+)$/i, 'SET $1 $2')
       .replace(/^([a-z])\s*\+\+$/i, 'INC $1')
       .replace(/^([a-z])\s*--$/i, 'DEC $1');
-    const t = line.replace(/:$/, '').split(/\s+/);
+    let t = line.replace(/:$/, '').split(/\s+/);
+    // (a condition's comparison with no spaces round it: "a<4")
+    const head = ALIASES[t[0].toUpperCase()] ?? t[0].toUpperCase();
+    if (head === 'IF' || head === 'WHILE' || head === 'JMPIF')
+      t = [
+        t[0],
+        ...t
+          .slice(1)
+          .join(' ')
+          .replace(/(!=|<>|==|≠|<|>|=)/g, ' $1 ')
+          .trim()
+          .split(/\s+/),
+      ];
     if (/^@[A-H]$/i.test(t[0]) && t.length === 1) {
-      if (!jumps) return { program, error: k };
+      if (!jumps) return refuse(k, 'kit', t[0]);
       program.push({ op: 'LABEL', args: [t[0].slice(1).toUpperCase()] });
       continue;
     }
     const op = ALIASES[t[0].toUpperCase()] ?? t[0].toUpperCase();
-    if (!Object.hasOwn(SPEC, op) || op === 'LABEL' || op === 'NOTE' || (kit && !kitHas(kit, op as Op))) return { program, error: k };
+    if (!Object.hasOwn(SPEC, op) || op === 'LABEL' || op === 'NOTE') return refuse(k, 'word', t[0]);
+    if (kit && !kitHas(kit, op as Op)) return refuse(k, 'kit', op);
     const spec = SPEC[op as Op].args;
-    if (t.length - 1 !== spec.length) return { program, error: k };
+    if (t.length - 1 !== spec.length) return refuse(k, 'count', op);
     const args: string[] = [];
     for (let i = 0; i < spec.length; i++) {
       let v = t[i + 1];
@@ -325,16 +353,16 @@ export function parse(text: string, kit?: Kit): { program: Program; error: numbe
         ok = /^-?\d{1,4}$/.test(v) || isMine(v) || (isSensor(v) && (!kit || kit.regs.has(v)));
         if (ok && /^-?\d+$/.test(v)) v = String(Number(v)); // (no -0, no leading zeros)
       }
-      if (!ok) return { program, error: k };
+      if (!ok) return refuse(k, 'value', t[i + 1]);
       args.push(v);
     }
     // (an End with nothing to close)
-    if (op === 'END' && open.pop() === undefined) return { program, error: k };
+    if (op === 'END' && open.pop() === undefined) return refuse(k, 'end', 'END');
     if (opens(op as Op)) open.push(k);
     program.push({ op: op as Op, args });
   }
   // (an If or While never closed)
-  if (open.length) return { program: program.slice(0, open[0]), error: open[0] };
+  if (open.length) return { program: program.slice(0, open[0]), error: open[0], why: 'open', word: program[open[0]].op };
   return { program, error: -1 };
 }
 
@@ -426,7 +454,7 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
     halt(m, 'time');
     return null;
   }
-  if (p[m.pc].op === 'RET' && !m.stack?.length) {
+  if ((p[m.pc].op === 'RET' && !m.stack?.length) || p[m.pc].op === 'STOP') {
     halt(m, 'end');
     return null;
   }
@@ -538,6 +566,7 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
       break;
     case 'LABEL':
     case 'LAND':
+    case 'STOP':
     case 'NOTE':
       break;
   }

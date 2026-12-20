@@ -3216,19 +3216,20 @@ export class GlobeView {
         // (a Mars rover on its way down)
         const down = m.marsLand && serverNow >= m.marsLand.at - MARS_ENTRY_MS ? m.marsLand : null;
         if (down) line(`${PHASE_NAMES.descent} · ${share(down.at - MARS_ENTRY_MS, down.down)}`);
-        else line(
-          stage === 'up'
-            ? (toMars ? copy.space.card.onItsWayToMars : copy.space.card.onItsWayUp)(share(m.launchAt, m.arriveAt))
-            : stage === 'home'
-              ? copy.space.card.reEnteringAtmosphere
-              : m.kind === 'mars'
-                ? copy.space.card.atWorkRoundMars
-                : m.kind === 'probe'
-                  ? copy.space.card.inOrbitBeeping
-                  : MISSIONS[m.kind].satellite
-                    ? copy.space.card.atWorkInOrbit
-                    : copy.space.card.inOrbitOnly,
-        );
+        else
+          line(
+            stage === 'up'
+              ? (toMars ? copy.space.card.onItsWayToMars : copy.space.card.onItsWayUp)(share(m.launchAt, m.arriveAt))
+              : stage === 'home'
+                ? copy.space.card.reEnteringAtmosphere
+                : m.kind === 'mars'
+                  ? copy.space.card.atWorkRoundMars
+                  : m.kind === 'probe'
+                    ? copy.space.card.inOrbitBeeping
+                    : MISSIONS[m.kind].satellite
+                      ? copy.space.card.atWorkInOrbit
+                      : copy.space.card.inOrbitOnly,
+          );
         if ((m.kind === 'mars' || m.kind === 'marsrover') && planet && (toMars || stage === 'there')) {
           if (stage === 'up' && earth) line(copy.space.card.fromEarth(km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))));
           line(copy.space.card.aboveMars(km(Math.max(0, len(sub(l.at, planet)) - BODY.mars.r)), stage === 'there'));

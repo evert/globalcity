@@ -7,7 +7,10 @@ it("every world has its own way home, and only the Earth has the city's Budget a
   for (const w of WORLD_IDS) {
     const dock = WORLD_DEFS[w].dock;
     // (Mars' is its Rover panel's button, which flies to my rover)
-    expect(dock.filter((k) => k.startsWith('my')), w).toHaveLength(w === 'mars' ? 0 : 1);
+    expect(
+      dock.filter((k) => k.startsWith('my')),
+      w,
+    ).toHaveLength(w === 'mars' ? 0 : 1);
     expect(new Set(dock).size, w).toBe(dock.length);
     const earthOnly = dock.filter((k) => k === 'myCity' || k === 'budget' || k === 'worldStats');
     expect(earthOnly, w).toEqual(w === 'earth' ? ['myCity', 'budget', 'worldStats'] : []);

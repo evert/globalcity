@@ -366,7 +366,7 @@ export class RoverYardPanel {
     this.pick = -1;
     this.tip.open = false;
     if (this.textMode) this.text.value = read.error >= 0 ? text : programText(this.program);
-    showTextError(this.text, this.textErr, this.textMode ? read.error : -1);
+    showTextError(this.text, this.textErr, this.textMode ? read : null);
     this.loadTest();
     this.save();
     this.fit();
@@ -817,7 +817,7 @@ export class RoverYardPanel {
   }
   private readText(done: boolean): void {
     const r = parse(this.text.value, kitOf(this.level.id));
-    showTextError(this.text, this.textErr, r.error);
+    showTextError(this.text, this.textErr, r);
     if (r.error >= 0) return this.save();
     this.program = r.program;
     if (done) {

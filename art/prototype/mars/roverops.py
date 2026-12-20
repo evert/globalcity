@@ -4,7 +4,7 @@ the order of rovervm.ts OPS: the keys look like the Venus lander's jobs (art/pro
 camera, drill and clock they reuse) and are drawn the same way, upright and seen from a little above. Each kind its own colour,
 all raised and lit from the upper left (`solid`): moves steel arrows, the sums dark calculator keys with their sign, a
 label a blue tag with its letter, jumps a gold looping arrow (Jump if: that, or carry on down; Call an arrow out and
-one back, Return the return key's hooked arrow), blocks green: If a decision's diamond with its question mark, While
+one back, Return the return key's hooked arrow, Stop a red octagon with its bar), blocks green: If a decision's diamond with its question mark, While
 the looping arrow round it, End the bracket that closes them.
 
 Writes client/public/assets/rover-ops.png (and roverops@4x.png here).
@@ -27,7 +27,7 @@ SAND, ellipse = V['SAND'], V['ellipse']
 GRASS, FOREST = V['GRASS'], V['FOREST']
 
 ORDER = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'IF', 'WHILE', 'END', 'LABEL', 'JMP', 'JMPIF',
-         'PIC', 'AIR', 'LAND', 'CALL', 'RET']
+         'PIC', 'AIR', 'LAND', 'CALL', 'RET', 'STOP']
 # Mars' rust (shared/src/biomeart.ts Rust2 and its speck)
 GROUND, SPECK = (0x8b, 0x57, 0x39, 255), (0x69, 0x3f, 0x29, 255)
 
@@ -143,6 +143,14 @@ def CALL(im):
 def RET(im):
     # the return key's arrow: up from below, then back to the left
     solid(im, mask(('rect', 20, 3, 25, 19), ('rect', 10, 14, 25, 19), [(11, 9), (3, 16), (3, 17), (11, 24)]), *GOLD)
+
+
+
+def STOP(im):
+    # a red octagon, a white bar across it
+    solid(im, mask([(11, 3), (21, 3), (28, 10), (28, 20), (21, 27), (11, 27), (4, 20), (4, 10)]), RED, ORANGE, RED, DARK)
+    rect(im, 9, 13, 23, 17, WHITE)
+    for x in range(9, 24): px(im, x, 18, LIGHT)
 
 
 def IF(im):

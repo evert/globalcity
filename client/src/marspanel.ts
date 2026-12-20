@@ -976,7 +976,7 @@ export class MarsPanel {
   }
   private readText(done: boolean): void {
     const r = parse(this.text.value, this.kit);
-    showTextError(this.text, this.textErr, r.error);
+    showTextError(this.text, this.textErr, r);
     if (r.error >= 0) return;
     this.program = r.program as Line[];
     this.saveDraft();
