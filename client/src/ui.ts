@@ -325,6 +325,12 @@ const rangeField = (years: number): { range?: number } => (years ? { range: year
 export const TOAST_MS = 10_000;
 export type ToastKind = 'info' | 'error' | 'success';
 
+/** A tab's label with its leading emoji in a span of its own, so narrow screens can drop it (style.css). */
+function tabLabel(label: string): (Node | string)[] {
+  const m = /^(\p{Extended_Pictographic}\uFE0F?)\s+(.*)$/u.exec(label);
+  return m ? [el('span', { class: 'tab-icon', 'aria-hidden': 'true' }, `${m[1]} `), m[2]] : [label];
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -1322,7 +1328,7 @@ export class UI {
       ['top', copy.worldPanel.leaderboard.topCities],
       ['monuments', copy.worldPanel.leaderboard.monuments],
     ] as const) {
-      const b = el('button', { class: 'btn world-tab', type: 'button', role: 'tab', 'data-tab': tab }, label);
+      const b = el('button', { class: 'btn world-tab', type: 'button', role: 'tab', 'data-tab': tab }, ...tabLabel(label));
       b.onclick = () => this.setWorldTab(tab);
       this.worldTabBtns.set(tab, b);
       tabs.append(b);
@@ -3927,7 +3933,7 @@ export class UI {
     // old servers don't send monuments: no tab then
     const monTab = this.worldTabBtns.get('monuments')!;
     monTab.classList.toggle('hidden', mons === null);
-    monTab.textContent = copy.worldPanel.leaderboard.monumentsTab(mons?.length ?? 0);
+    monTab.replaceChildren(...tabLabel(copy.worldPanel.leaderboard.monumentsTab(mons?.length ?? 0)));
     const onMon = this.worldTab === 'monuments';
     if (onMon) {
       this.monRows.replaceChildren(

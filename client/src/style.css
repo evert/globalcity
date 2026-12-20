@@ -615,6 +615,17 @@ a {
 .world-tab.hidden {
   display: none;
 }
+@media (max-width: 520px) {
+  .world-tab {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 4px 8px;
+    white-space: normal;
+  }
+  .world-tab .tab-icon {
+    display: none;
+  }
+} /* phones: the tabs fit the dialog */
 .mon-intro {
   margin: 0 0 8px;
   font-size: 12px;
