@@ -352,6 +352,15 @@ function moonOffset(o: MoonOrbit, ms: number): { p: number[]; pole: number[] } {
   return { p, pole };
 }
 
+/** Where one body is at `ms`, from the sun's centre (km), as solarSystem has it. */
+export function bodyAt(id: BodyId, ms: number): number[] {
+  const def = BODY[id];
+  if (!def.orbit) return heliocentric(id as PlanetId | 'moon' | 'sun', ms).map((v) => v * AU_KM);
+  const p = heliocentric(def.parent as PlanetId, ms),
+    o = moonOffset(def.orbit, ms).p;
+  return [p[0] * AU_KM + o[0], p[1] * AU_KM + o[1], p[2] * AU_KM + o[2]];
+}
+
 export interface BodyState {
   def: BodyDef;
   /** from the sun's centre, km (skyUnit axes, J2000) */

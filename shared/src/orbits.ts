@@ -21,7 +21,7 @@ export const EARTH_MU = 398_600;
 /** Each orbit's inclination (degrees): the probe as Sputnik's, the weather satellite polar (sun-synchronous), crew
  *  as the space station's, the communications satellite on the equator (it climbs in a tilted orbit, as steep as its
  *  spaceport is far from the equator, and levels out on the way up). A spaceport further from the equator than this
- *  launches as steep as it must. */
+ *  launches as steep as it must. (What flies to another world and isn't here: as the Mars probe.) */
 export const ORBIT_INC: Partial<Record<MissionKind, number>> = {
   probe: 65,
   weather: 98.7,
@@ -152,7 +152,7 @@ export function orbitPlan(
   const def = MISSIONS[f.kind];
   const seed = seedOf(f.id);
   const r = EARTH_KM + (isPlanetKind(f.kind) || f.kind === 'sunprobe' ? PARK_ALT_KM : def.altKm);
-  let inc = ((ORBIT_INC[f.kind] ?? 0) * Math.PI) / 180;
+  let inc = ((ORBIT_INC[f.kind] ?? (isPlanetKind(f.kind) ? 28.5 : 0)) * Math.PI) / 180;
   const north = seed % 2 === 0;
   if (!pad) {
     // no spaceport known: a plane by the flight's id, at its own inclination, the climb from under its start

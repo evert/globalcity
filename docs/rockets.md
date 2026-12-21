@@ -12,6 +12,7 @@ probe ─┬─ weather satellite
        ├─ communications satellite
        ├─ Mars probe (no row until its mayor has found Mars)
        ├─ Venus probe (no row until its mayor has found Venus) ── Venus landers (no row until the probe is there)
+       ├─ custom missions (Deep space probes researched, Mars and Venus probes there): the Deep Space Probe, to a body found
        └─ crewed orbit ── Moon base landers
 ```
 
@@ -52,6 +53,7 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 | Mars probe               | probe (Mars found)                           |    $2.0M | 200,000 | 30 days from 157M km (Dec 15), stays     | No row until Mars is found (Dec 16); sends pictures back                                 |
 | Venus probe              | probe (Venus found)                          |    $2.0M | 200,000 | 20 days from 120M km (Dec 16), stays     | No row until Venus is found; sends pictures back; opens the landers                      |
 | Venus landers            | Venus probe, Heat-proof electronics (Dec 16) |    $4.0M |    none | 20 days from 120M km (Dec 15), stays     | A ship with five landers; the next once they are gone: docs/venus.md                     |
+| Deep Space Probe         | Mars and Venus probes there, Deep space probes (Dec 21), the body found |  $2M/$1M | 200,000/50,000 | up to 16 days (Neptune) | Custom missions tab: the planets / the moons; science only. Below |
 
 **Rules**
 
@@ -146,8 +148,26 @@ How the amounts were first sized:
 - The space view draws it on its way and in its orbit round Mars (see Flight paths above). Being in orbit it doesn't
   open Mars' flat map, which nobody can look at till something lands there (`canLookAt`, docs/one-simulation.md).
 
+**Custom missions (Dec 17, as a tab Dec 20).** A probe to each body of the solar system its mayor has found in space
+(`RESEARCH_BODIES`: the other planets and the moons, ours too; not Mars, Venus or the Sun, which have their own), by the
+same rule as Mars and Venus below:
+
+- **Science only:** science once, and nothing else: no milestone, nothing unlocked (`MissionDef.researchOnly`). They
+  have their own tab in the Missions dialog, "Custom missions", which says so at its top.
+- **Price and science:** the planets as the Mars probe ($2M, 200,000), the moons $1M and 50,000. All 21: 1,800,000
+  science for $26M a city.
+- **Flight:** the Mars probe's month at 157 million km, longer with the square root of the distance: about 7 real days to
+  Jupiter, 9 to Saturn, 16 to Neptune. The Moon's: a lander's, as far as lunar orbit.
+- They stay in orbit there for good, one a city. The way there is planetflight.ts's; the Moon's is the landers' plan
+  (`moonTransfer`). Nobody's flat map opens by one.
+- **Gate (Dec 21):** the tab shows once the world has researched Deep space probes (the last technology, as dear as
+  Heat-proof electronics) and the city's own Mars and Venus probes have got there (`deepSpaceOpen`); the server refuses
+  launches before then ("No such mission"). It has one row, "Deep Space Probe"; clicked, the bodies found are listed
+  under it to pick the target from, those there or on their way greyed out. The Moon is left out (`isDeepSpaceTarget`;
+  its probe's code is still there).
+
 **Missions to a planet stay out of sight (Dec 16).** A mayor who hasn't found the planet isn't told there is a mission to
-it: no row, not even a locked one, and a launch sent by hand gets "No such mission". One rule for Mars and Venus
+it: no row, not even a locked one, and a launch sent by hand gets "No such mission". One rule for every world
 (launches.ts `found`, `knows`): the planet seen up close in space (`bodiesSeen`), discovered, or flown to. The server leaves
 the mission out of the mayor's `SpaceProgram.cant`; the panel lists what is in it (`missionsShown`) and hears at once when
 that grows. News of other cities' flights goes to everyone, and their craft are there to see in space. (Until then the

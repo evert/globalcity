@@ -2379,6 +2379,10 @@ a.btn {
 #launchPanel .mb-tabs {
   margin: 6px 0 8px;
 }
+/* (three tabs, the Active one with its count: a little narrower, to fit) */
+#launchPanel .world-tab {
+  padding: 4px 9px;
+}
 #launchPanel .mb-tab-n {
   display: inline-block;
   min-width: 18px;
@@ -2682,6 +2686,39 @@ a.btn {
   font-size: 18px;
   line-height: 1;
   text-align: center;
+}
+/* the custom missions: the Deep Space Probe, and its targets, a small button each, as there can be many */
+#launchPanel .mb-custom-head {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+#launchPanel .mb-probes-head {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: #9fb3c8;
+}
+#launchPanel .mb-probes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 4px;
+}
+#launchPanel .mb-probes .mb-mission {
+  grid-template-columns: 20px 1fr;
+}
+#launchPanel .mb-probes .mb-mission:disabled {
+  cursor: default;
+}
+#launchPanel .mb-probes .mb-mission:disabled:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+#launchPanel .mb-probes .mb-emoji {
+  font-size: 14px;
+}
+#launchPanel .mb-probes .ok .mb-mname {
+  color: #7ddc8a;
+}
+#launchPanel .mb-probes .go .mb-mname {
+  color: #ffd27a;
 }
 #launchPanel .mb-mission .mb-mstate {
   font-size: 12px;

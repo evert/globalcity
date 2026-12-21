@@ -9,6 +9,7 @@ import {
   MISSIONS,
   MISSION_SPEED,
   PARK_ALT_KM,
+  RESEARCH_BODIES,
   earthAt,
   flightMsAt,
   planetAt,
@@ -196,4 +197,53 @@ describe('each flight its own orbit round the planet', () => {
         expect(turned, `${kind} join-${i}`).toBeLessThan(2); // (its heading the same a second either side)
       }
   });
+});
+
+// The research probes, to every other body: the same smooth way there, then their orbit for good.
+describe('the research probes', () => {
+  for (const id of RESEARCH_BODIES) {
+    const kind = `${id}probe` as const;
+    it(`to ${id}: from the Earth to its orbit, in days, with no jumps or loops`, () => {
+      for (const launchAt of [Date.UTC(2026, 11, 17, 5), Date.UTC(2027, 5, 3, 17), Date.UTC(2028, 4, 11)]) {
+        const ms = flightMsAt(kind, launchAt) / MISSION_SPEED;
+        expect(ms / 86_400_000).toBeGreaterThan(0.2);
+        expect(ms / 86_400_000).toBeLessThan(18);
+        const f = { id: 'p1', kind, ownerId: 'o', launchAt, arriveAt: launchAt + ms, leaveAt: null, endAt: null };
+        const plan = orbitPlan(f, P, pad);
+        const tr = planetTransfer(f, plan, clock);
+        const t0 = cruiseStart(f);
+        const { r, orbitKm } = PLANET_ORBIT[kind];
+        expect(orbitKm).toBeGreaterThan(r);
+        const fromEarth = len(sub(planetProbeAt(tr, t0, clock), earthAt(t0)));
+        expect(fromEarth).toBeCloseTo(id === 'moon' ? EARTH_KM : EARTH_KM + PARK_ALT_KM, -1);
+        for (const t of [f.arriveAt - 1, f.arriveAt + 1, f.arriveAt + 3_600_000, f.arriveAt + 40 * 86_400_000])
+          expect(Math.abs(len(sub(planetProbeAt(tr, t, clock), planetAt(id, t))) - orbitKm), `${t - f.arriveAt}`).toBeLessThan(Math.max(50, orbitKm * 0.01));
+        // the way there: no jumps
+        const far = len(sub(planetAt(id, f.arriveAt), earthAt(t0)));
+        let last = planetProbeAt(tr, t0, clock);
+        for (let i = 1; i <= 400; i++) {
+          const p = planetProbeAt(tr, t0 + ((f.arriveAt - t0) * i) / 400, clock);
+          expect(p.every(Number.isFinite)).toBe(true);
+          expect(len(sub(p, last))).toBeLessThan(Math.max(far, AU_KM / 2) / 20);
+          last = p;
+        }
+        // its path as drawn: through the craft, bending smoothly
+        for (const k of [0.05, 0.5, 0.95]) {
+          const now = t0 + (f.arriveAt - t0) * k;
+          const v = cruiseView(tr, now, earthAt(now), clock);
+          expect(len(sub(v.at, planetProbeAt(tr, now, clock)))).toBeLessThan(1);
+          expect(len(sub(v.ahead[v.ahead.length - 1], planetAt(id, now))), 'ends at the body, where it is now').toBeLessThan(
+            len(sub(planetAt(id, f.arriveAt), planetAt(id, now))) + orbitKm * 1.1,
+          );
+          const path = [...v.flown.slice(0, -1), ...v.ahead.slice(1)];
+          for (let i = 1; i < path.length - 1; i++) {
+            const a = sub(path[i], path[i - 1]),
+              b = sub(path[i + 1], path[i]);
+            const deg = (Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (len(a) * len(b))))) * 180) / Math.PI;
+            expect(deg, `bend at ${i} of ${path.length}`).toBeLessThan(15);
+          }
+        }
+      }
+    });
+  }
 });

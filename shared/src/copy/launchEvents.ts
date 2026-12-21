@@ -8,7 +8,7 @@ export const launchEvents = {
   cantLaunch: {
     noSuchMission: 'No such mission',
     firstFly: (needs: string) => `First fly the ${needs}`,
-    yourCityAlreadyHas: (kind: string) => `Your city already has a ${kind}`,
+    yourCityAlreadyHas: (aKind: string) => `Your city already has ${aKind}`,
     yourCityHasDoneThis: 'Your city has done this one',
     yourCitysUnderWay: (kind: string) => `Your city's ${kind} is under way`,
     nextRocketArrivesIn: (time: string) => `Next rocket arrives in ${time}`,
@@ -31,6 +31,9 @@ export const launchEvents = {
     yourProbeReachedVenusAnd: (emoji: string, sci: string) => `${emoji} Your probe reached Venus and is sending back pictures.${sci}`,
     sProbeReachedVenus: (emoji: string, id: string) => `${emoji} ${id}'s probe reached Venus`,
     sLanderOnVenus: (emoji: string, id: string) => `${emoji} ${id} landed on Venus`,
+    yourProbeAt: (body: string) => `Your probe is at ${body}`,
+    yourProbeReachedAnd: (emoji: string, body: string, sci: string) => `${emoji} Your probe reached ${body} and is sending back pictures.${sci}`,
+    sProbeReached: (emoji: string, id: string, body: string) => `${emoji} ${id}'s probe reached ${body}`,
     probeInOrbit: 'Probe in orbit',
     yourProbeInOrbitAnd: (afterProbe: string, sci: string) => `📻 Your probe is in orbit and beeping! ${afterProbe}${sci}`,
     sProbeInOrbit: (id: string) => `📻 ${id}'s probe is in orbit`,

@@ -21,6 +21,11 @@ export const space = {
   card: {
     onItsWayToMars: (share: string) => `On its way to Mars · ${share}`,
     onItsWayToVenus: (share: string) => `On its way to Venus · ${share}`,
+    onItsWayTo: (body: string, share: string) => `On its way to ${body} · ${share}`,
+    toBody: (at: string, body: string) => `${at} to ${body}`,
+    atBodyIn: (body: string, arriveAt: string) => `at ${body} in ${arriveAt}`,
+    atWorkRound: (body: string) => `At work round ${body}`,
+    aboveBody: (at: string, body: string) => `${at} above ${body}`,
     toVenus: (at: string) => `${at} to Venus`,
     onItsWayUp: (share: string) => `On its way up · ${share}`,
     way: (pct: string | number) => `${pct}% of the way`,
