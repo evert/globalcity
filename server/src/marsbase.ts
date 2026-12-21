@@ -502,7 +502,6 @@ export class MarsBases {
   /** b's base steps up to `now`: its grids, its ice mines and fuel plants, and where machines charge. */
   private stepBase(b: Base, now: number): boolean {
     let n = 0;
-    const h = this.heights;
     const g = this.ground(b);
     const mid = siteMid(b.site);
     while (b.clock + BASE_STEP_MS <= now && n++ < BASE_STEPS_A_TICK) {
