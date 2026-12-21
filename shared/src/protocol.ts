@@ -222,7 +222,8 @@ export type CityEnergy = Pick<PlayerStats, 'powerSupply' | 'powerDemand' | 'powe
 };
 
 export const INCOME_LINES = ['taxes', 'powerSold', 'lifeline', 'gifts'] as const;
-export const EXPENSE_LINES = ['roads', 'rail', 'power', 'services', 'research', 'powerBought', 'repaid', 'construction', 'plots'] as const;
+// heliports, depots: their own lines (Dec 21), absent from years before them
+export const EXPENSE_LINES = ['roads', 'rail', 'power', 'services', 'heliports', 'depots', 'research', 'powerBought', 'repaid', 'construction', 'plots'] as const;
 export type IncomeLine = (typeof INCOME_LINES)[number];
 export type ExpenseLine = (typeof EXPENSE_LINES)[number];
 export type MoneyLine = IncomeLine | ExpenseLine;
@@ -270,7 +271,7 @@ export const BUILD_BURST = 90;
 export const BUILD_RATE_PER_SEC = 60;
 /** Totals of a budget year: upkeep, power trade (sold minus bought), the operating result and the net funds change. */
 export function budgetTotals(y: BudgetYear): { upkeep: number; trade: number; operating: number; net: number } {
-  const upkeep = y.roads + y.rail + y.power + y.services;
+  const upkeep = y.roads + y.rail + y.power + y.services + (y.heliports ?? 0) + (y.depots ?? 0);
   const trade = y.powerSold - y.powerBought;
   const operating = y.taxes - upkeep - (y.research ?? 0) + trade - y.repaid; // research: absent from years before it
   return { upkeep, trade, operating, net: operating - y.construction - y.plots + y.lifeline + y.gifts };

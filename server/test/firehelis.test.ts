@@ -33,7 +33,7 @@ function city(landers: number, bases: [number, number][], powered = true, what: 
   const players = new Players(world, new Places());
   const sim = new Sim(world, players, { randomFires: false });
   const p = players.create('Firewatch');
-  p.funds = 10_000_000;
+  p.funds = 100_000_000;
   p.peakPop = 1_000_000;
   p.fireLevel = landers;
   for (let cx = 0; cx < 4; cx++) expect(players.claim(p, cx, 0).ok).toBe(true);
@@ -250,17 +250,19 @@ describe('the fire helicopters', () => {
 
   it('cost their base’s upkeep, powered or not, and one that burns goes as any building', () => {
     const c = city(4, [[10, 4]]);
-    /** What services cost in a year of 12 steps. */
-    const services = (): number => {
-      const was = c.p.yearBook?.services ?? 0;
+    /** What a budget line costs in a year of 12 steps. */
+    const line = (k: 'services' | 'heliports'): number => {
+      const was = c.p.yearBook?.[k] ?? 0;
       c.sim.tick();
-      return 12 * ((c.p.yearBook?.services ?? 0) - was);
+      return 12 * ((c.p.yearBook?.[k] ?? 0) - was);
     };
     c.sim.tick();
-    const before = services();
+    expect(line('heliports'), 'the one it has').toBeCloseTo(UPKEEP_HELIBASE, 3);
+    const services = line('services');
     c.build('helibase', 60, 4);
     c.build('helibase', 100, 40); // (no power)
-    expect(services() - before).toBeCloseTo(2 * UPKEEP_HELIBASE, 3);
+    expect(line('heliports'), 'on a line of its own').toBeCloseTo(3 * UPKEEP_HELIBASE, 3);
+    expect(line('services'), 'not in services').toBeCloseTo(services, 3);
     expect(c.sim.ignite(60, 4)).toBe(true);
     expect(c.world.buildings.at(60, 4)).toBeUndefined();
   });

@@ -221,6 +221,7 @@ const HISTORY_TAB_LABELS: Record<HistoryTab, string> = {
 /** Toolbar groups: members share one button with a flyout once two or more of them are unlocked. */
 const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string }[] = [
   { id: 'roads', name: copy.toolbar.toolGroups.roads.name, members: ['road', 'bikelane'], unit: copy.toolbar.toolGroups.roads.unit },
+  { id: 'fire', name: copy.toolbar.toolGroups.fire.name, members: ['fire', 'helibase'] },
   { id: 'power', name: copy.toolbar.toolGroups.power.name, members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar', 'tidal', 'fusion'] },
   {
     id: 'education',
@@ -4836,6 +4837,8 @@ function budgetRows(b: Budget, debt: number, year: number, past: number): HTMLEl
     row('detail', copy.cityPanels.budget.powerPlants, (y) => y.power, -1),
     row('detail', copy.cityPanels.budget.services, (y) => y.services, -1),
   );
+  if (any((y) => y.heliports ?? 0)) rows.push(row('detail', copy.cityPanels.budget.heliports, (y) => y.heliports ?? 0, -1));
+  if (any((y) => y.depots ?? 0)) rows.push(row('detail', copy.cityPanels.budget.depots, (y) => y.depots ?? 0, -1));
   if (any((y) => y.research ?? 0)) rows.push(row('sub', copy.cityPanels.budget.research, (y) => y.research ?? 0, -1));
   if (any((y) => budgetTotals(y).trade)) rows.push(row('income', copy.cityPanels.budget.powerTrade, (y) => budgetTotals(y).trade));
   if (any((y) => y.repaid) || debt > 0) rows.push(row('sub', copy.cityPanels.budget.lifelineRepayment, (y) => y.repaid, -1));

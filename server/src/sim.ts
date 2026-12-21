@@ -458,7 +458,7 @@ interface CityCounters {
   resZones: number;
   civic: number;
   /** yearly upkeep of what stands, by budget line */
-  upkeep: { roads: number; rail: number; power: number; services: number; research: number };
+  upkeep: { roads: number; rail: number; power: number; services: number; heliports: number; depots: number; research: number };
   /** power plants by kind: how many, and the power they make now */
   sources: Partial<Record<PowerSourceKind, { count: number; mw: number; max: number; upkeep: number }>>;
   police: number;
@@ -1691,7 +1691,7 @@ export class Sim {
       supply: 0,
       demand: 0,
       stations: 0,
-      upkeep: { roads: 0, rail: 0, power: 0, services: 0, research: 0 },
+      upkeep: { roads: 0, rail: 0, power: 0, services: 0, heliports: 0, depots: 0, research: 0 },
       sources: {},
       resZones: 0,
       civic: 0,
@@ -1872,11 +1872,11 @@ export class Sim {
           }
         }
         if (mb === 'helibase') {
-          c.upkeep.services += UPKEEP_HELIBASE;
+          c.upkeep.heliports += UPKEEP_HELIBASE;
           if (powered) this.heliBases.push(i);
         }
         if (mb === 'depot') {
-          c.upkeep.services += UPKEEP_DEPOT;
+          c.upkeep.depots += UPKEEP_DEPOT;
           this.depotSites.push({ ownerId: p.id, i: i - this.world.W - 1, powered });
         }
         if (mb === 'spaceport') {
@@ -2030,12 +2030,12 @@ export class Sim {
       CRIME_TAX_LOSS * bite,
       this.space?.taxBonus(p.id) ?? 0,
     );
-    const yearlyUpkeep = c.upkeep.roads + c.upkeep.rail + c.upkeep.power + c.upkeep.services + c.upkeep.research;
+    const yearlyUpkeep = Object.values(c.upkeep).reduce((s, v) => s + v, 0);
     const trade = this.tradeNet.get(p.id) ?? 0;
     this.tradeNet.delete(p.id);
     let moved = earn(p, 'taxes', yearlyTaxes / 12);
     if (yearlyTaxes > 0) bookTaxParts(p, taxBy, 1 / 12);
-    for (const k of ['roads', 'rail', 'power', 'services', 'research'] as const) moved -= spend(p, k, c.upkeep[k] / 12);
+    for (const k of ['roads', 'rail', 'power', 'services', 'heliports', 'depots', 'research'] as const) moved -= spend(p, k, c.upkeep[k] / 12);
     moved += trade > 0 ? earn(p, 'powerSold', trade) : trade < 0 ? -spend(p, 'powerBought', -trade) : 0;
     const { repaid, cleared } = repayLifeline(p, (yearlyTaxes - yearlyUpkeep) / 12 + trade);
     if (cleared) this.toasts.push({ playerId: p.id, kind: 'success', msg: copy.cityEvents.cityStep.lifelineRepaidInFull });
