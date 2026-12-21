@@ -248,6 +248,10 @@ export class Launches {
     const f = this.flights.find((x) => x.ownerId === id && x.kind === 'marsrover');
     return f ? { arriveAt: f.arriveAt, arrived: !!f.arrived } : null;
   }
+  /** The cities with a rover on its way to Mars, or in orbit there (the Mars stats). */
+  marsRoverOwners(): string[] {
+    return this.flights.flatMap((f) => (f.kind === 'marsrover' && f.ownerId ? [f.ownerId] : []));
+  }
   /** Mayor `id`'s rover was sent Land here: everyone hears of its flight's landing (describe's marsLand). */
   marsRoverLanding(id: string): void {
     this.hooks.changed();

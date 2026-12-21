@@ -22,4 +22,5 @@ it("Venus and Mars start with their own panel, Venus' then what's mine there; Ma
   expect(WORLD_DEFS.mars.dock[0]).toBe('rover');
   expect(WORLD_DEFS.mars.dock.some((k) => k.startsWith('my'))).toBe(false);
   expect(WORLD_DEFS.venus.dock.at(-1)).toBe('venusStats');
+  expect(WORLD_DEFS.mars.dock.at(-1)).toBe('marsStats');
 });

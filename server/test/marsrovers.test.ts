@@ -779,6 +779,58 @@ describe('Mars rovers', () => {
     expect(r.map(t).shields.length).toBe(SHIELDS_A_CITY);
   });
 
+  it("lists every city's newest rover, its goals and base sites for the Mars stats: the most goals first, then sites, then by name", () => {
+    const { r, inOrbit } = rovers();
+    // m3 on its way (not there yet), big in orbit, m1 and m2 to land, m4 to be lost; 'gone' has no city any more
+    const flying = new Set(['m3', 'gone']);
+    r.hooks.flight = (id) => (inOrbit.has(id) ? { arriveAt: 0, arrived: true } : flying.has(id) ? { arriveAt: T0 + 3_600_000, arrived: false } : null);
+    inOrbit.add('m4');
+    const names: Record<string, string> = { m1: 'Ashby', m2: 'Cove', m3: 'Bree', m4: 'Dale', big: 'Avon' };
+    const who = (id: string) => (names[id] ? { cityName: names[id], mayor: `Mayor ${id}`, color: '#00ff00' } : null);
+    const stats = (t: number) => r.stats(who, [...inOrbit, ...flying], t);
+    // landing (Land here sent, not down yet), then at work, then its survey complete
+    const a = clearRow(flat, 1, 1500);
+    r.land(mayor('m1'), a.x, a.y, T0);
+    const b = clearRow(flat, 1, 1800);
+    r.land(mayor('m2'), b.x, b.y, T0);
+    expect(stats(T0).find((c) => c.ownerId === 'm1')).toMatchObject({ rover: 'landing', goals: 0, sites: 0 });
+    let t = T0 + lightMs(T0) + ROVER_LANDING_MS + MIN;
+    r.tick(t);
+    expect(stats(t).find((c) => c.ownerId === 'm1')!.rover).toBe('working');
+    expect(r.devDone('m1', t)).toBe(true);
+    // lost driving into rocks
+    const c = rockEast(flat, 2200);
+    r.land(mayor('m4'), c.x, c.y, t);
+    for (let k = 0; k < 4; k++) {
+      r.uplink(mayor('m4'), 'FWD', t);
+      t += 3 * lightMs(t);
+      r.tick(t);
+    }
+    const list = stats(t);
+    expect(list.map((q) => [q.ownerId, q.rover])).toEqual([
+      ['m1', 'parked'],
+      ['big', 'orbit'],
+      ['m3', 'flying'],
+      ['m2', 'working'],
+      ['m4', 'lost'],
+    ]);
+    expect(list[0]).toEqual({ ownerId: 'm1', cityName: 'Ashby', mayor: 'Mayor m1', color: '#00ff00', rover: 'parked', goals: 4, sites: 1 });
+    expect(list[0].goals).toBe(r.doneOf('m1', t).length);
+    expect(list.slice(1).every((q) => q.goals === 0 && q.sites === 0)).toBe(true);
+    // the next one in orbit after the survey: in orbit, its city's goals and sites kept; more sites first among equals
+    inOrbit.add('m1');
+    expect(stats(t)[0]).toMatchObject({ ownerId: 'm1', rover: 'orbit', goals: 4, sites: 1 });
+    expect(r.devDone('m2', t)).toBe(true);
+    expect(
+      stats(t)
+        .slice(0, 2)
+        .map((q) => q.ownerId),
+    ).toEqual(['m1', 'm2']);
+    // a city that ends drops out
+    r.cityEnded('m2', t);
+    expect(stats(t).some((q) => q.ownerId === 'm2')).toBe(false);
+  });
+
   it('can be run ahead for tests', () => {
     const { r } = rovers();
     const p = mayor();

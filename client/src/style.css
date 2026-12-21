@@ -559,14 +559,16 @@ a {
 /* leaderboard */
 #world,
 #moonStats,
-#venusStats {
+#venusStats,
+#marsStats {
   width: min(620px, calc(100vw - 32px));
   height: min(680px, calc(100vh - 80px));
   display: flex;
   flex-direction: column;
 } /* fixed height: switching tabs doesn't move it */
 #moonStats,
-#venusStats {
+#venusStats,
+#marsStats {
   height: auto;
   max-height: min(680px, calc(100vh - 80px));
 } /* (no tabs: as tall as its bases) */
@@ -660,6 +662,27 @@ a {
 }
 .venus-cities .answered.all {
   color: var(--good);
+}
+/* the Mars stats' cities (marsstats.ts): swatch, city, rover, goals, sites */
+#marsStats {
+  width: min(460px, calc(100vw - 32px));
+}
+.mars-cities .lb-head,
+.mars-cities .lb-row {
+  grid-template-columns: 14px minmax(0, 1fr) 84px 48px 44px;
+}
+.mars-cities {
+  padding-bottom: 2px; /* (my row's outline) */
+}
+.mars-cities .rover {
+  white-space: nowrap;
+}
+.mars-cities .rover.lost {
+  color: var(--muted);
+}
+.mars-cities .goals,
+.mars-cities .sites {
+  text-align: right;
 }
 .lb-row .status,
 .lb-head .status {
@@ -1997,7 +2020,8 @@ a.btn {
 }
 #world .ws-view,
 #moonStats .ws-view,
-#venusStats .ws-view {
+#venusStats .ws-view,
+#marsStats .ws-view {
   overflow-y: auto;
   scrollbar-width: thin;
   min-height: 0;

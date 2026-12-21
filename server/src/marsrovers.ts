@@ -63,7 +63,9 @@ import {
   type Machine,
   type MarsGoal,
   type MarsGoalKind,
+  type MarsCityInfo,
   type MarsRoverInfo,
+  type MarsRoverStage,
   type MarsWreck,
   type MarsParked,
   type MarsPlace,
@@ -1043,6 +1045,35 @@ export class MarsRovers {
   doneOf(id: string, now = Date.now()): MarsGoalKind[] {
     const c = this.cities.get(id);
     return c ? MARS_GOAL_KINDS.filter((k) => c.done[k] !== undefined && c.done[k]! <= now) : [];
+  }
+
+  /** Every city with a rover on Mars, or one on its way there (`flying`: the cities with a rover flight), as the Earth
+   *  sees it by `now`: its newest rover's stage, the goals it has done, the base sites it drilled; the most goals first,
+   *  then the most sites, then by name. `who`: the city's name, mayor and colour (null: it is gone, left out). */
+  stats(who: (id: string) => { cityName: string; mayor: string; color: string } | null, flying: Iterable<string>, now = Date.now()): MarsCityInfo[] {
+    const out: MarsCityInfo[] = [];
+    for (const id of new Set([...this.rovers.keys(), ...flying])) {
+      const p = who(id),
+        r = this.rovers.get(id),
+        f = this.hooks.flight(id);
+      if (!p || (!r && !f)) continue;
+      // (as its mayor's panel has it: the next one, on its way or in orbit, once the last is parked or lost)
+      const rover: MarsRoverStage =
+        f && (!r || r.lost || r.parked)
+          ? f.arrived
+            ? 'orbit'
+            : 'flying'
+          : now < r!.landedAt
+            ? 'landing'
+            : r!.lost
+              ? 'lost'
+              : r!.parked
+                ? 'parked'
+                : 'working';
+      const sites = (this.cities.get(id)?.reports ?? []).filter((q) => q.site && (q.goals.site ?? 0) <= now).length;
+      out.push({ ownerId: id, ...p, rover, goals: this.doneOf(id, now).length, sites });
+    }
+    return out.sort((a, b) => b.goals - a.goals || b.sites - a.sites || a.cityName.localeCompare(b.cityName));
   }
 
   // --- the rest ------------------------------------------------------------------------------------------------------

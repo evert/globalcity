@@ -27,7 +27,8 @@ export type DockItem =
   | 'missions'
   | 'worldStats'
   | 'moonStats'
-  | 'venusStats';
+  | 'venusStats'
+  | 'marsStats';
 
 export interface WorldDef {
   id: WorldId;
@@ -146,7 +147,7 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
     },
     facing: () => 0,
     // (the world's panel first: what a mayor checks on most there; it flies to my rover too, so no my-… of its own)
-    dock: ['rover', 'missions', 'milestones', 'research'],
+    dock: ['rover', 'missions', 'milestones', 'research', 'marsStats'],
   },
   venus: {
     id: 'venus',
