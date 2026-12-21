@@ -4,7 +4,19 @@
 // whether a base runs with no crew, what the crew must keep to fly home. The Moon's numbers are the defaults: a world
 // that leaves a field out has the Moon's.
 import { lunarSurface, marsSubsolarPoint, sunElevation } from './sun.ts';
-import { MODULE_IDS, TANK_KG, type ModuleDef, type ModuleId, type TankHolds } from './lunar.ts';
+import {
+  LAUNCH_COST,
+  MODULE_IDS,
+  PAYLOAD_PER_LAUNCH,
+  SUPPLY_IDS,
+  TANK_KG,
+  type CargoId,
+  type MachineKind,
+  type ModuleDef,
+  type ModuleId,
+  type SupplyId,
+  type TankHolds,
+} from './lunar.ts';
 import type { FlareWorld } from './flares.ts';
 
 /** A world with bases. */
@@ -44,6 +56,16 @@ export interface BaseWorld {
   /** down to this many days of a supply, a lander of `batch` flies home, then the next if still so; null: only when
    *  a supply is out (the Moon's) */
   evac: { days: number; batch: number } | null;
+  /** a lander's (a cargo rocket's) payload, tonnes */
+  payloadT: number;
+  /** a launch's price, and what each thing it carries adds (a supply: by the unit; cable: by the tile) */
+  launchPrice: number;
+  prices: Partial<Record<CargoId, number>>;
+  /** the supplies a lander brings, and their packed unit (tonnes) and the most units, when not the Moon's */
+  supplies: readonly SupplyId[];
+  supply: { tonnes: number; max: number } | null;
+  /** the machines a lander brings (marsbase.ts) */
+  machines: readonly MachineKind[];
 }
 
 /** When power runs short on the Moon, modules are shut down in this order; habitats only after them all (lunarlife.ts). */
@@ -68,6 +90,12 @@ export const MOON_BASE: BaseWorld = {
   shedOrder: MOON_SHED_ORDER,
   returnFuel: null,
   evac: null,
+  payloadT: PAYLOAD_PER_LAUNCH,
+  launchPrice: LAUNCH_COST,
+  prices: {},
+  supplies: SUPPLY_IDS,
+  supply: null,
+  machines: [],
 };
 
 /** A Mars sol, hours. */
@@ -107,6 +135,29 @@ export const MARS_BASE: BaseWorld = {
   shedOrder: ['lab', 'fuelplant', 'icemine', 'hydroponics'],
   returnFuel: { methane: 500, oxygen: 1_750 },
   evac: { days: 3, batch: 4 },
+  // (a cargo rocket: 20 t for $4M, what it carries on top; a first useful base, ~34 t, two rockets, ~$13.5M: Dec 20)
+  payloadT: 20,
+  launchPrice: 4_000_000,
+  prices: {
+    robot: 500_000,
+    rover: 1_500_000,
+    solar: 200_000,
+    battery: 400_000,
+    icemine: 1_000_000,
+    fuelplant: 1_500_000,
+    tank: 150_000,
+    pad: 300_000,
+    habitat: 2_000_000,
+    lab: 2_000_000,
+    hydroponics: 1_500_000,
+    cable: 1_000,
+    water: 100_000,
+    oxygen: 100_000,
+    food: 100_000,
+  },
+  supplies: ['water', 'oxygen', 'food'],
+  supply: { tonnes: 1, max: 10 },
+  machines: ['robot', 'rover'],
 };
 
 export const BASE_WORLDS: Record<BaseWorldId, BaseWorld> = { moon: MOON_BASE, mars: MARS_BASE };

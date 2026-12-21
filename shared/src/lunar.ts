@@ -344,17 +344,59 @@ export const SUPPLY_IDS = Object.keys(SUPPLIES) as SupplyId[];
 export const isSupplyId = (v: unknown): v is SupplyId => typeof v === 'string' && v in SUPPLIES;
 /** Power cable, by the tile (laid on the Moon with the power line tool; modules that touch share power without it). */
 export const CABLE = { id: 'cable', name: copy.moonBuildings.cable.name, tonnesPerTile: 0.05, maxTiles: 600 } as const;
-/** Anything a lander carries: a module, a tonne of supplies, or a tile's length of power cable. */
-export type CargoId = ModuleId | SupplyId | 'cable';
+/** A machine a lander brings to Mars (marsbase.ts). */
+export type MachineKind = 'robot' | 'rover';
+export const MACHINE_KINDS: readonly MachineKind[] = ['robot', 'rover'];
+/** A machine's weight, tonnes. */
+export const MACHINE_TONNES = 1;
+/** Anything a lander carries: a module, a tonne of supplies, or a tile's length of power cable; on Mars a machine. */
+export type CargoId = ModuleId | SupplyId | 'cable' | MachineKind;
+/** The Moon's (baseworld.ts cargoIdsOf: a world's). */
 export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS, 'cable'];
-const cargoTonnes = (id: CargoId): number => (id === 'cable' ? CABLE.tonnesPerTile : isSupplyId(id) ? SUPPLIES[id].tonnes : MODULES[id].tonnes);
+/** Every world's. */
+export const ALL_CARGO_IDS: readonly CargoId[] = [...ALL_MODULE_IDS, ...SUPPLY_IDS, 'cable', ...MACHINE_KINDS];
+const isMachine = (id: string): id is MachineKind => id === 'robot' || id === 'rover';
+const cargoTonnes = (id: CargoId, world?: CargoWorld): number =>
+  id === 'cable'
+    ? CABLE.tonnesPerTile
+    : isMachine(id)
+      ? MACHINE_TONNES
+      : isSupplyId(id)
+        ? (world?.supply?.tonnes ?? SUPPLIES[id].tonnes)
+        : defOf(id, world).tonnes;
+/** What a world's cargo rules need of it (baseworld.ts). */
+type CargoWorld = Pick<BaseWorld, 'defs' | 'modules' | 'supplies' | 'supply' | 'machines' | 'payloadT' | 'launchPrice' | 'prices'>;
+/** What a lander to `world` can carry. */
+export const cargoIdsOf = (world: CargoWorld): CargoId[] => [
+  ...world.modules.filter((id) => defOf(id, world).packable),
+  ...world.supplies,
+  'cable',
+  ...world.machines,
+];
+/** A launch to `world` with `m` aboard: the rocket and what it carries. */
+export const manifestPrice = (m: Manifest, world: CargoWorld): number =>
+  world.launchPrice + ALL_CARGO_IDS.reduce((t, id) => t + (m[id] ?? 0) * (world.prices[id] ?? 0), 0);
 export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && Object.hasOwn(MODULES, v);
 /** A module's kind in the custom-building layer (CUSTOM_BUILDINGS) and its tool. */
 export const moduleKind = (id: ModuleId): string => `moon_${id}`;
 /** The module a custom-building kind is, if it is one (a supply canister's kind says what it holds). */
 export const moduleOfKind = (kind: string): ModuleId | null => {
   if (canisterOfKind(kind)) return 'canister';
+  // (Mars's own landers, cargo and crew, and pads: bigger than the Moon's)
+  if (kind === MARS_LANDER_KIND || kind === MARS_CREW_LANDER_KIND) return 'lander';
+  if (kind === MARS_PAD_KIND) return 'pad';
   const id = kind.startsWith('moon_') ? kind.slice(5) : '';
+  return isModuleId(id) ? id : null;
+};
+/** Mars's parked landers (a cargo lander, a crew lander) and landing pads: kinds of their own. */
+export const MARS_LANDER_KIND = 'mars_lander',
+  MARS_CREW_LANDER_KIND = 'mars_lander_crew',
+  MARS_PAD_KIND = 'mars_pad';
+/** A module set down packed, as cargo on Mars (a crate: a robot or the crew sets it up): its kind. */
+export const crateKind = (id: ModuleId): `moon_crate_${ModuleId}` => `moon_crate_${id}`;
+/** The module a crate's kind holds, if it is one. */
+export const crateOfKind = (kind: string): ModuleId | null => {
+  const id = kind.startsWith('moon_crate_') ? kind.slice(11) : '';
   return isModuleId(id) ? id : null;
 };
 /** A supply canister holding `holds`: its kind in the custom-building layer, one for each, so the map draws each in
@@ -387,12 +429,12 @@ export const MOONBASE_MILESTONE = {
 /** How many of each module (and tonnes of each supply), packed on a lander or waiting on the Moon. */
 export type Manifest = Partial<Record<CargoId, number>>;
 /** What a lander packed with `m` and `crew` aboard weighs, tonnes. */
-export const manifestTonnes = (m: Manifest, crew = 0): number =>
-  Math.round(CARGO_IDS.reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id), crew * CREW_TONNES) * 100) / 100;
-export const manifestCount = (m: Manifest): number => CARGO_IDS.reduce((n, id) => n + (m[id] ?? 0), 0);
+export const manifestTonnes = (m: Manifest, crew = 0, world?: CargoWorld): number =>
+  Math.round((world ? ALL_CARGO_IDS : CARGO_IDS).reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id, world), crew * CREW_TONNES) * 100) / 100;
+export const manifestCount = (m: Manifest, world?: CargoWorld): number => (world ? ALL_CARGO_IDS : CARGO_IDS).reduce((n, id) => n + (m[id] ?? 0), 0);
 export function addManifest(a: Manifest, b: Manifest, sign = 1): Manifest {
   const out: Manifest = { ...a };
-  for (const id of CARGO_IDS) {
+  for (const id of ALL_CARGO_IDS) {
     const n = (out[id] ?? 0) + sign * (b[id] ?? 0);
     if (n > 0) out[id] = n;
     else delete out[id];
@@ -402,22 +444,28 @@ export function addManifest(a: Manifest, b: Manifest, sign = 1): Manifest {
 
 /** Why manifest `m` with `crew` aboard can't fly to a base, or null when it can. `has`: whether the base has a module
  *  already (placed, landed or on its way), for the ones a base gets just one of. */
-export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => boolean = () => false): string | null {
+export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => boolean = () => false, world?: CargoWorld): string | null {
   if (!m || typeof m !== 'object') return copy.moonBuildings.checkManifest.packSomethingFirst;
   const counts = m as Record<string, unknown>;
+  // (the Moon's: its modules that pack, supplies and cable; another world's: cargoIdsOf)
+  const packs = world ? cargoIdsOf(world) : null;
   for (const [k, v] of Object.entries(counts)) {
-    if (k !== 'cable' && !isSupplyId(k) && (!isModuleId(k) || !MODULES[k].packable)) return copy.moonBuildings.checkManifest.cantBePacked(k);
+    if (
+      packs ? !(packs as string[]).includes(k) : k !== 'cable' && !isSupplyId(k) && (!(MODULE_IDS as string[]).includes(k) || !MODULES[k as ModuleId].packable)
+    )
+      return copy.moonBuildings.checkManifest.cantBePacked(k);
     if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > (k === 'cable' ? CABLE.maxTiles : 99)) return copy.moonBuildings.checkManifest.badCount;
-    const sup = isSupplyId(k) ? SUPPLIES[k] : null;
+    const sup = isSupplyId(k) ? { ...SUPPLIES[k], ...world?.supply } : null;
     if (sup && (v as number) > sup.max)
       return copy.moonBuildings.checkManifest.landerCarriesAtMostKg(Math.round(sup.max * sup.tonnes * 1000), sup.name.toLowerCase());
   }
   if (!Number.isInteger(crew) || crew < 0 || crew > LANDER_SEATS) return copy.moonBuildings.checkManifest.landerSeats(LANDER_SEATS);
   const man = m as Manifest;
-  if (manifestCount(man) === 0 && crew === 0) return copy.moonBuildings.checkManifest.packSomethingFirst;
-  const tonnes = manifestTonnes(man, crew);
-  if (tonnes > PAYLOAD_PER_LAUNCH) return copy.moonBuildings.checkManifest.tooHeavy(PAYLOAD_PER_LAUNCH, tonnes);
-  for (const id of MODULE_IDS) {
+  if (manifestCount(man, world) === 0 && crew === 0) return copy.moonBuildings.checkManifest.packSomethingFirst;
+  const tonnes = manifestTonnes(man, crew, world);
+  const payload = world?.payloadT ?? PAYLOAD_PER_LAUNCH;
+  if (tonnes > payload) return copy.moonBuildings.checkManifest.tooHeavy(payload, tonnes);
+  for (const id of world?.modules ?? MODULE_IDS) {
     if (!MODULES[id].unique || !man[id]) continue;
     if (man[id]! > 1 || has(id)) return copy.moonBuildings.checkManifest.baseOnlyGetsOne(MODULES[id].name.toLowerCase());
   }

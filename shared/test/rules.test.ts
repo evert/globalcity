@@ -1,6 +1,9 @@
 // Pure rules from shared/: plot prices and land rules, Santa's route, and the build rules on a small world.
 import { describe, it, expect } from 'vitest';
 import {
+  crateKind,
+  crateOfKind,
+  moduleOfKind,
   copy,
   CHUNK,
   WORLD_W,
@@ -222,6 +225,23 @@ describe('build rules', () => {
     expect(r).toMatchObject({ ok: false, msg: copy.buildRules.applyBuildRules.youCanOnlyBuildOn });
     // a zone whose footprint pokes out of the plot
     expect(applyBuildRules(new World(), player(1e6), 'residential', X0, Y0 + 5, {}, rng).ok).toBe(false);
+  });
+
+  it('a base on Mars: its landers, pads and crates; nothing on ground that is blocked', () => {
+    const w = new World();
+    const blocked = (x: number, y: number) => x === X0 + 20 && y === Y0 + 20;
+    const on = { moonBase: true, blocked };
+    expect(applyBuildRules(w, player(0), 'mars_pad', X0 + 10, Y0 + 10, on, rng).ok).toBe(true);
+    const pad = w.buildings.at(X0 + 10, Y0 + 10)!;
+    expect([pad.w, pad.h, moduleOfKind(pad.kind)]).toEqual([5, 5, 'pad']);
+    expect(moduleOfKind('mars_lander_crew')).toBe('lander');
+    expect(applyBuildRules(w, player(0), crateKind('habitat'), X0 + 30, Y0 + 30, on, rng).ok).toBe(true);
+    expect(crateOfKind(w.buildings.at(X0 + 30, Y0 + 30)!.kind)).toBe('habitat');
+    expect(moduleOfKind(crateKind('habitat'))).toBe(null);
+    // (a 3x3 over the blocked tile, and a power line on it)
+    expect(applyBuildRules(w, player(0), 'moon_lab', X0 + 21, Y0 + 21, on, rng).ok).toBe(false);
+    expect(applyBuildRules(w, player(0), 'wire', X0 + 20, Y0 + 20, on, rng).ok).toBe(false);
+    expect(applyBuildRules(w, player(0), 'wire', X0 + 20, Y0 + 21, on, rng).ok).toBe(true);
   });
 
   it('charges the tool cost and refuses without the funds', () => {

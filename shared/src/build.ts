@@ -92,7 +92,7 @@ import {
 } from './tiles.ts';
 import { CHUNK, HELIPORTS_MAX } from './constants.ts';
 import { discoveryFor, discoveryUnlock } from './discover.ts';
-import { moduleOfKind, MOONBASE_MILESTONE } from './lunar.ts';
+import { crateOfKind, moduleOfKind, MOONBASE_MILESTONE } from './lunar.ts';
 import { DEPOTS_MAX } from './depot.ts';
 import { chunkOf, inWorld } from './geo.ts';
 import { roadPiece, trafficTile } from './animation.ts';
@@ -183,6 +183,8 @@ export interface BuildOpts {
   ignoreMilestones?: boolean;
   /** building a Moon base (lunar.ts): only its modules, and Pick up (the tool 'bulldozer') on them; what has landed is the caller's to check */
   moonBase?: boolean;
+  /** (a base on Mars) ground nothing can go on: rock or sand no one has cleared */
+  blocked?: (x: number, y: number) => boolean;
   fill?: boolean;
   variant?: number;
 }
@@ -496,7 +498,10 @@ export function applyBuildRules(
   // A Moon base: its modules, placed free (from what has landed), and taken back up with Pick up (the tool 'bulldozer').
   const mod = moduleOfKind(tool.custom ?? '');
   if (opts.moonBase) {
-    if (mod) return placeCustom(world, p, tool.custom!, 0, x0, y0);
+    if (opts.blocked && toolId !== 'bulldozer')
+      for (let dy = 0; dy < toolH(tool); dy++)
+        for (let dx = 0; dx < toolW(tool); dx++) if (opts.blocked(x0 + dx, y0 + dy)) return fail(copy.marsBase.cant.land.blocked, 'info');
+    if (mod || crateOfKind(tool.custom ?? '')) return placeCustom(world, p, tool.custom!, 0, x0, y0);
     const v = world.get(x, y);
     if (toolId === 'wire') {
       // power cable: modules it touches share power (the base's grids: moonbases.ts)

@@ -6,6 +6,9 @@ import {
   MARS_BASE,
   MOON_BASE,
   advanceLife,
+  checkManifest,
+  manifestPrice,
+  manifestTonnes,
   forecastLife,
   latOf,
   lifeCaps,
@@ -118,5 +121,18 @@ describe('a Mars base on the Moon’s engine', () => {
     const fc = forecastLife({ ...b, modules: b.modules.filter((x) => x.id !== 'fuelplant') }, s, T0);
     expect(fc.runsOut?.resource).toBe('oxygen');
     expect(fc.runsOut!.at - T0).toBeLessThan(4 * 24 * H);
+  });
+});
+
+describe('a lander to Mars', () => {
+  it('packs Mars’s modules, machines and supplies; the Moon still packs none of them', () => {
+    expect(checkManifest({ battery: 1, fuelplant: 1, robot: 2, water: 3, cable: 50 }, 0, undefined, MARS_BASE)).toBe(null);
+    expect(checkManifest({ battery: 1 }, 0)).not.toBe(null);
+    expect(checkManifest({ robot: 1 }, 0)).not.toBe(null);
+    expect(checkManifest({ he3mine: 1 }, 0, undefined, MARS_BASE)).not.toBe(null);
+    expect(checkManifest({ icemine: 3 }, 0, undefined, MARS_BASE)).not.toBe(null); // (24 t)
+    expect(manifestTonnes({ icemine: 1, tank: 2, robot: 1 }, 0, MARS_BASE)).toBe(12);
+    expect(manifestPrice({ robot: 2, cable: 50 }, MARS_BASE)).toBe(4_000_000 + 1_000_000 + 50_000);
+    expect(manifestPrice({ habitat: 1 }, MOON_BASE)).toBe(MOON_BASE.launchPrice);
   });
 });

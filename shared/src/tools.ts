@@ -3,7 +3,7 @@ import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
 import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
 import { DEPOT_MILESTONE } from './depot.ts';
-import { CANISTER_HOLDS, canisterKind, MODULES, MOONBASE_MILESTONE, type CanisterHolds, type ModuleId } from './lunar.ts';
+import { CANISTER_HOLDS, canisterKind, crateKind, MARS_ONLY_MODULES, MODULES, MOONBASE_MILESTONE, type CanisterHolds, type ModuleId } from './lunar.ts';
 import {
   UPKEEP_OFFSHORE,
   CHRISTMAS_TREE_RANGE,
@@ -79,6 +79,10 @@ export type ToolId =
   | 'moon_tank'
   | 'moon_canister'
   | `moon_canister_${CanisterHolds}`
+  | 'mars_lander'
+  | 'mars_lander_crew'
+  | 'mars_pad'
+  | `moon_crate_${ModuleId}`
   | 'moon_dish'
   | 'moon_garage'
   | 'moon_pad'
@@ -112,6 +116,13 @@ export interface ToolDef {
 }
 
 // Costs follow SimCity Classic / Micropolis.
+type MarsKind = 'mars_lander' | 'mars_lander_crew' | 'mars_pad';
+/** Mars's own landers and pad: kind, size, the module it is. */
+const MARS_KINDS: readonly [MarsKind, number, ModuleId][] = [
+  ['mars_lander', 3, 'lander'],
+  ['mars_lander_crew', 3, 'lander'],
+  ['mars_pad', 5, 'pad'],
+];
 export const TOOLS: Record<ToolId, ToolDef> = {
   query: { id: 'query', name: copy.buildings.tools.query.name, cost: 0, size: 1, hotkey: 'q', icon: T.FOUNTAIN },
   bulldozer: { id: 'bulldozer', name: copy.buildings.tools.bulldozer.name, cost: 1, size: 1, hotkey: 'b', icon: T.RUBBLE },
@@ -311,10 +322,10 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   ...moduleTools(),
 };
 /** The Moon base's modules as tools (lunar.ts MODULES): free to place, from what has landed. */
-function moduleTools(): Record<`moon_${ModuleId}` | `moon_canister_${CanisterHolds}`, ToolDef> {
-  const out = {} as Record<`moon_${ModuleId}` | `moon_canister_${CanisterHolds}`, ToolDef>;
+function moduleTools(): Record<MarsKind | `moon_${ModuleId}` | `moon_canister_${CanisterHolds}` | `moon_crate_${ModuleId}`, ToolDef> {
+  const out = {} as Record<MarsKind | `moon_${ModuleId}` | `moon_canister_${CanisterHolds}` | `moon_crate_${ModuleId}`, ToolDef>;
   // (a 1x1 is placed where it's clicked: footprintOrigin)
-  const size = (w: number, h: number): ToolDef['size'] => (w === 1 && h === 1 ? 1 : w === 4 && h === 4 ? 4 : 3);
+  const size = (w: number, h: number): ToolDef['size'] => (w === 1 && h === 1 ? 1 : w === 4 && h === 4 ? 4 : w === 5 && h === 5 ? 5 : 3);
   for (const m of Object.values(MODULES)) {
     const id = `moon_${m.id}` as const;
     out[id] = { id, name: m.name, cost: 0, size: size(m.w, m.h), w: m.w, h: m.h, custom: id, hotkey: '', icon: T.CUSTOMCENTRE };
@@ -323,6 +334,12 @@ function moduleTools(): Record<`moon_${ModuleId}` | `moon_canister_${CanisterHol
   for (const holds of CANISTER_HOLDS) {
     const id = canisterKind(holds);
     out[id] = { ...out.moon_canister, id, custom: id };
+  }
+  // Mars's landers and pads (bigger than the Moon's: baseworld.ts MARS_BASE), and its crates: the server puts them down
+  for (const [id, w, of] of MARS_KINDS) out[id] = { ...out[`moon_${of}`], id, size: size(w, w), w, h: w, custom: id };
+  for (const m of Object.values(MODULES)) {
+    const id = crateKind(m.id);
+    out[id] = { ...out.moon_canister, id, name: m.name, custom: id };
   }
   return out;
 }
@@ -917,6 +934,11 @@ function moduleBuildings(): Record<string, CustomDef> {
       ...(night[m.id] ? { nightFrames: night[m.id], nightFrameMs: 700 } : {}),
       ...(work[m.id] ? { workFrames: work[m.id], workFrameMs: 200 } : {}),
     };
+  // (Mars's own modules: their Mars pictures; its landers and pad; its crates, all alike)
+  for (const id of MARS_ONLY_MODULES) out[`moon_${id}`] = { ...out[`moon_${id}`], image: `/assets/buildings/mars_${id}.png` };
+  for (const [kind, w, of] of MARS_KINDS)
+    out[kind] = { ...out[`moon_${of}`], w, h: w, image: `/assets/buildings/${kind}.png`, ...(night[of] ? { nightFrames: night[of], nightFrameMs: 700 } : {}) };
+  for (const m of Object.values(MODULES)) out[crateKind(m.id)] = { name: m.name, w: 1, h: 1, image: '/assets/buildings/mars_crate.png', noPower: true };
   // a supply canister: a kind for each contents, each in its colours (moon_canister itself: the water one's picture)
   for (const holds of CANISTER_HOLDS) out[canisterKind(holds)] = { ...out.moon_canister, image: `/assets/buildings/${canisterKind(holds)}.png` };
   out.moon_canister = { ...out.moon_canister, image: `/assets/buildings/${canisterKind('water')}.png` };

@@ -237,7 +237,8 @@ export function cantHire(jobs: number, crew: number, room: number): string | nul
 export const SHED_ORDER: readonly ModuleId[] = MOON_SHED_ORDER;
 
 /** What `units` of supply `id` (as packed: SUPPLIES' tonnes each) add to a base's stock of it, kg. */
-export const supplyKg = (id: SupplyId, units: number): number => units * SUPPLIES[id].tonnes * 1000;
+export const supplyKg = (id: SupplyId, units: number, world?: Pick<BaseWorld, 'supply'>): number =>
+  units * (world?.supply?.tonnes ?? SUPPLIES[id].tonnes) * 1000;
 
 /** What a base can hold: its stores, and (unless `canisters` is false) its supply canisters, CANISTER_KG each. The
  *  life steps fill only the stores (they pass false): what the canisters hold is cargo the stores had no room for,

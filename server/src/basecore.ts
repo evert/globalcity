@@ -656,7 +656,7 @@ export abstract class BaseCore<B extends CoreRec> {
       for (let dx = 1; dx < CHUNK - 1; dx++) {
         const x = b.cx * CHUNK + dx,
           y = b.cy * CHUNK + dy;
-        if (w.buildings.at(x, y) || !isDirt(w.get(x, y))) continue;
+        if (w.buildings.at(x, y) || !isDirt(w.get(x, y)) || this.rules.blocked?.(x, y)) continue;
         const d = Math.max(at.x - x, x - (at.x + at.w - 1), at.y - y, y - (at.y + at.h - 1));
         out.push({ x, y, d });
       }

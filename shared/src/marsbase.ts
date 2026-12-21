@@ -19,7 +19,8 @@ export type MarsSupplyId = 'water' | 'oxygen' | 'food';
 /** What a cargo rocket carries: machines, packed modules, cable drums, the crew's supplies. */
 export type MarsCargoId = BaseModId | 'robot' | 'rover' | 'cable' | MarsSupplyId;
 /** A machine of the base: a builder robot (an arm, no sensors) or a rover (drill, camera, air). */
-export type MachineKind = 'robot' | 'rover';
+import type { MachineKind } from './lunar.ts';
+export type { MachineKind };
 export interface MarsCargoDef {
   tonnes: number;
   price: number;
