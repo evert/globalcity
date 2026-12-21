@@ -425,7 +425,8 @@ describe('A drive with a reason', () => {
     const d = near(river, x, y);
     expect(d).toBeGreaterThanOrEqual(GOAL_FAR.river[0]);
     expect(d).toBeLessThanOrEqual(GOAL_FAR.river[1]);
-    expect(river.x).toBeGreaterThan(2020);
+    expect(river.x).toBeGreaterThan(x);
+    expect(d).toBeGreaterThan(GOAL_FAR.river[1] - 3);
     expect(reachable(h, x, y).has(river.x, river.y)).toBe(true);
     expect(landable(h, river.x, river.y)).toBe(true);
     const p = noProgress();

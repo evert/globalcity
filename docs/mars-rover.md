@@ -356,8 +356,8 @@ so each takes a loop that waits for power.
 | Goal         | What                                                 | Where       | Reward (Phase 3, to confirm)                             |
 | ------------ | ---------------------------------------------------- | ----------- | -------------------------------------------------------- |
 | Base site    | drill all 16 tiles of a marked 4x4 site, all clear   | the landing | the base site claimed; depot crews rebuild zones (built) |
-| Crater rim   | PIC on a marked rim tile, facing the crater's middle | 20–90 tiles | the repair depot (built)                                 |
-| Old riverbed | DRL on a marked tile where a dry channel ends        | 20–90 tiles | the repair depot (built)                                 |
+| Crater rim   | PIC on a marked rim tile, facing the crater's middle | 20–63 tiles | the repair depot (built)                                 |
+| Old riverbed | DRL on a marked tile where a dry channel ends        | 20–63 tiles | the repair depot (built)                                 |
 | Heat shield  | PIC from a tile beside it, facing it                 | 40–80 tiles | the repair depot (built)                                 |
 | Photo        | PIC on a marked tile, facing the marked hill         | 20–30 tiles | a picture in the city (to decide)                        |
 | Air          | air samples from 3 places, each 15 tiles apart       | anywhere    | (to decide)                                              |

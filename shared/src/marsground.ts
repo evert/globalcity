@@ -133,13 +133,13 @@ export interface MarsGoal {
 export const AIR_SAMPLES = 3,
   AIR_APART = 15;
 /** How far each goal is from the landing (tiles, from..to; rim and river straight, the rest as placed; the base site
- *  at the landing, SITE_NEAR). The rim and the riverbed: from as near as the photo's place to inside the reach
- *  (REACH_R), a battery and a half of driving at most. */
+ *  at the landing, SITE_NEAR). The rim and the riverbed: from as near as the photo's place to 63 (Dec 20, the user: 3/4 of
+ *  Merauke's 84 to the rim of Maggini, which was too far). */
 export const GOAL_FAR: Readonly<Record<Exclude<MarsGoalKind, 'air'>, readonly [number, number]>> = {
   ice: [25, 30],
   site: [0, 3],
-  rim: [20, 90],
-  river: [20, 90],
+  rim: [20, 63],
+  river: [20, 63],
   shield: [40, 80],
   far: [60, 80],
   photo: [20, 30],
