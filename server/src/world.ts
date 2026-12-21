@@ -35,6 +35,13 @@ import {
   baseIsForest,
   fromBaseV1,
   ringWidth,
+  isBuried,
+  isDirt,
+  isWater,
+  buriedPiece,
+  BURIEDBIT,
+  CONDBIT,
+  BULLBIT,
 } from '@globalcity/shared';
 import { log, warn, timed } from './util.ts';
 
@@ -59,6 +66,8 @@ export class World {
   iceMonth = -1;
   /** custom-building layer (non-square buildings drawn as images) */
   readonly buildings: Buildings;
+  /** the next set() digs up a buried power line (unbury, restoreChunk): it clears BURIEDBIT rather than keeping it */
+  private digging = false;
   /** Chunks modified since the last save (only ever-edited chunks get a file). */
   readonly dirty = new Set<ChunkIndex>();
   /** Chunks changed since the zoomed-out map (MapTiles) last caught up. */
@@ -121,7 +130,19 @@ export class World {
   set(x: number, y: number, v: number): void {
     const i = y * this.W + x;
     v = withoutLook(v);
-    const old = this.tiles[i];
+    const old = this.tiles[i],
+      dig = this.digging;
+    this.digging = false;
+    // a buried power line (BURIEDBIT): laid (a buried kind, its shape from the lines beside it), kept under whatever is
+    // built on it, which then conducts, and shown again on bare ground. Water, which can't hold one, ends it, and so
+    // does digging it up (unbury).
+    if (isBuried(v) || (old & BURIEDBIT && !dig)) {
+      if (isWater(v)) v &= ~BURIEDBIT;
+      else {
+        v |= BURIEDBIT | CONDBIT;
+        if (isDirt(v)) v = (v & ~LOMASK) | buriedPiece(this, x, y) | BULLBIT;
+      }
+    } else v &= ~BURIEDBIT;
     if (old === v) return;
     const cx = Math.floor(x / CHUNK),
       cy = Math.floor(y / CHUNK);
@@ -141,6 +162,31 @@ export class World {
     }
     arr.push(x, y, v);
     this.landCache[ci] = -1;
+    if ((old ^ v) & BURIEDBIT) this.relinkBuried(x, y);
+  }
+
+  /** Is a buried power line at (x, y), bare or under something? */
+  buriedAt(x: number, y: number): boolean {
+    return (this.tiles[y * this.W + x] & BURIEDBIT) !== 0;
+  }
+
+  /** Dig up the buried power line at (x, y): a bare one leaves dirt; one under something leaves that as it is. */
+  unbury(x: number, y: number): void {
+    const v = this.tiles[y * this.W + x];
+    if (!(v & BURIEDBIT)) return;
+    this.digging = true;
+    this.set(x, y, isBuried(v) ? DIRT : v & ~BURIEDBIT);
+  }
+
+  /** The bare buried lines beside (x, y) take their shape again (one there came or went). */
+  private relinkBuried(x: number, y: number): void {
+    for (const [nx, ny] of [
+      [x, y - 1],
+      [x + 1, y],
+      [x, y + 1],
+      [x - 1, y],
+    ])
+      if (nx >= 0 && ny >= 0 && nx < this.W && ny < this.H && isBuried(this.tiles[ny * this.W + nx])) this.set(nx, ny, this.tiles[ny * this.W + nx]);
   }
 
   /** Put chunk (cx, cy) back to its untouched landscape (from `pristine`), tile by tile so the change is saved and
@@ -158,6 +204,7 @@ export class World {
           y = cy * CHUNK + dy,
           v = view[dy * CHUNK + dx];
         if (this.get(x, y) !== v) {
+          this.digging = true; // (its buried lines go too)
           this.set(x, y, v);
           n++;
         }

@@ -2,5 +2,13 @@
   "moonPanel.power.notNow": {
     "text": "Idle",
     "comment": "check how this is used"
+  },
+  "static.rover.description": {
+    "text": "Program a Mars rover in your browser: drive it past rocks and sand, level by level.",
+    "new": "Program a Mars rover in your browser"
+  },
+  "static.rover.imageAlt": {
+    "text": "A pixel-art Mars rover among rocks and sand",
+    "new": "A pixel-art Mars rover"
   }
 }

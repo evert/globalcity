@@ -24,6 +24,7 @@ export const buildRules = {
     yourCityAlreadyHasObservatory: 'Your city already has an observatory (one per city)',
     yourCityAlreadyHasRoverYard: 'Your city already has a rover test yard (one per city)',
     depotsMax: (n: number) => `Max ${n} repair depots a city`,
+    heliportsMax: (n: number) => `Max ${n} Fire Heliports a city`,
     grandCentralUnlocksWhenYou: (unlock: string) => `Grand Central unlocks when you ${unlock}`,
     yourCityAlreadyHasGrand: 'Your city already has a Grand Central (one per city)',
     unlocksWhenYouDiscoverMoon: (toolName: string, isMoon: boolean) =>
@@ -66,6 +67,11 @@ export const buildRules = {
     powerLinesCrossStraightRail: 'Power lines can only cross straight rail',
     alreadyPowerLine: 'Already a power line',
     cantBuildPowerLineHere: "Can't build a power line here",
+    notEnoughFunds: 'Not enough funds',
+  },
+  layBuried: {
+    alreadyBuried: 'Already a buried power line',
+    onlyOnBareGround: 'Buried power lines go on bare ground',
     notEnoughFunds: 'Not enough funds',
   },
   layPark: {

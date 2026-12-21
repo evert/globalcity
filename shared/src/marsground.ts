@@ -77,9 +77,9 @@ export function relief(h: Heights, x: number, y: number): number {
   return hi - lo;
 }
 
-/** How many of the rocks and sand there are (Dec 20, the user: a quarter fewer, then half). Every tile clear before is still clear,
+/** How many of the rocks and sand there are (Dec 20, the user: a quarter fewer, then half; Dec 21: a quarter). Every tile clear before is still clear,
  *  so goals placed on clear ground stay so. */
-const HAZARDS = 0.5;
+const HAZARDS = 0.25;
 /** What lies on tile (x, y), slopes aside: clear, a rock, sand. Rougher ground has more rocks, smooth low plains more
  *  sand (dunes). */
 export function groundAt(h: Heights, x: number, y: number): Ahead {

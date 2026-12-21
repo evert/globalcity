@@ -29,7 +29,7 @@ export const common = {
   },
   powerTradeHelp: 'Surplus power flows to neighbours over wires, at $1 per MW a month.',
   neighbourHelp: 'Cities next to yours or linked by rail. Rail links raise commercial demand.',
-  policeHelp: 'Police stations cover 14 tiles: less crime, and lots keep their land value. A city hall lowers crime too.',
+  policeHelp: 'Police departments cover 14 tiles: less crime, and lots keep their land value. A city hall lowers crime too.',
   trafficHelp: 'Traffic on your roads.',
   sciAmount: {
     science: 'science',

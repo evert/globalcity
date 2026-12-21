@@ -38,7 +38,7 @@ function city(depot: [number, number] | null = [20, 6], powered = true) {
   const players = new Players(world, new Places());
   const sim = new Sim(world, players, { randomFires: false });
   const p = players.create('Fixit');
-  p.funds = 1_000_000;
+  p.funds = 10_000_000;
   p.marsDone = ['rim'];
   for (let cx = 0; cx < 4; cx++) expect(players.claim(p, cx, 0).ok).toBe(true);
   const build = (tool: ToolId, x: number, y: number): void =>

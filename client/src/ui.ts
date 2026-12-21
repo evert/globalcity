@@ -78,6 +78,7 @@ import {
   minLandToClaim,
   MILESTONE_BUILDINGS,
   MILESTONE_LADDER,
+  milestoneSecret,
   isSeasonal,
   isMilestoneTool,
   nextMilestone,
@@ -221,6 +222,7 @@ const HISTORY_TAB_LABELS: Record<HistoryTab, string> = {
 /** Toolbar groups: members share one button with a flyout once two or more of them are unlocked. */
 const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string }[] = [
   { id: 'roads', name: copy.toolbar.toolGroups.roads.name, members: ['road', 'bikelane'], unit: copy.toolbar.toolGroups.roads.unit },
+  { id: 'fire', name: copy.toolbar.toolGroups.fire.name, members: ['fire', 'helibase'] },
   { id: 'power', name: copy.toolbar.toolGroups.power.name, members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar', 'tidal', 'fusion'] },
   {
     id: 'education',
@@ -2180,7 +2182,7 @@ export class UI {
           built = id === 'spaceport' && (st?.built?.spaceport ?? 0) >= 1;
         const peak = st?.peakPop ?? 0,
           reached = u.pop === undefined || peak >= u.pop,
-          next = nextMilestone(peak);
+          next = nextMilestone(peak, this.state.science?.pool ?? Infinity);
         const isNext = !reached && (!next || next.pop > u.pop!);
         // the spaceport, its population reached but the Moon not found yet: shown locked, saying how to find it
         const toFind = !unlocked && id === 'spaceport' && u.pop !== undefined && reached;
@@ -2230,7 +2232,7 @@ export class UI {
           const cost = btn.querySelector('.cost');
           if (cost) cost.textContent = ready ? priceLabel(id) : this.researchLock(id).label;
           btn.title = ready
-            ? `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()})${TOOLS[id].tradeoff ? `. ${TOOLS[id].tradeoff}` : ''}`
+            ? `${TOOLS[id].name} — ${priceLabel(id)}${TOOLS[id].hotkey ? ` (${TOOLS[id].hotkey.toUpperCase()})` : ''}${TOOLS[id].tradeoff ? `. ${TOOLS[id].tradeoff}` : ''}`
             : `${TOOLS[id].name}: ${this.researchLock(id).text}.`;
         }
         continue;
@@ -2241,7 +2243,10 @@ export class UI {
       const m = MILESTONE_BUILDINGS[id];
       const unlocked = st?.unlocked?.includes(id) ?? false;
       const atMax = unlocked && m.max !== undefined && (st?.built?.[id] ?? 0) >= m.max;
-      const shown = isSeasonal(id) ? (st?.inSeason?.includes(id) ?? false) : unlocked || nextMilestone(st?.peakPop ?? 0)?.building === id;
+      const pool = this.state.science?.pool ?? Infinity;
+      const shown =
+        !milestoneSecret(id, pool) &&
+        (isSeasonal(id) ? (st?.inSeason?.includes(id) ?? false) : unlocked || nextMilestone(st?.peakPop ?? 0, pool)?.building === id);
       const waiting = techFor(id) && !this.researched(id) ? this.researchLock(id) : null;
       // a locked one shows only if each of its locks is one being worked on: the next milestone, the research now
       btn.classList.toggle('hidden', !shown || (!!waiting && !this.researchingNow(id)));
@@ -2256,7 +2261,7 @@ export class UI {
           ? `${m.name}: ${waiting.text}.`
           : atMax
             ? copy.toolbar.tools.yourCityAlreadyHasOne(m.name)
-            : `${m.name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? `${m.benefits.join('. ')}.`}`;
+            : `${m.name} — ${priceLabel(id)}${TOOLS[id].hotkey ? ` (${TOOLS[id].hotkey.toUpperCase()})` : ''}. ${TOOLS[id].tradeoff ?? `${m.benefits.join('. ')}.`}`;
     }
     this.layoutToolGroups();
   }
@@ -3532,6 +3537,7 @@ export class UI {
     const visible = (b: MilestoneBuilding): boolean => {
       const tool = MILESTONE_BUILDINGS[b].tool;
       if (!techFor(tool) || this.researched(tool)) return true;
+      if (MILESTONE_BUILDINGS[b].afterResearch) return false; // (a secret till then: buried power lines)
       const sci = this.state.science;
       return !!sci && nextTech(sci.pool)?.tools.includes(tool) === true && (st?.unlocked?.includes('university') ?? false);
     };
@@ -4843,6 +4849,8 @@ function budgetRows(b: Budget, debt: number, year: number, past: number): HTMLEl
     row('detail', copy.cityPanels.budget.powerPlants, (y) => y.power, -1),
     row('detail', copy.cityPanels.budget.services, (y) => y.services, -1),
   );
+  if (any((y) => y.heliports ?? 0)) rows.push(row('detail', copy.cityPanels.budget.heliports, (y) => y.heliports ?? 0, -1));
+  if (any((y) => y.depots ?? 0)) rows.push(row('detail', copy.cityPanels.budget.depots, (y) => y.depots ?? 0, -1));
   if (any((y) => y.research ?? 0)) rows.push(row('sub', copy.cityPanels.budget.research, (y) => y.research ?? 0, -1));
   if (any((y) => budgetTotals(y).trade)) rows.push(row('income', copy.cityPanels.budget.powerTrade, (y) => budgetTotals(y).trade));
   if (any((y) => y.repaid) || debt > 0) rows.push(row('sub', copy.cityPanels.budget.lifelineRepayment, (y) => y.repaid, -1));

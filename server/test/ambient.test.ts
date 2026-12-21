@@ -26,6 +26,7 @@ import {
   isRoad,
   isRubble,
   roadPiece,
+  copy,
 } from '@globalcity/shared';
 import { TestClient, resetServer, waitFor, ticks, TICK } from './support/client.ts';
 import { site as siteNamed } from './support/fixture.ts';
@@ -182,7 +183,7 @@ describe('ambient', () => {
     expect(s0.powerSupply, 'one coal plant + one nuclear plant').toBe(COAL_POWER + NUCLEAR_POWER);
     expect(s0.specials.seaport, 'no seaport was built').toBe(0);
     const q = await A.query(police.x, police.y);
-    expect(q.name).toBe(`Police station (covers ${POLICE_RANGE} tiles)`);
+    expect(q.name).toBe(copy.queryServer.buildingName.policeStation(POLICE_RANGE));
     expect(q.powered).toBeTruthy();
   });
 

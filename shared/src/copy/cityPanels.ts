@@ -25,6 +25,8 @@ export const cityPanels = {
     rail: 'Rail',
     powerPlants: 'Power plants',
     services: 'Services',
+    heliports: 'Fire Heliports',
+    depots: 'Repair Depots',
     research: 'Research',
     powerTrade: 'Power trade',
     lifelineRepayment: 'Lifeline repayment',

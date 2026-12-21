@@ -35,6 +35,7 @@ import {
   LASTROAD,
   POLICE_RANGE,
   isUnderwaterWireId,
+  isBuried,
   RAILHPOWERV,
   RAILVPOWERH,
   HRAIL,
@@ -300,6 +301,7 @@ const GROUND_NAMES: Record<Biome, string> = {
 };
 function terrainName(v: number, base: number): string {
   const id = v & LOMASK;
+  if (isBuried(v)) return copy.queryServer.terrainName.buriedPowerLine;
   if (isDirt(v)) return GROUND_NAMES[baseBiome(base)] ?? copy.queryServer.terrainName.dirt;
   if (isWater(v))
     return baseIsFrozen(base)

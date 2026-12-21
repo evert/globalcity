@@ -853,7 +853,8 @@ export class VenusPanel {
         this.body.scrollTop = 0;
       }),
     );
-    return [out, this.canPlan ? [again] : []];
+    // (a lander that answered something isn't one to send again)
+    return [out, this.canPlan && !r.answered.length ? [again] : []];
   }
   /** A picture as large as fits in whole pixels, a photo with the way each part of it looks. */
   private picture(c: HTMLCanvasElement, sides: boolean): HTMLElement {

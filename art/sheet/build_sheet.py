@@ -29,7 +29,7 @@ for k in range(4):
 # (a city without any keeps Micropolis' own, FIRESTBASE 761)
 for k in range(1, 4):
     ADDITIONS.append((1552 + 9 * (k - 1), 3, f'art/prototype/venus/firestation/fire_{k}.png'))
-ART_KINDS = 1584  # shared/src/tiles.ts: the sheet holds this many kinds (Micropolis' 1024, parks, bike lanes, roundabouts, fire stations)
+ART_KINDS = 1600  # shared/src/tiles.ts: the sheet holds this many kinds (Micropolis' 1024, parks, bike lanes, roundabouts, fire stations, buried lines)
 # Roads with bike lanes (BIKE_GREEN_BASE 1056, BIKE_ORANGE_BASE 1200, BIKE_BLUE_BASE 1344): each a copy of the road kinds
 # 64..206 (art/prototype/roads/bikeroads.py writes them 16 a row, tile k = kind base + k)
 BIKE_SETS = [(1056, 'art/prototype/roads/bike_green.png'), (1200, 'art/prototype/roads/bike_orange.png'),
@@ -92,6 +92,46 @@ def corner(vert, horiz):
 for tid, (v, h) in zip(range(1019, 1023), [('N', 'E'), ('S', 'E'), ('S', 'W'), ('N', 'W')]):
     sheet.paste(corner(v, h), ((tid % COLS) * T, (tid // COLS) * T))
 count = max(count, 1023)
+# Buried power lines (BURIEDBASE 1584 + the sides linked, N 1 E 2 S 4 W 8): the underwater line's two dotted cables on
+# bare ground. A straight for none or one side or two opposite ones, a corner for two, and for three or four the
+# straight pair runs through with the other pair branching off it to the edge.
+BURIEDBASE = 1584
+DIRT_TILE = orig.crop((0, 0, T, T))
+def vcable(px, lx, y0, y1):
+    for y in range(y0, y1):
+        if y % 2 == 0: px[lx, y] = LIGHT if y % 4 == 0 else DARK
+def hcable(px, ly, x0, x1):
+    for x in range(x0, x1):
+        if x % 2 == 0: px[x, ly] = DARK if x % 4 == 0 else LIGHT
+def buried(m):
+    n, e, s, w = m & 1, m & 2, m & 4, m & 8
+    if bin(m).count('1') == 2 and (n or s) and (e or w):
+        t = corner('N' if n else 'S', 'E' if e else 'W')
+        px = t.load(); dp = DIRT_TILE.load()
+        for y in range(T):
+            for x in range(T):
+                if px[x, y] == WATER: px[x, y] = dp[x, y]
+        return t
+    t = DIRT_TILE.copy()
+    px = t.load()
+    ns, ew = bool(n or s), bool(e or w)
+    if (ns and not ew) or (ns and ew and (n and s)):   # north-south through (with any branch east or west)
+        for lx in (6, 9): vcable(px, lx, 0, T)
+        if e:
+            for ly in (5, 8): hcable(px, ly, 10, T)
+        if w:
+            for ly in (5, 8): hcable(px, ly, 0, 6)
+    else:                                              # east-west through (or alone), with any branch north or south
+        for ly in (5, 8): hcable(px, ly, 0, T)
+        if n:
+            for lx in (6, 9): vcable(px, lx, 0, 5)
+        if s:
+            for lx in (6, 9): vcable(px, lx, 9, T)
+    return t
+for m in range(16):
+    tid = BURIEDBASE + m
+    sheet.paste(buried(m), ((tid % COLS) * T, (tid // COLS) * T))
+count = max(count, BURIEDBASE + 16)
 assert count <= ART_KINDS, f'{count} tiles: grow ART_KINDS here and in shared/src/tiles.ts'
 sheet.save(OUT)
 json.dump({'tileSize': T, 'width': sheet.width, 'height': sheet.height, 'cols': COLS, 'count': count},

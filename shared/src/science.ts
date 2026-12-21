@@ -3,7 +3,8 @@
 // unlocked for every mayor at once, but its buildings keep their population milestones. Coal and plain roads are
 // where everyone starts; bike lanes, nuclear, wind, solar, offshore wind and
 // the spaceport (which also needs the Moon discovered) come with research. After the spaceport, research unlocks
-// missions rather than buildings (missions.ts `tech`): the satellites and the Venus landers.
+// missions rather than buildings (missions.ts `tech`): the satellites and the Venus landers. Buried power lines, for
+// every city, came after those.
 import { copy } from './copy/index.ts';
 import { TOOLS, type ToolId } from './tools.ts';
 
@@ -158,6 +159,13 @@ export const TECHS: readonly TechDef[] = (() => {
       news: copy.science.techs.marsRovers.news.spaceportsCanNowSendRovers,
       hiddenUntil: 'spaceflight',
     },
+    {
+      id: 'buried',
+      name: copy.science.techs.buried.name.buriedPowerLines,
+      year: 1882,
+      first: copy.science.techs.buried.first.pearlStreet,
+      tools: ['buried'],
+    },
   ];
   let need = FIRST_TECH_NEED,
     before = need,
@@ -176,9 +184,9 @@ export const TECHS: readonly TechDef[] = (() => {
   });
 })();
 
-/** Space missions and every technology after it: space stays a secret, so their news goes only to the mayors of
+/** Space missions and the technologies kept secret till then: space stays a secret, so their news goes only to the mayors of
  *  cities that have discovered the Moon or have a spaceport (server/src/net.ts). */
-export const isSpaceTech = (t: TechDef): boolean => TECHS.indexOf(t) >= TECHS.findIndex((x) => x.id === 'spaceflight');
+export const isSpaceTech = (t: TechDef): boolean => t.id === 'spaceflight' || t.hiddenUntil === 'spaceflight';
 /** A technology by its id. */
 export const techById = (id: string): TechDef | undefined => TECHS.find((t) => t.id === id);
 /** Has the world researched technology `id` with this much science in the pool? */

@@ -10,6 +10,9 @@ import {
   LOMASK,
   RUBBLE,
   UPKEEP_HELIBASE,
+  HELIPORTS_MAX,
+  TOOLS,
+  copy,
   heliNow,
   helipadAt,
   type HeliLeg,
@@ -30,7 +33,7 @@ function city(landers: number, bases: [number, number][], powered = true, what: 
   const players = new Players(world, new Places());
   const sim = new Sim(world, players, { randomFires: false });
   const p = players.create('Firewatch');
-  p.funds = 10_000_000;
+  p.funds = 100_000_000;
   p.peakPop = 1_000_000;
   p.fireLevel = landers;
   for (let cx = 0; cx < 4; cx++) expect(players.claim(p, cx, 0).ok).toBe(true);
@@ -247,24 +250,26 @@ describe('the fire helicopters', () => {
 
   it('cost their base’s upkeep, powered or not, and one that burns goes as any building', () => {
     const c = city(4, [[10, 4]]);
-    /** What services cost in a year of 12 steps. */
-    const services = (): number => {
-      const was = c.p.yearBook?.services ?? 0;
+    /** What a budget line costs in a year of 12 steps. */
+    const line = (k: 'services' | 'heliports'): number => {
+      const was = c.p.yearBook?.[k] ?? 0;
       c.sim.tick();
-      return 12 * ((c.p.yearBook?.services ?? 0) - was);
+      return 12 * ((c.p.yearBook?.[k] ?? 0) - was);
     };
     c.sim.tick();
-    const before = services();
+    expect(line('heliports'), 'the one it has').toBeCloseTo(UPKEEP_HELIBASE, 3);
+    const services = line('services');
     c.build('helibase', 60, 4);
     c.build('helibase', 100, 40); // (no power)
-    expect(services() - before).toBeCloseTo(2 * UPKEEP_HELIBASE, 3);
+    expect(line('heliports'), 'on a line of its own').toBeCloseTo(3 * UPKEEP_HELIBASE, 3);
+    expect(line('services'), 'not in services').toBeCloseTo(services, 3);
     expect(c.sim.ignite(60, 4)).toBe(true);
     expect(c.world.buildings.at(60, 4)).toBeUndefined();
   });
 });
 
 describe('the helicopter base', () => {
-  it('can be built from the fourth lander on, as many as they like; before it the server knows of none', () => {
+  it('can be built from the fourth lander on, up to HELIPORTS_MAX; before it the server knows of none', () => {
     const c = city(3, []);
     const build = (x: number) => applyBuild({ world: c.world, players: c.players } as never, c.p, 'helibase', x, 10, {});
     expect(build(20)).toMatchObject({ ok: false, msg: 'Unknown tool' });
@@ -272,7 +277,9 @@ describe('the helicopter base', () => {
     c.p.fireLevel = 4;
     const funds = c.p.funds;
     expect([20, 30, 40].map((x) => build(x).ok)).toEqual([true, true, true]);
-    expect(funds - c.p.funds).toBeGreaterThanOrEqual(3 * 5000);
+    expect(funds - c.p.funds).toBeGreaterThanOrEqual(3 * TOOLS.helibase.cost);
+    expect(HELIPORTS_MAX).toBe(3);
+    expect(build(50), 'a fourth').toMatchObject({ ok: false, msg: copy.buildRules.applyBuildRules.heliportsMax(HELIPORTS_MAX) });
     c.sim.tick();
     delete c.p.fireLevel; // (a fresh start)
     c.sim.tick();
