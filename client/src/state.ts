@@ -5,6 +5,7 @@ import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING
 import { Emitter } from './emitter.ts';
 import { WorldView } from './worldview.ts';
 import { WORLD_DEFS } from './worlddefs.ts';
+import { ServerClock } from './serverclock.ts';
 import {
   awaitingSite,
   isMissionKind,
@@ -223,7 +224,12 @@ export class AppState extends Emitter<StateEvents> {
   bursts: BurstInfo[] = [];
   /** the spaceports waiting for their next rocket, by mayor (some may have it by now: rocketWait) */
   pads = new Map<string, PadWait>();
-  serverOffset = 0;
+  /** the server's clock as heard (serverclock.ts) */
+  private readonly clock = new ServerClock();
+  /** The server's clock less this page's (ms), eased: Date.now() + it is the server's time now. */
+  get serverOffset(): number {
+    return this.clock.offset();
+  }
   /** solar flares that have flashed and still show (flares.ts), and the server's clock less ours as they came */
   flares: FlareInfo[] = [];
   flaresOffset = 0;
@@ -287,7 +293,7 @@ export class AppState extends Emitter<StateEvents> {
     for (const [no, n] of older) this.venusOlder.set(no, n);
     this.venusCities = cities;
     this.venusSmoke = smoke;
-    this.serverOffset = now - Date.now();
+    this.clock.heard(now);
     this.emit('venus', undefined);
   }
   /** Landers there that are new or changed, those only counted from now on, the counts, and what their city has done. */
@@ -296,7 +302,7 @@ export class AppState extends Emitter<StateEvents> {
     this.venusLanders = [...this.venusLanders.filter((l) => !out.has(l.id)), ...landers];
     for (const [no, n] of older) this.venusOlder.set(no, n);
     this.venusCities = [...this.venusCities.filter((c) => !cities.some((x) => x.ownerId === c.ownerId)), ...cities];
-    this.serverOffset = now - Date.now();
+    this.clock.heard(now);
     this.emit('venus', undefined);
   }
   /** What my lander at work does now. */
@@ -324,7 +330,7 @@ export class AppState extends Emitter<StateEvents> {
   setMyMars(mine: MyMarsRover | null, now: number, v = -1): void {
     this.myMars = mine;
     this.myMarsV = v;
-    this.serverOffset = now - Date.now();
+    this.clock.heard(now);
     this.emit('mars', undefined);
   }
   /** every city's base on Mars (modules, crates, cable, landers), while its map is watched */
@@ -334,21 +340,21 @@ export class AppState extends Emitter<StateEvents> {
   setMarsBases(bases: MarsBaseInfo[], now: number, cleared: number[] = []): void {
     this.marsBases = bases;
     this.marsCleared = cleared;
-    this.serverOffset = now - Date.now();
+    this.clock.heard(now);
     this.emit('mars', undefined);
   }
   /** my Mars base as the Earth sees it (null: none; undefined: not heard) */
   myBase: MyMarsBase | null | undefined = undefined;
   setMyBase(base: MyMarsBase | null, now: number): void {
     this.myBase = base;
-    this.serverOffset = now - Date.now();
+    this.clock.heard(now);
     this.emit('mars', undefined);
   }
   /** the base machine my Mars panel watches, as its panel shows it (null: none or gone) */
   marsMachine: { id: string; mine: MyMarsRover | null } | null = null;
   setMarsMachine(id: string, mine: MyMarsRover | null, now: number): void {
     this.marsMachine = { id, mine };
-    this.serverOffset = now - Date.now();
+    this.clock.heard(now);
     this.emit('mars', undefined);
   }
   /** every city's claimed base site on Mars, while its map is watched */
@@ -375,7 +381,7 @@ export class AppState extends Emitter<StateEvents> {
     this.marsWrecks = wrecks;
     this.marsShields = shields;
     this.marsV = v;
-    this.serverOffset = now - Date.now();
+    this.clock.heard(now);
     this.emit('mars', undefined);
   }
   /** What changed on the Mars map; false: not from the version heard (ask for the whole map again). */
@@ -457,7 +463,7 @@ export class AppState extends Emitter<StateEvents> {
     this.splashdowns = splashdowns;
     this.bursts = bursts.filter((b) => isMissionKind(b.f.kind));
     this.pads = new Map(pads.map((p) => [p.ownerId, p]));
-    this.serverOffset = now - Date.now();
+    this.clock.heard(now);
     this.emit('moon', undefined);
   }
   /** How long (ms) till the next rocket is on mayor `id`'s pad; 0: it's there. */
@@ -469,7 +475,7 @@ export class AppState extends Emitter<StateEvents> {
     this.myMoonBase = base;
     this.cantLaunch = cantLaunch;
     this.space = space;
-    this.serverOffset = now - Date.now();
+    this.clock.heard(now);
     this.emit('moon', undefined);
   }
   setTool(t: ToolId): void {

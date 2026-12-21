@@ -222,8 +222,6 @@ const EMPTY_RECT: ChunkRect = { cx0: 0, cy0: 0, cx1: -1, cy1: -1 };
 /** Moving things (traffic, trains, boats, planes, other mayors' pointers) are drawn at most this often, ms: half the
  *  usual screen rate is smooth enough for them, and a busy city on screen is redrawn half as often. */
 const MOVING_FRAME_MS = 33;
-/** The Mars map's clock follows the server's at 10% faster or slower, unless that is out by more than this. */
-const MARS_OFFSET_JUMP_MS = 1000;
 /** Tile animation cadence (Micropolis animates at ~5 fps). */
 export const ANIM_MS = 200;
 const FLASH_MS = 2000;
@@ -2852,17 +2850,12 @@ export class Renderer extends Emitter<RendererEvents> {
     const { marsRovers, marsWrecks, marsShields, myMars, me } = this.state;
     if (!marsRovers.length && !marsWrecks.length && !marsShields.length && !this.marsMine) return;
     const img = this.customs.ready(MARS_ROVER.image);
-    // (the server's clock as heard, eased: each message's own delay would make a driving rover jerk)
-    const t = performance.now(),
-      off = this.state.serverOffset;
-    if (Math.abs(off - this.marsOffset) > MARS_OFFSET_JUMP_MS) this.marsOffset = off;
-    else this.marsOffset += clamp(off - this.marsOffset, -0.1 * (t - this.marsOffsetAt), 0.1 * (t - this.marsOffsetAt));
-    this.marsOffsetAt = t;
+    // (the server's clock as heard, eased: serverclock.ts)
     const ms = drawMars(
       g,
       this.roverView(),
       this.isTileMode(),
-      Date.now() + this.marsOffset,
+      Date.now() + this.state.serverOffset,
       marsRovers,
       marsWrecks,
       myMars ? this.marsMine : null,
@@ -2901,7 +2894,7 @@ export class Renderer extends Emitter<RendererEvents> {
       g,
       this.roverView(),
       this.isTileMode(),
-      Date.now() + this.marsOffset,
+      Date.now() + this.state.serverOffset,
       bases,
       (n) => this.customs.ready(n),
       this.marsGhosts,
@@ -2932,9 +2925,6 @@ export class Renderer extends Emitter<RendererEvents> {
       lit: ahead.some((a) => a.id === q.id && planAt([q], a.x, a.y)),
     }));
   }
-  /** the server's clock offset the Mars map's rovers go by (drawMarsRovers), and when it was last eased */
-  private marsOffset = 0;
-  private marsOffsetAt = 0;
   /** The Moon's bases as this page knows them: my own from its fresher message. */
   moonRoverBases(): MoonBaseInfo[] {
     const mine = this.state.myMoonBase;

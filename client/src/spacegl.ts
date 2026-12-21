@@ -369,6 +369,20 @@ export class SpaceGL {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
     if (mipmap) gl.generateMipmap(gl.TEXTURE_2D);
   }
+  /** Make a texture `w` x `h`, its pixels to come a part at a time (uploadPart; no mipmaps). */
+  allocate(t: WebGLTexture, w: number, h: number): void {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  }
+  /** Upload RGBA pixels into the `w` x `h` part at (x, y) of a texture made by allocate. */
+  uploadPart(t: WebGLTexture, x: number, y: number, w: number, h: number, px: Uint8ClampedArray | Uint8Array): void {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  }
 
   deleteTexture(t: WebGLTexture | null | undefined): void {
     if (t) this.gl.deleteTexture(t);

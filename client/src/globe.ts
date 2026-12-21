@@ -123,6 +123,7 @@ import {
   marsEntryTurned,
   marsEntryWay,
 } from '@globalcity/shared';
+import { perfEnd, perfNow } from './perf.ts';
 import { versioned } from './assets.ts';
 import { fmtDuration } from './moonui.ts';
 import { nightShade, sunAt, sunNow } from './night.ts';
@@ -757,16 +758,19 @@ export class GlobeView {
   warm(t: { x: number; y: number }): boolean {
     if (!this.gl || !this.space || !this.maps || this.gl.isContextLost()) return true;
     if (this.shown) return true;
+    const t0 = perfNow();
     this.space.warm();
+    perfEnd('space.gl', t0);
     const dpr = Math.min(2, devicePixelRatio || 1),
       { w, h } = this.host.cssSize();
-    // (as it follows the flight there, then close by: each one's images are kept)
-    this.maps.worldTextures(this.home, (Math.min(w, h) / 2) * dpr);
-    if (!this.maps.worldIdle(this.home)) return false;
-    const lat = (0.5 - t.y / WORLD_H) * Math.PI;
-    this.maps.worldTextures(this.home, this.radiusAt(this.distForZoom(this.handoverZoom(), lat), BODY[this.home].r) * dpr);
-    this.detailAt(t.x, t.y, lat, this.handoverZoom(), w, h, dpr);
-    return this.maps.worldIdle(this.home);
+    const lat = (0.5 - t.y / WORLD_H) * Math.PI,
+      near = this.radiusAt(this.distForZoom(this.handoverZoom(), lat), BODY[this.home].r) * dpr,
+      { rect, px } = this.detailRect(t.x, t.y, lat, this.handoverZoom(), w, h, dpr);
+    // (as it follows the flight there, then close by: each one's images asked for, and once they are all here drawn
+    // and sent to the GPU, a part a look, never all in one frame)
+    const far = this.maps.worldFetch(this.home, (Math.min(w, h) / 2) * dpr);
+    if (!this.maps.worldFetch(this.home, near, rect, px) || !far) return false;
+    return this.maps.worldPrepare(this.home, near, rect, px);
   }
   /** Following a flight: down to straight over it (`tile`: the ground under it) at the flat map's hand-over scale, and
    *  then `done`, the flat map's turn. */
@@ -1393,11 +1397,16 @@ export class GlobeView {
   /** This world's map in detail round tile (tx, ty), in the middle of the screen at the flat map's `zoom`. */
   private detailAt(tx: number, ty: number, lat: number, zoom: number, w: number, h: number, dpr: number): BodyTextures['detail'] {
     if (!this.maps) return null;
+    const { rect, px } = this.detailRect(tx, ty, lat, zoom, w, h, dpr);
+    return this.maps.worldDetail(this.home, rect, px);
+  }
+  /** ...over these tiles (x0, y0, x1, y1), at this many device px a tile. */
+  private detailRect(tx: number, ty: number, lat: number, zoom: number, w: number, h: number, dpr: number): { rect: number[]; px: number } {
     const tpx = TILE_PX * zoom; // CSS px per tile at the middle
     // what is on the screen (tiles): wider across away from the equator, and more again towards the ball's edge
     const hw = ((w / 2) * 1.6) / Math.max(0.2, Math.cos(lat)) / tpx,
       hh = ((h / 2) * 1.6) / tpx;
-    return this.maps.worldDetail(this.home, [tx - hw, ty - hh, tx + hw, ty + hh], tpx * dpr);
+    return { rect: [tx - hw, ty - hh, tx + hw, ty + hh], px: tpx * dpr };
   }
 
   /** The screen rectangle (CSS px) round a ball of radius `R` km whose centre is at view position `v`, `dist` away:
