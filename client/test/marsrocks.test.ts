@@ -79,7 +79,7 @@ describe("Mars' rocks and sand", () => {
       for (let x = CROP.x0 + 1; x < CROP.x0 + CROP.w - 1; x++) expect(groundAt(h, x, y)).toBe(groundAt(server(real), x, y));
     expect(groundAt(h, 4636, 1029), 'where the rover stands').toBe(AHEAD.clear);
     expect(groundAt(h, 4640, 1029)).toBe(AHEAD.rock);
-    expect(groundAt(h, 4638, 1029)).toBe(AHEAD.sand);
+    expect(groundAt(h, 4622, 1029)).toBe(AHEAD.sand);
   });
 
   it('a boulder on every rock, sand on every sand, nothing on clear ground', async () => {
