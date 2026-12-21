@@ -577,7 +577,7 @@ describe('rover test yard', () => {
 
   it('B2 can be done without a loop (Dec 21, the user: it teaches Lay cable, even before Jump)', () => {
     const l = levelById(22)!;
-    const r = parse(Array(8).fill('FWD; CABLE').join('; '), kitOf(22));
+    const r = parse(Array(6).fill('FWD; CABLE').join('; '), kitOf(22));
     expect(r.error).toBe(-1);
     expect(fits(l, r.program)).toBe(true);
     expect(l.tests.map((t) => runTest(l, t, r.program).m.why || 'ok')).toEqual(l.tests.map(() => 'ok'));

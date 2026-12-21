@@ -294,9 +294,10 @@ function levels(): Level[] {
       t.rocks.add(tileAt(t, x, y));
     return t;
   });
-  add('layCable', 22, { goal: 'cable', adds: ['CABLE'], max: 0, power: 300, x0: 24, y0: 14, base: true }, 3, (k, _r, cap) => {
-    const n = [6, 8, 5][k];
-    const t = blank(12, 3, { x: 1, y: 1, dir: E }, 220 + k, cap);
+  add('layCable', 22, { goal: 'cable', adds: ['CABLE'], max: 0, power: 300, x0: 24, y0: 14, base: true }, 1, (_k, _r, cap) => {
+    // (one test, Dec 21, the user: a tutorial for Lay cable, not a programming challenge)
+    const n = 6;
+    const t = blank(12, 3, { x: 1, y: 1, dir: E }, 220, cap);
     t.cable = n;
     for (let x = 2; x < 2 + n; x++) t.marks.push(tileAt(t, x, 1));
     return t;
