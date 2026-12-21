@@ -244,6 +244,8 @@ export const roverYard = {
   notSolved: 'Not solved',
   // the rover levels' own page (/rover), played without the game: its link to the game, at the top
   page: {
+    // the page's name (its heading, tab and link previews: client/rover.html says it too)
+    title: 'Mars Rover Test Yard',
     game: 'GlobalCity',
     // a button, once a level is solved: the player becomes a mayor, on the leaderboards
     join: 'Join the leaderboard',

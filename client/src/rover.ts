@@ -112,7 +112,7 @@ game.className = 'ry-game';
 game.href = '/';
 game.textContent = copy.roverYard.page.game;
 panel.head.append(join, game);
-document.title = copy.roverYard.panel.title;
+document.title = copy.roverYard.page.title;
 document.getElementById('app')!.append(panel.root);
 showJoin();
 done();

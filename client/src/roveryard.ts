@@ -311,7 +311,15 @@ export class RoverYardPanel {
     // (the sandbox: a small button at the top right of the levels' list, to try a program whenever)
     const sb = button('btn small ry-sbbtn', '', () => this.begin(SANDBOX.id));
     withSandboxIcon(sb, T.openSandbox);
-    const head = (this.head = el('div', 'ry-head', this.backBtn, el('h2', '', T.title), this.title, el('span', 'ry-spacer'), sb));
+    const head = (this.head = el(
+      'div',
+      'ry-head',
+      this.backBtn,
+      el('h2', '', page ? copy.roverYard.page.title : T.title),
+      this.title,
+      el('span', 'ry-spacer'),
+      sb,
+    ));
     const left = (this.left = el('div', 'ry-left', this.toolsBox, this.goal, this.tabs, this.stage, this.result));
     const prog = (this.prog = el(
       'section',
