@@ -10,10 +10,12 @@ the map: heights go up-right, the lit west wall, the darker south wall, shadows 
 
 Run after moonbase.py: python3 art/prototype/moon/toolicons.py
 """
-import os, math
+import os, sys, math
 import moonbase as mb
 from moonbase import *  # noqa: F401,F403  (the palette and the drawing helpers)
 import _civ
+sys.path.insert(0, os.path.join(HERE, '..', '..', 'icons'))
+import tool_icons
 from PIL import Image, ImageDraw
 
 S = 32                                              # an icon's size, in px
@@ -22,7 +24,7 @@ REG, SPECK = (0x9b, 0x98, 0x92), (0x7c, 0x79, 0x74)   # the regolith, as composi
 UI = os.path.join(HERE, '..', '..', '..', 'client', 'public', 'assets', 'ui')
 
 # the strip's order: moontools.ts MOON_TOOL_ICONS must list them the same
-ORDER = ['bulldozer', 'wire', 'lander', 'habitat', 'control', 'lab', 'hydroponics', 'icemine', 'he3mine', 'fuelcell',
+ORDER = ['query', 'bulldozer', 'wire', 'lander', 'habitat', 'control', 'lab', 'hydroponics', 'icemine', 'he3mine', 'fuelcell',
          'tank', 'dish', 'garage', 'pad', 'solar']
 
 
@@ -336,7 +338,15 @@ def wire():
     return out
 
 
-ICONS = {'bulldozer': pick_up, 'wire': wire, 'lander': lander, 'habitat': habitat, 'control': control, 'lab': lab,
+def query():
+    """The Earth toolbar's magnifying glass at 2x, on regolith."""
+    im = tool_icons.draw('query').resize((S, S), Image.NEAREST)
+    out = Image.new('RGB', (S, S), KEY)
+    out.paste(im, (0, 0), im)
+    return out
+
+
+ICONS = {'query': query, 'bulldozer': pick_up, 'wire': wire, 'lander': lander, 'habitat': habitat, 'control': control, 'lab': lab,
          'hydroponics': hydroponics, 'icemine': icemine, 'he3mine': he3mine, 'fuelcell': fuelcell, 'tank': tank,
          'dish': dish, 'garage': garage, 'pad': pad, 'solar': solar}
 

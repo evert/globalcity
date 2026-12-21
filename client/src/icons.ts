@@ -3,7 +3,7 @@
 // down cleanly instead of showing one tile out of the middle.
 import { BURIEDBASE, CUSTOM_BUILDINGS, DIRT, TOOLS, type ToolId } from '@globalcity/shared';
 import type { SpriteSheet } from './assets.ts';
-import { drawTile } from './assets.ts';
+import { drawTile, versioned } from './assets.ts';
 import { OFFSHORE_ROTOR, OFFSHORE_ROTOR_FRAMES, type CustomLayer } from './custom.ts';
 
 /** Zones show their letter tile; a whole empty zone is mostly bare ground. */
@@ -15,6 +15,13 @@ const TILE_GRID: Partial<Record<ToolId, readonly (readonly number[])[]>> = {
     [DIRT, BURIEDBASE + 5], // north-south
   ],
 };
+
+/** Tools that build nothing have icons of their own: a strip of 16x16 pictures in this order (ICONS in
+ *  art/icons/tool_icons.py), clear around the shapes. */
+const OWN_ICONS: readonly ToolId[] = ['query', 'bulldozer'];
+const OWN_ART = 16;
+let ownSheet: HTMLImageElement | null = null;
+const ownImage = (): HTMLImageElement => (ownSheet ??= Object.assign(new Image(), { src: versioned('/assets/ui/tool-icons.png') }));
 
 interface Art {
   c: HTMLCanvasElement;
@@ -48,7 +55,13 @@ export class ToolIcons {
   paint(c: HTMLCanvasElement, id: ToolId, css: number, opts: IconOpts = {}): void {
     const t = TOOLS[id];
     // (the offshore farm's blades are an image of their own, see artFor)
-    const img = t.custom ? this.customs.images.get(t.custom) : id === 'offshore' ? this.customs.images.get(OFFSHORE_ROTOR) : undefined;
+    const img = OWN_ICONS.includes(id)
+      ? ownImage()
+      : t.custom
+        ? this.customs.images.get(t.custom)
+        : id === 'offshore'
+          ? this.customs.images.get(OFFSHORE_ROTOR)
+          : undefined;
     this.painted.set(c, id);
     if (img && !(img.complete && img.naturalWidth))
       img.addEventListener('load', () => this.painted.get(c) === id && this.paint(c, id, css, opts), { once: true });
@@ -97,7 +110,13 @@ export class ToolIcons {
     const img = t.custom ? this.customs.ready(t.custom) : null;
     let final = true;
     const grid = TILE_GRID[id];
-    if (grid) {
+    const own = OWN_ICONS.indexOf(id);
+    if (own >= 0) {
+      c.width = c.height = OWN_ART;
+      const strip = ownImage();
+      if (strip.complete && strip.naturalWidth) g.drawImage(strip, own * OWN_ART, 0, OWN_ART, OWN_ART, 0, 0, OWN_ART, OWN_ART);
+      else final = false; // bare ground until it loads (paint)
+    } else if (grid) {
       c.width = grid[0].length * ts;
       c.height = grid.length * ts;
       grid.forEach((row, y) => row.forEach((tile, x) => drawTile(g, this.sheet, tile, x * ts, y * ts, ts, ts)));
@@ -126,8 +145,8 @@ export class ToolIcons {
       final = !t.custom; // placeholder until the custom image loads
     }
     const box = visibleBox(g, c.width, c.height, this.ground());
-    // (a patch of map shows whole: its dotted lines are too sparse to count as visible)
-    const art = grid ? { c, ...box, x: 0, y: 0, w: c.width, h: c.height } : { c, ...box };
+    // (a patch of map shows whole: its dotted lines are too sparse to count as visible; so do the tools' own icons)
+    const art = grid || own >= 0 ? { c, ...box, x: 0, y: 0, w: c.width, h: c.height } : { c, ...box };
     if (final) this.art.set(id, art);
     return art;
   }
