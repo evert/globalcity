@@ -192,7 +192,7 @@ export const buildings = {
       lower: 'buried power line',
       news: 'You can build buried power lines now.',
       benefits: {
-        bareGroundOnly: 'Goes on bare ground',
+        bareGroundOnly: 'This can only be built on bare ground',
         buildOnIt: 'Anything can be built on it',
       },
     },
