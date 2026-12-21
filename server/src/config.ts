@@ -15,6 +15,7 @@
 //   ROUTE_CHECK_EVERY      ticks between a zone's route checks (default STEPS_PER_MONTH: about once a game month)
 //   UNPOWERED_WARN_STEPS   steps a building goes without power before it counts as unpowered (default UNPOWERED_WARN_STEPS)
 //   MISSION_SPEED          launches to the Moon (lunar.ts) fly this many times faster than Apollo 11 (default MISSION_SPEED: 10, about 10 hours)
+//   TRADE_SPEED            goods bought on the market travel this many times faster (default 1)
 //   LANDER_MINUTE_MS       a minute of a Venus lander's run takes this long (default LANDER_MINUTE_MS: 750 ms)
 //   BARE_CRASH_ODDS        the chance a lander with no pad to land on crashes (lunar.ts BARE_CRASH_ODDS: 0.25)
 //   NEW_MAYOR_LIMIT        on unless "0": new mayors (a hello without a valid key) are rate limited, per address and in all
@@ -48,6 +49,8 @@ export interface Config {
   disasterEveryMs: number;
   researchSpeed: number;
   missionSpeed: number;
+  /** trade trains and container ships go this many times faster (trade.ts) */
+  tradeSpeed: number;
   /** the least time (ms) a flight from the Earth takes, whatever the pace: its rocket seen to leave the pad first (liftoff.ts) */
   liftoffMs: number;
   landerMinuteMs: number;
@@ -85,6 +88,7 @@ export function configFromEnv(): Config {
     disasterEveryMs: envNum('DISASTER_EVERY_MS', 0),
     researchSpeed: envNum('RESEARCH_SPEED', 1),
     missionSpeed: envNum('MISSION_SPEED', MISSION_SPEED),
+    tradeSpeed: envNum('TRADE_SPEED', 1),
     liftoffMs: envZeroOk('LIFTOFF_MS', FLIGHT_LEAST_MS),
     landerMinuteMs: envNum('LANDER_MINUTE_MS', LANDER_MINUTE_MS),
     bareCrashOdds: envNum('BARE_CRASH_ODDS', BARE_CRASH_ODDS),

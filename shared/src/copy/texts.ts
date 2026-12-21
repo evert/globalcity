@@ -16,6 +16,7 @@ export { facilities } from './facilities.ts';
 export { inbox } from './inbox.ts';
 export { launchEvents } from './launchEvents.ts';
 export { lunarlife } from './lunarlife.ts';
+export { market } from './market.ts';
 export { mayorPanel } from './mayorPanel.ts';
 export { marsRover } from './marsRover.ts';
 export { mayors } from './mayors.ts';

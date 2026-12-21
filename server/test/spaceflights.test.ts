@@ -108,7 +108,7 @@ describe('the one store of flights', () => {
     expect(
       list.find((f) => f.home),
       'the lander flying home',
-    ).toMatchObject({ n: 2, crew: 2, he3: 4, splash: { x: 9, y: 9 } });
+    ).toMatchObject({ n: 2, crew: 2, goods: { he3: 4 }, splash: { x: 9, y: 9 } });
     expect(
       list.find((f) => f.kind === 'lander' && f.ownerId === 'p2'),
       'a first lander',
@@ -150,7 +150,7 @@ describe('the one store of flights', () => {
     const out = flights.list().find((f) => f.kind === 'lander' && !f.home && f.ownerId === 'p1')!;
     const home = flights.list().find((f) => f.home)!;
     tick(home.arriveAt);
-    expect(p1.he3, 'its helium 3 home').toBe(4);
+    expect(p1.goods?.he3, 'its helium 3 home').toBe(4);
     expect(toasts.join('\n')).toMatch(/Splashdown! Your 2 crew are back from the Moon\. It brought 4 kg of helium 3 home\./);
     tick(out.arriveAt);
     expect(

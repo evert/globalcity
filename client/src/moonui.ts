@@ -850,7 +850,7 @@ export class LaunchPanel {
         el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
         el('div', {
           class: 'muted small',
-          text: copy.moonPanel.flight.crewAboardEmptyKmFrom(m.crew, shownHe3(m.he3) ? fmtHe3(shownHe3(m.he3)) : null, Math.round(f.km), f.kmS.toFixed(2)),
+          text: copy.moonPanel.flight.crewAboardEmptyKmFrom(m.crew, shownHe3(m.goods?.he3) ? fmtHe3(shownHe3(m.goods?.he3)) : null, Math.round(f.km), f.kmS.toFixed(2)),
         }),
       );
     return el(
@@ -1591,7 +1591,7 @@ export class MoonHud {
         el('div', {
           class: 'mb-hud-home',
           title: copy.moonPanel.moonHud.splashdownAtSeaIn(PHASE_NAMES[missionFlight(h, now).phase], fmtDuration(h.arriveAt - now)),
-          text: copy.moonPanel.moonHud.crewLanderEmptyLanderWith(h.crew, shownHe3(h.he3), fmtHe3(h.he3 ?? 0), fmtDuration(h.arriveAt - now)),
+          text: copy.moonPanel.moonHud.crewLanderEmptyLanderWith(h.crew, shownHe3(h.goods?.he3), fmtHe3(h.goods?.he3 ?? 0), fmtDuration(h.arriveAt - now)),
         }),
       ),
     );

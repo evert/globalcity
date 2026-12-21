@@ -64,21 +64,21 @@ describe('helium 3', () => {
   it('a lander going home takes all the base’s helium 3, into the city’s stock at splashdown', () => {
     const { mb, p, toasts } = setup(techById('he3')!.cost, 12.5);
     expect(mb.sendHome(p, 0, undefined, T0)).toBeNull();
-    expect(mb.mine(p)!.homeward).toMatchObject([{ he3: 12.5, crew: 0 }]);
+    expect(mb.mine(p)!.homeward).toMatchObject([{ goods: { he3: 12.5 }, crew: 0 }]);
     expect(mb.mine(p)!.life?.stocks.he3 ?? 0, 'none left at the base').toBe(0);
     mb.tick(home(T0) - 1);
-    expect(p.he3 ?? 0).toBe(0);
+    expect(p.goods?.he3 ?? 0).toBe(0);
     mb.tick(home(T0));
-    expect(p.he3).toBe(12.5);
+    expect(p.goods?.he3).toBe(12.5);
     expect(toasts.join('\n')).toMatch(/Splashdown! Your lander is back from the Moon\. It brought 12\.5 kg of helium 3 home\./);
   });
 
   it('the city keeps HE3_CITY_MAX_KG at most: the rest is lost', () => {
     const { mb, p, toasts } = setup(techById('he3')!.cost, 30);
-    p.he3 = HE3_CITY_MAX_KG - 10;
+    p.goods = { he3: HE3_CITY_MAX_KG - 10 };
     mb.sendHome(p, 0, undefined, T0);
     mb.tick(home(T0));
-    expect(p.he3).toBe(HE3_CITY_MAX_KG);
+    expect(p.goods?.he3).toBe(HE3_CITY_MAX_KG);
     expect(toasts.join('\n')).toMatch(/your city's tanks hold 200 kg: 20 kg was lost/);
   });
 });

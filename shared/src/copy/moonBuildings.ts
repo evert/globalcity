@@ -90,7 +90,7 @@ export const moonBuildings = {
   },
   helium3Milestone: {
     name: 'Helium 3',
-    unlock: 'Mine helium 3 on the Moon',
+    unlock: 'Mine or buy helium 3',
   },
   fusionMilestone: {
     name: 'Fusion power',

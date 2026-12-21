@@ -8,7 +8,7 @@ export const HE3_CITY_MAX_KG = 200;
 // ---- fusion power (tools.ts FUSION_POWER, server/src/sim.ts he3Step) ----
 /** A fusion plant burns this much helium 3 a real day while it stands, kg, and makes nothing without it. About right
  *  for its 3 GW: deuterium and helium 3 give about 70 GWh of power a kilogram of helium 3. A city's plants run only on
- *  its own stock: there is no trade in it. */
+ *  its own stock: mined at its Moon base, or bought (trade.ts). */
 export const FUSION_BURN_KG_DAY = 1;
 
 /** The helium 3 milestone (a special one, like the Moon base's, and the next after it): the city's own Moon base has

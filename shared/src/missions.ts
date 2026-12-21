@@ -16,6 +16,7 @@
 // it gets there. Crewed orbit and the two probes fly again for less science each time (missionScience); a city's new
 // probe takes over from its old one at the planet. A mayor isn't told of a planet's missions till they have found it, nor of the Venus landers till
 // their probe is there (missionsShown).
+import type { GoodsStock } from './goods.ts';
 import type { VenusDropInfo } from './venusdrop.ts';
 import { copy } from './copy/index.ts';
 import { ENTRY_H, FLIGHT_H, FLIGHT_MS, LAUNCH_COST } from './lunar.ts';
@@ -527,8 +528,8 @@ export interface FlightInfo {
   home?: boolean;
   /** its base's launch number, 1 for the first */
   n?: number;
-  /** flying home: helium 3 aboard, kg (absent: none) */
-  he3?: number;
+  /** flying home: the goods aboard (absent: none) */
+  goods?: GoodsStock;
   /** it has no pad to land on: it comes down on the bare ground beside its base, and may crash (BARE_CRASH_ODDS) */
   bare?: boolean;
   /** its base's plot on the Moon; null till the first lander reaches the Moon and its mayor picks one */

@@ -205,7 +205,7 @@ describe('the helium 3 milestone', () => {
     mb.tick(t0 + 6 * H);
     mb.tick(t0 + 12 * H);
     expect(mb.list().bases[0].he3Mined).toBeGreaterThan(0);
-    expect(p.he3 ?? 0, 'none flown home yet').toBe(0);
+    expect(p.goods?.he3 ?? 0, 'none flown home yet').toBe(0);
     expect(p.stats.unlocked).toContain('helium3');
     expect(unlockedOf(other)).not.toContain('helium3');
     expect(toasts.filter((t) => /helium 3/.test(t.msg))).toEqual([
@@ -221,7 +221,7 @@ describe('the helium 3 milestone', () => {
     mb.tick(t0 + 6 * H);
     mb.reset();
     const q = restarted(players).players.get(p.id)!;
-    expect(q.he3 ?? 0).toBe(0);
+    expect(q.goods?.he3 ?? 0).toBe(0);
     expect(unlockedOf(q)).toContain('helium3');
   });
 
@@ -239,7 +239,7 @@ describe('the helium 3 milestone', () => {
   it('old saves: so has a city with helium 3 in stock or a fusion plant; one with neither stays locked', () => {
     const players = new Players(new World(), new Places());
     const make = (name: string, rec: Partial<PlayerRecord>): string => Object.assign(players.create(name), rec).id;
-    const ids = { stock: make('Stock', { he3: 4 }), plant: make('Plant', { grandfathered: ['fusion'] }), none: make('None', { he3: 0 }) };
+    const ids = { stock: make('Stock', { goods: { he3: 4 } }), plant: make('Plant', { grandfathered: ['fusion'] }), none: make('None', { goods: {} }) };
     const again = restarted(players);
     const has = (id: string): boolean => unlockedOf(again.players.get(id)!).includes('helium3');
     expect([has(ids.stock), has(ids.plant), has(ids.none)]).toEqual([true, true, false]);
@@ -247,7 +247,7 @@ describe('the helium 3 milestone', () => {
 
   it('a city that starts afresh has neither milestone, nor its old helium 3 to have them from', () => {
     const players = new Players(new World(), new Places());
-    const p = Object.assign(players.create('Again'), { helium3: true, fusionPower: true, he3: 9 });
+    const p = Object.assign(players.create('Again'), { helium3: true, fusionPower: true, goods: { he3: 9 } });
     players.abandon(p);
     expect(unlockedOf(p)).toEqual([]);
     expect(unlockedOf(restarted(players).players.get(p.id)!)).toEqual([]);

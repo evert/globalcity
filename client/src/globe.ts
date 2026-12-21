@@ -3305,7 +3305,7 @@ export class GlobeView {
       if (moon) line(copy.space.card.moon(km(Math.max(0, len(sub(l.at, moon)) - MOON_R_KM))));
       if (m.home) {
         if (m.crew) line(copy.space.card.crewAboard(m.crew));
-        if (shownHe3(m.he3)) line(copy.space.card.he3Aboard(fmtHe3(shownHe3(m.he3))));
+        if (shownHe3(m.goods?.he3)) line(copy.space.card.he3Aboard(fmtHe3(shownHe3(m.goods?.he3))));
         else if (!m.crew) line(copy.space.card.noOneAboard);
         line(copy.space.card.landerSplashdownIn(fmtDuration(m.arriveAt - serverNow)));
         line(copy.space.card.atSeaMayor(when(m.arriveAt), m.mayor), true);

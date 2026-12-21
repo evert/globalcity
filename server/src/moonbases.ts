@@ -57,6 +57,11 @@ import {
   MODULES,
   MODULE_IDS,
   HE3_CITY_MAX_KG,
+  GOODS,
+  GOOD_IDS,
+  addGood,
+  type GoodId,
+  type GoodsStock,
   fmtHe3,
   hasTech,
   isResearched,
@@ -232,6 +237,9 @@ interface BaseRec {
   crew: number;
   /** its stocks, kg, as of lifeAt (a step on lunarlife's grid) */
   stocks: LifeStocks;
+  /** goods from the Earth in its store (goods.ts), kg: they stay till its mayor sends them on. What its mines dig is
+   *  in `stocks` */
+  goods?: GoodsStock;
   lifeAt: number;
   /** landers parked there */
   landers: LanderRec[];
@@ -348,6 +356,8 @@ export class MoonBases {
   private readonly bases = new Map<string, BaseRec>();
   /** the other missions (launches.ts): a city's crewed orbit opens its base */
   launches: Launches | null = null;
+  /** what a city has offered on the goods market and has coming (market.ts), kg: its tanks keep room for it */
+  spokenFor: (id: string, good: GoodId) => number = () => 0;
   hooks: MoonBaseHooks = { changed: () => {}, changedFor: () => {}, toast: () => {}, science: () => {} };
   /** the solar flares that have flashed (flares.ts): the Earth's storms are the Moon's */
   flares: () => readonly FlareInfo[] = () => [];
@@ -408,7 +418,7 @@ export class MoonBases {
     const homeHe3 = new Set(
       this.flights
         .all()
-        .filter((f) => f.home && f.he3)
+        .filter((f) => f.home && f.goods?.he3)
         .map((f) => f.base),
     );
     for (const b of this.bases.values()) {
@@ -547,7 +557,7 @@ export class MoonBases {
         endAt: null,
         n: h.n,
         crew: h.crew,
-        ...(h.he3 ? { he3: h.he3 } : {}),
+        ...(h.he3 ? { goods: { he3: h.he3 } } : {}),
         ...(h.splash ? { splash: h.splash } : {}),
       });
     delete b.missions;
@@ -646,6 +656,7 @@ export class MoonBases {
       ...(cleaning >= 0 ? { cleaning } : {}),
       ...(storms.length ? { storms } : {}),
       ...(b.dose?.length ? { dose: doseFor(b.dose, b.crew) } : {}),
+      ...(b.goods?.he3 ? { he3Kept: b.goods.he3 } : {}),
     };
   }
   /** Each placed module's power grid (lunarlife.ts LifeModule.grid): modules share one when they touch, or when power
@@ -699,6 +710,10 @@ export class MoonBases {
     const lb = this.lifeBase(b);
     const t = gridFloor(Math.max(now, b.lifeAt));
     return { lb, f: lifeFlows(lb, b.stocks, lunarSurface(lb.lat, lb.lon, t).sunUp, stormOn(lb, t)) };
+  }
+  /** Good `id` at the base and on its way there, kg: what came from the Earth and what its mines dug. */
+  private goodsHeld(b: BaseRec, id: GoodId): number {
+    return (b.goods?.[id] ?? 0) + (id === 'he3' ? b.stocks.he3 : 0) + this.out(b).reduce((n, m) => n + (m.manifest?.[id] ?? 0), 0);
   }
   /** The crew there and on their way. */
   private crewToCome(b: BaseRec): number {
@@ -961,6 +976,15 @@ export class MoonBases {
     if ((man.icemine ?? 0) > 0 && !b?.ice) return ICE_LOCK;
     const first = b ? null : checkFirstLander(man, crew);
     if (first) return first;
+    // goods come out of the city's stock, as far as the base's store has room for them
+    for (const id of GOOD_IDS) {
+      const kg = man[id] ?? 0;
+      if (!kg) continue;
+      const def = GOODS[id];
+      if (kg > (p.goods?.[id] ?? 0) + 1e-9) return copy.market.notInStock;
+      const room = def.baseMax - (b ? this.goodsHeld(b, id) : 0);
+      if (kg > room + 1e-9) return copy.moonEvents.launch.goodsRoom(def.fmt(Math.max(0, room)), def.name.toLowerCase());
+    }
     if (crew > 0) {
       const room = ((b ? this.habitats(b) : 0) + (man.habitat ?? 0)) * HABITAT_ROOM;
       const coming = (b ? this.crewToCome(b) : 0) + crew;
@@ -980,6 +1004,7 @@ export class MoonBases {
       this.bases.set(b.id, b);
     }
     spend(p, 'construction', LAUNCH_COST);
+    for (const id of GOOD_IDS) if (man[id]) p.goods = addGood(p.goods, id, -man[id]!);
     this.earth.players.dirty = true;
     const flight = this.tripOf(b, FLIGHT_MS, now);
     flight.ms = Math.max(flight.ms, config.liftoffMs); // (its rocket leaves the pad first, however fast missions fly)
@@ -1101,6 +1126,10 @@ export class MoonBases {
     if (charge > 0 || SUPPLY_IDS.some((s) => (manifest[s] ?? 0) > 0)) b.suppliedAt = now;
     const modules = { ...manifest };
     for (const s of SUPPLY_IDS) delete modules[s];
+    for (const id of GOOD_IDS) {
+      if (modules[id]) b.goods = addGood(b.goods, id, modules[id]!);
+      delete modules[id];
+    }
     b.stock = addManifest(b.stock, modules);
     // (what the stores can't hold goes into supply canisters by the pad, or by the lander module: the first lander's)
     const near = this.placed(b).find((p) => (m.landPad !== undefined ? p.key === m.landPad : p.id === 'lander'));
@@ -1140,20 +1169,22 @@ export class MoonBases {
   /** Lander `h`, flying home, splashes down at sea: its crew is home. */
   private splashDown(b: BaseRec, h: FlightRec): void {
     this.flights.drop(h);
-    const crew = h.crew ?? 0;
-    log(`Moon base ${b.cityName}: lander ${h.n || '?'} splashed down with ${crew} crew${h.he3 ? ` and ${fmtHe3(h.he3)} of helium 3` : ''}`);
+    const crew = h.crew ?? 0,
+      aboard = h.goods?.he3 ?? 0;
+    log(`Moon base ${b.cityName}: lander ${h.n || '?'} splashed down with ${crew} crew${aboard ? ` and ${fmtHe3(aboard)} of helium 3` : ''}`);
     // its helium 3 into the city's stock on the Earth, as far as there's room
     const owner = b.ownerId ? this.earth.players.players.get(b.ownerId) : undefined;
     let he3: string | null = null,
       lost: string | null = null;
-    if (h.he3) b.he3Home = (b.he3Home ?? 0) + h.he3;
-    if (h.he3 && owner) {
-      const had = owner.he3 ?? 0;
-      const kept = Math.max(0, Math.min(h.he3, HE3_CITY_MAX_KG - had));
-      owner.he3 = had + kept;
+    // (its own: helium 3 that had come from the Earth is no news to the Moon stats)
+    if (aboard) b.he3Home = (b.he3Home ?? 0) + aboard - (h.fromEarth?.he3 ?? 0);
+    if (aboard && owner) {
+      const room = HE3_CITY_MAX_KG - (owner.goods?.he3 ?? 0) - this.spokenFor(owner.id, 'he3');
+      const kept = Math.max(0, Math.min(aboard, room));
+      owner.goods = addGood(owner.goods, 'he3', kept);
       this.earth.players.dirty = true;
-      he3 = fmtHe3(h.he3);
-      if (kept < h.he3 - 1e-9) lost = fmtHe3(h.he3 - kept);
+      he3 = fmtHe3(aboard);
+      if (kept < aboard - 1e-9) lost = fmtHe3(aboard - kept);
     }
     const at = h.splash;
     if (at) this.splashes.add({ id: `${b.id}:${h.launchAt}`, ownerId: b.ownerId, cityName: b.cityName, color: b.color, x: at.x, y: at.y, at: h.arriveAt });
@@ -1619,13 +1650,16 @@ export class MoonBases {
   }
   /** Parked lander `l` lifts off for the Earth with `crew` aboard, and flies home (a bare one: the lander module at
    *  `where`, else any, leaves the plot). */
-  private leave(b: BaseRec, l: LanderRec, crew: number, now: number, where?: { x: number; y: number }): void {
+  private leave(b: BaseRec, l: LanderRec, crew: number, now: number, where?: { x: number; y: number }, take?: GoodsStock): void {
     b.landers = b.landers.filter((x) => x !== l);
     const owner = b.ownerId ? this.earth.players.players.get(b.ownerId) : undefined;
     const pad = owner && this.padOf(owner);
-    // it takes all the base's helium 3 home (light: it fits beside any crew)
-    const he3 = b.stocks.he3;
-    b.stocks.he3 = 0;
+    // it takes the helium 3 its mines dug home, and none that came from the Earth, unless told how much (light: it fits
+    // beside any crew): what they dug first
+    const he3 = Math.min(take?.he3 ?? b.stocks.he3, b.stocks.he3 + (b.goods?.he3 ?? 0));
+    const own = Math.min(he3, b.stocks.he3);
+    b.stocks.he3 -= own;
+    if (he3 > own) b.goods = addGood(b.goods, 'he3', own - he3);
     const flight = this.tripOf(b, HOME_MS, now);
     const splash = (pad && this.splashFor(pad, `${b.id}:${now}`, now + flight.ms)) ?? undefined;
     // where it stands: in the middle of its pad, or the lander module on the bare ground
@@ -1645,7 +1679,7 @@ export class MoonBases {
       ...(flight.trip ? { trip: flight.trip } : {}),
       n: l.n ?? 0,
       crew,
-      ...(he3 > 0 ? { he3 } : {}),
+      ...(he3 > 0 ? { goods: { he3 }, ...(he3 > own ? { fromEarth: { he3: he3 - own } } : {}) } : {}),
       ...(splash ? { splash } : {}),
       ...(liftoff ? { liftoff } : {}),
     });
@@ -1797,7 +1831,7 @@ export class MoonBases {
   }
 
   /** p sends one of their base's parked landers home with `crew` aboard, freeing its pad. Returns why not, or null. */
-  sendHome(p: PlayerRecord, crew: number, at?: { x: number; y: number }, now = this.now()): string | null {
+  sendHome(p: PlayerRecord, crew: number, at?: { x: number; y: number }, now = this.now(), take?: GoodsStock): string | null {
     const b = this.baseOf(p.id);
     if (!b || b.landers.length === 0) return copy.moonEvents.sendHome.yourBaseHasNoLander;
     if (!Number.isInteger(crew) || crew < 0 || crew > Math.min(LANDER_SEATS, b.crew)) return copy.moonEvents.sendHome.landerSeats(LANDER_SEATS, b.crew);
@@ -1806,7 +1840,7 @@ export class MoonBases {
     this.live(b, now);
     const { inLander, must } = this.livingIn(b, now);
     if (crew < must) return copy.moonEvents.sendHome.crewLiveInLanderS(inLander, b.landers.length, must);
-    this.leave(b, l, crew, now, at);
+    this.leave(b, l, crew, now, at, take);
     b.crew -= crew;
     this.crewChanged(b);
     this.fitWorkers(b);
@@ -2254,6 +2288,7 @@ export class MoonBases {
     return {
       ...this.info(b),
       stock: { ...b.stock },
+      ...(b.goods ? { goods: { ...b.goods } } : {}),
       inFlight: this.out(b).map((m) => this.flights.info(m)),
       homeward: this.homeward(b).map((h) => this.flights.info(h)),
       uniques: MODULE_IDS.filter((id) => MODULES[id].unique && this.has(b, id)),
