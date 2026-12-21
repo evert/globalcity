@@ -68,6 +68,11 @@ export const buildRules = {
     cantBuildPowerLineHere: "Can't build a power line here",
     notEnoughFunds: 'Not enough funds',
   },
+  layBuried: {
+    alreadyBuried: 'Already a buried power line',
+    onlyOnBareGround: 'Buried power lines go on bare ground',
+    notEnoughFunds: 'Not enough funds',
+  },
   layPark: {
     parksNeedClearLand: 'Parks need clear land',
     notEnoughFunds: 'Not enough funds',

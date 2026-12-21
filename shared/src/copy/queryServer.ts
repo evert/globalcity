@@ -81,6 +81,7 @@ export const queryServer = {
     roadLightTraffic: (bike: boolean) => `Road${bike ? ' with bike lanes' : ''} (light traffic)`,
     road: (bike: boolean) => `Road${bike ? ' with bike lanes' : ''}`,
     underwaterPowerLine: 'Underwater power line',
+    buriedPowerLine: 'Buried power line',
     powerLine: 'Power line',
     underwaterRail: 'Underwater rail',
     rail: 'Rail',

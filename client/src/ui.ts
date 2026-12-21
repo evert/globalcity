@@ -2221,7 +2221,7 @@ export class UI {
           const cost = btn.querySelector('.cost');
           if (cost) cost.textContent = ready ? priceLabel(id) : this.researchLock(id).label;
           btn.title = ready
-            ? `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()})${TOOLS[id].tradeoff ? `. ${TOOLS[id].tradeoff}` : ''}`
+            ? `${TOOLS[id].name} — ${priceLabel(id)}${TOOLS[id].hotkey ? ` (${TOOLS[id].hotkey.toUpperCase()})` : ''}${TOOLS[id].tradeoff ? `. ${TOOLS[id].tradeoff}` : ''}`
             : `${TOOLS[id].name}: ${this.researchLock(id).text}.`;
         }
         continue;

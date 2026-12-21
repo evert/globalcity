@@ -11,6 +11,7 @@ import {
   TICK_MS,
   estimateText,
   techById,
+  isSpaceTech,
   techIcon,
   techShown,
   techTitle,
@@ -45,8 +46,9 @@ describe('research costs', () => {
     }
     // in history's order, but for Space missions (Sputnik, 1957): it keeps its place after Offshore wind, as a world's
     // progress is a place in the list. The space techs after it keep their own order (a Moon base has no year yet), but
-    // for Mars rovers (Sojourner, 1997): lined up after Heat-proof electronics, the world already being that far
-    const years = TECHS.filter((t) => t.id !== 'spaceflight' && t.year !== null && !t.hiddenUntil).map((t) => t.year!);
+    // for Mars rovers (Sojourner, 1997): lined up after Heat-proof electronics, the world already being that far. Buried
+    // power lines (1882) came last of all, for the same reason
+    const years = TECHS.filter((t) => t.id !== 'spaceflight' && t.id !== 'buried' && t.year !== null && !t.hiddenUntil).map((t) => t.year!);
     const space = TECHS.filter((t) => t.hiddenUntil === 'spaceflight' && t.year !== null && t.id !== 'marsrovers').map((t) => t.year!);
     expect(years).toEqual([...years].sort((a, b) => a - b));
     expect(space).toEqual([...space].sort((a, b) => a - b));
@@ -54,9 +56,10 @@ describe('research costs', () => {
 
   it('after spaceflight, the space techs: kept secret till it is in, appended in order', () => {
     const at = TECHS.findIndex((t) => t.id === 'spaceflight');
-    expect(TECHS.slice(at + 1).map((t) => t.id)).toEqual(['weathersat', 'commsat', 'he3', 'fusion', 'heatproof', 'marsrovers']);
+    const after = TECHS.slice(at + 1).filter((t) => t.hiddenUntil);
+    expect(after.map((t) => t.id)).toEqual(['weathersat', 'commsat', 'he3', 'fusion', 'heatproof', 'marsrovers']);
     const flight = techById('spaceflight')!;
-    for (const t of TECHS.slice(at + 1)) {
+    for (const t of after) {
       // (the fusion plant and the rover test yard are the buildings; the plant has its own icon, the yard the spaceport's)
       expect(t.tools, t.id).toEqual(t.id === 'fusion' ? ['fusion'] : t.id === 'marsrovers' ? ['roveryard'] : []);
       if (t.id === 'heatproof') expect(t.picture).toBe('heatproof');
@@ -64,6 +67,12 @@ describe('research costs', () => {
       expect(techShown(t, flight.cost - 1), 'secret before spaceflight').toBe(false);
       expect(techShown(t, flight.cost)).toBe(true);
     }
+    // buried power lines: after them all, no secret, no space tech
+    const buried = techById('buried')!;
+    expect(TECHS.at(-1)).toBe(buried);
+    expect(buried.tools).toEqual(['buried']);
+    expect(techShown(buried, 0)).toBe(true);
+    expect(isSpaceTech(buried)).toBe(false);
     expect(techTitle(techById('weathersat')!)).toBe('Weather satellites (1960)');
     expect(techTitle(techById('he3')!), 'none mined yet: no year').toBe(techById('he3')!.name);
   });

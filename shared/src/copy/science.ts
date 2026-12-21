@@ -137,6 +137,14 @@ export const science = {
         spaceportsCanNowSendRovers: 'Spaceports can now send rovers to Mars.',
       },
     },
+    buried: {
+      name: {
+        buriedPowerLines: 'Buried power lines',
+      },
+      first: {
+        pearlStreet: "Pearl Street, New York: Edison's power station sends its power through cables under the streets",
+      },
+    },
   },
   scienceMilestone: {
     name: 'Contribute to science',

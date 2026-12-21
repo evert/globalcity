@@ -24,6 +24,9 @@ export const buildings = {
     wire: {
       name: 'Power line',
     },
+    buried: {
+      name: 'Buried power line',
+    },
     park: {
       name: 'Park',
     },

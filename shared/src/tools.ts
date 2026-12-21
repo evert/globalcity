@@ -36,6 +36,7 @@ export type ToolId =
   | 'road'
   | 'rail'
   | 'wire'
+  | 'buried'
   | 'park'
   | 'residential'
   | 'commercial'
@@ -134,6 +135,8 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   },
   rail: { id: 'rail', name: copy.buildings.tools.rail.name, cost: 20, size: 1, hotkey: 't', icon: T.LHRAIL },
   wire: { id: 'wire', name: copy.buildings.tools.wire.name, cost: 5, size: 1, hotkey: 'i', icon: T.LHPOWER },
+  // on bare ground only; anything can be built on it after (researched: science.ts)
+  buried: { id: 'buried', name: copy.buildings.tools.buried.name, cost: 15, size: 1, hotkey: '', icon: T.BURIEDBASE + 10 },
   park: { id: 'park', name: copy.buildings.tools.park.name, cost: 10, size: 1, hotkey: 'p', icon: T.WOODS },
   residential: { id: 'residential', name: copy.buildings.tools.residential.name, cost: 100, size: 3, base: T.RESBASE, hotkey: '1', icon: T.FREEZ },
   commercial: { id: 'commercial', name: copy.buildings.tools.commercial.name, cost: 100, size: 3, base: T.COMBASE, hotkey: '2', icon: T.COMCLR },
@@ -331,6 +334,7 @@ export const TOOL_ORDER: ToolId[] = [
   'bikelane',
   'rail',
   'wire',
+  'buried',
   'park',
   'residential',
   'commercial',

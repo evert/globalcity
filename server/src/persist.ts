@@ -1,5 +1,5 @@
 // Persistence: a world's edited chunks as raw little-endian tile files (tile kind + flags; looks follow from the map) and
-// its custom buildings (buildings.json); beside the Earth's, the game's players/claims (state.json).
+// its custom buildings (buildings.json) and buried power lines (buried.json); beside the Earth's, the game's players/claims (state.json).
 // Writes are atomic (temp file + rename). Flushed every 10 s if dirty and on shutdown. The simulation changes state.json
 // every tick (time, funds, stats): that alone (Players.progress) is written at most every STATE_PROGRESS_MS, so a crash
 // loses at most that much; what mayors do (Players.dirty: claims, builds, names) is written within 10 s.
@@ -35,6 +35,7 @@ export class Persist {
   private readonly chunksDir: string;
   private readonly stateFile: string;
   private readonly buildingsFile: string;
+  private readonly buriedFile: string;
   private readonly formatFile: string;
   private formatWritten = false;
   private timer: NodeJS.Timeout | null = null;
@@ -53,6 +54,7 @@ export class Persist {
     this.chunksDir = path.join(saveDir, 'chunks');
     this.stateFile = path.join(saveDir, 'state.json');
     this.buildingsFile = path.join(saveDir, 'buildings.json');
+    this.buriedFile = path.join(saveDir, 'buried.json');
     this.formatFile = path.join(saveDir, 'format.txt');
     // A save belongs to one world size. Saves from before the stamp are `unstamped`'s.
     const stamp = path.join(saveDir, 'world.txt');
@@ -81,6 +83,13 @@ export class Persist {
         this.world.buildings.load(JSON.parse(fs.readFileSync(this.buildingsFile, 'utf8')));
       } catch (e) {
         warn(`Could not load ${this.buildingsFile}: ${(e as Error).message}`);
+      }
+    }
+    if (fs.existsSync(this.buriedFile)) {
+      try {
+        this.world.loadBuried(JSON.parse(fs.readFileSync(this.buriedFile, 'utf8')));
+      } catch (e) {
+        warn(`Could not load ${this.buriedFile}: ${(e as Error).message}`);
       }
     }
     return loadChunkFiles(this.world, this.chunksDir);
@@ -113,6 +122,10 @@ export class Persist {
       atomicWrite(this.buildingsFile, JSON.stringify(this.world.buildings.saveList()));
       this.world.buildings.dirty = false;
     }
+    if (this.world.buriedDirty) {
+      atomicWrite(this.buriedFile, JSON.stringify(this.world.buriedList()));
+      this.world.buriedDirty = false;
+    }
     let state = false;
     const p = this.players;
     const progress = p?.progress && (!lazy || now - this.stateWrittenAt >= STATE_PROGRESS_MS);
@@ -126,11 +139,12 @@ export class Persist {
     return { chunks, state };
   }
 
-  /** Delete the save (chunk files, state.json, buildings.json), leaving the directory as a fresh boot finds it (devReset). */
+  /** Delete the save (chunk files, state.json, buildings.json, buried.json), leaving the directory as a fresh boot finds it (devReset). */
   wipe(): void {
     for (const name of fs.readdirSync(this.chunksDir)) fs.rmSync(path.join(this.chunksDir, name), { force: true });
     if (this.players) fs.rmSync(this.stateFile, { force: true });
     fs.rmSync(this.buildingsFile, { force: true });
+    fs.rmSync(this.buriedFile, { force: true });
     this.stateWrittenAt = 0;
   }
 
