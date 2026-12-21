@@ -64,6 +64,9 @@ export const marsRover = {
     // the dock's button (H)
     dock: 'Rover',
     dockHelp: 'Your Mars rover (H)',
+    // the dock's Survey: the survey reports, in a window of their own
+    survey: 'Survey',
+    surveyHelp: 'Your survey report',
     reachesMars: (t: string) => `Reaches Mars in ${t}`,
     pickSpot: 'Choose landing site',
     // the sun where it would land, when it lands, and how long from now till sunset or sunrise there
@@ -71,7 +74,7 @@ export const marsRover = {
     landNight: (t: string) => `Night · sunrise in ${t}`,
     tile: (x: number, y: number) => `X ${x} · Y ${y}`,
     lost: 'Lost',
-    // its survey done, parked for good
+    // its survey done (it takes programs still)
     parked: 'Survey complete',
     battery: 'Battery',
     // the battery's charge, of how much it holds

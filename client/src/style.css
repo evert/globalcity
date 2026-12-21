@@ -564,7 +564,8 @@ body.on-mars #moonToolbar {
 #world,
 #moonStats,
 #venusStats,
-#marsStats {
+#marsStats,
+#marsSurvey {
   width: min(620px, calc(100vw - 32px));
   height: min(680px, calc(100vh - 80px));
   display: flex;
@@ -572,7 +573,8 @@ body.on-mars #moonToolbar {
 } /* fixed height: switching tabs doesn't move it */
 #moonStats,
 #venusStats,
-#marsStats {
+#marsStats,
+#marsSurvey {
   height: auto;
   max-height: min(680px, calc(100vh - 80px));
 } /* (no tabs: as tall as its bases) */
@@ -648,6 +650,13 @@ body.on-mars #moonToolbar {
 .moon-bases .supplied {
   text-align: right;
   white-space: nowrap;
+}
+/* the survey reports (marssurvey.ts): as wide as their sites */
+#marsSurvey {
+  width: auto;
+  min-width: min(320px, calc(100vw - 32px));
+  max-width: min(620px, calc(100vw - 32px));
+  background: #0e121c; /* (opaque: as its labels' column, which stays put as the sites scroll under it) */
 }
 /* the Venus stats' cities (venusstats.ts): swatch, city, landers, requests */
 #venusStats {
@@ -2030,7 +2039,8 @@ a.btn {
 #world .ws-view,
 #moonStats .ws-view,
 #venusStats .ws-view,
-#marsStats .ws-view {
+#marsStats .ws-view,
+#marsSurvey .ws-view {
   overflow-y: auto;
   scrollbar-width: thin;
   min-height: 0;
@@ -5363,32 +5373,32 @@ body.on-venus #toasts {
   flex-wrap: wrap;
 }
 /* the survey reports: a column a landing site, sideways when there are many; the labels stay put */
-#marsPanel .mr-rwrap {
+:is(#marsPanel, #marsSurvey) .mr-rwrap {
   overflow-x: auto;
   max-width: 100%;
   padding-bottom: 4px;
 }
-#marsPanel .mr-rtable {
+:is(#marsPanel, #marsSurvey) .mr-rtable {
   border-collapse: collapse;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-#marsPanel .mr-rtable :is(th, td) {
+:is(#marsPanel, #marsSurvey) .mr-rtable :is(th, td) {
   padding: 2px 8px 2px 0;
   text-align: left;
   vertical-align: top;
   white-space: nowrap;
   font-weight: normal;
 }
-#marsPanel .mr-rtable tr > th:first-child {
+:is(#marsPanel, #marsSurvey) .mr-rtable tr > th:first-child {
   position: sticky;
   left: 0;
   background: #0e121c;
 }
-#marsPanel .mr-rtable tr:first-child > * {
+:is(#marsPanel, #marsSurvey) .mr-rtable tr:first-child > * {
   border-bottom: 1px solid var(--panel-border);
 }
-#marsPanel .mr-rsite {
+:is(#marsPanel, #marsSurvey) .mr-rsite {
   padding: 0;
   border: 0;
   background: none;
@@ -5398,14 +5408,14 @@ body.on-venus #toasts {
   cursor: pointer;
 }
 /* the claimed base site: its column's head and its mark; a small Claim button on the other sites drilled */
-#marsPanel .mr-claimed {
+:is(#marsPanel, #marsSurvey) .mr-claimed {
   color: var(--good);
   font-weight: bold;
 }
-#marsPanel .mr-rtable th.mr-rclaim .mr-rsite {
+:is(#marsPanel, #marsSurvey) .mr-rtable th.mr-rclaim .mr-rsite {
   color: var(--good);
 }
-#marsPanel .mr-claim {
+:is(#marsPanel, #marsSurvey) .mr-claim {
   padding: 0 6px;
   font-size: 11px;
   line-height: 16px;

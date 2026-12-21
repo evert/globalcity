@@ -3,12 +3,12 @@
 // of what it can run, or as text), Send, and the status of a command on its way and of what it runs. In orbit the
 // program is a single Land, at the tile picked on the map, and the kit that one key; on the ground, how it is (battery,
 // wear, where, the sun, the light time), its goals, the program, Stop and its log. A command takes the light time to
-// reach Mars; what the rover does is seen here as it happens (server/src/marsrovers.ts). Under it all, the survey
-// reports of the city's landing sites, side by side; once a rover has done all its goals it parks, its survey done.
+// reach Mars; what the rover does is seen here as it happens (server/src/marsrovers.ts). Under it all, while the survey
+// goes on, its reports (marssurvey.ts; complete, they are the dock's Survey). Its goals all done, the rover parks, its
+// survey complete, and takes programs still till it joins the base.
 import {
   AIR_SAMPLES,
   noProgress,
-  claimClash,
   CMPS,
   LABELS,
   MINE,
@@ -42,8 +42,6 @@ import {
   type Op,
   type Program,
   type RoverLogEntry,
-  type AirSample,
-  type SurveyReport,
   unlockedBy,
 } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
@@ -51,8 +49,9 @@ import { goToWorld } from './address.ts';
 import { draggableSheet, isSheet } from './draggable.ts';
 import { roverCard, siteCard, type FlightCard } from './flightcard.ts';
 import { LinkStatus, clock, hhmm } from './linkstatus.ts';
-import { linkView, panelModel, shownNext, shownRover, type Link, type PanelModel } from './marsprogram.ts';
+import { atWork, linkView, panelModel, shownNext, shownRover, type Link, type PanelModel } from './marsprogram.ts';
 import { baseBlock, machineChips } from './marsbasepanel.ts';
+import { reportTable, surveyDone } from './marssurvey.ts';
 import type { BaseGhosts } from './marsbaseart.ts';
 import { cargoLabel, fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
@@ -117,8 +116,6 @@ const bar = (share: number, warn = false): HTMLElement => {
   i.style.width = `${Math.max(0, Math.min(100, share * 100))}%`;
   return el('div', 'vp-bar', i);
 };
-/** A day and time, for the report. */
-const when = (ms: number): string => `${new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${hhmm(ms)}`;
 const minutes = (ms: number): string => T.minutes(Math.max(1, Math.round(ms / 60_000)));
 
 /** How long till a rover at (x, y) with `P` Wh is full, left to the sun as the server charges it (ten minutes at a time,
@@ -229,6 +226,8 @@ export class MarsPanel {
   private logAt = 0;
   /** it opened, closed, or has news (UI.refreshDock) */
   onChange: () => void = () => {};
+  /** my survey's report to show (the dock's Survey: UI) */
+  onSurvey: () => void = () => {};
   /** another city's rover's card to show, by (cssX, cssY) (UI.showCard) */
   onCard: (card: FlightCard, cssX: number, cssY: number) => void = () => {};
   /** a heads-up toast, its button's words, and what it (or a click on it) does (UI.toast) */
@@ -407,7 +406,7 @@ export class MarsPanel {
   }
   /** A claimed base site clicked on the map: its card (my own: the report). */
   showSite(ownerId: string, cssX: number, cssY: number): void {
-    if (ownerId === this.state.me?.id && this.there && this.mine?.reports.length) return this.openReport();
+    if (ownerId === this.state.me?.id && this.there && this.survey?.reports.length) return this.onSurvey();
     const s = this.state.marsSites.find((o) => o.ownerId === ownerId);
     if (s) this.onCard(siteCard(s), cssX, cssY);
   }
@@ -536,10 +535,9 @@ export class MarsPanel {
       return;
     }
     if (!this.subject && m.joined) {
-      // (the survey rover works at the base now: the base, and the survey's report)
+      // (the survey rover works at the base now: the base; the survey's report is the dock's Survey)
       this.linkBox.clear();
       const parts = this.baseParts(now);
-      if (m.reports.length) parts.push(this.renderReport());
       if (m.dev) parts.push(el('div', 'vp-dev', ...this.baseDev()));
       this.body.replaceChildren(...parts);
       return;
@@ -558,7 +556,7 @@ export class MarsPanel {
     const parts: HTMLElement[] = [...this.baseParts(now), this.live];
     this.renderLive(p);
     // (nothing written here yet: the program it runs, to start from)
-    if (!p.landing && m.stage === 'ground' && !this.written && m.program && !this.textMode) {
+    if (!p.landing && atWork(m) && !this.written && m.program && !this.textMode) {
       this.program = parse(m.program, p.kit).program as Line[];
       this.written = true;
       p.lines = this.program;
@@ -576,7 +574,8 @@ export class MarsPanel {
     // (Stop on the left; the sandbox, to try the program first, beside Send)
     const sb = this.onSandbox ? [this.sandboxBtn] : [];
     this.btns.replaceChildren(...p.buttons.flatMap((k) => (k === 'stop' ? [this.stopBtn] : [el('span', 'ry-spacer'), ...sb, this.sendBtn])));
-    if (m.reports.length) parts.push(this.renderReport());
+    // (the survey's report while it goes on; complete, the dock's Survey has it)
+    if (!this.subject && m.reports.length && !surveyDone(m)) parts.push(this.renderReport());
     if (m.log.length) parts.push(this.renderLog());
     if (m.dev)
       parts.push(
@@ -674,7 +673,7 @@ export class MarsPanel {
           stat(T.heard, this.heardEl),
         ),
       );
-      if (!lost && !parked) {
+      if (!lost) {
         const ops = new Set(m.ops),
           mine = ['SET', 'ADD', 'SUB', 'INC', 'DEC', 'IF', 'WHILE', 'JMPIF'].some((o) => ops.has(o as Op));
         const regs = m.regs.filter(
@@ -731,7 +730,7 @@ export class MarsPanel {
     if (spot && this.spotSunEl) this.spotSunEl.textContent = landingSun(spot.x, spot.y, now);
     // (folded: the clock in its head)
     const first = p.links[0];
-    const power = m.stage === 'ground' && l ? `${l.regs[5]} Wh` : m.stage === 'lost' ? T.lost : '';
+    const power = atWork(m) && l ? `${l.regs[5]} Wh` : m.stage === 'lost' ? T.lost : '';
     this.count.textContent = this.folded && first ? [power, clock(linkView(first, now).clock)].filter(Boolean).join(' · ') : power;
     this.buttons(p, now);
     const cargoBusy = !!this.state.myBase?.cargo.some((k) => k.stage !== 'orbit');
@@ -769,9 +768,9 @@ export class MarsPanel {
       stopOn = !!m.stop && now < m.stop.arrives;
     this.sendBtn.disabled = p.landing
       ? m.stage !== 'orbit' || !this.spot || !this.spotOk
-      : upOn || !this.program.length || size(this.program) > this.memory || m.stage !== 'ground';
+      : upOn || !this.program.length || size(this.program) > this.memory || !atWork(m);
     this.sendBtn.classList.toggle('busy', upOn);
-    this.stopBtn.disabled = stopOn || m.stage !== 'ground' || (!m.running && !m.uplink);
+    this.stopBtn.disabled = stopOn || !atWork(m) || (!m.running && !m.uplink);
     this.stopBtn.classList.toggle('busy', stopOn);
   }
 
@@ -960,57 +959,15 @@ export class MarsPanel {
     return el('div', 'mr-log open', head, el('div', 'mr-loglines', ...rows));
   }
 
-  /** The survey reports, a column a landing (this rover's first), folded under their head as the log is: the site, its
-   *  latitude, the ice found, the sun, the ground, the photo and the air, facts only. */
+  /** The survey reports, folded under their head as the log is (marssurvey.ts), while the survey goes on. */
   private renderReport(): HTMLElement {
-    const m = this.mine!;
+    const m = this.survey!;
     const R = T.report;
     const head = button(`mr-logh${this.reportOpen ? ' open' : ''}`, '', () => this.toggleReport());
     head.setAttribute('aria-expanded', String(this.reportOpen));
     head.append(el('span', 'mr-arrow', '▸'), el('span', 'mr-logtitle', R.title), el('span', 'small muted', R.count(m.reports.length)));
     if (!this.reportOpen) return el('div', 'mr-log mr-report', head);
-    const dash = R.none;
-    const air = (a: AirSample | undefined): (string | Node)[] => (a ? [R.pa(a.pa), el('br'), R.c(a.c), el('br'), R.dust(a.dust)] : [dash]);
-    const had = (k: 'rim' | 'river' | 'shield'): boolean => m.reports.some((s) => s[k] !== undefined) || m.goals.some((g) => g.kind === k);
-    const drive: [string, (s: SurveyReport) => (string | Node)[], boolean][] = [
-      [R.crater, (s) => [s.rim ? (s.rim.name ?? R.unnamed) : dash], had('rim')],
-      [R.rimHeight, (s) => [s.rim ? R.m(s.rim.depthM) : dash], had('rim')],
-      [R.riverbed, (s) => [s.river ? (s.river.name ?? R.unnamed) : dash], had('river')],
-      [R.riverIce, (s) => [s.river ? R.cm(s.river.iceCm) : dash], had('river')],
-      [R.shield, (s) => [s.shield ? R.km(s.shield.km) : dash], had('shield')],
-    ];
-    const me = this.state.me?.id ?? '';
-    // (the city's claimed site; a button on each other site drilled, or why it can't be)
-    const base = (s: SurveyReport): (string | Node)[] => {
-      if (!s.site) return [dash];
-      if (m.claim === s.id) return [el('span', 'mr-claimed', R.claimed)];
-      if (claimClash(this.state.marsSites, me, s.site)) return [el('span', 'muted', R.tooClose)];
-      return [button('btn small mr-claim', R.claim, () => this.actions.net.send({ t: 'marsClaim', id: s.id }))];
-    };
-    const rows: [string, (s: SurveyReport) => (string | Node)[]][] = [
-      [R.base, base],
-      [R.latitude, (s) => [R.lat(s.lat)]],
-      [R.state, (s) => [s.lost ? R.lost : s.done ? R.done : R.working]],
-      [R.ice, (s) => [s.ice ? R.cm(s.ice.cm) : dash]],
-      [R.siteIce, (s) => [s.site ? R.cm(s.site.iceCm) : dash]],
-      [R.daylight, (s) => [s.dayH !== undefined ? R.h(s.dayH) : dash]],
-      [R.night, (s) => [s.nightH !== undefined ? R.h(s.nightH) : dash]],
-      [R.rock, (s) => [R.pct(s.rock)]],
-      [R.sand, (s) => [R.pct(s.sand)]],
-      [R.photo, (s) => [s.photo ? when(s.photo.at) : dash]],
-      [R.hill, (s) => [s.photo ? R.m(s.photo.hillM) : dash]],
-      // (the drive's goals, those any of these sites had)
-      ...drive.filter(([, , any]) => any).map(([label, cell]): [string, (s: SurveyReport) => (string | Node)[]] => [label, cell]),
-      ...Array.from({ length: AIR_SAMPLES }, (_, i): [string, (s: SurveyReport) => (string | Node)[]] => [R.air(i + 1), (s) => air(s.air[i])]),
-    ];
-    const table = el('table', 'mr-rtable');
-    const top = el('tr', '', el('th', '', R.site));
-    for (const s of m.reports) {
-      const go = button('mr-rsite', T.tile(s.x, s.y), () => this.actions.flyToTile(s.x + 0.5, s.y + 0.5, Math.max(this.renderer.cam.zoom, 2)));
-      top.append(el('th', m.claim === s.id ? 'mr-rclaim' : '', go));
-    }
-    table.append(top, ...rows.map(([label, cell]) => el('tr', '', el('th', 'muted', label), ...m.reports.map((s) => el('td', '', ...cell(s))))));
-    return el('div', 'mr-log mr-report open', head, el('div', 'mr-rwrap', table));
+    return el('div', 'mr-log mr-report open', head, reportTable(m, this.state, this.actions, this.renderer));
   }
   private toggleReport(on = !this.reportOpen): void {
     this.reportOpen = on;
@@ -1021,20 +978,6 @@ export class MarsPanel {
     }
     this.render();
   }
-  /** The survey report, open (its news, the inbox): to the panel, with the report open. */
-  openReport(): void {
-    if (!this.mine?.reports.length) return;
-    this.reportOpen = true;
-    try {
-      localStorage.setItem(REPORT_KEY, '1');
-    } catch {
-      /* (for as long as the page is open) */
-    }
-    this.show();
-    this.changed();
-    this.root.querySelector('.mr-report')?.scrollIntoView({ block: 'nearest' });
-  }
-
   // ---- the program: as in the test yard (in orbit, one Land)
   private get kit(): Kit {
     return this.model().kit;
