@@ -353,15 +353,14 @@ rover; the city keeps when (`done`), for Phase 3 to hook in. Distances are tiles
 each a different way; except the base site none is in reach of 24 FWDs, and every one past a battery's worth (20 FWDs),
 so each takes a loop that waits for power.
 
-| Goal         | What                                                 | Where       | Reward (Phase 3, to confirm)        |
-| ------------ | ---------------------------------------------------- | ----------- | ----------------------------------- |
-| Ice          | drill the shallowest tile of a marked 3x3 patch      | 25–30 tiles | depot crews rebuild zones (built)   |
-| Base site    | drill all 16 tiles of a marked 4x4 site, all clear   | the landing | the Mars base site, claimed (built) |
-| Crater rim   | PIC on a marked rim tile, facing the crater's middle | 20–90 tiles | the repair depot (built)            |
-| Old riverbed | DRL on a marked tile where a dry channel ends        | 20–90 tiles | the repair depot (built)            |
-| Heat shield  | PIC from a tile beside it, facing it                 | 40–80 tiles | the repair depot (built)            |
-| Photo        | PIC on a marked tile, facing the marked hill         | 20–30 tiles | a picture in the city (to decide)   |
-| Air          | air samples from 3 places, each 15 tiles apart       | anywhere    | (to decide)                         |
+| Goal         | What                                                 | Where       | Reward (Phase 3, to confirm)                             |
+| ------------ | ---------------------------------------------------- | ----------- | -------------------------------------------------------- |
+| Base site    | drill all 16 tiles of a marked 4x4 site, all clear   | the landing | the base site claimed; depot crews rebuild zones (built) |
+| Crater rim   | PIC on a marked rim tile, facing the crater's middle | 20–63 tiles | the repair depot (built)                                 |
+| Old riverbed | DRL on a marked tile where a dry channel ends        | 20–63 tiles | the repair depot (built)                                 |
+| Heat shield  | PIC from a tile beside it, facing it                 | 40–80 tiles | the repair depot (built)                                 |
+| Photo        | PIC on a marked tile, facing the marked hill         | 20–30 tiles | a picture in the city (to decide)                        |
+| Air          | air samples from 3 places, each 15 tiles apart       | anywhere    | (to decide)                                              |
 
 - **The base site is chosen at landing** (Dec 19, the user: "the base site should probably be in the plot that the user
   clicked on for landing because it's kind of like picking the first plot"): the 4x4 site is the clear 4x4 within reach
@@ -492,8 +491,10 @@ Built with these defaults, to confirm:
   toolbar button, no milestone row), as for the helicopter base. The goal's done stays the city's
   (`PlayerRecord.marsDone`, from `MarsRovers.doneOf`), till a fresh start. It counts in the milestones' share like the
   other space milestones (one more, so a city at 100% drops a little till it has it).
-- **Zones with the ice**: once the city's rover has drilled its ice too, the crews rebuild zones as well; news "Repair
-  crews rebuild zones now.".
+- **Zones with the base site**: once the city's rover has drilled all of its base site too, the crews rebuild zones as
+  well; news "Repair crews rebuild zones now.". (Dec 20: the shallow ice goal, drill the shallowest tile of a 3x3
+  patch, was scrapped, as drilling all 9 always found it: no landing has it now, a working rover's is dropped as it
+  loads, and a city that did it keeps its zones.)
 - **The building**: 4x4, $15,000, $300 a year upkeep (services), needs power, at most 4 a city (`DEPOTS_MAX`), next to
   the fire helicopter base in the toolbar. Art: `art/prototype/mars/depot.py` (`depot.png`, two night frames, oblique
   skew 1): a hall with two open bay doors, a yellow and black roof band, a yard with two marked bays, rails, a cable

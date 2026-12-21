@@ -22,6 +22,7 @@ import {
   SHIELD_DROP_MS,
   SHIELD_FALL_MS,
   MARS_TILE_KM,
+  dropWhy,
   heatShieldAt,
   iceAt,
   marsGoalName,
@@ -44,7 +45,6 @@ import {
   groundShare,
   hillHeight,
   latOf,
-  shallowestOf,
   siteIce,
   parse,
   programText,
@@ -63,7 +63,9 @@ import {
   type Machine,
   type MarsGoal,
   type MarsGoalKind,
+  type MarsCityInfo,
   type MarsRoverInfo,
+  type MarsRoverStage,
   type MarsWreck,
   type MarsParked,
   type MarsPlace,
@@ -229,6 +231,9 @@ function bound<T extends { ownerId: string }>(list: T[], each: number, max: numb
   if (list.length > max) list.splice(0, list.length - max);
 }
 
+/** Rover r lost before all its goals were done: the city's next goes on with its survey. */
+const unfinished = (r: Rover): boolean => r.lost && !r.goals.every((g) => r.met?.[g.kind] !== undefined);
+
 export class MarsRovers {
   private readonly rovers = new Map<string, Rover>();
   private readonly cities = new Map<string, City>();
@@ -285,6 +290,13 @@ export class MarsRovers {
             if (!Array.isArray(old)) rep.air = [old.day, old.night].filter((a) => !!a).sort((a, b) => a.at - b.at);
           }
         for (const r of this.rovers.values()) this.recountAir(r);
+        // (the shallow ice scrapped, Dec 20: a working rover's, not done, dropped; its other goals all done, it parks)
+        for (const r of this.rovers.values()) {
+          if (r.lost || r.parked || r.met?.ice !== undefined || !r.goals.some((g) => g.kind === 'ice')) continue;
+          r.goals = r.goals.filter((g) => g.kind !== 'ice');
+          this.dirty = true;
+          if (r.goals.every((g) => r.met?.[g.kind] !== undefined)) this.park(r, Math.max(r.clock, r.landedAt));
+        }
         // (cities whose rovers drilled a base site before claims, Dec 19: their first one claimed, if it can be)
         for (const [id, c] of this.cities) {
           if (c.claim) continue;
@@ -337,18 +349,30 @@ export class MarsRovers {
     if (!this.heights || !f?.arrived || this.hasRover(p.id)) return copy.marsRover.cant.notInOrbit;
     x = wrapX(Math.round(x));
     y = Math.round(y);
-    const goals = landingGoals(this.heights, x, y, this.places);
-    if (!goals) return copy.marsRover.cant.landing[landingWhy(this.heights, x, y) ?? 'boxed'];
-    // (its heat shield falls there whether or not it is a goal: landingGoals made sure it can)
-    const sg = goals.find((g) => g.kind === 'shield'),
-      shield = sg ? { x: sg.x, y: sg.y } : heatShieldAt(this.heights, x, y)!;
+    // (the last one lost before its survey was done: this one goes on with it, Dec 20. Its goals, what was done of them
+    // and its report as they were; it comes down on any clear tile, no base site of its own)
+    const old = this.rovers.get(p.id),
+      resume = old && unfinished(old) ? old : null;
+    let goals: MarsGoal[] | null;
+    if (resume) {
+      const why = dropWhy(this.heights, x, y);
+      if (why) return copy.marsRover.cant.landing[why];
+      goals = resume.goals;
+    } else {
+      goals = landingGoals(this.heights, x, y, this.places);
+      if (!goals) return copy.marsRover.cant.landing[landingWhy(this.heights, x, y) ?? 'boxed'];
+    }
+    // (its heat shield falls there whether or not it is a goal: landingGoals made sure it can; going on with a survey,
+    // where there is room for it, else by the rover)
+    const sg = resume ? null : goals.find((g) => g.kind === 'shield'),
+      shield = sg ? { x: sg.x, y: sg.y } : (heatShieldAt(this.heights, x, y) ?? { x, y });
     const m = boot({ x, y, dir: 1 }, {}, ROVER_CAP);
     m.end = 'pass';
     // (Land here reaches it a light time later, as a program does, and it comes down then: on the ground, its battery
     // and heaters and what it is sent count from then)
     const down = now + lightMs(now) + ROVER_LANDING_MS;
     const r: Rover = {
-      id: crypto.randomUUID(),
+      id: resume?.id ?? crypto.randomUUID(),
       ownerId: p.id,
       cityName: p.cityName,
       color: p.color,
@@ -367,14 +391,14 @@ export class MarsRovers {
       uplink: null,
       stop: null,
       goals,
-      progress: noProgress(),
+      progress: resume ? { ...resume.progress, air: resume.progress.air.map((a) => [...a] as [number, number]) } : noProgress(),
       log: [],
       programs: [],
       power: [],
       tracks: [],
       told: now,
-      met: {},
-      nights: { start: null, longest: 0 },
+      met: resume ? { ...resume.met } : {},
+      nights: { start: null, longest: resume?.nights?.longest ?? 0 },
       shield,
     };
     this.entry(r, down, 'LAND', -1, 0);
@@ -383,8 +407,13 @@ export class MarsRovers {
     bound(this.shields, SHIELDS_A_CITY, SHIELDS_MAX);
     this.rovers.set(p.id, r);
     this.cities.set(p.id, this.cities.get(p.id) ?? { done: {} });
-    this.reportOf(r);
-    log(`${p.name} (${p.cityName}) landed a rover on Mars at ${x},${y}`);
+    const rep = this.reportOf(r);
+    // (its survey not over any more)
+    if (resume) {
+      delete rep.lost;
+      delete rep.endAt;
+    }
+    log(`${p.name} (${p.cityName}) landed a rover on Mars at ${x},${y}${resume ? ', going on with its survey' : ''}`);
     // (its flight stays in orbit till it is down: the space view shows it go down, client/src/marsentry.ts)
     this.hooks.landing(p.id);
     this.save();
@@ -860,9 +889,12 @@ export class MarsRovers {
     const f = this.hooks.flight(p.id);
     const r = this.rovers.get(p.id);
     if (f && (!r || r.lost || r.parked)) {
+      // (the last lost before its survey was done: this one goes on with it, its goals shown to land near)
+      const resume = !!r && unfinished(r);
       return {
         ...base,
-        done: {},
+        ...(resume ? { resume: true } : {}),
+        done: resume ? { ...r.met } : {},
         stage: f.arrived ? 'orbit' : 'flying',
         arriveAt: f.arriveAt,
         last: null,
@@ -872,8 +904,8 @@ export class MarsRovers {
         stop: null,
         landing: null,
         log: [],
-        goals: [],
-        progress: noProgress(),
+        goals: resume ? r.goals : [],
+        progress: resume ? { ...r.progress, air: r.progress.air.map((a) => [...a] as typeof a) } : noProgress(),
         landedAt: 0,
       };
     }
@@ -1015,6 +1047,35 @@ export class MarsRovers {
     return c ? MARS_GOAL_KINDS.filter((k) => c.done[k] !== undefined && c.done[k]! <= now) : [];
   }
 
+  /** Every city with a rover on Mars, or one on its way there (`flying`: the cities with a rover flight), as the Earth
+   *  sees it by `now`: its newest rover's stage, the goals it has done, the base sites it drilled; the most goals first,
+   *  then the most sites, then by name. `who`: the city's name, mayor and colour (null: it is gone, left out). */
+  stats(who: (id: string) => { cityName: string; mayor: string; color: string } | null, flying: Iterable<string>, now = Date.now()): MarsCityInfo[] {
+    const out: MarsCityInfo[] = [];
+    for (const id of new Set([...this.rovers.keys(), ...flying])) {
+      const p = who(id),
+        r = this.rovers.get(id),
+        f = this.hooks.flight(id);
+      if (!p || (!r && !f)) continue;
+      // (as its mayor's panel has it: the next one, on its way or in orbit, once the last is parked or lost)
+      const rover: MarsRoverStage =
+        f && (!r || r.lost || r.parked)
+          ? f.arrived
+            ? 'orbit'
+            : 'flying'
+          : now < r!.landedAt
+            ? 'landing'
+            : r!.lost
+              ? 'lost'
+              : r!.parked
+                ? 'parked'
+                : 'working';
+      const sites = (this.cities.get(id)?.reports ?? []).filter((q) => q.site && (q.goals.site ?? 0) <= now).length;
+      out.push({ ownerId: id, ...p, rover, goals: this.doneOf(id, now).length, sites });
+    }
+    return out.sort((a, b) => b.goals - a.goals || b.sites - a.sites || a.cityName.localeCompare(b.cityName));
+  }
+
   // --- the rest ------------------------------------------------------------------------------------------------------
 
   /** p's city is gone: its rover is left where it is, a wreck, and what it did with it. */
@@ -1096,10 +1157,7 @@ export class MarsRovers {
       met[g.kind] = now;
       city.done[g.kind] ??= now;
       const { x, y } = g.kind === 'air' ? r.m.pose : g;
-      if (g.kind === 'ice') {
-        const b = shallowestOf(h, g);
-        this.survey(r, 'DRL', now, b.x, b.y, b.cm, null, ['ice']);
-      } else if (g.kind === 'air') {
+      if (g.kind === 'air') {
         // (the samples still wanted, along the row east from where it is)
         for (let dx = 0; r.progress.air.length < AIR_SAMPLES; dx++)
           if (airCounts(r.progress, x + dx, y)) {

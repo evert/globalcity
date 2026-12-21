@@ -219,7 +219,10 @@ export const roverYard = {
   },
   // the mayor's stored programs, by name: in the sandbox, the levels and the Mars rover's panel
   programs: {
-    title: 'Programs',
+    // its button (by the program's head) and its own heading
+    title: 'Load/Save',
+    // its × button, to close it
+    close: 'Close',
     // the name box's placeholder
     name: 'name',
     save: 'Save',

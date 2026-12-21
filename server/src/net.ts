@@ -160,6 +160,8 @@ const WORLD_CO2_POINTS = 240;
 const MOON_BASES_MS = 2_000;
 /** A page asks for the whole Mars map again at most this often (marsRovers). */
 const MARS_ASK_MS = 5_000;
+/** a socket's asks for every city's rover on Mars (the Mars stats): at most one this often */
+const MARS_STATS_MS = 2_000;
 
 /** The address a socket comes from: Cloudflare's header when cloudflared (on this machine) passes it on, else the peer. */
 function clientAddr(req: http.IncomingMessage): string {
@@ -233,6 +235,8 @@ interface Client {
   marsMine?: { v: number; mine: MyMarsRover };
   /** when it last asked for the whole Mars map */
   marsAskedAt?: number;
+  /** when it last asked for every city's rover on Mars (sendMarsStats) */
+  marsStatsAt?: number;
 }
 
 /** A new socket's state: no player yet, a full build allowance, nothing subscribed. */
@@ -1197,6 +1201,9 @@ export class Net {
       case 'watch':
         this.onWatch(client, msg.world);
         return;
+      case 'marsStats':
+        this.sendMarsStats(client);
+        return;
       case 'marsRovers':
         // (a change came that was not from the version it has: the whole map again, a few times a minute at most)
         if (client.world === 'mars' && this.mars && Date.now() - (client.marsAskedAt ?? 0) >= MARS_ASK_MS) {
@@ -2049,6 +2056,17 @@ export class Net {
   marsRoversChanged(): void {
     if (this.mars) this.marsFeed.changed([...this.clients].filter((c) => c.world === 'mars' && c.ws.readyState === WebSocket.OPEN));
   }
+  /** Every city's rover on Mars, asked for (the Mars stats): at most every MARS_STATS_MS a socket. */
+  private sendMarsStats(client: Client): void {
+    const now = Date.now();
+    if (!this.mars || now - (client.marsStatsAt ?? 0) < MARS_STATS_MS) return;
+    client.marsStatsAt = now;
+    const who = (id: string): { cityName: string; mayor: string; color: string } | null => {
+      const p = this.players.players.get(id);
+      return p ? { cityName: p.cityName, mayor: p.name, color: p.color } : null;
+    };
+    this.send(client, { t: 'marsStats', cities: this.mars.stats(who, this.moonBases?.launches?.marsRoverOwners() ?? [], now) });
+  }
   /** The claimed base sites on Mars changed: those watching its map hear. */
   marsSitesChanged(): void {
     if (this.mars && [...this.clients].some((c) => c.world === 'mars')) this.toWatchers('mars', this.marsSitesMsg());
@@ -2522,6 +2540,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return { t: 'marsRover' };
     case 'marsRovers':
       return { t: 'marsRovers' };
+    case 'marsStats':
+      return { t: 'marsStats' };
     case 'roverStop':
       return { t: 'roverStop' };
     case 'marsClaim':

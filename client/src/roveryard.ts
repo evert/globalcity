@@ -62,7 +62,7 @@ import type { Panels } from './panels.ts';
 import { CELL, ML, MT, Painter, loadArt, midX, midY, type Anim } from './roverpaint.ts';
 import { insertLine, moved, nudged, removeLine, spanOf } from './roveredit.ts';
 import type { YardHost } from './roverhost.ts';
-import { ProgramShelf } from './roverprograms.ts';
+import { ProgramShelf, type ShelfHost } from './roverprograms.ts';
 import { ROW, drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
 
 const T = copy.roverYard.panel;
@@ -298,7 +298,16 @@ export class RoverYardPanel {
       this.shelfOpen = !this.shelfOpen;
       this.render();
     });
-    this.shelf = new ProgramShelf(host, { text: () => this.keepText(), load: (text) => this.load(text) });
+    const shelf: ShelfHost = {
+      text: () => this.keepText(),
+      load: (text) => this.load(text),
+      close: () => {
+        this.shelfOpen = false;
+        this.render();
+      },
+      closable: () => !this.sandbox,
+    };
+    this.shelf = new ProgramShelf(host, shelf);
     this.sendBtn = button('btn primary', copy.marsRover.panel.send, () => this.send());
     this.stepBtn = button('btn', T.step, () => this.stepOnce());
     this.stopBtn = button('btn', T.stop, () => this.stop());

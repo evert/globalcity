@@ -133,6 +133,7 @@ import { venusOn } from './venussurface.ts';
 import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar, stormLine } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { VenusStats } from './venusstats.ts';
+import { MarsStats } from './marsstats.ts';
 import { nextLander, type LanderSeen } from './venuslanders.ts';
 import { moonToolName, paintMoonToolIcon } from './moontools.ts';
 import { paintLanderIcon } from './venuspaint.ts';
@@ -438,6 +439,7 @@ export class UI {
   /** on Mars: my rover's panel, and my rover */
   private marsBtn!: HTMLButtonElement;
   private venusStatsBtn!: HTMLButtonElement;
+  private marsStatsBtn!: HTMLButtonElement;
   private missionsBtn!: HTMLButtonElement;
   /** what needs the mayor now: the pill beside the 🔔 (alerts.ts) */
   private alerts!: AlertTray;
@@ -502,6 +504,7 @@ export class UI {
   private venusItem!: HTMLButtonElement;
   private marsItem!: HTMLButtonElement;
   private venusStatsItem!: HTMLButtonElement;
+  private marsStatsItem!: HTMLButtonElement;
   private menuBtn!: HTMLButtonElement;
   /** each of the dock's buttons and its ☰ item (homeItem for the my-… ones), and the order they're in now */
   private dockEls!: Record<DockItem, readonly [HTMLButtonElement, HTMLButtonElement]>;
@@ -784,6 +787,7 @@ export class UI {
     this.venusStatsBtn = dockBtn('venusStatsBtn', 'venusstats', copy.topbar.topBar.venusStats, copy.topbar.topBar.venusStatsHelp, () =>
       this.venusStats.toggle(),
     );
+    this.marsStatsBtn = dockBtn('marsStatsBtn', 'mars', copy.topbar.topBar.marsStats, copy.topbar.topBar.marsStatsHelp, () => this.marsStats.toggle());
     this.msBtn = dockBtn('msBtn', 'milestones', copy.topbar.topBar.milestones, copy.topbar.topBar.milestonesSpecialBuildingsYourCity, () =>
       this.toggleMilestones(),
     );
@@ -813,6 +817,7 @@ export class UI {
       this.worldBtn,
       this.moonStatsBtn,
       this.venusStatsBtn,
+      this.marsStatsBtn,
     );
     this.alerts = new AlertTray(this.panels);
     const discordBtn = discordLink('', 'btn ghost discord-btn');
@@ -871,6 +876,7 @@ export class UI {
       (this.worldItem = item('world', copy.topbar.topBar.worldStats, () => this.toggleWorld())),
       (this.moonStatsItem = item('moon', copy.topbar.topBar.moonStats, () => this.moon.stats.toggle())),
       (this.venusStatsItem = item('venusstats', copy.topbar.topBar.venusStats, () => this.venusStats.toggle())),
+      (this.marsStatsItem = item('mars', copy.topbar.topBar.marsStats, () => this.marsStats.toggle())),
     ); // (each shown, and put in its world's order, by refreshDock)
     this.dockEls = {
       myCity: [this.homeBtn, this.homeItem],
@@ -886,6 +892,7 @@ export class UI {
       worldStats: [this.worldBtn, this.worldItem],
       moonStats: [this.moonStatsBtn, this.moonStatsItem],
       venusStats: [this.venusStatsBtn, this.venusStatsItem],
+      marsStats: [this.marsStatsBtn, this.marsStatsItem],
     };
     if (appKind() === 'android') {
       const app = el(
@@ -1774,6 +1781,7 @@ export class UI {
       worldStats: true,
       moonStats: true,
       venusStats: venus,
+      marsStats: true,
     };
     const here = (k: DockItem): boolean => layout.includes(k) && shown[k];
     for (const k of Object.keys(this.dockEls) as DockItem[]) {
@@ -1890,6 +1898,7 @@ export class UI {
       [this.worldBtn, this.leaderboard],
       [this.moonStatsBtn, this.moon.stats.root],
       [this.venusStatsBtn, this.venusStats.root],
+      [this.marsStatsBtn, this.marsStats.root],
       [this.venusBtn, this.venus.root],
       [this.marsBtn, this.mars.root],
       [this.msBtn, this.milestones],
@@ -2879,6 +2888,7 @@ export class UI {
   venus!: VenusPanel;
   mars!: MarsPanel;
   private venusStats!: VenusStats;
+  private marsStats!: MarsStats;
   private moon!: { bar: MoonToolbar; base: BasePanel; stats: MoonStats };
   private buildMoon(): void {
     const toast = (msg: string, kind: ToastKind): HTMLElement => this.toast(msg, kind);
@@ -2915,6 +2925,7 @@ export class UI {
     );
     this.moon = { bar, base, stats };
     this.venusStats = new VenusStats(this.state, this.panels);
+    this.marsStats = new MarsStats(this.state, this.panels, () => this.net.send({ t: 'marsStats' }));
     this.venus.onChange = () => this.refreshDock();
     this.mars.onChange = () => this.refreshDock();
     this.mars.onCard = (card, x, y) => this.showCard(card, x, y);
@@ -2942,6 +2953,7 @@ export class UI {
       this.venus.root,
       this.mars.root,
       this.venusStats.root,
+      this.marsStats.root,
     );
     this.backBtn.after(bar.landBtn);
     bar.refresh();

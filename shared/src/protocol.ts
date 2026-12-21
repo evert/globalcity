@@ -16,7 +16,7 @@ import type { SplashInfo } from './splash.ts';
 import type { LanderSpan, MyVenus, VenusCityInfo, VenusLanderInfo, VenusRecord } from './venuslander.ts';
 import type { He3Stats } from './helium3.ts';
 import type { YardBoard, YardInfo } from './roveryard.ts';
-import type { MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMarsRover } from './marsrover.ts';
+import type { MarsCityInfo, MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMarsRover } from './marsrover.ts';
 import type { RoverProgram, SandboxMap } from './roversandbox.ts';
 import type { MarsMapDelta, MyMarsDelta } from './marsdelta.ts';
 import { CHUNK } from './constants.ts';
@@ -466,6 +466,8 @@ export type ClientMsg =
   | { t: 'marsRover' }
   /** the whole Mars map again (answered with 'marsRovers'): a change came that was not from the version this page has */
   | { t: 'marsRovers' }
+  /** every city's rover on Mars, as it is now (answered with 'marsStats'; the Mars stats, asked for afresh while it shows) */
+  | { t: 'marsStats' }
   /** land my rover, in orbit round Mars, on tile (x, y) of its map */
   | { t: 'roverLand'; x: number; y: number }
   /** send my rover a program; Stop it (each reaches it a light time later) */
@@ -614,6 +616,8 @@ export type ServerMsg =
   | ({ t: 'marsRoversDelta'; now: number } & MarsMapDelta)
   /** every city's claimed base site on Mars: for those watching its map */
   | { t: 'marsSites'; sites: MarsSite[] }
+  /** every city with a rover on Mars or on its way, and what it did there (on asking: the Mars stats) */
+  | { t: 'marsStats'; cities: MarsCityInfo[] }
   /** (known: the times my city has recorded that matter there: eruptions; minutes after a touchdown) */
   | { t: 'venusSpot'; x: number; y: number; passes: LanderSpan[]; eruptions: number[] }
   /** one of my landers: on asking, and every minute of its as it works */

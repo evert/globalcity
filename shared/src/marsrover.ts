@@ -131,6 +131,23 @@ export interface MyMarsRover {
   light: number;
   /** a test server's: its dev buttons */
   dev?: boolean;
+  /** in orbit, to go on with the survey of the rover lost before it: its goals and what was done of them (goals,
+   *  done, progress), and it comes down on any clear tile (marsground dropWhy), no base site of its own */
+  resume?: boolean;
+}
+/** Where a city's newest rover is, as the Earth sees it (the Mars stats): on its way, in orbit, coming down (from
+ *  Land here sent), at work, parked (its survey complete), lost. */
+export type MarsRoverStage = 'flying' | 'orbit' | 'landing' | 'working' | 'parked' | 'lost';
+/** A city with a rover on Mars, or one on its way (ServerMsg 'marsStats'): its newest rover's stage, the Mars goals
+ *  the city has done, the base sites its rovers drilled (of the reports it keeps). */
+export interface MarsCityInfo {
+  ownerId: string;
+  cityName: string;
+  mayor: string;
+  color: string;
+  rover: MarsRoverStage;
+  goals: number;
+  sites: number;
 }
 /** A rover on everyone's Mars map (ServerMsg 'marsRovers'), as the Earth sees it now. */
 export interface MarsRoverInfo {

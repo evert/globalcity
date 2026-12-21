@@ -21,6 +21,7 @@ import {
   SPEC,
   copy,
   kitHas,
+  dropWhy,
   landingGoals,
   landingWhy,
   lightMs,
@@ -35,6 +36,7 @@ import {
   type Line,
   type LandingWhy,
   type MarsGoal,
+  type MarsGoalKind,
   type MyMarsRover,
   type Op,
   type Program,
@@ -235,7 +237,15 @@ export class MarsPanel {
     } catch {
       /* (closed) */
     }
-    this.shelf = new ProgramShelf(gameYard(state, actions), { text: () => this.keepText(), load: (text) => this.load(text) });
+    this.shelf = new ProgramShelf(gameYard(state, actions), {
+      text: () => this.keepText(),
+      load: (text) => this.load(text),
+      close: () => {
+        this.shelfOpen = false;
+        this.render();
+      },
+      closable: () => true,
+    });
     this.text.spellcheck = false;
     this.text.oninput = () => this.readText(false);
     this.text.onblur = () => this.readText(false);
@@ -593,10 +603,17 @@ export class MarsPanel {
     if (!s) return;
     const h = this.renderer.marsHeights;
     if (!h.ready(s.x - REACH_R - 2, s.y - REACH_R - 2, s.x + REACH_R + 2, s.y + REACH_R + 2)) return;
-    const goals = landingGoals(h, s.x, s.y);
-    this.spotOk = goals !== null;
-    this.spotWhy = goals ? null : landingWhy(h, s.x, s.y);
-    this.spotSite = goals?.find((g) => g.kind === 'site') ?? null;
+    // (going on with a lost rover's survey: any clear tile, no base site of its own)
+    if (this.mine?.resume) {
+      this.spotWhy = dropWhy(h, s.x, s.y);
+      this.spotOk = this.spotWhy === null;
+      this.spotSite = null;
+    } else {
+      const goals = landingGoals(h, s.x, s.y);
+      this.spotOk = goals !== null;
+      this.spotWhy = goals ? null : landingWhy(h, s.x, s.y);
+      this.spotSite = goals?.find((g) => g.kind === 'site') ?? null;
+    }
     const mm = this.renderer.marsMine;
     if (mm) {
       mm.plot = this.spotSite;
@@ -654,7 +671,6 @@ export class MarsPanel {
 
   private renderGoals(): void {
     const m = this.mine!;
-    const how = T.goalHow;
     this.goalsBox.replaceChildren(
       // (in the goals' order, the base site first: rovers landed before it was keep theirs as saved)
       ...[...m.goals]
@@ -662,12 +678,7 @@ export class MarsPanel {
         .map((g) => {
           const done = m.done[g.kind] !== undefined;
           const b = button(`mr-goal${done ? ' done' : ''}`, '', () => this.look(g), g.kind === 'air');
-          const what =
-            g.kind === 'site'
-              ? how.site(done ? g.w * g.h : bits(m.progress.site), g.w * g.h)
-              : g.kind === 'air'
-                ? how.air(done ? AIR_SAMPLES : m.progress.air.length, AIR_SAMPLES)
-                : how[g.kind];
+          const what = this.goalWhat(g);
           b.append(
             el('span', 'vp-box', done ? '✓' : ''),
             opIcon(GOAL_OP[g.kind]),
@@ -676,6 +687,34 @@ export class MarsPanel {
           );
           return b;
         }),
+    );
+  }
+  /** What goal g asks, and how far it has got (the panel's list, its card). */
+  private goalWhat(g: MarsGoal): string {
+    const m = this.mine!,
+      how = T.goalHow,
+      done = m.done[g.kind] !== undefined;
+    return g.kind === 'site'
+      ? how.site(done ? g.w * g.h : bits(m.progress.site), g.w * g.h)
+      : g.kind === 'air'
+        ? how.air(done ? AIR_SAMPLES : m.progress.air.length, AIR_SAMPLES)
+        : g.kind === 'rim'
+          ? how.rim(g.facing ?? 0)
+          : how[g.kind];
+  }
+  /** One of my rover's goals clicked on the map (its flag, drill area or the photo's hill): its card. */
+  showGoal(kind: MarsGoalKind, cssX: number, cssY: number): void {
+    const g = this.mine?.goals.find((q) => q.kind === kind);
+    if (!g) return;
+    const done = this.mine!.done[kind] !== undefined;
+    this.onCard(
+      {
+        title: marsGoalName(g),
+        color: this.state.me?.color ?? '#ffffff',
+        rows: [{ text: this.goalWhat(g) }, ...(done ? [{ text: T.goalDone }] : []), { text: T.tile(g.x, g.y), muted: true }],
+      },
+      cssX,
+      cssY,
     );
   }
   private look(g: MarsGoal): void {

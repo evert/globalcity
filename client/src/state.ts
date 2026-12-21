@@ -27,6 +27,7 @@ import {
   type RoverProgram,
   type MarsRoverInfo,
   type MarsShield,
+  type MarsCityInfo,
   type MarsSite,
   type MarsWreck,
   type MyMarsRover,
@@ -68,6 +69,8 @@ export type StateEvents = {
   roverPrograms: void;
   /** the rovers on Mars, or my own, changed (marsrover.ts) */
   mars: void;
+  /** every city's rover on Mars came (the Mars stats) */
+  marsStats: void;
 };
 
 export interface LeaderboardMe {
@@ -327,6 +330,12 @@ export class AppState extends Emitter<StateEvents> {
   setMarsSites(sites: MarsSite[]): void {
     this.marsSites = sites;
     this.emit('mars', undefined);
+  }
+  /** every city with a rover on Mars or on its way, as last asked for (the Mars stats) */
+  marsCities: MarsCityInfo[] = [];
+  setMarsCities(cities: MarsCityInfo[]): void {
+    this.marsCities = cities;
+    this.emit('marsStats', undefined);
   }
   /** What changed of my rover; false: not from the version heard (ask for it all again). */
   changeMyMars(d: MyMarsDelta, now: number): boolean {

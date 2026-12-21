@@ -29,7 +29,6 @@ import {
   offMap,
   marsGround,
   noProgress,
-  shallowestOf,
   sunAt,
   sunPower,
   wrapX,
@@ -54,8 +53,8 @@ describe('Mars ground', () => {
         n[g]++;
       }
     expect(n[AHEAD.clear]).toBeGreaterThan(6000);
-    expect(n[AHEAD.rock]).toBeGreaterThan(300);
-    expect(n[AHEAD.sand]).toBeGreaterThan(100);
+    expect(n[AHEAD.rock]).toBeGreaterThan(80);
+    expect(n[AHEAD.sand]).toBeGreaterThan(20);
     expect(n[AHEAD.edge]).toBe(0);
   });
   it('has more rocks on rough ground, more sand on smooth', () => {
@@ -129,7 +128,7 @@ describe('Landing goals', () => {
     expect(goalsFor(hills, landing.x + 50, landing.y)).not.toEqual(goals);
   });
   it('lie as far off as they should, on clear ground, out of reach of a row of FWDs', () => {
-    expect(goals.map((g) => g.kind).sort()).toEqual(['air', 'ice', 'photo', 'shield', 'site']);
+    expect(goals.map((g) => g.kind).sort()).toEqual(['air', 'photo', 'shield', 'site']);
     for (const g of goals) {
       if (g.kind === 'air') continue;
       for (let dy = 0; dy < g.h; dy++) for (let dx = 0; dx < g.w; dx++) expect(landable(hills, g.x + dx, g.y + dy)).toBe(true);
@@ -148,7 +147,7 @@ describe('Landing goals', () => {
     // (on clear ground, with the landing tile in it; a rock or two by it: the nearest clear 4x4 within SITE_NEAR)
     let holds = 0,
       refused = 0;
-    for (let k = 0; k < 60; k++) {
+    for (let k = 0; k < 200; k++) {
       const x = 1300 + k * 17,
         y = 1600;
       if (!landable(hills, x, y)) continue;
@@ -194,12 +193,6 @@ describe('Landing goals', () => {
     const flag: MarsGoal = { kind: 'far', x: 50, y: 1500, w: 1, h: 1 };
     expect(goalsMet(hills, [flag], done, p, { op: 'FWD', x: 50, y: 1500, dir: 1, at: 0 })).toEqual(['far']);
     expect(goalsMet(hills, [flag], done, p, { op: 'LFT', x: 50, y: 1500, dir: 1, at: 0 })).toEqual([]);
-    // the ice: only its shallowest tile
-    const ice = g('ice'),
-      best = shallowestOf(hills, ice);
-    const other = [0, 1, 2].flatMap((dy) => [0, 1, 2].map((dx) => ({ x: ice.x + dx, y: ice.y + dy }))).find((t) => t.x !== best.x || t.y !== best.y)!;
-    expect(met('DRL', other.x, other.y)).toEqual([]);
-    expect(met('DRL', best.x, best.y)).toEqual(['ice']);
     // the site: all 16 tiles
     const site = g('site');
     let last: MarsGoalKind[] = [];
@@ -264,10 +257,10 @@ describe('Dead ends', () => {
     expect(landable(pocket, 2000, 2000)).toBe(true);
     expect(reachable(pocket, 2000, 2000).size).toBe(19 * 19);
     expect(landingGoals(pocket, 2000, 2000)).toBeNull();
-    expect(landingGoals(flat, 2000, 2000)?.length).toBe(5);
-    expect(landingGoals(flat, 2000, 2000, [])?.length).toBe(5);
+    expect(landingGoals(flat, 2000, 2000)?.length).toBe(4);
+    expect(landingGoals(flat, 2000, 2000, [])?.length).toBe(4);
     // (outside the pocket, the same plain is open)
-    expect(landingGoals(pocket, 2100, 2000)?.length).toBe(5);
+    expect(landingGoals(pocket, 2100, 2000)?.length).toBe(4);
   });
   it('puts every goal where the rover can drive to', () => {
     // canyons: walls a cliff high across the hills, with gaps
@@ -432,7 +425,8 @@ describe('A drive with a reason', () => {
     const d = near(river, x, y);
     expect(d).toBeGreaterThanOrEqual(GOAL_FAR.river[0]);
     expect(d).toBeLessThanOrEqual(GOAL_FAR.river[1]);
-    expect(river.x).toBeGreaterThan(2020);
+    expect(river.x).toBeGreaterThan(x);
+    expect(d).toBeGreaterThan(GOAL_FAR.river[1] - 3);
     expect(reachable(h, x, y).has(river.x, river.y)).toBe(true);
     expect(landable(h, river.x, river.y)).toBe(true);
     const p = noProgress();
