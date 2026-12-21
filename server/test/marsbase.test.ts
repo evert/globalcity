@@ -30,6 +30,7 @@ import {
   moduleTool,
   plotOf,
   siteMid,
+  sunAt,
   tileKey,
   type BuildOpts,
   type BuildPlayer,
@@ -216,6 +217,31 @@ describe('the Mars base', () => {
     // (the next has no pad to land on)
     inOrbit(w, a, 'f2', { robot: 1 }, t);
     expect(w.r.base.land(a, 'f2', mid.x, mid.y, t)).not.toBeNull();
+  });
+
+  it('tells its mayor of an idle machine’s battery as the sun charges it', () => {
+    const w = setup();
+    const a = mayor('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    inOrbit(w, a, 'f1', { robot: 1 }, t);
+    clearPlot(w, 'a');
+    const mid = siteMid(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f1', mid.x, mid.y, t);
+    const robot = rec(w, 'a').machines.find((m) => m.kind === 'robot')!;
+    const told: string[] = [];
+    w.r.base.marsHooks.machine = (_id, rid) => told.push(rid);
+    // (low, at night: it waits for the sun)
+    while (sunAt(mid.x, mid.y, t) > 0) t += 10 * MIN;
+    w.r.tick(t);
+    robot.m.regs.P = 100;
+    const before = w.r.base.machine(a, robot.id, t)!.last!.regs[5];
+    while (sunAt(mid.x, mid.y, t) <= 0) t += 10 * MIN;
+    t += 3 * H;
+    for (let k = 0; k < 18; k++) w.r.tick((t += 10 * MIN));
+    const after = w.r.base.machine(a, robot.id, t)!.last!.regs[5];
+    expect(after).toBeGreaterThan(before);
+    expect(w.r.base.mine(a, t)!.machines.find((m) => m.id === robot.id)!.P).toBe(after);
+    expect(told.filter((q) => q === robot.id).length).toBeGreaterThan(0);
   });
 
   it('robots set crates up and lay cable by the click’s rules; an empty cargo lander is scrapped into a tank', () => {

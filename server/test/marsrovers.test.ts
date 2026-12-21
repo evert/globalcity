@@ -633,11 +633,11 @@ describe('Mars rovers', () => {
     expect(rep.dayH).toBeGreaterThanOrEqual(0);
     // (its news opens the report)
     expect(news.some((n) => n.open === 'marsReport')).toBe(true);
-    // parked on the map as a rover, not a wreck
+    // on the map as a rover (at work still), not a wreck
     const map = r.map(t);
     expect(map.wrecks.length).toBe(0);
     expect(map.rovers.length).toBe(1);
-    expect(map.rovers[0].parked).toBe(t);
+    expect(map.rovers[0]).toMatchObject({ x: parked.last!.x, y: parked.last!.y });
     // another rover: in orbit, the old report there to compare; it lands elsewhere, both on the map
     inOrbit.add('m1');
     expect(r.mine(p, t)!.stage).toBe('orbit');
@@ -654,6 +654,45 @@ describe('Mars rovers', () => {
     const again = rovers(flat, file).r;
     expect(again.mine(p, t2)!.reports).toEqual(r.mine(p, t2)!.reports);
     expect(again.map(t2).rovers.length).toBe(2);
+  });
+
+  it('works on once its survey is complete: takes programs and charges, its report kept as it was', () => {
+    const { r } = rovers();
+    const p = mayor();
+    const at = clearRow(flat, 3);
+    // (landed at dusk, so that it has a night to drain in and a day to charge)
+    let t = T0;
+    while (sunAt(at.x, at.y, t) <= 0) t += 10 * MIN;
+    while (sunAt(at.x, at.y, t) > 0) t += 10 * MIN;
+    r.land(p, at.x, at.y, t);
+    t += lightMs(t) + ROVER_LANDING_MS + MIN;
+    r.tick(t);
+    expect(r.devDone('m1', t)).toBe(true);
+    const done = r.mine(p, t)!;
+    expect(done.stage).toBe('parked');
+    // a program: it runs, a light time later
+    expect(r.uplink(p, 'FWD; FWD', t)).toBeNull();
+    const ran = t + lightMs(t) + 2 * SPEC.FWD.secs * 1000 + 1000;
+    r.tick(ran);
+    const s = r.mine(p, ran)!;
+    expect(s.stage).toBe('parked');
+    expect(s.last!.x).toBe(done.last!.x + 2);
+    expect(s.reports).toEqual(done.reports.map((q) => ({ ...q })));
+    expect(Object.keys(s.done).sort()).toEqual(Object.keys(done.done).sort());
+    // drawn where it drove (once)
+    const m = r.map(ran);
+    expect(m.rovers.length).toBe(1);
+    expect(m.rovers[0].x).toBe(done.last!.x + 2);
+    // the night drains it, the next day charges it
+    let noon = ran;
+    while (sunAt(at.x, at.y, noon) <= 0) noon += 10 * MIN;
+    r.tick(noon);
+    const before = r.mine(p, noon)!.last!.regs[5];
+    noon += 4 * 3_600_000;
+    r.tick(noon);
+    expect(r.mine(p, noon)!.last!.regs[5]).toBeGreaterThan(before);
+    // Stop reaches it too
+    expect(r.stop(p, noon)).toBeNull();
   });
 
   it('names its goals after the crater and valley they are at, and reports what it found there', () => {

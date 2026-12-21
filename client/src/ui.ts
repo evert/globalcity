@@ -144,6 +144,7 @@ import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, 
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { VenusStats } from './venusstats.ts';
 import { MarsStats } from './marsstats.ts';
+import { SurveyPanel, surveyDone } from './marssurvey.ts';
 import { nextLander, type LanderSeen } from './venuslanders.ts';
 import { moonToolName, paintMoonToolIcon } from './moontools.ts';
 import { paintLanderIcon } from './venuspaint.ts';
@@ -449,6 +450,7 @@ export class UI {
   private venusBtn!: HTMLButtonElement;
   /** on Mars: my rover's panel, and my rover */
   private marsBtn!: HTMLButtonElement;
+  private surveyBtn!: HTMLButtonElement;
   private venusStatsBtn!: HTMLButtonElement;
   private marsStatsBtn!: HTMLButtonElement;
   private missionsBtn!: HTMLButtonElement;
@@ -514,6 +516,7 @@ export class UI {
   private moonStatsItem!: HTMLButtonElement;
   private venusItem!: HTMLButtonElement;
   private marsItem!: HTMLButtonElement;
+  private surveyItem!: HTMLButtonElement;
   private venusStatsItem!: HTMLButtonElement;
   private marsStatsItem!: HTMLButtonElement;
   private menuBtn!: HTMLButtonElement;
@@ -795,6 +798,7 @@ export class UI {
     this.venusBtn = dockBtn('venusBtn', 'orbiter', copy.worlds.worldNames.venus, copy.topbar.topBar.venusPanel, () => this.venus.toggle());
     // (on Mars: my rover's panel, which flies to my rover too)
     this.marsBtn = dockBtn('marsBtn', 'control', copy.marsRover.panel.dock, copy.marsRover.panel.dockHelp, () => this.openRover());
+    this.surveyBtn = dockBtn('surveyBtn', 'rover', copy.marsRover.panel.survey, copy.marsRover.panel.surveyHelp, () => this.survey.toggle());
     this.venusStatsBtn = dockBtn('venusStatsBtn', 'venusstats', copy.topbar.topBar.venusStats, copy.topbar.topBar.venusStatsHelp, () =>
       this.venusStats.toggle(),
     );
@@ -816,6 +820,7 @@ export class UI {
       { id: 'dock', class: 'panel', 'aria-label': copy.topbar.topBar.city },
       // (each world's in its own order: WORLD_DEFS dock, refreshDock)
       this.marsBtn,
+      this.surveyBtn,
       this.homeBtn,
       this.myBaseBtn,
       this.landersBtn,
@@ -877,6 +882,7 @@ export class UI {
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
       el('div', { class: 'menu-brand' }, copy.topbar.topBar.globalcity), // the top bar has no room for the name on phones
       (this.marsItem = item('control', copy.marsRover.panel.dock, () => this.openRover())),
+      (this.surveyItem = item('rover', copy.marsRover.panel.survey, () => this.survey.toggle())),
       (this.homeItem = item('city', copy.topbar.topBar.myCity, () => this.goHome())),
       (this.msItem = item('milestones', copy.topbar.topBar.milestones, () => this.toggleMilestones())),
       (this.researchItem = item('research', copy.topbar.topBar.research, () => this.toggleResearch())),
@@ -899,6 +905,7 @@ export class UI {
       base: [this.baseBtn, this.baseItem],
       venus: [this.venusBtn, this.venusItem],
       rover: [this.marsBtn, this.marsItem],
+      survey: [this.surveyBtn, this.surveyItem],
       missions: [this.missionsBtn, this.missionsItem],
       worldStats: [this.worldBtn, this.worldItem],
       moonStats: [this.moonStatsBtn, this.moonStatsItem],
@@ -1767,7 +1774,12 @@ export class UI {
   private refreshDock(): void {
     const s = this.state.stats,
       city = this.state.hasCity,
-      layout = this.state.here.def.dock;
+      def = this.state.here.def.dock,
+      // (on Mars once the survey is complete: the base first, then the rover, then the survey)
+      layout: readonly DockItem[] =
+        this.state.here.world === 'mars' && surveyDone(this.state.myMars)
+          ? ['base', 'rover', 'survey', ...def.filter((k) => k !== 'base' && k !== 'rover' && k !== 'survey')]
+          : def;
     // (on another world: the city's numbers in the top bar, the dock and ☰, only for a mayor with a city)
     this.root.classList.toggle('has-city', city);
     // research shows once the city has reached the university (it can only watch before that)
@@ -1788,6 +1800,7 @@ export class UI {
       base: landed,
       venus: venus && open,
       rover: this.mars.available,
+      survey: this.mars.available && this.survey.available,
       missions: space,
       worldStats: true,
       moonStats: true,
@@ -1872,6 +1885,11 @@ export class UI {
     if (!this.mars.isOpen) this.mars.show();
     this.toMyRover();
   }
+  /** My survey's report (its news, my site clicked): on Mars, in its card. */
+  private openSurvey(): void {
+    if (this.state.here.world !== 'mars') this.mars.show();
+    this.survey.show();
+  }
   /** G: my base, my landers or my rover, with their world on the screen, else my city (wherever we are). */
   goHome(): void {
     if (this.toNextLander() || this.toMyRover()) return;
@@ -1888,7 +1906,7 @@ export class UI {
   }
   /** What news opens: the Mars rover's survey report (its panel, on Mars). */
   openNews(what: ToastOpen): void {
-    if (what === 'marsReport') this.mars.openReport();
+    if (what === 'marsReport') this.openSurvey();
     else this.flightFollower?.follow(what.flight);
   }
   /** A toast that opens something (its news') when clicked. */
@@ -1916,6 +1934,7 @@ export class UI {
       [this.marsStatsBtn, this.marsStats.root],
       [this.venusBtn, this.venus.root],
       [this.marsBtn, this.mars.root],
+      [this.surveyBtn, this.survey.root],
       [this.msBtn, this.milestones],
       [this.researchBtn, this.research],
       [this.budgetBtn, this.budgetPanel],
@@ -2917,6 +2936,7 @@ export class UI {
   mars!: MarsPanel;
   private venusStats!: VenusStats;
   private marsStats!: MarsStats;
+  private survey!: SurveyPanel;
   private moon!: { bar: MoonToolbar; base: BasePanel; stats: MoonStats };
   private buildMoon(): void {
     const toast = (msg: string, kind: ToastKind): HTMLElement => this.toast(msg, kind);
@@ -2954,6 +2974,8 @@ export class UI {
     this.moon = { bar, base, stats };
     this.venusStats = new VenusStats(this.state, this.panels);
     this.marsStats = new MarsStats(this.state, this.panels, () => this.net.send({ t: 'marsStats' }));
+    this.survey = new SurveyPanel(this.state, this.actions, this.renderer, this.panels);
+    this.mars.onSurvey = () => this.openSurvey();
     this.venus.onChange = () => this.refreshDock();
     this.mars.onChange = () => this.refreshDock();
     this.mars.onCard = (card, x, y) => this.showCard(card, x, y);
@@ -2982,6 +3004,7 @@ export class UI {
       this.mars.root,
       this.venusStats.root,
       this.marsStats.root,
+      this.survey.root,
     );
     this.backBtn.after(bar.landBtn);
     bar.refresh();
