@@ -146,7 +146,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     w: 3,
     h: 3,
     tonnes: 8,
-    unique: false,
+    unique: true,
     packable: true,
     kw: 3,
     workers: 3,
