@@ -110,6 +110,9 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
     case 'marsSites':
       state.setMarsSites(msg.sites);
       break;
+    case 'marsStats':
+      state.setMarsCities(msg.cities);
+      break;
     case 'marsRovers':
       state.setMarsRovers(msg.rovers, msg.wrecks, msg.now, msg.shields, msg.v);
       break;

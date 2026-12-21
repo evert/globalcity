@@ -28,6 +28,8 @@ export const topbar = {
     venusPanel: 'Your Venus mission (H)',
     venusStats: 'Venus stats',
     venusStatsHelp: "Every city's landers on Venus",
+    marsStats: 'Mars stats',
+    marsStatsHelp: "Every city's rover on Mars",
     milestones: 'Milestones',
     milestonesSpecialBuildingsYourCity: 'Milestones: special buildings to unlock',
     research: 'Research',

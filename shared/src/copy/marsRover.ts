@@ -189,6 +189,16 @@ export const marsRover = {
       tooClose: 'Too close',
     },
   },
+  // the Mars stats (the dock's on Mars): every city's rover, the goals it has done, the base sites it drilled
+  stats: {
+    city: 'City',
+    rover: 'Rover',
+    goals: 'Goals',
+    sites: 'Sites',
+    none: 'No rovers yet',
+    // its newest rover
+    stage: { flying: 'On its way', orbit: 'In orbit', landing: 'Landing', working: 'Working', parked: 'Complete', lost: 'Lost' },
+  },
   // another city's rover clicked on Mars' map (the Query tool's card)
   card: {
     title: (city: string) => `${city}'s rover`,
