@@ -247,6 +247,9 @@ export class Journey {
     const s = this.host;
     if (this.over) return;
     if (gone && !at) return; // (lost, or its stay over: the space view goes back round this world by itself)
+    // going round another world: the page goes there (its dock, its numbers), the camera still with the craft
+    const round = gone ? null : this.globe.orbiting(this.f!.id);
+    if (round && round !== this.here && round !== this.coming && (round === 'earth' || s.state.worlds.includes(round))) this.host.watch((this.coming = round));
     // (joined as it leaves: not worth going down for)
     let leg = at?.way === 'up' && at.to - now < 8000 ? null : at;
     leg ??= gone ? null : nextGroundLeg(this.f!, now);
