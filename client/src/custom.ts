@@ -8,7 +8,7 @@ import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { CREW_IMAGE } from './crews.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
 import { DEPOSIT_IMAGES, ICE_IMAGE, ROVER_IMAGE } from './rovers.ts';
-import { CARGO_LANDER, CREW_LANDER, MARS_BASE_IMAGES } from './marsbaseart.ts';
+import { CARGO_LANDER, CREW_LANDER, MARS_BASE_IMAGES, MARS_CREW_IMAGES } from './marsbaseart.ts';
 
 /** The images key of a custom building's frames while it works (CustomDef.workFrames). */
 export const workKey = (kind: string): string => `${kind}:work`;
@@ -72,6 +72,7 @@ export class CustomLayer {
       SHIELD_IMAGE,
       CREW_IMAGE,
       ...Object.values(MARS_BASE_IMAGES),
+      ...Object.values(MARS_CREW_IMAGES),
       CARGO_LANDER,
       CREW_LANDER,
     ];

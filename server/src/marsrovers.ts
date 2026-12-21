@@ -29,6 +29,7 @@ import {
   marsGoalName,
   marsPlaces,
   marsApart,
+  marsPlotKey,
   ROVER_WORN,
   SPEC,
   WEAR,
@@ -281,6 +282,7 @@ export class MarsRovers {
     this.base = new MarsBases(path.join(path.dirname(file), 'marsbase.json'), this.heights, cleared);
     this.base.hooks.site = (id) => this.baseSite(id);
     this.base.hooks.adopt = (id, t) => this.adopt(id, t);
+    this.dropClashes();
     try {
       if (fs.existsSync(file)) {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile;
@@ -1047,6 +1049,25 @@ export class MarsRovers {
   // --- the claimed base sites (Phase 3) -------------------------------------------------------------------------------
 
   /** Every city's claimed base site, for everyone's Mars map. */
+  /** Claims from before plots (Dec 20) that share a plot: the first claimed keeps it, the others are let go (their
+   *  reports kept, to claim another; a city with a base keeps its claim). */
+  private dropClashes(): void {
+    const taken = new Map<string, string>();
+    const claims = [...this.cities]
+      .filter(([, c]) => c.claim)
+      .sort(([a, x], [b, y]) => Number(this.base.has(b)) - Number(this.base.has(a)) || x.claim!.at - y.claim!.at);
+    for (const [id, c] of claims) {
+      const s = c.reports?.find((q) => q.id === c.claim!.id)?.site;
+      if (!s) continue;
+      const k = marsPlotKey(s);
+      if (!taken.has(k) || this.base.has(id)) taken.set(k, id);
+      else {
+        log(`Mars: ${c.claim!.cityName}'s claim let go (in ${taken.get(k)}'s plot)`);
+        delete c.claim;
+        this.dirty = true;
+      }
+    }
+  }
   sites(): MarsSite[] {
     const out: MarsSite[] = [];
     for (const [ownerId, c] of this.cities) {
@@ -1120,7 +1141,8 @@ export class MarsRovers {
                 ? 'parked'
                 : 'working';
       const sites = (this.cities.get(id)?.reports ?? []).filter((q) => q.site && (q.goals.site ?? 0) <= now).length;
-      out.push({ ownerId: id, ...p, rover, goals: this.doneOf(id, now).length, sites });
+      const base = this.base.statOf(id);
+      out.push({ ownerId: id, ...p, rover, goals: this.doneOf(id, now).length, sites, ...(base ? { base } : {}) });
     }
     return out.sort((a, b) => b.goals - a.goals || b.sites - a.sites || a.cityName.localeCompare(b.cityName));
   }

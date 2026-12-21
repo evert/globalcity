@@ -183,6 +183,8 @@ export const roverYard = {
     // the overview's two groups of levels: those with what every rover has, and those that unlock more
     basic: 'Basic Movement',
     advanced: 'Advanced Controls (optional)',
+    // the base levels: robots building (a city's yard only)
+    build: 'Base Building',
     // over the instructions beside each advanced level: what solving it unlocks for the rover
     unlocks: 'Unlocks',
     // the arrow back to the overview

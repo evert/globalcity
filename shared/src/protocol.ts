@@ -484,6 +484,12 @@ export type ClientMsg =
   | { t: 'baseStop'; id: string }
   /** land my cargo rocket `id`, in orbit round Mars, its 2x2's top-left on tile (x, y) */
   | { t: 'cargoLand'; id: string; x: number; y: number }
+  /** (my crew on Mars) set crate `id` down with its top-left on (x, y); pack module `id` up; lay or take up cable on
+   *  (x, y); send a lander of crew home */
+  | { t: 'marsBuild'; id: number; x: number; y: number }
+  | { t: 'marsUnbuild'; id: number }
+  | { t: 'marsCable'; x: number; y: number }
+  | { t: 'marsSendHome' }
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   /** I opened the inbox: everything up to `time` (the newest item's) is read */

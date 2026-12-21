@@ -663,13 +663,17 @@ a {
 .venus-cities .answered.all {
   color: var(--good);
 }
-/* the Mars stats' cities (marsstats.ts): swatch, city, rover, goals, sites */
+/* the Mars stats' cities (marsstats.ts): swatch, city, rover, goals, sites, base */
 #marsStats {
-  width: min(460px, calc(100vw - 32px));
+  width: min(510px, calc(100vw - 32px));
 }
 .mars-cities .lb-head,
 .mars-cities .lb-row {
-  grid-template-columns: 14px minmax(0, 1fr) 84px 48px 44px;
+  grid-template-columns: 14px minmax(0, 1fr) 84px 48px 44px 52px;
+}
+.mars-cities .base {
+  text-align: right;
+  white-space: nowrap;
 }
 .mars-cities {
   padding-bottom: 2px; /* (my row's outline) */

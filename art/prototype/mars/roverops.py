@@ -27,7 +27,7 @@ SAND, ellipse = V['SAND'], V['ellipse']
 GRASS, FOREST = V['GRASS'], V['FOREST']
 
 ORDER = ['FWD', 'BCK', 'LFT', 'RGT', 'LOOK', 'DRL', 'WAIT', 'SET', 'ADD', 'SUB', 'INC', 'DEC', 'IF', 'WHILE', 'END', 'LABEL', 'JMP', 'JMPIF',
-         'PIC', 'AIR', 'LAND', 'CALL', 'RET', 'STOP']
+         'PIC', 'AIR', 'LAND', 'CALL', 'RET', 'STOP', 'NOTE', 'GRAB', 'DROP', 'CABLE', 'SMASH', 'FILL']
 # Mars' rust (shared/src/biomeart.ts Rust2 and its speck)
 GROUND, SPECK = (0x8b, 0x57, 0x39, 255), (0x69, 0x3f, 0x29, 255)
 
@@ -194,6 +194,61 @@ def LAND(im):
     ellipse(im, 11, 19, 21, 28, LIGHT, DARK)
     for (x, y) in [(13, 21), (14, 21), (13, 22), (17, 20), (12, 24), (16, 23), (17, 24), (14, 26), (19, 23)]: px(im, x, y, WHITE)
     for (x, y) in [(15, 22), (15, 25), (18, 22), (19, 26), (13, 25), (17, 27)]: px(im, x, y, MID)
+
+
+def NOTE(im):
+    # (a comment has no key: the ground only)
+    pass
+
+
+def claw(im, open_):
+    # the robot arm's claw from above the crate: two steel fingers on a grey wrist
+    solid(im, mask(('rect', 13, 1, 18, 10)), *GREY)
+    d = 3 if open_ else 0
+    solid(im, mask([(8 - d, 9), (14, 9), (14, 12), (11 - d, 12), (11 - d, 17), (8 - d, 15)]), *GREY)
+    solid(im, mask([(17, 9), (23 + d, 9), (23 + d, 15), (20 + d, 17), (20 + d, 12), (17, 12)]), *GREY)
+
+
+def crate(im, y):
+    # a packed module: an orange crate with its straps
+    solid(im, mask(('rect', 9, y, 22, y + 9)), ORANGE, YELLOW, RED, RED, 2)
+    for x in range(9, 23): px(im, x, y + 4, DARK)
+    for yy in range(y, y + 10): px(im, 15, yy, DARK)
+
+
+def GRAB(im):
+    crate(im, 15)
+    claw(im, False)
+
+
+def DROP(im):
+    V['shade_ellipse'](im, 6, 26, 25, 31)
+    crate(im, 18)
+    claw(im, True)
+    for (x, y) in [(15, 14), (16, 15), (15, 16)]: px(im, x, y, WHITE)
+
+
+def CABLE(im):
+    # a black cable coiled from the upper left to a yellow-tipped plug
+    line(im, [(4, 6), (10, 12), (8, 18), (14, 22), (22, 18), (26, 24)], BLACK)
+    line(im, [(5, 6), (11, 12), (9, 18), (15, 22), (23, 18), (27, 24)], DARK)
+    solid(im, mask(('rect', 24, 23, 29, 28)), YELLOW, WHITE, ORANGE, ORANGE, 1)
+
+
+def SMASH(im):
+    # a rock split by a hammer's blow
+    V['shade_ellipse'](im, 4, 24, 28, 30)
+    solid(im, mask([(4, 25), (7, 14), (14, 10), (15, 26)]), MID, LIGHT, DARK, BLACK, 2)
+    solid(im, mask([(17, 26), (18, 10), (25, 13), (28, 25)]), MID, LIGHT, DARK, BLACK, 2)
+    for (x, y) in [(16, 4), (16, 6), (12, 5), (20, 5), (14, 2), (18, 2)]: px(im, x, y, YELLOW)
+
+
+def FILL(im):
+    # sand ripples, levelled by a blade
+    for k, y in enumerate([20, 24, 28]):
+        line(im, [(3, y), (9, y - 2), (15, y), (21, y - 2), (28, y)], SAND if k % 2 == 0 else ORANGE)
+    solid(im, mask(('rect', 6, 10, 26, 15)), *GREY)
+    solid(im, mask(('rect', 14, 2, 18, 10)), *GREY)
 
 
 out = Image.new('RGBA', (32 * len(ORDER), 32), GROUND)

@@ -2,7 +2,18 @@
 // which machine the panel programs (the survey rover, or one of the base's robots and rovers), what the base holds and
 // makes, the crew rocket's fuel against what a crew needs to fly home, and the cargo rockets: on their way, in orbit
 // (where to land: picked on the map), landing. Numbers only (docs/mars-colony.md; no hints).
-import { CREW_FUEL, copy, landWhy, groundAt, tileKey, type BaseGround, type Heights, type MarsBaseInfo, type MyMarsBase } from '@globalcity/shared';
+import {
+  MARS_SUPPLY_IDS,
+  RETURN_KG,
+  copy,
+  landWhy,
+  groundAt,
+  tileKey,
+  type BaseGround,
+  type Heights,
+  type MarsBaseInfo,
+  type MyMarsBase,
+} from '@globalcity/shared';
 import { fmtDuration } from './moonui.ts';
 
 const B = copy.marsBase.panel;
@@ -41,7 +52,12 @@ export interface BaseBlockHooks {
   pick(id: string | null): void;
   land(id: string): void;
   now: number;
+  /** what the crew's clicks on the map do (with crew there): set crate `crate` down, pack modules up, lay cable */
+  tool: CrewTool;
+  setTool(t: CrewTool): void;
+  sendHome(): void;
 }
+export type CrewTool = { kind: 'place'; crate: number } | { kind: 'pack' } | { kind: 'cable' } | null;
 
 /** The machines to pick from: the survey rover, then the base's, each with its battery. */
 export function machineChips(base: MyMarsBase | null, h: BaseBlockHooks): HTMLElement | null {
@@ -87,18 +103,24 @@ export function baseBlock(base: MyMarsBase, h: BaseBlockHooks): HTMLElement {
       stat(B.power, B.kw(Math.round(base.power.gen), Math.round(base.power.use))),
       stat(copy.marsBase.items.battery, B.stored(Math.round(base.power.kwh), base.power.cap)),
     ),
+  ];
+  // the crew rocket's fuel: everyone's way home (on Mars, on the way, a full rocket more)
+  const cr = base.crew;
+  const fly = cr.here + cr.coming + 4;
+  parts.push(
     el('h3', '', B.crewFuel),
     el(
       'div',
       'mr-stats',
-      stat(B.methane, B.kg(kgOf(s.ch4), CREW_FUEL.ch4), bar(s.ch4 / CREW_FUEL.ch4)),
-      stat(B.oxygen, B.kg(kgOf(s.o2), CREW_FUEL.o2), bar(s.o2 / CREW_FUEL.o2)),
+      stat(B.methane, B.kg(kgOf(s.ch4), RETURN_KG.ch4 * fly), bar(s.ch4 / (RETURN_KG.ch4 * fly))),
+      stat(B.oxygen, B.kg(kgOf(s.o2), RETURN_KG.o2 * fly), bar(s.o2 / (RETURN_KG.o2 * fly))),
     ),
-  ];
+  );
+  if (cr.here || cr.coming || cr.home.length || cr.room) parts.push(...crewPart(base, h));
   if (base.cargo.length) {
     parts.push(el('h3', '', B.cargo));
     for (const k of base.cargo) {
-      const head = el('div', 'mb-cargo-head', el('strong', '', B.cargo));
+      const head = el('div', 'mb-cargo-head', el('strong', '', k.crew ? copy.marsBase.crew.title : B.cargo));
       const row = el('div', 'mb-cargo', head);
       if (k.stage === 'flying') head.append(el('span', 'muted', B.flying(fmtDuration(Math.max(0, k.arriveAt - h.now)))));
       else if (k.stage === 'landing') head.append(el('span', 'muted', B.landing));
@@ -121,15 +143,63 @@ export function baseBlock(base: MyMarsBase, h: BaseBlockHooks): HTMLElement {
           );
         }
       }
-      const items = Object.entries(k.manifest)
-        .filter(([, n]) => n)
-        .map(([id, n]) => `${n}× ${copy.marsBase.items[id as keyof typeof copy.marsBase.items]}`)
-        .join(' · ');
+      const items = k.crew
+        ? `${k.crew}`
+        : Object.entries(k.manifest)
+            .filter(([, n]) => n)
+            .map(([id, n]) => `${n}× ${copy.marsBase.items[id as keyof typeof copy.marsBase.items]}`)
+            .join(' · ');
       row.append(el('div', 'small muted', items));
       parts.push(row);
     }
   }
   return el('div', 'mb-base', ...parts);
+}
+
+/** The crew: how many, where, their room and supplies; their tools on the map; Send home. */
+function crewPart(base: MyMarsBase, h: BaseBlockHooks): HTMLElement[] {
+  const cr = base.crew,
+    C = copy.marsBase.crew;
+  const out: HTMLElement[] = [
+    el('h3', '', C.title),
+    el(
+      'div',
+      'mr-stats',
+      stat(C.here, B.of(cr.here, cr.room)),
+      ...(cr.coming ? [stat(C.coming, String(cr.coming))] : []),
+      ...cr.home.map((q) => stat(C.homeIn, `${q.n} · ${fmtDuration(Math.max(0, q.at - h.now))}`)),
+      stat(C.workers, String(cr.workers)),
+      ...(cr.days !== null ? [stat(C.days, cr.days >= 999 ? '999+' : cr.days.toFixed(1))] : []),
+      ...MARS_SUPPLY_IDS.map((k) => {
+        const e = stat(copy.marsBase.items[k], `${kgOf(cr.life[k])} kg`);
+        if (cr.use[k]) e.append(el('span', 'small muted', B.perDay(-Math.round(cr.use[k] * 10) / 10)));
+        return e;
+      }),
+    ),
+  ];
+  if (!cr.here) return out;
+  const t = h.tool;
+  const toolBtn = (label: string, on: boolean, next: CrewTool): HTMLButtonElement => {
+    const b = button(`btn small mb-chip${on ? ' on' : ''}`, label, () => h.setTool(on ? null : next));
+    b.setAttribute('aria-pressed', String(on));
+    return b;
+  };
+  out.push(
+    el(
+      'div',
+      'mr-chips',
+      toolBtn(C.pack, t?.kind === 'pack', { kind: 'pack' }),
+      toolBtn(C.cable, t?.kind === 'cable', { kind: 'cable' }),
+      ...(t?.kind === 'place' ? [toolBtn(C.place, true, null)] : []),
+    ),
+    el(
+      'div',
+      'mr-btns',
+      el('span', 'ry-spacer'),
+      button('btn small', C.sendHome, () => h.sendHome(), !cr.landers),
+    ),
+  );
+  return out;
 }
 
 /** My base's ground as this page knows it (its map news and the heights round it): where a cargo lander may land. */

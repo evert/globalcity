@@ -1030,6 +1030,7 @@ export class Net {
         const cargo = cleanMarsManifest(m.cargo);
         if (cargo) b.devCargo(p!, cargo);
         if (m.fuel === true) b.devStock(p!.id, { ch4: 2000, o2: 7000 });
+        if (isInt(m.crew) && m.crew >= 1 && m.crew <= 4) b.devCrew(p!, m.crew);
         if (isNum(m.skip) && m.skip > 0 && m.skip <= 60 * 24 * 30) b.devSkip(p!.id, m.skip * 60_000);
         this.myMarsBaseChanged(p!.id);
         this.marsBasesChanged();
@@ -1298,6 +1299,10 @@ export class Net {
       case 'baseUplink':
       case 'baseStop':
       case 'cargoLand':
+      case 'marsBuild':
+      case 'marsUnbuild':
+      case 'marsCable':
+      case 'marsSendHome':
         if (this.mars) this.onMarsMessage(client, p, this.mars, msg);
         break;
       case 'inboxSeen': {
@@ -1986,7 +1991,7 @@ export class Net {
         kind === 'lander'
           ? mb.launch(p, msg.manifest, msg.crew ?? 0)
           : mb.launches
-            ? mb.launches.launch(p, kind, undefined, msg.cargo)
+            ? mb.launches.launch(p, kind, undefined, msg.cargo, msg.crew)
             : copy.replies.moonMessage.noLaunchesOnThisServer;
       if (why) {
         this.toast(client, why, 'error');
@@ -2157,6 +2162,10 @@ export class Net {
     if (msg.t === 'baseUplink') why = mars.base.uplink(p, msg.id, msg.program);
     else if (msg.t === 'baseStop') why = mars.base.stop(p, msg.id);
     else if (msg.t === 'cargoLand') why = mars.base.land(p, msg.id, msg.x, msg.y);
+    else if (msg.t === 'marsBuild') why = mars.base.build(p, msg.id, msg.x, msg.y);
+    else if (msg.t === 'marsUnbuild') why = mars.base.unbuild(p, msg.id);
+    else if (msg.t === 'marsCable') why = mars.base.cable(p, msg.x, msg.y);
+    else if (msg.t === 'marsSendHome') why = mars.base.sendHome(p);
     if (msg.t === 'roverLand') why = mars.land(p, msg.x, msg.y);
     else if (msg.t === 'roverUplink') why = mars.uplink(p, msg.program);
     else if (msg.t === 'roverStop') why = mars.stop(p);
@@ -2569,6 +2578,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
         const cargo = cleanMarsManifest(m.cargo);
         return cargo ? { t: 'launch', kind, cargo } : null;
       }
+      if (kind === 'marscrew') return isInt(m.crew) ? { t: 'launch', kind, crew: m.crew } : null;
       if (kind !== 'lander') return { t: 'launch', kind };
       if (typeof m.manifest !== 'object' || m.manifest === null || Array.isArray(m.manifest)) return null;
       const manifest: Record<string, number> = {};
@@ -2629,6 +2639,14 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
         : null;
     case 'cargoLand':
       return typeof m.id === 'string' && m.id.length <= 64 && isInt(m.x) && isInt(m.y) ? { t: 'cargoLand', id: m.id, x: m.x, y: m.y } : null;
+    case 'marsBuild':
+      return isInt(m.id) && isInt(m.x) && isInt(m.y) ? { t: 'marsBuild', id: m.id, x: m.x, y: m.y } : null;
+    case 'marsUnbuild':
+      return isInt(m.id) ? { t: 'marsUnbuild', id: m.id } : null;
+    case 'marsCable':
+      return isInt(m.x) && isInt(m.y) ? { t: 'marsCable', x: m.x, y: m.y } : null;
+    case 'marsSendHome':
+      return { t: 'marsSendHome' };
     case 'roverLand':
       return isInt(m.x) && isInt(m.y) ? { t: 'roverLand', x: m.x, y: m.y } : null;
     case 'roverUplink':

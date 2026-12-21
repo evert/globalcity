@@ -39,7 +39,7 @@ export const marsRover = {
     memory: (n: number) => `Max ${n} instructions`,
     // claiming a surveyed base site
     noSite: 'No base site there',
-    tooClose: (city: string) => `Too close to ${city}'s base site`,
+    tooClose: (city: string) => `In ${city}'s plot`,
   },
   // news, as it happens on Mars
   news: {
@@ -147,6 +147,7 @@ export const marsRover = {
     devDone: 'Dev: goals done',
     devCargo: 'Dev: cargo down',
     devFuel: 'Dev: tanks full',
+    devCrew: 'Dev: crew down',
     // the survey reports, a column a landing site, folded under their head as the log is
     report: {
       title: 'Report',
@@ -197,6 +198,10 @@ export const marsRover = {
     rover: 'Rover',
     goals: 'Goals',
     sites: 'Sites',
+    base: 'Base',
+    // a base's machines at work, its crew on Mars
+    machines: (k: number) => `${k} 🤖`,
+    crew: (k: number) => `${k} 🧑‍🚀`,
     none: 'No rovers yet',
     // its newest rover
     stage: { flying: 'On its way', orbit: 'In orbit', landing: 'Landing', working: 'Working', parked: 'Complete', lost: 'Lost' },

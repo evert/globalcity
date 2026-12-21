@@ -89,8 +89,9 @@ import {
   BASE_MOD_IDS,
   CABLE_PER_DRUM,
   CARGO_T,
-  CREW_FUEL,
+  CREW_SEATS,
   MARS_CARGO,
+  RETURN_KG,
   marsManifestPrice,
   marsManifestT,
   type MarsCargoId,
@@ -228,6 +229,8 @@ export class LaunchPanel {
   private crew = 0;
   /** the Mars cargo rocket's manifest being packed */
   private marsPack: MarsManifest = {};
+  /** the Mars crew rocket's seats to fill */
+  private marsSeats = CREW_SEATS;
   /** the mission picked (null: the next one to do) */
   private kind: MissionKind | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -655,16 +658,39 @@ export class LaunchPanel {
       row('cable', M.drum(CABLE_PER_DRUM)),
     ];
   }
-  /** The crew rocket's fuel: what a crew needs to fly home, and what my base's tanks hold. */
+  /** The crew rocket: its seats; the fuel to fly everyone home (on Mars, on the way, aboard) against what my base's
+   *  tanks hold; room in powered habitats. */
   private crewFuel(): HTMLElement[] {
-    const s = this.state.myBase?.stock ?? { ch4: 0, o2: 0 };
-    const B = copy.marsBase.panel;
-    const line = (name: string, held: number, need: number): HTMLElement =>
-      el('div', { class: 'mb-fuel' }, el('span', { text: name }), el('span', { class: held >= need ? 'ok' : 'muted', text: B.kg(Math.floor(held), need) }));
+    const base = this.state.myBase;
+    const s = base?.stock ?? { ch4: 0, o2: 0 },
+      cr = base?.crew;
+    const B = copy.marsBase.panel,
+      M = copy.marsBase.manifest;
+    const all = (cr?.here ?? 0) + (cr?.coming ?? 0) + this.marsSeats;
+    const line = (name: string, held: number, need: number, kg = true): HTMLElement =>
+      el(
+        'div',
+        { class: 'mb-fuel' },
+        el('span', { text: name }),
+        el('span', { class: held >= need ? 'ok' : 'muted', text: kg ? B.kg(Math.floor(held), need) : B.of(held, need) }),
+      );
     return [
-      el('div', { class: 'mb-sect' }, el('h3', { text: copy.marsBase.manifest.fuel })),
-      line(B.methane, s.ch4, CREW_FUEL.ch4),
-      line(B.oxygen, s.o2, CREW_FUEL.o2),
+      el(
+        'div',
+        { class: 'mb-crew' },
+        el('span', { text: M.seats }),
+        this.stepper(
+          this.marsSeats,
+          M.seats,
+          { less: this.marsSeats > 1, more: this.marsSeats < CREW_SEATS },
+          (n) => ((this.marsSeats = Math.max(1, n)), this.render()),
+        ),
+      ),
+      el('div', { class: 'mb-sect' }, el('h3', { text: M.fuel })),
+      line(B.methane, s.ch4, RETURN_KG.ch4 * all),
+      line(B.oxygen, s.o2, RETURN_KG.o2 * all),
+      el('div', { class: 'mb-sect' }, el('h3', { text: M.room })),
+      line(copy.marsBase.items.habitat, cr?.room ?? 0, all, false),
     ];
   }
 
@@ -686,7 +712,7 @@ export class LaunchPanel {
     go.title = why ?? (this.waiting || copy.moonPanel.missionFooter.getThere(m.name, fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED)));
     // (launched: the panel gets out of the way, to watch it go)
     go.onclick = () => {
-      if (k !== 'lander' && this.actions.launchMission(k, cargo ? this.marsPack : undefined)) {
+      if (k !== 'lander' && this.actions.launchMission(k, cargo ? this.marsPack : undefined, k === 'marscrew' ? this.marsSeats : undefined)) {
         if (cargo) this.marsPack = {};
         this.tab = 'active';
         this.panels.close(this.root);
@@ -749,12 +775,12 @@ export class LaunchPanel {
       from = to = f.arriveAt;
       head = copy.moonPanel.flightCard.roundMars;
       line = copy.marsRover.panel.pickSpot;
-    } else if (stage === 'there' && f.kind === 'marscargo' && f.marsLand) {
+    } else if (stage === 'there' && (f.kind === 'marscargo' || f.kind === 'marscrew') && f.marsLand) {
       from = f.arriveAt;
       to = f.marsLand.down;
       head = copy.moonPanel.flightCard.roundMars;
       line = copy.space.card.touchdownIn(fmtDuration(Math.max(0, f.marsLand.down - now)));
-    } else if (stage === 'there' && f.kind === 'marscargo') {
+    } else if (stage === 'there' && (f.kind === 'marscargo' || f.kind === 'marscrew')) {
       from = to = f.arriveAt;
       head = copy.moonPanel.flightCard.roundMars;
       line = copy.marsBase.panel.pickLanding;

@@ -763,7 +763,7 @@ describe('the Mars rover mission', () => {
     expect(mars.base.mine(p, down)!.machines).toHaveLength(3);
     expect(l.cantLaunch(p, 'marscrew', down)).toBe(copy.marsBase.cant.crewFuel);
     mars.base.devStock(p.id, { ch4: 2000, o2: 7000 });
-    expect(l.cantLaunch(p, 'marscrew', down)).toBe(copy.marsBase.cant.crewSoon);
+    expect(l.cantLaunch(p, 'marscrew', down)).toBe(copy.marsBase.cant.habitat);
     // its city gone: its base with it, and its machines
     l.cityEnded(p);
     expect(mars.base.has(p.id)).toBe(false);

@@ -23,6 +23,12 @@ export interface Heights {
   cleared?: ReadonlySet<number>;
 }
 export const wrapX = (x: number): number => ((x % MARS_W) + MARS_W) % MARS_W;
+/** The plot (CHUNK x CHUNK, Earth's and the Moon's grid: constants.ts) a site's middle is in: a city's first Mars
+ *  plot, "cx,cy" (Dec 20). */
+export const marsPlotKey = (s: { x: number; y: number; w: number; h: number }): string =>
+  `${Math.floor(wrapX(s.x + Math.floor(s.w / 2)) / MARS_PLOT)},${Math.floor((s.y + Math.floor(s.h / 2)) / MARS_PLOT)}`;
+/** a Mars plot's side (tiles): the CHUNK of constants.ts */
+export const MARS_PLOT = 64;
 /** Off the drivable band (the poles), or off the map. */
 export const offMap = (y: number): boolean => y < POLE_ROWS || y >= MARS_H - POLE_ROWS;
 

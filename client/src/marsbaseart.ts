@@ -5,7 +5,19 @@
 // band of colour for what they hold, the cable on the ground. Drawn by the renderer under the machines (marsmap.ts),
 // only what is in view; the sprites made once. A cargo lander on its way down comes down over its spot with its flame
 // and dust; Land on its way there, the spot's dashes.
-import { CARGO_LANDING_MS, DX, DY, MARS_CARGO, MARS_W, dropRect, type BaseModId, type Dir, type MarsBaseInfo, type MarsCargoId } from '@globalcity/shared';
+import {
+  CARGO_LANDING_MS,
+  DX,
+  DY,
+  MARS_CARGO,
+  MARS_W,
+  dropRect,
+  type BaseModId,
+  type Dir,
+  type MarsBaseInfo,
+  type MarsCargoId,
+  plotOf,
+} from '@globalcity/shared';
 import type { RoverView } from './rovers.ts';
 
 /** The images the customs layer loads (custom.ts): the Moon's modules, its lander, the cargo and crew landers' own art
@@ -156,12 +168,15 @@ const tanks = new Map<string, HTMLCanvasElement>();
 function own(): NonNullable<typeof made> {
   return (made ??= { plant: [fuelPlant(false), fuelPlant(true)], battery: [battery(false), battery(true)], crate: crate() });
 }
+/** The crew stage's modules: the Moon's pictures (custom.ts loads them). */
+export const MARS_CREW_IMAGES = { habitat: 'moon_habitat', lab: 'moon_lab', greenhouse: 'moon_hydroponics' } as const;
 /** Module `kind`'s picture (on: working), or null while its image loads. */
 export function modImage(kind: BaseModId, on: boolean, img: Img): CanvasImageSource | null {
   if (kind === 'fuelplant') return own().plant[on ? 1 : 0];
   if (kind === 'battery') return own().battery[on ? 1 : 0];
   if (kind === 'solar') return img(MARS_BASE_IMAGES.solar);
   if (kind === 'icemine') return img(MARS_BASE_IMAGES.icemine);
+  if (kind === 'habitat' || kind === 'lab' || kind === 'greenhouse') return img(MARS_CREW_IMAGES[kind]);
   const tank = img(MARS_BASE_IMAGES.tank);
   if (!tank) return null;
   let t = tanks.get(kind);
@@ -416,6 +431,8 @@ export function cargoThumb(id: MarsCargoId): HTMLCanvasElement {
   else if (id === 'battery') fit(own().battery[1], 0, 0, 48, 32);
   else if (id === 'solar') file(MARS_BASE_IMAGES.solar, 0, 0, 32, 32);
   else if (id === 'icemine') file(MARS_BASE_IMAGES.icemine, 0, 0, 80, 80);
+  else if (id === 'habitat' || id === 'lab' || id === 'greenhouse') file(MARS_CREW_IMAGES[id], 0, 0, 0, 0);
+  else if (id === 'water' || id === 'oxygen' || id === 'food') fit(own().crate, 0, 0, 16, 16);
   else if (id === 'tankch4' || id === 'tanko2' || id === 'tankh2o') file(MARS_BASE_IMAGES.tank, 0, 0, 32, 32, (im) => bandedTank(im, BAND[id]));
   else if (id === 'robot') file(ROBOT_IMAGE, 0, 0, ROBOT_W, ROBOT_H);
   else if (id === 'rover') file('mars-rover', 0, 0, 16, 11);
@@ -429,4 +446,35 @@ export function cargoThumb(id: MarsCargoId): HTMLCanvasElement {
     px(g, GREY, 24, 9, 2, 16);
   }
   return c;
+}
+
+/** The bases' plots (plotOf: the CHUNK x CHUNK plot each claimed site is in), outlined in their cities' colours. */
+export function drawMarsPlots(g: CanvasRenderingContext2D, v: RoverView, bases: readonly MarsBaseInfo[]): void {
+  g.save();
+  g.lineWidth = Math.max(1, Math.round(v.tile / 16));
+  g.setLineDash([Math.round(v.tile / 2), Math.round(v.tile / 2)]);
+  g.globalAlpha = 0.7;
+  for (const b of bases) {
+    const p = plotOf(b.site);
+    const x = near(p.x, v);
+    if (!inView(x, p.y, p.w, p.h, v)) continue;
+    g.strokeStyle = b.color;
+    const x0 = Math.round(v.dx(x)),
+      y0 = Math.round(v.dy(p.y));
+    g.strokeRect(x0 + 0.5, y0 + 0.5, Math.round(v.dx(x + p.w)) - x0 - 1, Math.round(v.dy(p.y + p.h)) - y0 - 1);
+  }
+  g.restore();
+}
+
+/** A module set down in the yard (roverpaint.ts), by its footprint: a solar array (2x2), a battery (3x2), a fuel plant
+ *  (3x3); null while its picture loads. */
+let yardSolar: HTMLImageElement | null = null;
+export function yardModImage(w: number, h: number): CanvasImageSource | null {
+  if (w === 3 && h === 2) return own().battery[1];
+  if (w === 3 && h === 3) return own().plant[1];
+  if (!yardSolar) {
+    yardSolar = new Image();
+    yardSolar.src = `/assets/buildings/${MARS_BASE_IMAGES.solar}.png`;
+  }
+  return yardSolar.complete && yardSolar.naturalWidth ? yardSolar : null;
 }

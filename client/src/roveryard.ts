@@ -1289,7 +1289,7 @@ export class RoverYardPanel {
    *  rover, or (basic) practises; the next to solve marked, one just solved and the one it opened lit up a moment. */
   private overview(): void {
     const groups = levelGroups(ROVER_BASE),
-      next = LEVELS.find((l) => this.isLevelOpen(l.id) && !Object.hasOwn(this.solved, l.id))?.id ?? 0;
+      next = LEVELS.find((l) => (!l.base || this.host.baseLevels) && this.isLevelOpen(l.id) && !Object.hasOwn(this.solved, l.id))?.id ?? 0;
     // (lit only once the server has the solve; from the first time it shows, so a redraw carries on where it was)
     const f = this.fresh && Object.hasOwn(this.solved, this.fresh.solved) ? this.fresh : null;
     if (f && !f.at) f.at = performance.now();
@@ -1347,6 +1347,7 @@ export class RoverYardPanel {
     this.overBox.replaceChildren(
       ...group(T.basic, '', groups.basic, true),
       ...group(T.advanced, T.unlocks, groups.advanced, false),
+      ...(this.host.baseLevels ? group(T.build, T.unlocks, groups.build, false) : []),
       el(
         'div',
         'ry-overfoot',

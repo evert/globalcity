@@ -111,7 +111,7 @@ import { CleanerLayer, ShelterLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
-import { ROBOT_IMAGE, drawMarsBases, type BaseGhosts } from './marsbaseart.ts';
+import { ROBOT_IMAGE, drawMarsBases, drawMarsPlots, type BaseGhosts } from './marsbaseart.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { CREW_IMAGE, CREW_MIN_TILE, CrewLayer, drawParked } from './crews.ts';
 import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
@@ -2864,6 +2864,7 @@ export class Renderer extends Emitter<RendererEvents> {
       for (let i = 0; i < c.length; i += 2) cleared.add(c[i + 1] * MARS_W + c[i]);
       this.marsRocks.setCleared(cleared);
     }
+    if (this.isTileMode()) drawMarsPlots(g, this.roverView(), bases);
     const ms = drawMarsBases(
       g,
       this.roverView(),

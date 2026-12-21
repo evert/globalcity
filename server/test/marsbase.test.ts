@@ -9,7 +9,10 @@ import {
   AHEAD,
   CARGO_LANDING_MS,
   CREW_FUEL,
+  HABITAT_CREW,
   MACHINES_MAX,
+  RETURN_KG,
+  plotOf,
   ROVER_LANDING_MS,
   aheadOf,
   copy,
@@ -29,7 +32,8 @@ import type { PlayerRecord } from '../src/players.ts';
 
 const flat: Heights = { at: () => 0 };
 const T0 = Date.UTC(2027, 0, 10, 12);
-const MIN = 60_000;
+const MIN = 60_000,
+  DAY = 86_400_000;
 const dirs: string[] = [];
 afterEach(() => {
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
@@ -381,5 +385,134 @@ describe('the Mars base', () => {
     inOrbit(w, a, 'f1', { robot: 1 }, t);
     w.r.cityEnded('a');
     expect(w.r.base.has('a')).toBe(false);
+  });
+});
+
+describe('the crew', () => {
+  /** a base with power, a habitat, a greenhouse and a lab, and its tanks holding fuel for `fuelFor` crew */
+  function crewBase(fuelFor: number) {
+    const w = world();
+    const a = mayor('a');
+    const t0 = survey(w.r, a, 1000, 2000, T0);
+    inOrbit(w, a, 'f1', { robot: 1 }, t0);
+    expect(w.r.base.land(a, 'f1', spot(w, a).x, spot(w, a).y, t0)).toBeNull();
+    let t = t0 + lightMs(t0) + CARGO_LANDING_MS + MIN;
+    w.r.tick(t);
+    const b = inside(w.r, 'a') as Inside & { crew: number; life: Record<string, number>; home: unknown[] };
+    const plot = plotOf(w.r.baseSite('a')!);
+    let x = plot.x + 1,
+      id = 100;
+    const add = (kind: BaseMod['kind'], wd: number, h: number): void => {
+      b.mods.push({ id: id++, kind, x, y: plot.y + 1, w: wd, h, ...(kind === 'battery' ? { kwh: 200 } : {}) });
+      x += wd;
+    };
+    for (let i = 0; i < 6; i++) add('solar', 2, 2);
+    add('battery', 3, 2);
+    add('battery', 3, 2);
+    add('habitat', 3, 3);
+    add('greenhouse', 4, 2);
+    add('lab', 3, 3);
+    add('tankch4', 2, 2);
+    add('tankch4', 2, 2);
+    add('tanko2', 2, 2);
+    w.r.base.devStock('a', { ch4: RETURN_KG.ch4 * fuelFor, o2: RETURN_KG.o2 * fuelFor });
+    t += 20 * MIN;
+    w.r.tick(t);
+    return { w, a, b, t, plot };
+  }
+  /** a crew rocket of `n`, in orbit, sent down: the time it is down */
+  function crewDown(w: ReturnType<typeof world>, a: PlayerRecord, n: number, t: number): number {
+    expect(w.r.base.cantCrew(a, n)).toBeNull();
+    w.r.base.launched(a, 'c1', {}, t, { n, trip: 30 * DAY });
+    w.flights.get('a')!.push({ id: 'c1', arriveAt: t, arrived: true });
+    let x = siteMid(w.r.baseSite('a')!).x;
+    while (w.r.base.land(a, 'c1', x, siteMid(w.r.baseSite('a')!).y + 4, t)) x++;
+    const down = t + lightMs(t) + CARGO_LANDING_MS;
+    w.r.tick(down);
+    return down;
+  }
+
+  it('needs a powered habitat with room and fuel home for everyone; lands, and the light delay is gone', () => {
+    const { w, a, t } = crewBase(4);
+    expect(w.r.base.cantCrew(a, 5)).toBe(copy.marsBase.cant.seats);
+    expect(w.r.base.cantCrew(a, 4)).toBeNull();
+    w.r.base.launched(a, 'c1', {}, t, { n: 4, trip: 30 * DAY });
+    w.flights.get('a')!.push({ id: 'c1', arriveAt: t, arrived: true });
+    // (the four on the way count: no fuel for a fifth)
+    expect(w.r.base.cantCrew(a, 1)).toBe(copy.marsBase.cant.crewFuel);
+    let x = siteMid(w.r.baseSite('a')!).x;
+    while (w.r.base.land(a, 'c1', x, siteMid(w.r.baseSite('a')!).y + 4, t)) x++;
+    const down = t + lightMs(t) + CARGO_LANDING_MS;
+    w.r.tick(down - 1000);
+    expect(w.r.base.mine(a, down)!.crew.here).toBe(0);
+    w.r.tick(down);
+    const c = w.r.base.mine(a, down)!.crew;
+    expect(c).toMatchObject({ here: 4, coming: 0, room: HABITAT_CREW, landers: 1, workers: 2 });
+    expect(c.days).toBeGreaterThan(25);
+    // (commands reach the machines at once now)
+    const robot = w.r.base.mine(a, down)!.machines.find((m) => m.kind === 'robot')!;
+    expect(w.r.base.uplink(a, robot.id, 'FWD', down)).toBeNull();
+    const r = inside(w.r, 'a').machines.find((m) => m.id === robot.id) as unknown as { uplink: { arrives: number } };
+    expect(r.uplink.arrives).toBe(down);
+  });
+
+  it('builds and packs up by click in the plot only, while crew are there', () => {
+    const { w, a, b, t, plot } = crewBase(4);
+    b.crates.push({ id: 900, kind: 'solar', x: plot.x + 2, y: plot.y + 40 });
+    expect(w.r.base.build(a, 900, plot.x + 10, plot.y + 40)).toBe(copy.marsBase.cant.noCrew);
+    crewDown(w, a, 4, t);
+    expect(w.r.base.build(a, 900, plot.x + 63, plot.y + 40)).toBe(copy.marsBase.cant.land.far);
+    expect(w.r.base.build(a, 900, plot.x + 2, plot.y + 40)).toBeNull();
+    expect(b.mods.some((m) => m.id === 900 && m.x === plot.x + 2)).toBe(true);
+    expect(b.crates.some((c) => c.id === 900)).toBe(false);
+    expect(w.r.base.unbuild(a, 900)).toBeNull();
+    expect(b.crates.some((c) => c.id === 900)).toBe(true);
+    // (the habitat they live in stays up)
+    const hab = b.mods.find((m) => m.kind === 'habitat')!;
+    expect(w.r.base.unbuild(a, hab.id)).toBe(copy.marsBase.cant.room(HABITAT_CREW));
+    // cable from the stock, and back
+    b.stock.cable = 1;
+    expect(w.r.base.cable(a, plot.x + 5, plot.y + 50)).toBeNull();
+    expect(w.r.base.cable(a, plot.x + 6, plot.y + 50)).toBe(copy.marsBase.cant.noCable);
+    expect(w.r.base.cable(a, plot.x + 5, plot.y + 50)).toBeNull();
+    expect(b.stock.cable).toBe(1);
+  });
+
+  it('flies a lander home at 3 days of a supply left, four at a time, on the tanks; the rest are lost when it runs out', () => {
+    const { w, a, b, t } = crewBase(4);
+    const down = crewDown(w, a, 4, t);
+    // a second crew, on fuel for eight (devStock), then the food runs low
+    w.r.base.devStock('a', { ch4: RETURN_KG.ch4 * 8, o2: RETURN_KG.o2 * 8 });
+    const down2 = crewDown(w, a, 4, down + MIN);
+    expect(b.crew).toBe(8);
+    // (fuel for only four of them home now)
+    w.r.base.devStock('a', { ch4: RETURN_KG.ch4 * 4, o2: RETURN_KG.o2 * 4 });
+    b.life.food = 8 * 1.8; // (two days for eight, with the greenhouse)
+    let now = down2 + 20 * MIN;
+    w.r.tick(now);
+    expect(b.crew).toBe(4);
+    expect(b.home).toHaveLength(1);
+    expect(b.stock.ch4).toBeCloseTo(0, 3);
+    expect(w.news.some((n) => n.msg === copy.marsBase.news.evac(4))).toBe(true);
+    // the four left have no fuel (the greenhouse feeds four): lost once the air is out
+    b.life.oxygen = 4 * 0.84 * 0.5;
+    for (let i = 0; i < 24 * 6 && b.crew > 0; i++) w.r.tick((now += 60 * MIN));
+    expect(b.crew).toBe(0);
+    expect(w.news.some((n) => n.msg === copy.marsBase.news.crewLost(4))).toBe(true);
+    // the four who left reach home a flight later
+    w.r.tick(down2 + 20 * MIN + 30 * DAY + MIN);
+    expect(b.home).toHaveLength(0);
+    expect(w.news.some((n) => n.msg === copy.marsBase.news.home(4))).toBe(true);
+  });
+
+  it('sends a lander home when asked, and keeps the crew across a restart', () => {
+    const { w, a, b, t } = crewBase(4);
+    const down = crewDown(w, a, 3, t);
+    w.r.flush();
+    const w2 = world(w.file);
+    expect(w2.r.base.mine(a, down)!.crew.here).toBe(3);
+    expect(w.r.base.sendHome(a, down)).toBeNull();
+    expect(b.crew).toBe(0);
+    expect(w.r.base.sendHome(a, down)).toBe(copy.marsBase.cant.noCrew);
   });
 });

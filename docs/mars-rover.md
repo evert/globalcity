@@ -342,8 +342,9 @@ The user hasn't answered the Phase 2 questions yet. It is built with these:
   datum; temperature from the sun and the latitude; dust; each varies a little by place and sol, `marsground.ts
   airAt`). Facts only, no verdicts. Once a rover has done all its goals its survey is complete: it parks where it is
   for good (drawn as a rover, not a wreck, with its tracks; the last 3 a city, 100 in all), the news opens the
-  report, and the city can launch another rover to survey another site (the launch rule: no rover at work). Phase 3
-  can let the mayor claim a surveyed site (`SurveyReport.site`) as the Mars base's.
+  report. One survey a city (Dec 20): once complete, no more survey rovers; a rover lost before its survey was
+  complete can still be replaced. The site it claimed is the city's first Mars plot, and its cargo rockets open
+  (docs/mars-colony.md, stage 3). With the base's first cargo down, the parked survey rover joins the base as Rover 1.
 
 ### Goals (proposed)
 

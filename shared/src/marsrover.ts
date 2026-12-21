@@ -7,7 +7,7 @@ import { planetKm } from './missions.ts';
 import { LEVELS, firmware } from './roveryard.ts';
 import { ACTS, type Dir, type Kit, type Op, type Why } from './rovervm.ts';
 import type { BaseModId, MachineKind } from './marsbase.ts';
-import { marsApart, type GoalProgress, type MarsGoal, type MarsGoalKind } from './marsground.ts';
+import { marsPlotKey, type GoalProgress, type MarsGoal, type MarsGoalKind } from './marsground.ts';
 
 /** The most instructions a rover holds (labels free). */
 export const ROVER_MEMORY = 10;
@@ -157,6 +157,8 @@ export interface MarsCityInfo {
   rover: MarsRoverStage;
   goals: number;
   sites: number;
+  /** its Mars base, once it has one: its machines at work and its crew on Mars */
+  base?: { machines: number; crew: number };
 }
 /** A rover on everyone's Mars map (ServerMsg 'marsRovers'), as the Earth sees it now. */
 export interface MarsRoverInfo {
@@ -281,10 +283,9 @@ export interface MarsSite {
   w: number;
   h: number;
 }
-/** Claimed sites of different cities are at least this far apart (tiles between their middles, straight, x wrapping):
- *  room round each for a colony's domes (up to 19x19) and what goes between them. */
-export const CLAIM_APART = 30;
-/** Another city's claimed site too near a site at (x, y, w, h) for it to be claimed, if any. */
+/** Another city's claimed site in the plot of a site at (x, y, w, h) (marsground marsPlotKey: a city's first plot is
+ *  the one its site is in, Dec 20), if any. */
 export function claimClash(sites: readonly MarsSite[], ownerId: string, s: { x: number; y: number; w: number; h: number }): MarsSite | undefined {
-  return sites.find((o) => o.ownerId !== ownerId && marsApart(o.x + o.w / 2, o.y + o.h / 2, s.x + s.w / 2, s.y + s.h / 2) < CLAIM_APART);
+  const k = marsPlotKey(s);
+  return sites.find((o) => o.ownerId !== ownerId && marsPlotKey(o) === k);
 }

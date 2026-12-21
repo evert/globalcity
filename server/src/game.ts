@@ -213,6 +213,10 @@ export class Game {
       flights: (id: string) => launches.marsCargoFlights(id),
       landed: (fid: string) => launches.marsCargoLanded(fid, true),
       landing: (fid: string) => launches.marsCargoLanded(fid, false),
+      science: (id: string, amount: number) => {
+        const p = players.players.get(id);
+        if (p) sim.creditScience(p, amount);
+      },
     });
     // (the rewards of what the cities' rovers had done: no news)
     for (const p of players.players.values()) if (mars.doneOf(p.id).length || p.marsDone) this.marsRewards(p.id, false);

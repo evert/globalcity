@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AHEAD, CLAIM_APART, ROVER_LANDING_MS, copy, groundAt, landable, landingGoals, lightMs, type Heights } from '@globalcity/shared';
+import { AHEAD, marsPlotKey, ROVER_LANDING_MS, copy, groundAt, landable, landingGoals, lightMs, type Heights } from '@globalcity/shared';
 import { MarsRovers } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
 
@@ -86,11 +86,12 @@ describe('the claimed Mars base site', () => {
     expect(r.claim(a, second.id, t)).toBeNull();
     expect(r.mine(a, t)!.claim).toBe(second.id);
     expect(r.sites().map((s) => s.y)).toEqual([second.site!.y]);
-    // b lands within CLAIM_APART of a's claim: its site drilled isn't claimed, nor can it be
-    const near = second.site!.x + Math.floor(CLAIM_APART / 2);
-    t = survey(r, b, near, second.site!.y, t);
+    // b drills a site in a's plot (Dec 20: a city's first plot is its site's): not claimed, nor can it be
+    const plot = marsPlotKey(second.site!).split(',').map(Number);
+    t = survey(r, b, plot[0] * 64 + 40, plot[1] * 64 + 30, t);
     expect(r.mine(b, t)!.claim).toBeUndefined();
     const bRep = r.mine(b, t)!.reports[0];
+    expect(marsPlotKey(bRep.site!)).toBe(marsPlotKey(second.site!));
     expect(r.claim(b, bRep.id, t)).toBe(copy.marsRover.cant.tooClose(a.cityName));
     // a moves back to its first site: b's is free to claim now
     expect(r.claim(a, first, t)).toBeNull();

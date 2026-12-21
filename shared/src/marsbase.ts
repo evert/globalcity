@@ -7,14 +7,17 @@
 // The rules here are pure: the server runs them (server/src/marsbase.ts), pages show them. Every number is a default
 // to confirm (docs/mars-colony.md).
 import { AHEAD, DX, DY, type Ahead, type Dir, type Kit, type Op } from './rovervm.ts';
-import { MARS_W, offMap, wrapX } from './marsground.ts';
+import { MARS_W, marsPlotKey, offMap, wrapX } from './marsground.ts';
+import { CHUNK } from './constants.ts';
 import { roverKit } from './marsrover.ts';
 import { MISSIONS } from './missions.ts';
 
 /** What a module is. */
-export type BaseModId = 'solar' | 'battery' | 'icemine' | 'fuelplant' | 'tankch4' | 'tanko2' | 'tankh2o';
-/** What a cargo rocket carries: machines, packed modules, cable drums. */
-export type MarsCargoId = BaseModId | 'robot' | 'rover' | 'cable';
+export type BaseModId = 'solar' | 'battery' | 'icemine' | 'fuelplant' | 'tankch4' | 'tanko2' | 'tankh2o' | 'habitat' | 'lab' | 'greenhouse';
+/** The crew's supplies, a tonne a unit (kept apart from the fuel tanks: marscrew.ts). */
+export type MarsSupplyId = 'water' | 'oxygen' | 'food';
+/** What a cargo rocket carries: machines, packed modules, cable drums, the crew's supplies. */
+export type MarsCargoId = BaseModId | 'robot' | 'rover' | 'cable' | MarsSupplyId;
 /** A machine of the base: a builder robot (an arm, no sensors) or a rover (drill, camera, air). */
 export type MachineKind = 'robot' | 'rover';
 export interface MarsCargoDef {
@@ -37,7 +40,15 @@ export const MARS_CARGO: Readonly<Record<MarsCargoId, MarsCargoDef>> = {
   tanko2: { tonnes: 1.5, price: 150_000, w: 2, h: 2 },
   tankh2o: { tonnes: 1.5, price: 150_000, w: 2, h: 2 },
   cable: { tonnes: 1, price: 50_000 },
+  // the crew stage (Dec 20): a habitat holds HABITAT_CREW, the lab and greenhouse take a worker each (marscrew.ts)
+  habitat: { tonnes: 10, price: 2_000_000, w: 3, h: 3, kw: 5 },
+  lab: { tonnes: 8, price: 2_000_000, w: 3, h: 3, kw: 3 },
+  greenhouse: { tonnes: 6, price: 1_500_000, w: 4, h: 2, kw: 6 },
+  water: { tonnes: 1, price: 100_000 },
+  oxygen: { tonnes: 1, price: 100_000 },
+  food: { tonnes: 1, price: 100_000 },
 };
+export const MARS_SUPPLY_IDS: readonly MarsSupplyId[] = ['water', 'oxygen', 'food'];
 export const MARS_CARGO_IDS = Object.keys(MARS_CARGO) as MarsCargoId[];
 export const BASE_MOD_IDS = MARS_CARGO_IDS.filter((k): k is BaseModId => MARS_CARGO[k].w !== undefined);
 export const isBaseMod = (k: unknown): k is BaseModId => typeof k === 'string' && (BASE_MOD_IDS as string[]).includes(k);
@@ -81,9 +92,6 @@ export const BASE_WRECKS_MAX = 8;
 
 // --- the base's ground -----------------------------------------------------------------------------------------------------
 
-/** How far from its site's middle a base reaches (tiles, each way): landers land, modules are set down, cable is laid
- *  and the ground cleared within it. 25 x 25 tiles; claimed sites are 30 apart (marsrover.ts CLAIM_APART). */
-export const BASE_R = 12;
 export interface SiteBox {
   x: number;
   y: number;
@@ -99,7 +107,17 @@ export function fromSite(s: SiteBox, x: number, y: number): number {
   dx = Math.min(dx, MARS_W - dx);
   return Math.max(dx, Math.abs(y - m.y));
 }
-export const inBase = (s: SiteBox, x: number, y: number): boolean => !offMap(y) && fromSite(s, x, y) <= BASE_R;
+/** A city's first Mars plot: the CHUNK x CHUNK plot (Earth's and the Moon's grid) its claimed site's middle is in
+ *  (Dec 20). Landers land, modules are set down and cable laid in it; rocks are broken and sand filled anywhere. */
+export function plotOf(s: SiteBox): { cx: number; cy: number; x: number; y: number; w: number; h: number } {
+  const [cx, cy] = marsPlotKey(s).split(',').map(Number);
+  return { cx, cy, x: cx * CHUNK, y: cy * CHUNK, w: CHUNK, h: CHUNK };
+}
+export const inBase = (s: SiteBox, x: number, y: number): boolean => {
+  if (offMap(y)) return false;
+  const p = plotOf(s);
+  return Math.floor(wrapX(x) / CHUNK) === p.cx && Math.floor(y / CHUNK) === p.cy;
+};
 /** A tile's key (x wrapped). */
 export const tileKey = (x: number, y: number): number => y * MARS_W + wrapX(x);
 export const keyX = (k: number): number => k % MARS_W;
@@ -122,11 +140,12 @@ export interface BaseCrate {
   x: number;
   y: number;
 }
-/** A cargo lander on the ground: its 2x2's top-left, its touchdown. */
+/** A lander on the ground: its 2x2's top-left, its touchdown; a crew lander's seats home (fuelled from the tanks). */
 export interface BaseLander {
   x: number;
   y: number;
   at: number;
+  crew?: true;
 }
 /** Is tile (x, y) under footprint r? (x wrapping) */
 export const under = (r: { x: number; y: number; w: number; h: number }, x: number, y: number): boolean => {
@@ -331,6 +350,7 @@ export function baseStep(
   stock: BaseStock,
   sun: number,
   hours: number,
+  staffed: ReadonlySet<number> = new Set(),
 ): { power: BasePower; work: Map<number, number>; live: Set<number>; grids: ReturnType<typeof powerGrids> } {
   const grids = powerGrids(mods, cables);
   const byGrid = new Map<number, BaseMod[]>();
@@ -354,11 +374,16 @@ export function baseStep(
     // (what the grid can give a load over the step: its arrays, and its batteries as far as they hold and can give)
     let left = gen + Math.min(bats.length * BATTERY_KW, stored / hours);
     let use = 0;
-    for (const kind of ['icemine', 'fuelplant'] as const)
+    // (life first: the habitats, then the greenhouses and labs with a worker each; then the ice mines, the fuel plants)
+    for (const kind of ['habitat', 'greenhouse', 'lab', 'icemine', 'fuelplant'] as const)
       for (const m of list.filter((q) => q.kind === kind)) {
         const kw = MARS_CARGO[kind].kw!;
         let k = Math.max(0, Math.min(1, left / kw));
-        if (kind === 'icemine') {
+        if ((kind === 'greenhouse' || kind === 'lab') && !staffed.has(m.id)) k = 0;
+        if (kind === 'habitat') k = k >= 1 - 1e-9 ? 1 : 0; // (a habitat is powered or it isn't)
+        if (kind === 'habitat' || kind === 'greenhouse' || kind === 'lab') {
+          // (what these make is the crew's: marscrew.ts)
+        } else if (kind === 'icemine') {
           const want = MINE_SOL * sol;
           k = Math.min(k, want > 0 ? Math.max(0, caps.h2o - stock.h2o) / want : 0);
           stock.h2o += want * k;
@@ -422,7 +447,7 @@ export interface MarsBaseInfo {
   cables: number[];
   /** cargo landers on their way down: where (their 2x2's top-left), and touchdown (ms; seen coming down for
    *  CARGO_LANDING_MS before) */
-  coming?: { x: number; y: number; down: number }[];
+  coming?: { x: number; y: number; down: number; crew?: true }[];
 }
 /** A cargo lander's way down, from Land reaching Mars to touchdown. */
 export const CARGO_LANDING_MS = 30_000;
@@ -430,13 +455,16 @@ export const CARGO_LANDING_MS = 30_000;
  *  reaches Mars `arrives`, is down `down`), and what it carries. */
 export interface MyCargo {
   id: string;
+  /** a crew rocket's: the crew aboard */
+  crew?: number;
   stage: 'flying' | 'orbit' | 'landing';
   arriveAt: number;
   manifest: MarsManifest;
   landing: { at: number; arrives: number; down: number; x: number; y: number } | null;
 }
-/** My base, as the Earth sees it (ServerMsg 'marsBase'): its stock, power and machines, my cargo rockets. */
+/** My base, as the Earth sees it (ServerMsg 'marsBase'): its stock, power and machines, my cargo rockets, its crew. */
 export interface MyMarsBase {
+  crew: MyMarsCrew;
   site: SiteBox;
   stock: BaseStock;
   caps: { h2o: number; ch4: number; o2: number };
@@ -462,4 +490,19 @@ export interface MachineSummary {
   lost: boolean;
   running: boolean;
   carry?: BaseModId;
+}
+
+/** My base's crew (marscrew.ts): on Mars, on the way there, on their way home; room in powered habitats; their
+ *  supplies (kg) and what they use a day; days till the first runs out (null: none run out); crew landers on the ground. */
+export interface MyMarsCrew {
+  here: number;
+  coming: number;
+  home: { n: number; at: number }[];
+  room: number;
+  life: Record<MarsSupplyId, number>;
+  use: Record<MarsSupplyId, number>;
+  days: number | null;
+  landers: number;
+  /** the crew at work: greenhouse and lab workers */
+  workers: number;
 }
