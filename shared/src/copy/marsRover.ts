@@ -25,12 +25,12 @@ export const marsRover = {
     notThere: "It can't land there",
     // why it can't land there (marsground.ts landingWhy)
     landing: {
-      pole: 'Too near the pole',
+      pole: 'Too close to a pole',
       rock: 'Rock there',
       sand: 'Sand there',
       steep: 'Too steep',
       site: 'No room for a base site',
-      boxed: 'Hemmed in',
+      boxed: 'Boxed in',
     },
     noRover: 'No rover on Mars',
     onItsWay: 'A program is already on its way',
