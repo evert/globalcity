@@ -698,7 +698,9 @@ export class MarsPanel {
       ? how.site(done ? g.w * g.h : bits(m.progress.site), g.w * g.h)
       : g.kind === 'air'
         ? how.air(done ? AIR_SAMPLES : m.progress.air.length, AIR_SAMPLES)
-        : how[g.kind];
+        : g.kind === 'rim'
+          ? how.rim(g.facing ?? 0)
+          : how[g.kind];
   }
   /** One of my rover's goals clicked on the map (its flag, drill area or the photo's hill): its card. */
   showGoal(kind: MarsGoalKind, cssX: number, cssY: number): void {

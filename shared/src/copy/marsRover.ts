@@ -118,7 +118,8 @@ export const marsRover = {
     goalHow: {
       ice: 'Drill · shallowest of 3×3',
       site: (n: number, of: number) => `Drill · ${n} of ${of}`,
-      rim: 'Photo · facing in',
+      // the way the rover must face (0 north, 1 east, 2 south, 3 west), towards the crater's middle
+      rim: (dir: number) => `Photo · facing ${['north', 'east', 'south', 'west'][dir]}`,
       river: 'Drill · end of the channel',
       shield: 'Photo · the heat shield',
       far: 'Reach the flag',
