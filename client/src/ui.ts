@@ -797,7 +797,12 @@ export class UI {
     );
     this.budgetBtn = dockBtn('budgetBtn', 'budget', copy.topbar.topBar.budget, copy.topbar.topBar.budgetWhatYourCityEarns, () => this.toggleBudget());
     // (on the Moon: my base's panel in the Budget's place; its title says how the base is doing, refreshDock)
-    this.baseBtn = dockBtn('baseBtn', 'control', copy.topbar.topBar.base, copy.topbar.topBar.yourMoonBase, () => this.moon.base.toggle());
+    this.baseBtn = dockBtn('baseBtn', 'control', copy.topbar.topBar.base, copy.topbar.topBar.yourMoonBase, () => {
+      this.moon.base.toggle();
+      // (opened: the map on the base, Dec 21, the user)
+      const w = this.state.here.world;
+      if ((w === 'moon' || w === 'mars') && !this.moon.base.root.classList.contains('hidden')) goToWorld(w, true);
+    });
     this.missionsBtn = dockBtn('missionsBtn', 'missions', copy.topbar.topBar.missions, copy.topbar.topBar.missionsLaunchFromYourSpaceport, () =>
       this.launchPanel.toggle(),
     );
@@ -1890,8 +1895,7 @@ export class UI {
   }
   /** The dock's Rover: the panel open, and the map on my rover. */
   private openRover(): void {
-    if (!this.mars.isOpen) this.mars.show();
-    this.toMyRover();
+    this.mars.show(); // (centred on it: Dec 21, the user)
   }
   /** My survey's report (its news, my site clicked): on Mars, in its card. */
   private openSurvey(): void {

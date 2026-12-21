@@ -77,8 +77,6 @@ export const marsRover = {
     landNight: (t: string) => `Night · sunrise in ${t}`,
     tile: (x: number, y: number) => `X ${x} · Y ${y}`,
     lost: 'Lost',
-    // its survey done (it takes programs still)
-    parked: 'Survey complete',
     battery: 'Battery',
     // the battery's charge, of how much it holds
     batteryWh: (wh: number, of: number) => `${wh} / ${of} Wh`,

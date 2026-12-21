@@ -436,12 +436,17 @@ export class MarsPanel {
     this.closed = true;
     this.changed();
   }
-  /** From anywhere: to Mars' map, at my rover, with the panel open. */
+  /** Where the machine shown stands (a base machine, else the survey rover). */
+  private subjectAt(): { x: number; y: number } | null {
+    const q = this.subject ? this.state.myBase?.machines.find((k) => k.id === this.subject) : null;
+    return q ?? this.mine?.last ?? null;
+  }
+  /** From anywhere: to Mars' map, at the machine shown, with the panel open (the dock's Rover). */
   show(): void {
     this.closed = false;
     this.fold(false);
     this.onOpen();
-    const at = this.mine?.last;
+    const at = this.subjectAt();
     if (this.state.here.world === 'mars' && !this.globe) {
       if (at) this.actions.flyToTile(at.x + 0.5, at.y + 0.5, Math.max(this.renderer.cam.zoom, 2));
       return;
@@ -722,10 +727,9 @@ export class MarsPanel {
     else if (p.stats && m.last) {
       const l = m.last;
       const P = l.regs[5],
-        lost = m.stage === 'lost',
-        parked = m.stage === 'parked';
+        lost = m.stage === 'lost';
       if (lost) out.push(el('div', 'vp-hint bad', T.lost));
-      if (parked) out.push(el('div', 'vp-hint good', T.parked));
+      // (no "Survey complete" here: Dec 21, the user)
       if (m.machine?.carry) out.push(el('div', 'vp-hint', copy.marsBase.panel.holds(cargoLabel(m.machine.carry))));
       const stat = (label: string, value: HTMLElement | string, more?: HTMLElement): HTMLElement =>
         el('div', 'mr-stat', el('span', 'small muted', label), typeof value === 'string' ? el('span', '', value) : value, ...(more ? [more] : []));
