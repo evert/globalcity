@@ -91,6 +91,7 @@ import {
   CARGO_T,
   CREW_SEATS,
   MARS_CARGO,
+  MARS_SUPPLY_IDS,
   RETURN_KG,
   marsManifestPrice,
   marsManifestT,
@@ -229,6 +230,7 @@ export class LaunchPanel {
   private crew = 0;
   /** the Mars cargo rocket's manifest being packed */
   private marsPack: MarsManifest = {};
+  private askedBase = false;
   /** the Mars crew rocket's seats to fill */
   private marsSeats = CREW_SEATS;
   /** the mission picked (null: the next one to do) */
@@ -543,7 +545,8 @@ export class LaunchPanel {
     if (lock) return { text: lock.text, cls: 'locked', why: lock.why };
     // (the crew rocket: locked till the tanks hold a crew's fuel home; then still to come)
     const crewWhy = k === 'marscrew' ? this.state.space?.cant[k] : null;
-    if (crewWhy) return { text: crewWhy === copy.marsBase.cant.crewFuel ? `🔒 ${copy.marsBase.manifest.lockFuel}` : crewWhy, cls: 'locked', why: crewWhy };
+    if (crewWhy === copy.marsBase.cant.crewFuel) return { text: `🔒 ${copy.marsBase.manifest.lockFuel}`, cls: 'locked', why: crewWhy };
+    if (crewWhy === copy.marsBase.cant.habitat) return { text: `🔒 ${copy.marsBase.items.habitat}`, cls: 'locked', why: crewWhy };
     return { text: money(m.price), cls: '' };
   }
 
@@ -656,12 +659,16 @@ export class LaunchPanel {
         return row(id, [M.size(d.w!, d.h!), d.kw ? M.kw(d.kw) : ''].filter(Boolean).join(' · '));
       }),
       row('cable', M.drum(CABLE_PER_DRUM)),
+      el('div', { class: 'mb-sect' }, el('h3', { text: M.supplies })),
+      ...MARS_SUPPLY_IDS.map((id) => row(id, '')),
     ];
   }
   /** The crew rocket: its seats; the fuel to fly everyone home (on Mars, on the way, aboard) against what my base's
    *  tanks hold; room in powered habitats. */
   private crewFuel(): HTMLElement[] {
     const base = this.state.myBase;
+    // (the Earth's pages hear of my base once asked: then as it changes)
+    if (!base && !this.askedBase) this.askedBase = this.actions.askMarsBase();
     const s = base?.stock ?? { ch4: 0, o2: 0 },
       cr = base?.crew;
     const B = copy.marsBase.panel,
