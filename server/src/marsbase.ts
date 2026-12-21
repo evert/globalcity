@@ -245,6 +245,9 @@ export class MarsBases extends BaseCore<MarsRec> {
   private savedAt = 0;
   /** the tiles each base's machines charge on (by a powered grid), as of the base's life (`at`) */
   private readonly charging = new Map<string, { at: string; tiles: Set<number> }>();
+  /** each machine's battery as its mayor was last told of it (a whole percent): a machine charging or draining with
+   *  nothing in its log is told of as its percent changes */
+  private readonly toldCharge = new Map<string, number>();
   /** a crew lander lifting off now is an evacuation (flyHome's news) */
   private evacuating = false;
   marsHooks: MarsBaseHooks = {
@@ -828,8 +831,14 @@ export class MarsBases extends BaseCore<MarsRec> {
         const before = r.log.length ? r.log[r.log.length - 1] : null;
         this.advance(b, r, now);
         const after = r.log.length ? r.log[r.log.length - 1] : null;
+        const pct = Math.round((r.m.regs.P / capOf(r.kind)) * 100),
+          told = this.toldCharge.get(r.id);
+        this.toldCharge.set(r.id, pct);
         if (after !== before) {
           changed = map = true;
+          this.marsHooks.machine(id, r.id);
+        } else if (told !== undefined && told !== pct) {
+          changed = true;
           this.marsHooks.machine(id, r.id);
         }
       }
@@ -1434,6 +1443,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (!b) return;
     this.clearPlot(b);
     this.bases.delete(b.id);
+    for (const r of b.machines) this.toldCharge.delete(r.id);
     this.saveNow();
     this.marsHooks.bases();
     this.marsHooks.map();
@@ -1555,6 +1565,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.clearedBy.clear();
     this.cleared.clear();
     this.charging.clear();
+    this.toldCharge.clear();
     fs.rmSync(this.file, { force: true });
   }
   /** (tests) how far a tile is from mayor id's site */
