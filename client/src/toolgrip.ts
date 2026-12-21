@@ -8,14 +8,16 @@ let at: { x: number; y: number } | null = null;
 /** Its least height kept on screen at the bottom (the grip and a tool or two), px. */
 const KEEP = 80;
 
-/** The place `x, y` for a toolbar `w` wide, kept on the screen: left and right whole, below the top bar. */
-function clamp(x: number, y: number, w: number): { x: number; y: number } {
-  const top = document.querySelector('#topbar')?.getBoundingClientRect().bottom ?? 0;
+/** The place `x, y` for a toolbar `w` wide, kept on a screen `vw` by `vh`: left and right whole, its top below `top`
+ *  (the top bar) and KEEP above the bottom. */
+export function keepOn(x: number, y: number, w: number, vw: number, vh: number, top: number): { x: number; y: number } {
   return {
-    x: Math.round(Math.max(0, Math.min(innerWidth - w, x))),
-    y: Math.round(Math.max(top + 4, Math.min(innerHeight - KEEP, y))),
+    x: Math.round(Math.max(0, Math.min(vw - w, x))),
+    y: Math.round(Math.max(top + 4, Math.min(vh - KEEP, y))),
   };
 }
+const clamp = (x: number, y: number, w: number): { x: number; y: number } =>
+  keepOn(x, y, w, innerWidth, innerHeight, document.querySelector('#topbar')?.getBoundingClientRect().bottom ?? 0);
 function apply(): void {
   const s = document.documentElement.style;
   if (!at) {
