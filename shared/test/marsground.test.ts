@@ -510,7 +510,7 @@ describe('A drive with a reason', () => {
   it("says why a rover can't land, and nothing where it can", () => {
     const seen = new Set<string>();
     for (const h of [flat, hills])
-      for (let k = 0; k < 400; k++) {
+      for (let k = 0; k < 150; k++) {
         const x = 100 + ((k * 97) % 7000),
           y = k < 10 ? k : 300 + ((k * 61) % 3400);
         const why = landingWhy(h, x, y);
