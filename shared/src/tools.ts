@@ -881,7 +881,8 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
     w: 6,
     h: 4,
     image: '/assets/buildings/missioncontrol.png',
-    nightFrames: 1,
+    nightFrames: 2,
+    nightFrameMs: 700,
     biomeArt: true,
   },
   // (the helicopter on its pad is a picture of its own, drawn over it while it's home: client/src/renderer.ts)
