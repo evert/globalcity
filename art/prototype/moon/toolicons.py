@@ -339,8 +339,8 @@ def wire():
 
 
 def query():
-    """The Earth toolbar's magnifying glass at 2x, on regolith."""
-    im = tool_icons.draw('query').resize((S, S), Image.NEAREST)
+    """The Earth toolbar's magnifying glass, on regolith."""
+    im = tool_icons.draw('query')
     out = Image.new('RGB', (S, S), KEY)
     out.paste(im, (0, 0), im)
     return out
@@ -367,8 +367,8 @@ if __name__ == '__main__':
     for i, name in enumerate(ORDER):
         if DEBUG: print(name)
         im = ICONS[name]()
-        if name == 'wire':
-            # (its wood isn't in the palette: finish() would refuse it)
+        if name in ('query', 'wire'):
+            # (their colours aren't all in the palette: finish() would refuse them)
             g = Image.new('RGBA', (S, S), REG + (255,))
             gp = g.load()
             for y in range(S):
@@ -376,7 +376,7 @@ if __name__ == '__main__':
                     c = im.getpixel((x, y))
                     if c == KEY_SHADE: gp[x, y] = (0x6f, 0x6f, 0x6f, 255)
                     elif c != KEY: gp[x, y] = c + (255,)
-                    elif rnd(x, y, 'icon-wire') % 37 == 0: gp[x, y] = SPECK + (255,)
+                    elif rnd(x, y, f'icon-{name}') % 37 == 0: gp[x, y] = SPECK + (255,)
             strip.paste(g, (i * S, 0))
         else:
             strip.paste(on_regolith(im, f'icon-{name}'), (i * S, 0))

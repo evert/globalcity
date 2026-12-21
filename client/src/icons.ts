@@ -16,10 +16,10 @@ const TILE_GRID: Partial<Record<ToolId, readonly (readonly number[])[]>> = {
   ],
 };
 
-/** Tools that build nothing have icons of their own: a strip of 16x16 pictures in this order (ICONS in
+/** Tools that build nothing have icons of their own: a strip of 32x32 pictures in this order (ICONS in
  *  art/icons/tool_icons.py), clear around the shapes. */
 const OWN_ICONS: readonly ToolId[] = ['query', 'bulldozer'];
-const OWN_ART = 16;
+const OWN_ART = 32;
 let ownSheet: HTMLImageElement | null = null;
 const ownImage = (): HTMLImageElement => (ownSheet ??= Object.assign(new Image(), { src: versioned('/assets/ui/tool-icons.png') }));
 
