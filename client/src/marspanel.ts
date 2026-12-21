@@ -163,6 +163,8 @@ export class MarsPanel {
   private readonly head: HTMLElement;
   private readonly count = el('span', 'vp-count');
   private readonly arrow = el('button', 'vp-fold', '▾') as HTMLButtonElement;
+  /** × : shut (Dec 21, the user: not always open, only when a rover is clicked or the dock's Rover) */
+  private readonly shut = el('button', 'vp-fold vp-close', '×') as HTMLButtonElement;
   private readonly body = el('div', 'vp-body');
   /** what it does now (Running line n, End of program) and its registers: under the program */
   private readonly stateBox = el('div', 'mr-statebox');
@@ -185,7 +187,8 @@ export class MarsPanel {
   private readonly sendBtn: HTMLButtonElement;
   private readonly stopBtn: HTMLButtonElement;
   private folded = false;
-  private closed = false;
+  /** shut till asked for: a rover clicked, the dock's Rover, its news (Dec 21, the user) */
+  private closed = true;
   private half = true;
   private globe = false;
   /** the program being written, the line picked (-1: none), as text */
@@ -270,7 +273,13 @@ export class MarsPanel {
     };
     this.prevBtn = step('prev', '‹', T.prev, -1);
     this.nextBtn = step('next', '›', T.next, 1);
-    this.head = el('div', 'vp-head side-head', this.prevBtn, this.titleEl, this.nextBtn, this.count, this.arrow);
+    this.shut.type = 'button';
+    this.shut.title = copy.moonStats.moonStats.close;
+    this.shut.addEventListener('click', (e) => {
+      e.stopPropagation(); // (not the head's: fold)
+      this.close();
+    });
+    this.head = el('div', 'vp-head side-head', this.prevBtn, this.titleEl, this.nextBtn, this.count, this.arrow, this.shut);
     this.head.addEventListener('click', () => {
       this.half = false;
       this.fold(!this.folded);
@@ -330,7 +339,9 @@ export class MarsPanel {
       this.headsUp();
     });
     state.on('world', () => {
-      this.closed = false; // (arriving opens it)
+      // (shut on leaving Mars; on arriving open only with my rover in orbit, its landing to pick)
+      if (this.state.here.world !== 'mars') this.closed = true;
+      else if (this.mine?.stage === 'orbit') this.closed = false;
       this.changed();
     });
     state.on('me', () => this.changed());
