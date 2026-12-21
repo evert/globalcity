@@ -1,8 +1,8 @@
 // The rover levels' own page (/rover, rover.ts): the yard kept in the browser, with no account and no server. The levels
 // solved with their bests and programs, the sandbox's map and the stored programs, in localStorage under one key;
 // solutions checked here as the server checks them (shared roveryard.ts solveInto), the stored programs changed by the
-// same rules (shared roversandbox.ts). No leaderboards. What is read back is checked: anything that isn't what it
-// should be is left out, the rest kept.
+// same rules (shared roversandbox.ts). No leaderboards here: a mayor's page (roveronline.ts) has the server's too. What
+// is read back is checked: anything that isn't what it should be is left out, the rest kept.
 import {
   MAX_PROGRAMS,
   MAX_TEXT,
@@ -17,9 +17,11 @@ import {
   type SandboxMap,
   type YardBest,
   type YardInfo,
+  type YardKey,
+  YARD_KEYS,
 } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
-import type { YardHost } from './roverhost.ts';
+import type { YardBoards, YardHost } from './roverhost.ts';
 
 /** where it is kept */
 export const LOCAL_KEY = 'globalcity.roverLevels';
@@ -30,7 +32,12 @@ export const LOCAL_DRAFTS_KEY = 'globalcity.roverLevels.drafts';
 export interface LocalKept {
   v: 1;
   solved: Record<number, YardBest>;
+  /** by level solved, the program behind each of its best scores (one not there: from before they were kept, or the
+   *  server's best: then the level's own program) */
+  runs?: Record<number, Partial<Record<YardKey, string>>>;
   sandbox?: SandboxMap;
+  /** a mayor's page changed the sandbox's map while the server couldn't hear (roveronline.ts) */
+  sandboxUnsent?: true;
   programs: RoverProgram[];
 }
 
@@ -62,8 +69,19 @@ export function readKept(raw: string | null): LocalKept {
         b = best(s);
       if (b && String(id) === k && levelById(id)) kept.solved[id] = b;
     }
+  if (o.runs && typeof o.runs === 'object' && !Array.isArray(o.runs))
+    for (const [k, r] of Object.entries(o.runs)) {
+      if (!Object.hasOwn(kept.solved, k) || !r || typeof r !== 'object') continue;
+      const run: Partial<Record<YardKey, string>> = {};
+      for (const key of YARD_KEYS) {
+        const t = (r as Record<string, unknown>)[key];
+        if (typeof t === 'string' && t.length <= MAX_TEXT) run[key] = t;
+      }
+      (kept.runs ??= {})[Number(k)] = run;
+    }
   const m = sandboxMap(o.sandbox);
   if (m) kept.sandbox = m;
+  if (m && o.sandboxUnsent === true) kept.sandboxUnsent = true;
   // (each as it would be saved: a name, a text that reads; the first of a name, MAX_PROGRAMS at most)
   if (Array.isArray(o.programs))
     for (const p of o.programs as unknown[]) {
@@ -82,12 +100,11 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
  *  events (YardHost's on) are the Emitter's. */
 export class LocalYard extends Emitter<{ yard: void; board: void; programs: void }> implements YardHost {
   readonly draftsKey = LOCAL_DRAFTS_KEY;
-  readonly boards = null;
-  private kept: LocalKept;
+  protected kept: LocalKept;
 
   constructor(
     private readonly store: Store | null,
-    private readonly now: () => number = Date.now,
+    protected readonly now: () => number = Date.now,
   ) {
     super();
     this.kept = readKept(this.read());
@@ -100,7 +117,10 @@ export class LocalYard extends Emitter<{ yard: void; board: void; programs: void
       return null;
     }
   }
-  private write(): void {
+  get boards(): YardBoards | null {
+    return null;
+  }
+  protected write(): void {
     try {
       this.store?.setItem(LOCAL_KEY, JSON.stringify(this.kept));
     } catch {
@@ -108,7 +128,7 @@ export class LocalYard extends Emitter<{ yard: void; board: void; programs: void
     }
   }
   /** `what` changed: heard a moment later, as an answer from the server would be. */
-  private changed(...what: ('yard' | 'programs')[]): void {
+  protected changed(...what: ('yard' | 'programs')[]): void {
     queueMicrotask(() => {
       for (const w of what) this.emit(w, undefined);
     });
@@ -128,12 +148,19 @@ export class LocalYard extends Emitter<{ yard: void; board: void; programs: void
   askYard(): void {
     this.changed('yard');
   }
-  solve(level: number, program: string): void {
+  /** True if it solves the level (and is kept). */
+  solve(level: number, program: string): boolean {
     const r = solveInto(this.kept.solved, level, program, this.now());
-    if (!r) return;
+    if (!r) return false;
+    // (the programs behind the best scores: one better than the best so far)
+    const was = this.kept.solved[level],
+      run = { ...this.kept.runs?.[level] };
+    for (const k of YARD_KEYS) if (!was || r.score[k] < was[k]) run[k] = r.program;
+    this.kept.runs = { ...this.kept.runs, [level]: run };
     this.kept.solved = r.solved;
     this.write();
     this.changed('yard');
+    return true;
   }
   keepSandbox(map: SandboxMap): void {
     const m = sandboxMap(map);
@@ -145,7 +172,7 @@ export class LocalYard extends Emitter<{ yard: void; board: void; programs: void
     this.changed('programs');
     return true;
   }
-  private programsAre(r: RoverProgram[] | string): void {
+  protected programsAre(r: RoverProgram[] | string): void {
     if (typeof r === 'string') return;
     this.kept.programs = r;
     this.write();

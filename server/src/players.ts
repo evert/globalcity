@@ -299,8 +299,11 @@ export interface StateFile {
  *  away: most are visitors who looked and left, and every hello without a key makes one. */
 export const PRUNE_VISITOR_DAYS = 3;
 /** Any other mayor without plots after this many (their city was abandoned or released long ago). Mayors with plots,
- *  monuments, the founders of monuments, science contributors and admin-named mayors are kept for good. */
+ *  monuments, the founders of monuments, science contributors, admin-named mayors and mayors on the rover yard's
+ *  leaderboards (a level solved: the rover levels' own page makes mayors without a city) are kept for good. */
 export const PRUNE_MAYOR_DAYS = 60;
+/** Has p solved a rover yard level (on its leaderboards)? */
+const onYardBoards = (p: PlayerRecord): boolean => !!p.roverYard && Object.keys(p.roverYard).length > 0;
 /** New mayors (a hello without a key) from one address: a few at once, then one every two minutes... */
 const NEW_MAYORS_ADDR_BURST = 5;
 const NEW_MAYORS_ADDR_PER_SEC = 1 / 120;
@@ -565,7 +568,7 @@ export class Players {
     let n = 0;
     for (const p of this.players.values()) if (trimInbox(p, now)) this.dirty = true; // (news too old to keep)
     for (const p of this.players.values()) {
-      if (p.chunks.length > 0 || p.monument || founders.has(p.id) || (p.science ?? 0) > 0 || p.namesLocked) continue;
+      if (p.chunks.length > 0 || p.monument || founders.has(p.id) || (p.science ?? 0) > 0 || p.namesLocked || onYardBoards(p)) continue;
       const visitor = !p.cityName && !p.leftPlots && !p.notice;
       if (now - p.lastSeen < (visitor ? PRUNE_VISITOR_DAYS : PRUNE_MAYOR_DAYS) * this.dayMs) continue;
       this.players.delete(p.id);

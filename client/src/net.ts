@@ -2,15 +2,11 @@
 import type { ClientMsg, ServerMsg, WorldId } from '@globalcity/shared';
 import { copy, decodeChunk, type ChunkFrame } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
+import { loadIdentity, saveIdentity, type Identity } from './identity.ts';
 import { perfEnd, perfNow } from './perf.ts';
 
-export interface Identity {
-  id?: string;
-  token?: string;
-  name?: string;
-}
+export { loadIdentity, saveIdentity, type Identity };
 
-const ID_KEY = 'globalcity.identity';
 const PING_MS = 20_000;
 
 export type NetEvents = {
@@ -22,37 +18,6 @@ export type NetEvents = {
   /** the world asked for can't be watched: we stay where we were */
   stayed: void;
 };
-
-/** This browser's mayor. */
-export function loadIdentity(): Identity {
-  // a link that opens the game as a given mayor (#mayor=<id>.<token>): kept like any other identity, and the token
-  // taken out of the address bar at once
-  const m = location.hash.match(/^#mayor=([\w-]+)\.([\w-]+)$/);
-  if (m) {
-    const id: Identity = { id: m[1], token: m[2] };
-    saveIdentity(id);
-    history.replaceState(null, '', location.pathname + location.search);
-    return id;
-  }
-  try {
-    const raw = localStorage.getItem(ID_KEY);
-    if (raw) {
-      const v = JSON.parse(raw);
-      if (v && typeof v === 'object') return v as Identity;
-    }
-  } catch {
-    /* ignore */
-  }
-  return {};
-}
-
-export function saveIdentity(id: Identity): void {
-  try {
-    localStorage.setItem(ID_KEY, JSON.stringify(id));
-  } catch {
-    /* ignore */
-  }
-}
 
 /** What the server sends of the map of the world it has us watch (chunks too, in binary): none of it says which. */
 const MAP_MSGS: ReadonlySet<ServerMsg['t']> = new Set<ServerMsg['t']>([

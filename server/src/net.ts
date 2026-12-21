@@ -96,6 +96,7 @@ import {
   venusGroundAt,
   CARGO_IDS,
   topLevel,
+  YARD_RATES,
   type ToastOpen,
 } from '@globalcity/shared';
 import { cityRates } from './history.ts';
@@ -152,15 +153,6 @@ const QUERY_PER_SEC = 0.5;
 /** Messages about Venus (a spot, a record, a landing) a socket may send: a few at once, then so many a second. */
 const VENUS_BURST = 20;
 const VENUS_PER_SEC = 5;
-/** solutions sent from the rover test yard: each is run on all of its level's tests */
-const YARD_BURST = 10;
-const YARD_PER_SEC = 0.5;
-/** questions about the yard's leaderboards: a page opening asks a few at once */
-const BOARD_BURST = 20;
-const BOARD_PER_SEC = 2;
-/** the yard sandbox's map kept, stored programs asked for, saved, renamed, deleted */
-const KEEP_BURST = 20;
-const KEEP_PER_SEC = 1;
 /** Points a city's history series are bucketed to (cityHistory), and the world's CO2 (emissions). */
 const CITY_HISTORY_POINTS = 500;
 const WORLD_CO2_POINTS = 240;
@@ -177,6 +169,21 @@ function clientAddr(req: http.IncomingMessage): string {
   return local && typeof cf === 'string' && cf ? cf.slice(0, 64) : peer;
 }
 
+const YARD_MSGS = [
+  'roverYard',
+  'roverSolve',
+  'roverBoard',
+  'roverRanks',
+  'roverSandbox',
+  'roverPrograms',
+  'roverProgramSave',
+  'roverProgramRename',
+  'roverProgramDelete',
+] as const;
+/** The rover test yard's messages (roveryard.ts): all the rover levels' own page may send but ping. */
+type YardMsg = Extract<ClientMsg, { t: (typeof YARD_MSGS)[number] }>;
+const isYardMsg = (m: ClientMsg): m is YardMsg => (YARD_MSGS as readonly string[]).includes(m.t);
+
 interface Client {
   ws: WebSocket;
   /** the browser's User-Agent header from the WebSocket handshake (kept with the mayor, players.noteUserAgent) */
@@ -189,12 +196,14 @@ interface Client {
   queryTimer: NodeJS.Timeout | null;
   /** questions about Venus (VENUS_BURST) */
   venusAsks: TokenBucket;
-  /** rover test yard solutions (YARD_BURST) */
+  /** rover test yard solutions (YARD_RATES) */
   yardTries: TokenBucket;
-  /** rover test yard leaderboards asked for (BOARD_BURST) */
+  /** rover test yard leaderboards asked for (YARD_RATES) */
   boardAsks: TokenBucket;
-  /** the sandbox's map and stored programs (KEEP_BURST) */
+  /** the sandbox's map and stored programs (YARD_RATES) */
   yardKeeps: TokenBucket;
+  /** the rover levels' own page (a yard hello): in yardPages, not clients, so none of the game's news reaches it */
+  yardPage?: true;
   /** its mayor; null: an onlooker, who can only look (a hello to another world without a mayor's id and token) */
   player: PlayerRecord | null;
   /** the world it watches: whose map (tiles, claims, presence, ...) it gets; null until its hello */
@@ -236,9 +245,9 @@ function newClient(ws: WebSocket, userAgent: string, addr = ''): Client {
     queryWaiting: new Map(),
     queryTimer: null,
     venusAsks: new TokenBucket(VENUS_BURST, VENUS_PER_SEC),
-    yardTries: new TokenBucket(YARD_BURST, YARD_PER_SEC),
-    boardAsks: new TokenBucket(BOARD_BURST, BOARD_PER_SEC),
-    yardKeeps: new TokenBucket(KEEP_BURST, KEEP_PER_SEC),
+    yardTries: new TokenBucket(YARD_RATES.solve.burst, YARD_RATES.solve.perSec),
+    boardAsks: new TokenBucket(YARD_RATES.board.burst, YARD_RATES.board.perSec),
+    yardKeeps: new TokenBucket(YARD_RATES.keep.burst, YARD_RATES.keep.perSec),
     player: null,
     world: null,
     subs: new Set(),
@@ -315,6 +324,8 @@ const DISASTER_TRIGGER = process.env.DISASTER_TRIGGER === '1';
 
 export class Net {
   private readonly clients = new Set<Client>();
+  /** the rover levels' own pages (/rover) of mayors, from their yard hello: the yard's messages only */
+  private readonly yardPages = new Set<Client>();
   private httpServer: http.Server | null = null;
   private presenceTimer: NodeJS.Timeout | null = null;
   /** version, announcements, grants, settings */
@@ -453,11 +464,12 @@ export class Net {
     this.santaJson = '[]';
     this.shippingVersion = -1;
     this.scienceTicks = 0;
-    for (const c of this.clients) {
+    for (const c of [...this.clients, ...this.yardPages]) {
       c.player = null; // its close event must not touch the new players
       c.ws.close(4000, 'devReset');
     }
     this.clients.clear();
+    this.yardPages.clear();
   }
 
   close(): void {
@@ -465,7 +477,7 @@ export class Net {
       clearInterval(this.presenceTimer);
       this.presenceTimer = null;
     }
-    for (const c of this.clients) c.ws.close(1001, 'server shutting down');
+    for (const c of [...this.clients, ...this.yardPages]) c.ws.close(1001, 'server shutting down');
     this.httpServer?.close();
   }
 
@@ -609,6 +621,11 @@ export class Net {
   /** The sockets (tabs, devices) of mayor `id`. */
   private *socketsOf(id: string): Generator<Client> {
     for (const c of this.clients) if (c.player?.id === id) yield c;
+  }
+  /** ...and their rover levels' own pages: all of theirs that show the rover yard. */
+  private *yardSocketsOf(id: string): Generator<Client> {
+    yield* this.socketsOf(id);
+    for (const c of this.yardPages) if (c.player?.id === id) yield c;
   }
   private sendEach(msg: ServerMsg, to: (c: Client) => boolean): void {
     const s = JSON.stringify(msg);
@@ -851,8 +868,9 @@ export class Net {
         this.players.dirty = true;
       }
       this.clients.delete(client);
+      this.yardPages.delete(client);
       // its mayor may have gone offline
-      if (client.player) this.pushLeaderboard();
+      if (client.player && !client.yardPage) this.pushLeaderboard();
     });
     ws.on('error', () => {
       /* close follows */
@@ -1150,9 +1168,11 @@ export class Net {
 
   onMessage(client: Client, msg: ClientMsg): void {
     if (msg.t === 'hello') {
-      this.onHello(client, msg);
+      if (msg.yard) this.onYardHello(client, msg);
+      else this.onHello(client, msg);
       return;
     }
+    if (client.yardPage) return this.onYardPage(client, msg);
     const map = this.mapOf(client);
     if (!map) return; // ignore everything before hello
     const p = client.player;
@@ -1225,21 +1245,15 @@ export class Net {
         if (this.venus) this.onVenusMessage(client, p, this.venus, msg);
         break;
       case 'roverYard':
-        this.send(client, { t: 'roverYard', yard: yardOf(p) });
-        break;
       case 'roverSolve':
-        this.onYardSolve(client, p, msg.level, msg.program);
-        break;
       case 'roverBoard':
       case 'roverRanks':
-        this.onYardBoard(client, p, msg);
-        break;
       case 'roverSandbox':
       case 'roverPrograms':
       case 'roverProgramSave':
       case 'roverProgramRename':
       case 'roverProgramDelete':
-        this.onYardKeep(client, p, msg);
+        this.onYardMessage(client, p, msg);
         break;
       case 'marsRover':
       case 'roverLand':
@@ -1499,6 +1513,38 @@ export class Net {
     const ann = this.admin.active();
     if (ann) this.sendAnnouncement(client, ann);
     if (p) log(`${p.name} (${p.id.slice(0, 8)}) connected, on the ${map.id}; online=${this.onlineCount()}`);
+  }
+
+  /** The rover levels' own page (/rover) says hello: its mayor, or a new one as for a first visit to the game (no
+   *  city: the game's own page has them find a plot), for the rover yard alone. Kept apart from the game's sockets
+   *  (yardPages): no map, no world, none of the game's news; its yard, and whether its solutions count. */
+  private onYardHello(client: Client, msg: Extract<ClientMsg, { t: 'hello' }>): void {
+    if (client.player || client.world) return;
+    let p = this.players.resume(msg.id, msg.token);
+    if (!p) {
+      if (!this.players.allowNew(client.addr)) {
+        client.ws.close(1013, copy.replies.hello.tooManyNewMayors);
+        return;
+      }
+      p = this.players.create();
+    }
+    client.player = p;
+    client.yardPage = true;
+    client.clientVersion = msg.v ?? '';
+    this.clients.delete(client);
+    this.yardPages.add(client);
+    this.players.noteUserAgent(p, client.userAgent);
+    const { id, token, name, cityName } = p;
+    this.send(client, { t: 'yardHello', player: { id, token, name, cityName }, yard: yardOf(p), solve: this.yardSolves(p) });
+    log(`${p.name} (${p.id.slice(0, 8)}) opened the rover levels`);
+  }
+  /** A message from the rover levels' own page: ping and the rover yard's only. */
+  private onYardPage(client: Client, msg: ClientMsg): void {
+    const p = client.player;
+    if (!p) return;
+    this.players.touch(p);
+    if (msg.t === 'ping') this.send(client, { t: 'pong' });
+    else if (isYardMsg(msg)) this.onYardMessage(client, p, msg);
   }
 
   /** Watch another world from now on, as hello does with the world it names, on the same connection. */
@@ -2027,14 +2073,26 @@ export class Net {
     if (why) this.toast(client, why, 'error');
   }
 
-  /** A rover test yard solution from p's page: it counts once it runs through every test here, for a city with a yard
-   *  (roveryard.ts); then all of p's pages hear. One that doesn't count is told so. */
+  /** The rover test yard's messages, from the game's page or the rover levels' own. */
+  private onYardMessage(client: Client, p: PlayerRecord, msg: YardMsg): void {
+    if (msg.t === 'roverYard') this.send(client, { t: 'roverYard', yard: yardOf(p) });
+    else if (msg.t === 'roverSolve') this.onYardSolve(client, p, msg.level, msg.program);
+    else if (msg.t === 'roverBoard' || msg.t === 'roverRanks') this.onYardBoard(client, p, msg);
+    else this.onYardKeep(client, p, msg);
+  }
+  /** Do p's solutions count? A mayor with a city needs the city's yard; one without a city (the rover levels' own
+   *  page) needs none. */
+  private yardSolves(p: PlayerRecord): boolean {
+    return p.chunks.length === 0 || countCustom(this.earth.world, p, 'roveryard') > 0;
+  }
+  /** A rover test yard solution from p's page: it counts once it runs through every test here, from a mayor whose
+   *  solutions count (yardSolves; roveryard.ts); then all of p's pages hear. One that doesn't count is told so. */
   private onYardSolve(client: Client, p: PlayerRecord, level: number, program: string): void {
     if (client.yardTries.take() > 0) return;
     const top = topLevel(p.roverYard);
-    if (countCustom(this.earth.world, p, 'roveryard') < 1 || !solveLevel(p, level, program)) return this.toast(client, copy.roverYard.notSolved, 'error');
+    if (p.monument || !this.yardSolves(p) || !solveLevel(p, level, program)) return this.toast(client, copy.roverYard.notSolved, 'error');
     this.players.dirty = true;
-    for (const c of this.socketsOf(p.id)) this.send(c, { t: 'roverYard', yard: yardOf(p) });
+    for (const c of this.yardSocketsOf(p.id)) this.send(c, { t: 'roverYard', yard: yardOf(p) });
     // (a new highest level: everyone sees it on the yard's roof)
     if (topLevel(p.roverYard) !== top && p.chunks.length > 0) this.toWatchers('earth', { t: 'claims', claims: this.players.claimInfosOf(p) });
   }
@@ -2063,7 +2121,7 @@ export class Net {
     const why = changePrograms(p, msg);
     if (why) return this.toast(client, copy.roverYard.programs.why[why], 'error');
     this.players.dirty = true;
-    for (const c of this.socketsOf(p.id)) this.send(c, { t: 'roverPrograms', programs: programsOf(p) });
+    for (const c of this.yardSocketsOf(p.id)) this.send(c, { t: 'roverPrograms', programs: programsOf(p) });
   }
 
   /** Build on the watched world, by its rules: the city on the Earth, its base on the Moon, nothing elsewhere. */
@@ -2339,6 +2397,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       if (typeof m.name === 'string') out.name = m.name;
       if (typeof m.v === 'string') out.v = m.v.slice(0, 64);
       if (isWorldId(m.world)) out.world = m.world;
+      if (m.yard === true) out.yard = true;
       const e = m.earth as { id?: unknown; token?: unknown } | null | undefined;
       if (e && typeof e === 'object' && typeof e.id === 'string' && typeof e.token === 'string') out.earth = { id: e.id, token: e.token };
       return out;
