@@ -206,8 +206,8 @@ export function drawMarsSites(g: CanvasRenderingContext2D, v: RoverView, close: 
       px(g, v, x, s.y, ax, ay - 1, 2, 2, u, s.color);
       px(g, v, x, s.y, ax + 1, ay, 1, 1, u, dark);
     }
-    // the flag, tall, by the north-east stake (the north-west corner has the base site goal's own when it is done)
-    const fx = x1 - 5;
+    // the flag, tall, in the middle of the north side: between two tiles, off the holes drilled in their middles
+    const fx = 8 * s.w;
     px(g, v, x, s.y, fx + 1, 16, 4, 1, u, SHADOW);
     px(g, v, x, s.y, fx, -2, 1, 18, u, WHITE);
     px(g, v, x, s.y, fx + 1, -2, 7, 2, u, s.color);
@@ -371,7 +371,8 @@ function goals(g: CanvasRenderingContext2D, v: RoverView, mine: MarsMine, u: num
             if (under) hole(g, v, gx + dx, goal.y + dy, u);
           } else if (!done) peg(g, v, gx + dx, goal.y + dy, 7, 6, u, YELLOW, YELLOW_DARK, pass);
         }
-      if (done) flag(g, v, gx, goal.y, 1, u, 'done', pass);
+      // (done: a green flag, but the base site's holes say so, and its claim's flag stands there)
+      if (done && goal.kind !== 'site') flag(g, v, gx, goal.y, 1, u, 'done', pass);
     }
   }
 }
