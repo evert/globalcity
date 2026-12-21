@@ -39,6 +39,7 @@ export const market = {
   arrivesIn: (time: string) => `Arrives in ${time}`,
   train: 'Freight train',
   ship: 'Container ship',
+  passengerTrain: 'Passenger train',
   carrying: (amount: string, good: string) => `Carrying ${amount} of ${good.toLowerCase()}`,
   // toasts
   bought: (amount: string, good: string, city: string) => `Bought ${amount} of ${good.toLowerCase()} from ${city}.`,

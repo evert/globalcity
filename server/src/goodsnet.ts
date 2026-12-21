@@ -12,6 +12,8 @@ import {
   TRAIN_CARS,
   TRANSFER_MS,
   lineLength,
+  reversedLine,
+  standingLine,
   type Dock,
   type PortInfo,
   type SeaRoute,
@@ -97,14 +99,7 @@ function seaLeg(pts: number[], a: PortInfo, b: PortInfo): WayLeg {
 /** A rail leg. At a terminal the train stands in the middle of its track: the line starts, or ends, half a train past
  *  it (the stations' x are the tile right of the middle). */
 function railLeg(line: number[], a: Station, b: Station): WayLeg {
-  const pts = [...line],
-    n = pts.length;
-  const train = (TRAIN_CARS - 1) * CAR_GAP;
-  const out = Math.sign(pts[2] - pts[0]),
-    into = Math.sign(pts[n - 2] - pts[n - 4]);
-  const from = a.terminal && out ? train : 0;
-  if (from) pts[0] = a.x - (out * train) / 2;
-  if (b.terminal && into) pts[n - 2] = b.x + (into * train) / 2;
+  const { pts, from } = standingLine(line, a.terminal ? a.x : null, b.terminal ? b.x : null, (TRAIN_CARS - 1) * CAR_GAP);
   const still = { vx: 0, vy: 0 };
   return {
     mode: 'rail',
@@ -150,7 +145,7 @@ export function waysFrom(net: NetWorld, from: string): Way[] {
     const a = nodes[n];
     if (a.kind === 'o')
       return (sea.get(a.port) ?? []).map(({ to, r, back }) => {
-        const pts = back ? reversed(r.pts) : r.pts;
+        const pts = back ? reversedLine(r.pts) : r.pts;
         const leg = seaLeg(pts, ports[a.port], ports[to]);
         return { to: inOf[to], ms: leg.ms, leg };
       });
@@ -226,7 +221,11 @@ function nearTrack(net: NetWorld, p: PortInfo): { x: number; y: number; track: n
 
 /** The shortest way along the track from `a` to each of `to`, as lines through the tiles' middles that cut the corners
  *  as the track's curves do. */
-function trackLines(net: NetWorld, a: { x: number; y: number }, to: readonly { x: number; y: number }[]): (number[] | null)[] {
+export function trackLines(
+  net: Pick<NetWorld, 'W' | 'H' | 'track'>,
+  a: { x: number; y: number },
+  to: readonly { x: number; y: number }[],
+): (number[] | null)[] {
   const at = (x: number, y: number): number => y * net.W + x;
   const start = at(a.x, a.y);
   const came = new Map<number, number>([[start, -1]]);
@@ -281,9 +280,3 @@ export function railLine(tiles: readonly (readonly number[])[]): number[] {
   }
   return out;
 }
-
-const reversed = (pts: readonly number[]): number[] => {
-  const out: number[] = [];
-  for (let i = pts.length - 2; i >= 0; i -= 2) out.push(pts[i], pts[i + 1]);
-  return out;
-};

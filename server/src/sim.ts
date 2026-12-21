@@ -653,6 +653,8 @@ export class Sim {
   private readonly railQueue = new Int32Array(RAIL_FILL_CAP + 4);
   /** rail tile index -> network id */
   private railComp = new Map<number, number>();
+  /** goes up as the track's connected pieces are worked out anew */
+  trackVersion = 0;
   /** network id -> ids of cities with a zone tile 4-adjacent to the network */
   private compCities: Set<string>[] = [];
   /** city id -> networks it is on */
@@ -1268,6 +1270,7 @@ export class Sim {
     this.railComputedAt = this.tickCount;
     w.railDirty = false;
     this.railVersion = this.players.claimsVersion;
+    this.trackVersion++;
     this.railComp = new Map();
     this.compCities = [];
     this.cityComps = new Map();

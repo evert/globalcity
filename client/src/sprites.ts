@@ -35,9 +35,12 @@ export interface Sprite {
   /** airplane: home (airport centre) / ship: home (seaport) */
   hx: number;
   hy: number;
-  /** tile the sprite is moving towards (trains / ship) */
+  /** tile the sprite is moving towards (ship), or is on (trains) */
   tx: number;
   ty: number;
+  /** trains: the way out of the tile (dx, dy: the way in) */
+  ex?: number;
+  ey?: number;
 }
 
 /** Tile-unit speeds and shape of the air loop. */
@@ -54,9 +57,9 @@ export function dirFrame(vx: number, vy: number): number {
   const a = Math.atan2(vx, -vy); // 0 = north, +90deg = east (screen y points down)
   return ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
 }
-/** Train frames: 0 vertical, 1 horizontal, 2 NE/SW diagonal, 3 NW/SE diagonal (4 is empty in the sheet). */
-export function trainFrame(dx: number, _dy: number): number {
-  return dx === 0 ? 0 : 1;
+/** Train frames: 0 vertical, 1 horizontal, 2 NW/SE diagonal, 3 NE/SW diagonal (4 is empty in the sheet). */
+export function trainFrame(dx: number, dy: number): number {
+  return dx === 0 ? 0 : dy === 0 ? 1 : dx > 0 === dy > 0 ? 2 : 3;
 }
 
 export const SHIP_DIRS: [number, number][] = [
@@ -222,7 +225,7 @@ export class SpriteEngine {
       const [x, y] = this.pick(s.rails);
       const dirs = RAIL_DIRS.filter(([dx, dy]) => this.railAt(x + dx, y + dy));
       const [dx, dy] = dirs.length ? dirs[Math.floor(this.rand() * dirs.length)] : [1, 0];
-      this.sprites.push({
+      const train: Sprite = {
         kind: 'train',
         x: x + 0.5,
         y: y + 0.5,
@@ -230,13 +233,15 @@ export class SpriteEngine {
         alpha: 1,
         dx,
         dy,
-        t: 0,
+        t: 0.5, // (from the tile's middle)
         age: 0,
         hx: x,
         hy: y,
-        tx: x + dx,
-        ty: y + dy,
-      });
+        tx: x,
+        ty: y,
+      };
+      this.leaveBy(train);
+      this.sprites.push(train);
     }
     // (Ships sail between mayors' seaports, see flights.ts ShipLayer; no local harbour ship.)
     // airport: one helicopter hovering around the viewport centre. (Planes only fly between two
@@ -294,37 +299,39 @@ export class SpriteEngine {
     this.sprites = keep;
   }
 
-  /** Follow the rail at TRAIN_SPEED, continuing straight when possible, turning at junctions, reversing only at dead ends. */
+  /** Follow the rail at TRAIN_SPEED, continuing straight when possible, turning at junctions, reversing only at dead
+   *  ends. It goes from the middle of the edge it came in by to that of the edge it leaves by: straight along a
+   *  staircase of corners, as the track is drawn there (shared raildiagonal.ts). */
   private stepTrain(p: Sprite, dt: number): boolean {
     let left = dt * TRAIN_SPEED;
-    while (left > 0) {
-      const need = 1 - p.t;
+    for (;;) {
+      const back = p.ex === -p.dx && p.ey === -p.dy; // to the middle and out again
+      const len = back ? 1 : Math.hypot(p.dx + p.ex!, p.dy + p.ey!) / 2;
+      const need = (1 - p.t) * len;
       if (left < need) {
-        p.t += left;
-        left = 0;
-      } else {
-        left -= need;
-        p.t = 0;
-        const x = p.tx,
-          y = p.ty;
-        if (!this.railAt(x, y)) return false;
-        const ahead = RAIL_DIRS.filter(([dx, dy]) => !(dx === -p.dx && dy === -p.dy) && this.railAt(x + dx, y + dy));
-        let d: [number, number] | undefined;
-        if (ahead.length) {
-          const straight = ahead.find(([dx, dy]) => dx === p.dx && dy === p.dy);
-          d = straight && this.rand() < 0.7 ? straight : ahead[Math.floor(this.rand() * ahead.length)];
-        } else if (this.railAt(x - p.dx, y - p.dy)) d = [-p.dx, -p.dy];
-        else return false; // isolated tile
-        p.dx = d[0];
-        p.dy = d[1];
-        p.tx = x + d[0];
-        p.ty = y + d[1];
-        p.frame = trainFrame(p.dx, p.dy);
+        p.t += left / len;
+        const k = back ? 0.5 - Math.abs(p.t - 0.5) : p.t;
+        const [mx, my] = back ? [p.dx, p.dy] : [(p.dx + p.ex!) / 2, (p.dy + p.ey!) / 2];
+        p.x = p.tx + 0.5 - p.dx / 2 + mx * k;
+        p.y = p.ty + 0.5 - p.dy / 2 + my * k;
+        p.frame = trainFrame(mx, my);
+        return true;
       }
+      left -= need;
+      p.t = 0;
+      [p.dx, p.dy] = [p.ex!, p.ey!];
+      p.tx += p.dx;
+      p.ty += p.dy;
+      if (!this.railAt(p.tx, p.ty) || !this.leaveBy(p)) return false;
     }
-    p.x = p.tx + 0.5 - p.dx * (1 - p.t);
-    p.y = p.ty + 0.5 - p.dy * (1 - p.t);
-    return true;
+  }
+  /** Pick the way out of the tile a train has come into; false: there is none. */
+  private leaveBy(p: Sprite): boolean {
+    const ahead = RAIL_DIRS.filter(([dx, dy]) => !(dx === -p.dx && dy === -p.dy) && this.railAt(p.tx + dx, p.ty + dy));
+    const straight = ahead.find(([dx, dy]) => dx === p.dx && dy === p.dy);
+    const d = !ahead.length ? null : straight && this.rand() < 0.7 ? straight : ahead[Math.floor(this.rand() * ahead.length)];
+    [p.ex, p.ey] = d ?? [-p.dx, -p.dy];
+    return !!d || this.railAt(p.tx - p.dx, p.ty - p.dy);
   }
 
   /** Random walk over water near the seaport, preferring to continue straight; drifts back when it strays. */
