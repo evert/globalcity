@@ -112,6 +112,8 @@ export const marsRover = {
     // the tile picked to land on, its heights still loading (refused: cant.notThere)
     checking: 'Checking…',
     goals: 'Goals',
+    // a goal's card (its flag or drill area clicked on the map): done
+    goalDone: 'Done',
     // what does each goal, under its name, by the icon of its instruction
     goalHow: {
       ice: 'Drill · shallowest of 3×3',

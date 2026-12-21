@@ -35,6 +35,7 @@ import {
   type Line,
   type LandingWhy,
   type MarsGoal,
+  type MarsGoalKind,
   type MyMarsRover,
   type Op,
   type Program,
@@ -662,7 +663,6 @@ export class MarsPanel {
 
   private renderGoals(): void {
     const m = this.mine!;
-    const how = T.goalHow;
     this.goalsBox.replaceChildren(
       // (in the goals' order, the base site first: rovers landed before it was keep theirs as saved)
       ...[...m.goals]
@@ -670,12 +670,7 @@ export class MarsPanel {
         .map((g) => {
           const done = m.done[g.kind] !== undefined;
           const b = button(`mr-goal${done ? ' done' : ''}`, '', () => this.look(g), g.kind === 'air');
-          const what =
-            g.kind === 'site'
-              ? how.site(done ? g.w * g.h : bits(m.progress.site), g.w * g.h)
-              : g.kind === 'air'
-                ? how.air(done ? AIR_SAMPLES : m.progress.air.length, AIR_SAMPLES)
-                : how[g.kind];
+          const what = this.goalWhat(g);
           b.append(
             el('span', 'vp-box', done ? '✓' : ''),
             opIcon(GOAL_OP[g.kind]),
@@ -684,6 +679,32 @@ export class MarsPanel {
           );
           return b;
         }),
+    );
+  }
+  /** What goal g asks, and how far it has got (the panel's list, its card). */
+  private goalWhat(g: MarsGoal): string {
+    const m = this.mine!,
+      how = T.goalHow,
+      done = m.done[g.kind] !== undefined;
+    return g.kind === 'site'
+      ? how.site(done ? g.w * g.h : bits(m.progress.site), g.w * g.h)
+      : g.kind === 'air'
+        ? how.air(done ? AIR_SAMPLES : m.progress.air.length, AIR_SAMPLES)
+        : how[g.kind];
+  }
+  /** One of my rover's goals clicked on the map (its flag, drill area or the photo's hill): its card. */
+  showGoal(kind: MarsGoalKind, cssX: number, cssY: number): void {
+    const g = this.mine?.goals.find((q) => q.kind === kind);
+    if (!g) return;
+    const done = this.mine!.done[kind] !== undefined;
+    this.onCard(
+      {
+        title: marsGoalName(g),
+        color: this.state.me?.color ?? '#ffffff',
+        rows: [{ text: this.goalWhat(g) }, ...(done ? [{ text: T.goalDone }] : []), { text: T.tile(g.x, g.y), muted: true }],
+      },
+      cssX,
+      cssY,
     );
   }
   private look(g: MarsGoal): void {

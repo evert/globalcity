@@ -345,8 +345,13 @@ function goals(g: CanvasRenderingContext2D, v: RoverView, mine: MarsMine, u: num
     // (the photo's hill a few tiles off, in view on its own)
     if (goal.hill && !done) {
       const hx = near(goal.hill.x, v);
-      if (inView(hx, goal.hill.y, v, 2)) board(g, v, hx, goal.hill.y, u, pass);
+      if (inView(hx, goal.hill.y, v, 2)) {
+        board(g, v, hx, goal.hill.y, u, pass);
+        if (under) v.hits?.around('marsGoal', goal.kind, v.dx(hx + 0.5), v.dy(goal.hill.y + 0.4), 7 * u);
+      }
     }
+    // (clicked: its card. Under, as rovers are drawn after: one standing on it is what a click finds)
+    if (under && inView(gx, goal.y, v, goal.w + 1)) v.hits?.add('marsGoal', goal.kind, v.dx(gx), v.dy(goal.y), v.dx(gx + goal.w), v.dy(goal.y + goal.h));
     // (the photo's and the rim's: the way the rover must face from its place, straight, SIGHT_TILES long)
     if (under && goal.facing !== undefined && !done && inView(gx, goal.y, v, SIGHT_TILES + 2))
       sight(g, v, gx, goal.y, gx + DX[goal.facing] * SIGHT_TILES, goal.y + DY[goal.facing] * SIGHT_TILES, u);

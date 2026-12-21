@@ -2,7 +2,7 @@
 // craft on its way down) rather than the tile under it. Whatever draws such a thing adds its box here as it draws it,
 // each frame (the renderer empties the list as a frame starts), so a click finds what is on the screen just then,
 // topmost first. Nothing is made per frame: the boxes go in arrays kept from frame to frame.
-import type { Flight, Voyage } from '@globalcity/shared';
+import type { Flight, MarsGoalKind, Voyage } from '@globalcity/shared';
 
 /** What each kind of hit carries: what its card is opened from. */
 export interface HitRefs {
@@ -16,6 +16,8 @@ export interface HitRefs {
   marsRover: string;
   /** a city's claimed base site on Mars (marsmap.ts drawMarsSites): its mayor's id */
   marsSite: string;
+  /** one of my rover's goals on Mars, its flag, drill area or the photo's hill (marsmap.ts goals) */
+  marsGoal: MarsGoalKind;
   /** something whose card is a tile's: the click goes to that tile (the hit's tx, ty), as if it landed there */
   tile: null;
 }
