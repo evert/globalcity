@@ -93,6 +93,7 @@ import {
 import { CHUNK, HELIPORTS_MAX } from './constants.ts';
 import { discoveryFor, discoveryUnlock } from './discover.ts';
 import { crateOfKind, moduleOfKind, MOONBASE_MILESTONE } from './lunar.ts';
+import { MARSBASE_MILESTONE } from './marsmilestone.ts';
 import { DEPOTS_MAX } from './depot.ts';
 import { chunkOf, inWorld } from './geo.ts';
 import { roadPiece, trafficTile } from './animation.ts';
@@ -530,6 +531,11 @@ export function applyBuildRules(
     if (!p.unlocked().includes(MOONBASE_MILESTONE.id)) return fail(copy.buildRules.applyBuildRules.moonRockMuseumUnlocksWhen);
     if (p.countCustom('moonrockmuseum') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasMoon);
   }
+  // Mars mission control: unlocked by the Mars base milestone (marsmilestone.ts); one per city.
+  if (toolId === 'missioncontrol' && !opts.ignoreMilestones) {
+    if (!p.unlocked().includes(MARSBASE_MILESTONE.id)) return fail(copy.buildRules.applyBuildRules.missionControlUnlocksWhen);
+    if (p.countCustom('missioncontrol') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasMissionControl);
+  }
 
   // The fire helicopters' base: a city has it from its fourth Venus lander (venus.ts); before that, no word of it.
   if (toolId === 'helibase' && !opts.ignoreMilestones) {
@@ -624,6 +630,7 @@ export function applyBuildRules(
       return placeCustom(world, p, tool.custom!, tool.cost, x0, y0);
     case 'christmastree':
     case 'moonrockmuseum':
+    case 'missioncontrol':
     case 'helibase':
     case 'groundstation':
     case 'roveryard':

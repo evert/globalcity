@@ -189,6 +189,8 @@ interface MarsRec extends CoreRec {
   /** crews on their way home; the last crew rocket's flight (ms: the way home takes as long) */
   home: { n: number; at: number }[];
   trip: number;
+  /** it could first take a crew: its city has the Mars base milestone (marsmilestone.ts), told once */
+  ready?: true;
 }
 interface SaveFile {
   v: 2;
@@ -225,6 +227,8 @@ export interface MarsBaseHooks {
   adopt(id: string, t: number): { x: number; y: number; dir: Dir; P: number; wear: number; tracks: number[] } | null;
   /** mayor `id`'s labs on Mars did this much science */
   science(id: string, amount: number): void;
+  /** mayor `id`'s base can take a crew for the first time: the Mars base milestone */
+  milestone(id: string): void;
 }
 
 export class MarsBases extends BaseCore<MarsRec> {
@@ -247,6 +251,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     site: () => null,
     adopt: () => null,
     science: () => {},
+    milestone: () => {},
   };
   /** every tile cleared, and by whom (key: tileKey): everyone's ground, clear now (the heights' `cleared`, read by
    *  groundAt) */
@@ -527,6 +532,16 @@ export class MarsBases extends BaseCore<MarsRec> {
     const b = this.baseOf(p.id);
     if (!b || b.cx === null) return C.crewFuel;
     if (!Number.isInteger(n) || n < 1 || n > LANDER_SEATS) return C.seats;
+    const why = this.crewReady(b, n, now);
+    if (why) return why;
+    if (Object.keys(b.cargo).length >= CARGO_FLYING_MAX) return C.tooMany;
+    return null;
+  }
+  /** Why base b can't take `n` more crew now, or null: its tanks hold the fuel to fly everyone home (on Mars, on the
+   *  way, aboard), and its powered habitats have room for them all. (With n = 1, the Mars base milestone.) */
+  private crewReady(b: MarsRec, n: number, now: number): string | null {
+    const C = copy.marsBase.cant;
+    if (b.cx === null) return C.crewFuel;
     const { here, coming } = this.crewOf(b);
     const all = here + coming + n;
     if (this.fuelFor(b) < all) return C.crewFuel;
@@ -535,8 +550,15 @@ export class MarsBases extends BaseCore<MarsRec> {
     const room = lifeFlows({ ...lb, crew: Math.max(1, b.crew) }, b.stocks, 1).room;
     if (!room) return C.habitat;
     if (all > room) return C.room(room);
-    if (Object.keys(b.cargo).length >= CARGO_FLYING_MAX) return C.tooMany;
     return null;
+  }
+  /** The first time base b can take a crew: its city's Mars base milestone, for good. */
+  private checkMilestone(b: MarsRec, now: number): void {
+    if (b.ready || !b.ownerId || this.crewReady(b, 1, now)) return;
+    b.ready = true;
+    this.dirty = true;
+    log(`Mars base ${b.cityName}: ready for a crew (the Mars base milestone)`);
+    this.marsHooks.milestone(b.ownerId);
   }
   /** Rocket `fid` of mayor `id` is gone before it landed (it failed on its climb). */
   cargoGone(id: string, fid: string): void {
@@ -690,6 +712,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       const was = b.lifeAt;
       this.live(b, now);
       this.evac(b, now);
+      this.checkMilestone(b, now);
       if (b.lifeAt !== was) this.dirty = true;
       // (crews home on Earth)
       while (b.home.length && b.home[0].at <= now) {

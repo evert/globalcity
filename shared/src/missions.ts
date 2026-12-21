@@ -18,6 +18,7 @@
 import type { VenusDropInfo } from './venusdrop.ts';
 import { copy } from './copy/index.ts';
 import { ENTRY_H, FLIGHT_MS, LAUNCH_COST } from './lunar.ts';
+import { MARSBASE_MILESTONE, type MissionMilestone } from './marsmilestone.ts';
 import { hasTech, techById, techUnlocks, type TechDef } from './science.ts';
 import { AU_KM, heliocentric } from './sky.ts';
 
@@ -47,6 +48,8 @@ export interface MissionDef {
   does: string;
   /** the mission its city must have done first (null: the first) */
   needs: MissionKind | null;
+  /** the milestone its city must have first (shown locked by its name till then: missionLock) */
+  lockedBy?: MissionMilestone;
   /** the world's research it needs besides spaceflight (science.ts TECHS id; null: none) */
   tech: string | null;
   /** science it adds to the world's research when it succeeds (in orbit for the probe and satellites, splashdown for
@@ -220,7 +223,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 0,
     stormLoss: 0,
   },
-  // (shown locked till the base's tanks hold a crew's fuel home; the crew stage itself is still to come)
+  // (locked till the Mars base milestone: the base's tanks hold a crew's fuel home and a powered habitat has room)
   marscrew: {
     kind: 'marscrew',
     name: copy.missions.missions.marscrew.name,
@@ -228,6 +231,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     where: copy.missions.missions.marscrew.where,
     does: copy.missions.missions.marscrew.does,
     needs: 'marscargo',
+    lockedBy: MARSBASE_MILESTONE,
     tech: null,
     science: 0,
     price: 8_000_000,
@@ -392,11 +396,13 @@ export const missionLower = (k: MissionKind): string =>
     .replace(/\bmoon\b/, 'Moon')
     .replace(/\bmars\b/, 'Mars')
     .replace(/\bvenus\b/, 'Venus');
-/** What mission k's row in the Launch panel says while it's locked: the mission to fly first ("🔒 Probe"), or that
- *  it waits for research ("🔒 Research", with what it needs, "Needs Weather satellites research"); null when it isn't
- *  locked (nor is one its city has done before: a Venus lander from before there was a probe). */
-export function missionLock(k: MissionKind, space: SpaceProgram | null): { text: string; why: string } | null {
+/** What mission k's row in the Launch panel says while it's locked: the milestone its city needs first ("🔒 Mars
+ *  base", with what earns it), the mission to fly first ("🔒 Probe"), or that it waits for research ("🔒 Research",
+ *  with what it needs, "Needs Weather satellites research"); null when it isn't locked (nor is one its city has done
+ *  before: a Venus lander from before there was a probe). `unlocked`: the city's unlocked list (its milestones). */
+export function missionLock(k: MissionKind, space: SpaceProgram | null, unlocked: readonly string[] = []): { text: string; why: string } | null {
   const m = MISSIONS[k];
+  if (m.lockedBy && !unlocked.includes(m.lockedBy.id) && !space?.done.includes(k)) return { text: `🔒 ${m.lockedBy.name}`, why: m.lockedBy.unlock };
   if (m.needs && !space?.done.includes(m.needs) && !space?.done.includes(k))
     return { text: `🔒 ${MISSIONS[m.needs].name}`, why: copy.missions.missionLock.firstFly(missionLower(m.needs)) };
   const research = space?.research?.[k];

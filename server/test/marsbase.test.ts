@@ -311,6 +311,8 @@ describe('the Mars base', () => {
     expect(w.r.base.setTank(a, tanks[0], y, 'methane', t)).toBeNull();
     expect(w.r.base.setTank(a, tanks[1], y, 'oxygen', t)).toBeNull();
     const b = rec(w, 'a');
+    const earned: string[] = [];
+    w.r.base.marsHooks.milestone = (id) => earned.push(id);
     let hours = 0;
     while (w.r.base.cantCrew(a, 4, t) === copy.marsBase.cant.crewFuel && hours < 72) {
       t += H;
@@ -320,9 +322,25 @@ describe('the Mars base', () => {
     expect(b.stocks.methane).toBeGreaterThanOrEqual(2000);
     expect(hours, 'hours to a crew’s fuel').toBeLessThanOrEqual(36);
     expect(w.r.base.cantCrew(a, 4, t)).toBe(copy.marsBase.cant.habitat);
+    expect(earned, 'fuel but no habitat: no milestone').toEqual([]);
     put(w, 'a', 'habitat', x, y, t);
     expect(w.r.base.cantCrew(a, 4, t)).toBeNull();
     expect(w.r.base.cantCrew(a, 5, t)).toBe(copy.marsBase.cant.seats);
+    // the Mars base milestone: the first time the base can take a crew, once
+    w.r.tick((t += MIN));
+    expect(earned).toEqual(['a']);
+    w.r.tick((t += H));
+    expect(earned, 'told once').toEqual(['a']);
+    // kept: the fuel gone, and across a restart, it isn't told again
+    w.r.base.devStock('a', { methane: 0, oxygen: 0 });
+    expect(w.r.base.cantCrew(a, 1, t)).toBe(copy.marsBase.cant.crewFuel);
+    w.r.flush();
+    const w2 = setup(w.file, w.world);
+    const again: string[] = [];
+    w2.r.base.marsHooks.milestone = (id) => again.push(id);
+    w2.r.base.devStock('a', { methane: 2000, oxygen: 7000 });
+    w2.r.tick(t + H);
+    expect(again).toEqual([]);
   });
 
   it('keeps its bases across a restart, and drops bases from before the engine', () => {

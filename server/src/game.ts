@@ -6,13 +6,14 @@ import path from 'node:path';
 import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, copy, scienceNews, type FlareInfo, type FlareWorld, type WorldId } from '@globalcity/shared';
 import { settings } from './settings.ts';
 import type { WorldMap } from './worldmap.ts';
-import { Players } from './players.ts';
+import { Players, grantMarsBase } from './players.ts';
 import { marsRewards } from './depots.ts';
 import { Places } from './places.ts';
 import { Sim, type SimOptions } from './sim.ts';
 import { Net } from './net.ts';
 import { History } from './history.ts';
 import { MoonBases, type MoonBaseHooks } from './moonbases.ts';
+import { cityOf } from './basecore.ts';
 import { Launches } from './launches.ts';
 import { VenusMissions } from './venusmissions.ts';
 import { MarsRovers, readMarsPlaces } from './marsrovers.ts';
@@ -218,6 +219,7 @@ export class Game {
         const p = players.players.get(id);
         if (p) sim.creditScience(p, amount);
       },
+      milestone: (id: string) => this.marsBaseMilestone(id),
     });
     // (the rewards of what the cities' rovers had done: no news)
     for (const p of players.players.values()) if (mars.doneOf(p.id).length || p.marsDone) this.marsRewards(p.id, false);
@@ -237,6 +239,18 @@ export class Game {
       bases.cityEnded(p, m);
       launches.cityEnded(p);
     };
+  }
+
+  /** Mayor id's Mars base can take a crew for the first time: the Mars base milestone (marsmilestone.ts), for good. */
+  private marsBaseMilestone(id: string): void {
+    const p = this.players.players.get(id);
+    if (!p || !grantMarsBase(p)) return;
+    this.players.dirty = true;
+    log(`${p.name} (${p.cityName}) reached the Mars base milestone`);
+    const M = copy.marsBase.milestone;
+    this.net.deliverToast({ playerId: p.id, kind: 'success', big: true, msg: M.news });
+    this.net.deliverToast({ playerId: '*', except: p.id, kind: 'info', msg: M.sNews(cityOf(p.cityName, p.name), p.name), space: true });
+    this.net.moonBaseChangedFor(p.id); // (its crew rocket unlocks: the Launch panel)
   }
 
   /** Mayor id's city's Mars goals done, as Mars knows them: the repair depot's milestone, and what its crews do

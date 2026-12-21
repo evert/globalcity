@@ -18,6 +18,9 @@ export const query = {
     shrinking: (why: string) => `Shrinking: ${why.toLowerCase()}`,
     renameCity: '✎ Rename city',
     missions: '🚀 Missions',
+    /** Mars mission control (the Mars base milestone's reward): its city's industry pays more tax while it has power */
+    missionControl: (pct: number) => `Industry pays ${pct}% more tax`,
+    missionControlNoPower: 'No power: no extra tax',
     /** a tile a rover marked as a rich patch (rover.ts Deposit) */
     richPatch: (isIce: boolean, pct: number) =>
       `${isIce ? '🧊 Ice' : '⚛ Helium 3'}-rich patch: ${isIce ? 'an ice mine' : 'a helium 3 mine'} on it or beside it digs ${pct}% faster`,

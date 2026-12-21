@@ -88,6 +88,7 @@ import {
   type SplashInfo,
   copy,
   MARS_BASE,
+  MARSBASE_MILESTONE,
   cargoIdsOf,
   defOf,
   isModuleId,
@@ -549,12 +550,12 @@ export class LaunchPanel {
       const b = this.state.myMoonBase;
       if (b?.inFlight.length) return { text: copy.moonPanel.status.underWay, cls: 'go' };
     } else if (this.finished(k)) return { text: copy.moonPanel.status.done, cls: 'ok' };
-    const lock = missionLock(k, this.state.space ?? null);
-    if (lock) return { text: lock.text, cls: 'locked', why: lock.why };
-    // (the crew rocket: locked till the tanks hold a crew's fuel home; then still to come)
-    const crewWhy = k === 'marscrew' ? this.state.space?.cant[k] : null;
-    if (crewWhy === copy.marsBase.cant.crewFuel) return { text: `🔒 ${copy.marsBase.manifest.lockFuel}`, cls: 'locked', why: crewWhy };
-    if (crewWhy === copy.marsBase.cant.habitat) return { text: `🔒 ${MODULES.habitat.name}`, cls: 'locked', why: crewWhy };
+    const lock = missionLock(k, this.state.space ?? null, this.state.stats?.unlocked ?? []);
+    if (lock) {
+      // (a milestone's lock: what earns it, and how far the city is)
+      const have = m.lockedBy?.id === MARSBASE_MILESTONE.id ? this.crewHave() : null;
+      return { text: lock.text, cls: 'locked', why: have ? `${lock.why}. ${have}` : lock.why };
+    }
     return { text: money(m.price), cls: '' };
   }
 
@@ -678,14 +679,9 @@ export class LaunchPanel {
   /** The crew rocket: its seats; the fuel to fly everyone home (on Mars, on the way, aboard) against what my base's
    *  tanks hold; room in powered habitats. */
   private crewFuel(): HTMLElement[] {
-    const base = this.state.myBase;
-    // (the Earth's pages hear of my base once asked: then as it changes)
-    if (!base && !this.askedBase) this.askedBase = this.actions.askMarsBase();
-    const s = base?.life?.stocks;
     const B = copy.marsBase.panel,
-      M = copy.marsBase.manifest,
-      f = MARS_BASE.returnFuel!;
-    const all = (base?.crew ?? 0) + (base?.crewComing ?? 0) + this.marsSeats;
+      M = copy.marsBase.manifest;
+    const n = this.crewNeeds();
     const line = (name: string, held: number, need: number, kg = true): HTMLElement =>
       el(
         'div',
@@ -706,11 +702,33 @@ export class LaunchPanel {
         ),
       ),
       el('div', { class: 'mb-sect' }, el('h3', { text: M.fuel })),
-      line(B.methane, s ? stockOf(s, 'methane') : 0, f.methane * all),
-      line(B.oxygen, s?.oxygen ?? 0, f.oxygen * all),
+      line(B.methane, ...n.methane),
+      line(B.oxygen, ...n.oxygen),
       el('div', { class: 'mb-sect' }, el('h3', { text: M.room })),
-      line(MODULES.habitat.name, base?.life?.room ?? 0, all, false),
+      line(MODULES.habitat.name, ...n.room, false),
     ];
+  }
+  /** What the crew rocket needs, held and needed: the fuel to fly everyone home (on Mars, on the way, aboard) in my
+   *  base's tanks (kg), and room in its powered habitats. */
+  private crewNeeds(): Record<'methane' | 'oxygen' | 'room', [number, number]> {
+    const base = this.state.myBase;
+    // (the Earth's pages hear of my base once asked: then as it changes)
+    if (!base && !this.askedBase) this.askedBase = this.actions.askMarsBase();
+    const s = base?.life?.stocks,
+      f = MARS_BASE.returnFuel!;
+    const all = (base?.crew ?? 0) + (base?.crewComing ?? 0) + this.marsSeats;
+    return {
+      methane: [s ? stockOf(s, 'methane') : 0, f.methane * all],
+      oxygen: [s?.oxygen ?? 0, f.oxygen * all],
+      room: [base?.life?.room ?? 0, all],
+    };
+  }
+  /** The crew rocket's figures in a line, for its lock's tooltip. */
+  private crewHave(): string {
+    const B = copy.marsBase.panel,
+      n = this.crewNeeds();
+    const kg = ([held, need]: [number, number]): string => B.kg(Math.floor(held), need);
+    return copy.marsBase.milestone.have(kg(n.methane), kg(n.oxygen), B.of(...n.room));
   }
 
   /** What stops mission k, and its Launch button. */

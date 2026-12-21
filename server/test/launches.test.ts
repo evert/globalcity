@@ -37,6 +37,7 @@ import {
   lightMs,
   manifestPrice,
   MARS_BASE,
+  MARSBASE_MILESTONE,
 } from '@globalcity/shared';
 
 /** The splashdown news of a crewed orbit that opens the landers (no science, so it reads to its end). */
@@ -774,9 +775,14 @@ describe('the Mars rover mission', () => {
     expect(l.list().some((q) => q.id === g.id)).toBe(false);
     // (the survey rover joins the base with the first cargo: two robots and it)
     expect(mars.base.mine(p, down)!.machines).toHaveLength(3);
-    expect(l.cantLaunch(p, 'marscrew', down)).toBe(copy.marsBase.cant.crewFuel);
+    // (the crew rocket waits for the Mars base milestone: what earns it; then for what the base holds now)
+    expect(l.cantLaunch(p, 'marscrew', down)).toBe(MARSBASE_MILESTONE.unlock);
+    expect(mars.base.cantCrew(p, 1, down)).toBe(copy.marsBase.cant.crewFuel);
     mars.base.devStock(p.id, { methane: 2000, oxygen: 7000 });
-    expect(l.cantLaunch(p, 'marscrew', down)).toBe(copy.marsBase.cant.habitat);
+    expect(mars.base.cantCrew(p, 1, down)).toBe(copy.marsBase.cant.habitat);
+    p.marsBase = true;
+    expect(unlockedOf(p)).toContain(MARSBASE_MILESTONE.id);
+    expect(l.cantLaunch(p, 'marscrew', down), 'milestone earned').toBe(copy.marsBase.cant.habitat);
     // (dev: a cargo rocket and a crew rocket in orbit at once, nothing paid, no spaceport needed)
     const before = p.funds;
     expect(l.devMarsOrbit(p, 'marscargo', { robot: 1, habitat: 1 })).toBe(true);

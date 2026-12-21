@@ -42,7 +42,7 @@ import {
   MARS_BASE,
 } from '@globalcity/shared';
 import { settings } from './settings.ts';
-import { refreshMilestoneStats, spend, type Players, type PlayerRecord } from './players.ts';
+import { refreshMilestoneStats, spend, unlockedOf, type Players, type PlayerRecord } from './players.ts';
 import { mapLink, type MoonBaseHooks } from './moonbases.ts';
 import { atomicWrite } from './persist.ts';
 import { SpaceFlights, type FlightRec } from './spaceflights.ts';
@@ -294,6 +294,8 @@ export class Launches {
     const common = this.site?.cantFly(p, at);
     if (common) return common;
     const m = MISSIONS[kind];
+    // (a milestone first: what earns it; missionLock)
+    if (m.lockedBy && !unlockedOf(p).includes(m.lockedBy.id) && !this.hasDone(p.id, kind)) return m.lockedBy.unlock;
     if (m.needs && !this.hasDone(p.id, m.needs) && !this.hasDone(p.id, kind)) return copy.launchEvents.cantLaunch.firstFly(missionLower(m.needs));
     const tech = this.waitsFor(kind);
     if (tech) return needsResearch(tech);

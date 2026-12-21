@@ -58,6 +58,8 @@ import {
   LIFELINE_MAX_DEBT,
   SCIENCE_MILESTONE,
   MOONBASE_MILESTONE,
+  MARSBASE_MILESTONE,
+  MISSION_IND_TAX_BOOST,
   HELIUM3_MILESTONE,
   FUSION_MILESTONE,
   ROVER_LAUNCH_MILESTONE,
@@ -103,6 +105,9 @@ export interface PlayerRecord {
   discovered?: string[];
   /** the city built its base on the Moon (lunar.ts: the Moon base milestone) */
   moonBase?: boolean;
+  /** its Mars base could first take a crew (marsmilestone.ts: the Mars base milestone), for good: whatever becomes of
+   *  the base's fuel and habitats */
+  marsBase?: boolean;
   /** its Moon base has mined helium 3 (helium3.ts: the helium 3 milestone, which unlocks the fusion plant), for good:
    *  whatever becomes of the base, its stock or its plants */
   helium3?: boolean;
@@ -202,10 +207,11 @@ export function roundedYear(book: YearBook, year: number): BudgetYear {
 }
 
 /** A city's taxes a year and where they come from (TaxBy): homes (res), jobs in shops, factories and civic buildings
- *  (8 a zone population unit), a seaport's industry exports, each at the base rate; then the city hall's bonus, the
+ *  (8 a zone population unit), a seaport's industry exports, each at the base rate, and Mars mission control's share
+ *  of industry's (its factories' and their exports); then the city hall's bonus, the
  *  comms satellite's (on the base and the hall's) and crime's loss (on all of it), so the parts add up to the total. */
 export function taxParts(
-  c: { R: number; C: number; I: number; civicJobs: number; seaport: boolean },
+  c: { R: number; C: number; I: number; civicJobs: number; seaport: boolean; mission?: boolean },
   hall: boolean,
   crimeLoss: number,
   comms: number,
@@ -215,12 +221,13 @@ export function taxParts(
     com = c.C * 8 * rate,
     ind = c.I * 8 * rate,
     civic = c.civicJobs * 8 * rate,
-    port = c.seaport ? c.I * 8 * SEAPORT_IND_TAX_BOOST * rate : 0;
-  const base = res + com + ind + civic + port;
+    port = c.seaport ? c.I * 8 * SEAPORT_IND_TAX_BOOST * rate : 0,
+    mission = c.mission ? (ind + port) * MISSION_IND_TAX_BOOST : 0;
+  const base = res + com + ind + civic + port + mission;
   const hallTax = hall ? base * CITYHALL_TAX_BONUS : 0;
   const commsTax = (base + hallTax) * comms;
   const crime = -(base + hallTax + commsTax) * crimeLoss;
-  return { total: base + hallTax + commsTax + crime, parts: { res, com, ind, civic, port, hall: hallTax, comms: commsTax, crime } };
+  return { total: base + hallTax + commsTax + crime, parts: { res, com, ind, civic, port, mission, hall: hallTax, comms: commsTax, crime } };
 }
 /** Book a month's share of the taxes by part (earn books the total on the taxes line). A book opened before parts
  *  were kept with taxes in it already gets none this year: it shows its taxes whole. */
@@ -418,6 +425,7 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...((p.citySci ?? 0) >= SCIENCE_MILESTONE.need ? [SCIENCE_MILESTONE.id] : []),
       ...(p.discovered ?? []),
       ...(p.moonBase ? [MOONBASE_MILESTONE.id] : []),
+      ...(p.marsBase ? [MARSBASE_MILESTONE.id] : []),
       ...(p.helium3 ? [HELIUM3_MILESTONE.id] : []),
       ...(p.fusionPower ? [FUSION_MILESTONE.id] : []),
       ...(p.roverLaunched ? [ROVER_LAUNCH_MILESTONE.id] : []),
@@ -446,6 +454,15 @@ export function orderUnlocks(p: PlayerRecord): string[] {
 }
 
 /** Recompute the milestone part of a player's stats from their record. */
+/** p's Mars base can take a crew: the Mars base milestone (marsmilestone.ts), for good. False when p has it already,
+ *  or is a monument. */
+export function grantMarsBase(p: PlayerRecord): boolean {
+  if (p.monument || p.marsBase) return false;
+  p.marsBase = true;
+  refreshMilestoneStats(p);
+  return true;
+}
+
 export function refreshMilestoneStats(p: PlayerRecord): void {
   const peak = p.peakPop ?? 0;
   const s = p.stats;
@@ -782,6 +799,7 @@ export class Players {
     delete p.facilityMonths;
     p.railLinked = false;
     delete p.moonBase; // (its base stays on the Moon: moonbases.ts)
+    delete p.marsBase; // (its Mars base goes with the city: marsbase.ts cityEnded)
     delete p.helium3;
     delete p.fusionPower;
     delete p.sunWatch;
@@ -841,6 +859,7 @@ export class Players {
   release(p: PlayerRecord): { cx: number; cy: number }[] {
     if (p.chunks.length) this.cityEnded(p, null);
     delete p.moonBase;
+    delete p.marsBase;
     const out: { cx: number; cy: number }[] = [];
     for (const key of p.chunks) {
       if (this.claims.get(key) === p.id) this.claims.delete(key);

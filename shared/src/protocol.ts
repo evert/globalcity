@@ -240,9 +240,9 @@ export const EXPENSE_LINES = [
 export type IncomeLine = (typeof INCOME_LINES)[number];
 export type ExpenseLine = (typeof EXPENSE_LINES)[number];
 export type MoneyLine = IncomeLine | ExpenseLine;
-/** Where the taxes come from: each zone's base tax (homes, shop and factory jobs, civic jobs, a seaport's exports),
- *  then what the city hall and the comms satellite add and crime costs. */
-export const TAX_PARTS = ['res', 'com', 'ind', 'civic', 'port', 'hall', 'comms', 'crime'] as const;
+/** Where the taxes come from: each zone's base tax (homes, shop and factory jobs, civic jobs, a seaport's exports,
+ *  Mars mission control's share of industry's), then what the city hall and the comms satellite add and crime costs. */
+export const TAX_PARTS = ['res', 'com', 'ind', 'civic', 'port', 'mission', 'hall', 'comms', 'crime'] as const;
 export type TaxPart = (typeof TAX_PARTS)[number];
 /** A year's taxes by part, signed (crime is negative): they add up to the year's taxes line. */
 export type TaxBy = Partial<Record<TaxPart, number>>;

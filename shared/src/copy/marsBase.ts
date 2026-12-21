@@ -113,6 +113,23 @@ export const marsBase = {
     coming: 'On the way',
     homeIn: 'On the way home',
   },
+  // the Mars base milestone (Milestones panel): the base can take a crew; it unlocks the crew rocket and Mars mission
+  // control on Earth
+  milestone: {
+    name: 'Mars base',
+    unlock: 'Fuel in your Mars base’s tanks to fly a crew home, and a powered habitat with room',
+    crewRocket: 'Unlocks the Mars crew rocket',
+    missionControl: (pct: number) => `Unlocks Mars mission control: ${pct}% more industrial taxes`,
+    onePerCity: 'One per city',
+    needsPower: 'Needs power',
+    unlocked: 'Unlocked: build Mars mission control from the toolbar',
+    built: 'Built (one per city)',
+    // its news, to the mayor and to everyone else
+    news: '🔴 Your Mars base is ready for a crew! You can build Mars mission control back on Earth.',
+    sNews: (cityName: string, name: string) => `🔴 ${cityName} (${name}) has a Mars base ready for a crew`,
+    // the crew rocket's tooltip while locked: what the base holds and needs (the Launch panel's figures)
+    have: (methane: string, oxygen: string, room: string) => `Methane ${methane}, oxygen ${oxygen}, habitat room ${room}`,
+  },
   // the cargo rocket's manifest (the Launch panel)
   manifest: {
     machines: 'Machines',
@@ -123,8 +140,6 @@ export const marsBase = {
     payload: 'Payload',
     // the crew rocket's fuel: needed and held
     fuel: 'Fuel in your tanks',
-    // the crew rocket's row while locked for fuel (after a lock)
-    lockFuel: 'Fuel',
     seats: 'Seats',
     // what a crew needs: room in powered habitats
     room: 'Room',

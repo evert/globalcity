@@ -1,7 +1,7 @@
 // The Launch panel's locked rows (moonui.ts LaunchPanel, shared missionLock): a mission waits for the one before it,
 // then for its research, named as the server's SpaceProgram gives it.
 import { describe, expect, it } from 'vitest';
-import { MISSIONS, MISSION_KINDS, missionLock, missionsShown, type MissionKind, type SpaceProgram } from '@globalcity/shared';
+import { MARSBASE_MILESTONE, MISSIONS, MISSION_KINDS, missionLock, missionsShown, type MissionKind, type SpaceProgram } from '@globalcity/shared';
 
 const program = (done: MissionKind[], research: SpaceProgram['research'] = {}): SpaceProgram => ({
   done,
@@ -52,5 +52,18 @@ describe('a locked mission in the Launch panel', () => {
       why: 'Needs Heat-proof electronics research',
     });
     expect(missionLock('venus', program(['probe', 'venus'])), 'flown before there was a probe').toBeNull();
+  });
+
+  it('the Mars crew rocket waits for the Mars base milestone, named and explained by it', () => {
+    expect(MISSIONS.marscrew.lockedBy).toBe(MARSBASE_MILESTONE);
+    const lock = missionLock('marscrew', program(['probe', 'mars', 'marsrover', 'marscargo']));
+    expect(lock?.text).toBe(`🔒 ${MARSBASE_MILESTONE.name}`);
+    expect(lock?.why).toBe(MARSBASE_MILESTONE.unlock);
+    // (before a cargo rocket too: the milestone is what it waits for)
+    expect(missionLock('marscrew', program(['probe', 'mars', 'marsrover']))?.text).toBe(`🔒 ${MARSBASE_MILESTONE.name}`);
+    expect(missionLock('marscrew', program(['probe', 'mars', 'marsrover', 'marscargo']), [MARSBASE_MILESTONE.id]), 'earned').toBeNull();
+    expect(missionLock('marscrew', program(['probe', 'mars', 'marsrover', 'marscargo', 'marscrew'])), 'flown before').toBeNull();
+    // (missions without a milestone don't look at the city's)
+    expect(missionLock('weather', program(['probe']), [MARSBASE_MILESTONE.id])).toBeNull();
   });
 });

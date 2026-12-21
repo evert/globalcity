@@ -113,6 +113,9 @@ export const buildings = {
     moonrockmuseum: {
       name: 'Moon rock museum',
     },
+    missioncontrol: {
+      name: 'Mars mission control',
+    },
     helibase: {
       name: 'Fire Heliport',
       tradeoff: 'Its helicopter puts out fires anywhere in your city. Needs power.',
@@ -309,6 +312,9 @@ export const buildings = {
     },
     moonrockmuseum: {
       name: 'Moon rock museum',
+    },
+    missioncontrol: {
+      name: 'Mars mission control',
     },
     helibase: {
       name: 'Fire Heliport',

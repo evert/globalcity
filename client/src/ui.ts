@@ -122,7 +122,17 @@ import {
   type He3Stats,
 } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
-import { MOONBASE_MILESTONE, flightStage, isFireStationTile, isWorldId, type BodyId, type ToastOpen, type VenusLanderInfo } from '@globalcity/shared';
+import {
+  MARSBASE_MILESTONE,
+  MISSION_IND_TAX_BOOST,
+  MOONBASE_MILESTONE,
+  flightStage,
+  isFireStationTile,
+  isWorldId,
+  type BodyId,
+  type ToastOpen,
+  type VenusLanderInfo,
+} from '@globalcity/shared';
 import { fireStationRows } from './firestations.ts';
 import { fireSpot, isFireNews } from './firespot.ts';
 import { VenusPanel, landedRows } from './venuspanel.ts';
@@ -227,7 +237,7 @@ const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string 
   {
     id: 'education',
     name: copy.toolbar.toolGroups.education.name,
-    members: ['school', 'university', 'observatory', 'groundstation', 'moonrockmuseum', 'roveryard'],
+    members: ['school', 'university', 'observatory', 'groundstation', 'moonrockmuseum', 'missioncontrol', 'roveryard'],
   },
   { id: 'ports', name: copy.toolbar.toolGroups.ports.name, members: ['seaport', 'airport', 'spaceport'] },
 ];
@@ -302,6 +312,7 @@ const TAX_PART_LABELS: Record<TaxPart, string> = {
   ind: copy.common.taxPartLabels.ind,
   civic: copy.common.taxPartLabels.civic,
   port: copy.common.taxPartLabels.port,
+  mission: copy.common.taxPartLabels.mission,
   hall: copy.common.taxPartLabels.hall,
   comms: copy.common.taxPartLabels.comms,
   crime: copy.common.taxPartLabels.crime,
@@ -2168,6 +2179,19 @@ export class UI {
           : copy.toolbar.tools.moonRockMuseumHelp(priceLabel(id), MOONBASE_MILESTONE.benefits.join('. '));
         continue;
       }
+      if (id === 'missioncontrol') {
+        // unlocked by the Mars base milestone (marsmilestone.ts); hidden until then
+        const unlocked = st?.unlocked?.includes(MARSBASE_MILESTONE.id) ?? false,
+          built = (st?.built?.missioncontrol ?? 0) >= 1;
+        btn.classList.toggle('hidden', !unlocked);
+        btn.classList.toggle('built', built);
+        const cost = btn.querySelector('.cost');
+        if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
+        btn.title = built
+          ? copy.toolbar.tools.missionControlBuilt
+          : copy.toolbar.tools.missionControlHelp(priceLabel(id), MARSBASE_MILESTONE.benefits.join('. '));
+        continue;
+      }
       if (id === 'helibase' || id === 'groundstation' || id === 'depot') {
         // the fourth Venus lander's (venus.ts), the solar watch probe's (sunwatch.ts), the Mars rover's drive's
         // (depot.ts); hidden until then
@@ -3596,6 +3620,9 @@ export class UI {
     const rover = this.state.space?.cant && 'marsrover' in this.state.space.cant;
     const mars = rover || has(ROVER_LAUNCH_MILESTONE.id) ? [tag(this.roverRow(), ROVER_LAUNCH_MILESTONE.id)] : [];
     if (has(DEPOT_MILESTONE.id)) mars.push(tag(this.depotRow(), DEPOT_MILESTONE.id)); // (no word of it till then)
+    // the Mars base: once its crew rocket shows in the Launch panel (or the city has the milestone)
+    if ((this.state.space?.cant && 'marscrew' in this.state.space.cant) || has(MARSBASE_MILESTONE.id))
+      mars.push(tag(this.marsBaseRow(), MARSBASE_MILESTONE.id));
     rows.unshift(...moon, ...mars, ...(venus ? [tag(venus, VENUS_MILESTONE.id)] : []));
     // the discoveries: hidden until reached (they count towards the city's milestones all the same)
     for (const d of DISCOVERIES) if (st?.unlocked?.includes(d.id)) rows.unshift(tag(this.discoveryRow(d), d.id));
@@ -3708,6 +3735,24 @@ export class UI {
     );
   }
 
+  /** The Mars base milestone's row (marsmilestone.ts): won when the city's Mars base can first take a crew. */
+  private marsBaseRow(): HTMLDivElement {
+    const st = this.state.stats;
+    const t = TOOLS.missioncontrol,
+      M = copy.marsBase.milestone;
+    const unlocked = st?.unlocked?.includes(MARSBASE_MILESTONE.id) ?? false,
+      built = (st?.built?.missioncontrol ?? 0) >= 1;
+    const status: { cls: 'locked' | 'ready' | 'done'; text: string } = built
+      ? { cls: 'done', text: M.built }
+      : unlocked
+        ? { cls: 'ready', text: M.unlocked }
+        : { cls: 'locked', text: MARSBASE_MILESTONE.unlock };
+    return this.goalRow((c) => this.icons.paint(c, 'missioncontrol', 72), MARSBASE_MILESTONE.name, copy.marsRover.milestone.chip, status.cls, [
+      el('ul', { class: 'ms-benefits' }, ...MARSBASE_MILESTONE.benefits.map((x) => el('li', { text: x }))),
+      el('div', { class: 'ms-meta muted', text: copy.progress.milestones.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
+      el('div', { class: `ms-status ${status.cls}`, text: status.text }),
+    ]);
+  }
   /** The helium 3 milestone's row (helium3.ts). What it unlocks, the fusion plant, only once it's earned: a secret till
    *  then. */
   private helium3Row(): HTMLDivElement {
@@ -4401,6 +4446,7 @@ export class UI {
       ...this.richPatchRows(info.x, info.y),
       ...this.fireStationRows(info),
       ...this.heliBaseRow(info),
+      ...this.missionControlRow(info),
       ...this.spaceportRow(info),
       ...(info.elev !== undefined ? [el('div', { class: 'qrow', text: here.elevation(info.elev) })] : []),
       ...this.plantRow(info),
@@ -4451,6 +4497,17 @@ export class UI {
       .flatMap((b) => b.survey?.deposits ?? [])
       .filter((d) => d.x === x && d.y === y)
       .map((d) => el('div', { class: 'qrow', text: copy.query.query.richPatch(d.kind === 'ice', Math.round(RICH_BONUS * 100)) }));
+  }
+  /** Mars mission control's card: its city's industry pays more tax while it has power. */
+  private missionControlRow(info: QueryInfo): HTMLElement[] {
+    if (this.renderer.customs.at(info.x, info.y)?.kind !== 'missioncontrol') return [];
+    const Q = copy.query.query;
+    return [
+      el('div', {
+        class: `qrow ${info.powered ? 'good' : 'bad'}`,
+        text: info.powered ? Q.missionControl(Math.round(MISSION_IND_TAX_BOOST * 100)) : Q.missionControlNoPower,
+      }),
+    ];
   }
   /** A fire helicopter base's card: is its helicopter home? Kept up to date while the card is open. */
   private heliBaseRow(info: QueryInfo): HTMLElement[] {

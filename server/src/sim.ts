@@ -228,6 +228,7 @@ import {
   OBSERVATORY_RANGE,
   UPKEEP_OBSERVATORY,
   UPKEEP_MUSEUM,
+  UPKEEP_MISSION_CONTROL,
   UPKEEP_HELIBASE,
   UPKEEP_DEPOT,
   depotOf,
@@ -301,7 +302,7 @@ const RES_DECLINE_P = RES_CHECK_MONTHS / (12 * RES_DECLINE_YEARS);
 const POWER_FILL_CAP = 200_000;
 /** A count of 0 for every milestone building (so a destroyed one reads 0, not missing). */
 const zeroBuilt = (): Record<string, number> =>
-  Object.fromEntries([...MILESTONE_ORDER, 'grandcentral', 'observatory', 'tidal', 'spaceport', 'moonrockmuseum'].map((b) => [b, 0]));
+  Object.fromEntries([...MILESTONE_ORDER, 'grandcentral', 'observatory', 'tidal', 'spaceport', 'moonrockmuseum', 'missioncontrol'].map((b) => [b, 0]));
 /** Zones powered by one plant, by its centre tile id. */
 /** test servers: every mayor counts as online (seen every step), so no city freezes and disasters strike anywhere */
 const ALL_ONLINE = process.env.ALL_ONLINE === '1';
@@ -467,6 +468,8 @@ interface CityCounters {
   airport: number;
   spaceport: number;
   museum: number;
+  /** powered Mars mission controls (the Mars base milestone's reward): industry pays more tax */
+  mission: number;
   roads: number;
   /** milestone buildings standing (powered or not), and powered city halls */
   /** milestone buildings standing by id (powered or not), and powered city halls */
@@ -1701,6 +1704,7 @@ export class Sim {
       airport: 0,
       spaceport: 0,
       museum: 0,
+      mission: 0,
       roads: 0,
       built: zeroBuilt(),
       hall: 0,
@@ -1871,6 +1875,10 @@ export class Sim {
             this.nextMuseums.push(i);
           }
         }
+        if (mb === 'missioncontrol') {
+          c.upkeep.services += UPKEEP_MISSION_CONTROL;
+          if (powered) c.mission++;
+        }
         if (mb === 'helibase') {
           c.upkeep.heliports += UPKEEP_HELIBASE;
           if (powered) this.heliBases.push(i);
@@ -2022,10 +2030,11 @@ export class Sim {
     // 4. Budget: this step's share (1/12) of the per-12-steps taxes and upkeep, and the power scan's trade, through the
     //    ledger (one line each). A lifeline is repaid from a surplus month. (Only running cities get here:
     //    a city whose mayor is away is frozen, see tick().)
-    //    The first seaport near water makes industry pay SEAPORT_IND_TAX_BOOST more (its exports).
+    //    The first seaport near water makes industry pay SEAPORT_IND_TAX_BOOST more (its exports); a powered Mars
+    //    mission control, MISSION_IND_TAX_BOOST more of that.
     //    The taxes are booked by part too (taxParts: each zone's, the city hall's, the satellite's, crime's).
     const { total: yearlyTaxes, parts: taxBy } = taxParts(
-      { R: c.R, C: c.C, I: c.I, civicJobs: c.civicJobs, seaport: c.seaport > 0 },
+      { R: c.R, C: c.C, I: c.I, civicJobs: c.civicJobs, seaport: c.seaport > 0, mission: c.mission > 0 },
       c.hall > 0,
       CRIME_TAX_LOSS * bite,
       this.space?.taxBonus(p.id) ?? 0,
@@ -3203,7 +3212,18 @@ export class Sim {
    *  no school, it grows no taller than FACILITY_SCHOOL_CAP; no park, its new buildings get one step less land value,
    *  and with `parkCap` (a big city) it grows no taller than FACILITY_PARK_CAP. A building taller than `shrinkTo` loses a floor (it declines as at no
    *  demand), unless the city's zones are held. */
-  private stepRes(x: number, y: number, v: number, serviced: boolean, demand: number, wantCivic = false, noSchool = false, noPark = false, shrinkTo = 3, parkCap = false): number {
+  private stepRes(
+    x: number,
+    y: number,
+    v: number,
+    serviced: boolean,
+    demand: number,
+    wantCivic = false,
+    noSchool = false,
+    noPark = false,
+    shrinkTo = 3,
+    parkCap = false,
+  ): number {
     const w = this.world;
     const id = v & LOMASK;
     const valueHere = (): number => Math.max(0, this.landValue(x, y) - (noPark ? 1 : 0));
@@ -3235,7 +3255,13 @@ export class Sim {
       plopZone(w, x, y, lotHash(x, y, 3) < 0.5 ? HOSPITALBASE : CHURCHBASE);
       return 0;
     }
-    if (action === true && density < maxDensity('res', x, y) && !(noSchool && density >= FACILITY_SCHOOL_CAP) && !(parkCap && density >= FACILITY_PARK_CAP) && density < this.resSmogCap(x, y)) {
+    if (
+      action === true &&
+      density < maxDensity('res', x, y) &&
+      !(noSchool && density >= FACILITY_SCHOOL_CAP) &&
+      !(parkCap && density >= FACILITY_PARK_CAP) &&
+      density < this.resSmogCap(x, y)
+    ) {
       const centre = resBuildingCenter(density + 1, valueHere());
       plopZone(w, x, y, centre - 4);
       return resZonePop(centre);

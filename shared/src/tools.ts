@@ -3,6 +3,7 @@ import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
 import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
 import { DEPOT_MILESTONE } from './depot.ts';
+import { MARSBASE_MILESTONE } from './marsmilestone.ts';
 import { CANISTER_HOLDS, canisterKind, crateKind, MARS_ONLY_MODULES, MODULES, MOONBASE_MILESTONE, type CanisterHolds, type ModuleId } from './lunar.ts';
 import {
   UPKEEP_OFFSHORE,
@@ -63,6 +64,7 @@ export type ToolId =
   | 'fusion'
   | 'spaceport'
   | 'moonrockmuseum'
+  | 'missioncontrol'
   | 'helibase'
   | 'groundstation'
   | 'roveryard'
@@ -264,6 +266,18 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     hotkey: '',
     icon: T.CUSTOMCENTRE,
   },
+  // the Mars base milestone's reward (marsmilestone.ts): its city's industry pays more tax (sim.ts)
+  missioncontrol: {
+    id: 'missioncontrol',
+    name: copy.buildings.tools.missioncontrol.name,
+    cost: 30_000, // (the museum's $20,000 for 4×4, by its footprint)
+    size: 6,
+    w: 6,
+    h: 4,
+    custom: 'missioncontrol',
+    hotkey: '',
+    icon: T.CUSTOMCENTRE,
+  },
   // the fourth Venus lander's reward (venus.ts fireHelicopters)
   helibase: {
     id: 'helibase',
@@ -375,6 +389,7 @@ export const TOOL_ORDER: ToolId[] = [
   'observatory',
   'groundstation',
   'moonrockmuseum',
+  'missioncontrol',
   'roveryard',
   'stadium',
   'seaport',
@@ -664,7 +679,7 @@ export const isSeasonal = (b: MilestoneBuilding): boolean => MILESTONE_BUILDINGS
 /** The milestones proper: the population ladder without the seasonal buildings. */
 export const MILESTONE_LADDER: readonly MilestoneBuilding[] = MILESTONE_ORDER.filter((b) => !isSeasonal(b));
 /** Milestones not won by population: Grand Central (a rail link), contributing to science (science.ts), the hidden
- *  discoveries of the Moon and Mars (discover.ts), a base on the Moon (lunar.ts), its first helium 3 and the city's
+ *  discoveries of the Moon and Mars (discover.ts), a base on the Moon (lunar.ts) and on Mars (marsmilestone.ts), its first helium 3 and the city's
  *  first fusion power (helium3.ts), its first rover to Mars (discover.ts). Venus' (venus.ts) counts by its steps,
  *  where its landers can fly. */
 export const SPECIAL_MILESTONES: readonly string[] = [
@@ -672,6 +687,7 @@ export const SPECIAL_MILESTONES: readonly string[] = [
   'science',
   ...DISCOVERIES.map((d) => d.id),
   MOONBASE_MILESTONE.id,
+  MARSBASE_MILESTONE.id,
   HELIUM3_MILESTONE.id,
   FUSION_MILESTONE.id,
   ROVER_LAUNCH_MILESTONE.id,
@@ -856,6 +872,15 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
     w: 4,
     h: 4,
     image: '/assets/buildings/moonrockmuseum.png',
+    nightFrames: 1,
+    biomeArt: true,
+  },
+  // its dish's beacon blinks at night (art/prototype/missioncontrol)
+  missioncontrol: {
+    name: copy.buildings.customBuildings.missioncontrol.name,
+    w: 6,
+    h: 4,
+    image: '/assets/buildings/missioncontrol.png',
     nightFrames: 1,
     biomeArt: true,
   },
