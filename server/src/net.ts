@@ -22,6 +22,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
+  cleanMarsManifest,
+  levelById,
   isWorldId,
   type MarsMapState,
   type MyMarsRover,
@@ -237,6 +239,8 @@ interface Client {
   marsAskedAt?: number;
   /** when it last asked for every city's rover on Mars (sendMarsStats) */
   marsStatsAt?: number;
+  /** the base machine this socket's Mars panel watches (marsbase.ts) */
+  marsMachine?: string;
 }
 
 /** A new socket's state: no player yet, a full build allowance, nothing subscribed. */
@@ -1270,6 +1274,11 @@ export class Net {
       case 'roverUplink':
       case 'roverStop':
       case 'marsClaim':
+      case 'marsBase':
+      case 'marsMachine':
+      case 'baseUplink':
+      case 'baseStop':
+      case 'cargoLand':
         if (this.mars) this.onMarsMessage(client, p, this.mars, msg);
         break;
       case 'inboxSeen': {
@@ -1627,7 +1636,9 @@ export class Net {
     if (map.id === 'mars' && this.mars) {
       this.sendMarsMap(client);
       this.send(client, this.marsSitesMsg());
+      this.send(client, this.marsBasesMsg());
       if (client.player) this.sendMyMars(client, client.player, true);
+      if (client.player) this.send(client, this.myMarsBaseMsg(client.player));
     }
     if (map.id === 'venus' && this.venus) {
       this.send(client, this.venusMsg());
@@ -1956,7 +1967,7 @@ export class Net {
         kind === 'lander'
           ? mb.launch(p, msg.manifest, msg.crew ?? 0)
           : mb.launches
-            ? mb.launches.launch(p, kind)
+            ? mb.launches.launch(p, kind, undefined, msg.cargo)
             : copy.replies.moonMessage.noLaunchesOnThisServer;
       if (why) {
         this.toast(client, why, 'error');
@@ -2083,10 +2094,50 @@ export class Net {
       this.marsFeed.mine(c, mine, false, now);
     }
   }
+  /** p's base to one socket (nothing while they aren't told of the cargo rocket: launches.ts knows). */
+  private myMarsBaseMsg(p: PlayerRecord, now = Date.now()): ServerMsg {
+    const told = !!this.moonBases?.launches?.knows(p, 'marscargo');
+    return { t: 'marsBase', base: told && this.mars ? this.mars.base.mine(p, now) : null, now };
+  }
+  /** Mayor id's base changed: their pages hear. */
+  myMarsBaseChanged(id: string): void {
+    let msg: ServerMsg | undefined;
+    for (const c of this.socketsOf(id)) this.send(c, (msg ??= this.myMarsBaseMsg(c.player!)));
+  }
+  /** Mayor id's machine `mid` changed: their pages watching it hear. */
+  marsMachineChanged(id: string, mid: string): void {
+    for (const c of this.socketsOf(id)) if (c.marsMachine === mid) this.sendMachine(c, c.player!, mid);
+  }
+  private sendMachine(client: Client, p: PlayerRecord, mid: string): void {
+    const now = Date.now();
+    const mine = this.mars?.base.machine(p, mid, now) ?? null;
+    this.send(client, { t: 'marsMachine', id: mid, mine: mine && this.devHooks ? { ...mine, dev: true } : mine, now });
+  }
+  /** The bases on Mars changed (modules, crates, cable, landers): those watching its map hear. */
+  marsBasesChanged(): void {
+    if (this.mars && [...this.clients].some((c) => c.world === 'mars')) this.toWatchers('mars', this.marsBasesMsg());
+  }
+  private marsBasesMsg(): ServerMsg {
+    const bases = this.mars!.base.infos();
+    for (const b of bases) {
+      const p = this.players.players.get(b.ownerId);
+      if (p) Object.assign(b, { cityName: p.cityName || p.name, color: p.color });
+    }
+    return { t: 'marsBases', bases, now: Date.now() };
+  }
   private onMarsMessage(client: Client, p: PlayerRecord, mars: MarsRovers, msg: ClientMsg): void {
     if (client.venusAsks.take() > 0) return;
     if (msg.t === 'marsRover') return this.sendMyMars(client, p, true);
+    if (msg.t === 'marsBase') return this.send(client, this.myMarsBaseMsg(p));
+    if (msg.t === 'marsMachine') {
+      client.marsMachine = msg.id || undefined;
+      if (msg.id) this.sendMachine(client, p, msg.id);
+      return;
+    }
     let why: string | null = null;
+    if (msg.t === 'baseUplink') why = mars.base.uplink(p, msg.id, msg.program);
+    else if (msg.t === 'baseStop') why = mars.base.stop(p, msg.id);
+    else if (msg.t === 'cargoLand') why = mars.base.land(p, msg.id, msg.x, msg.y);
     if (msg.t === 'roverLand') why = mars.land(p, msg.x, msg.y);
     else if (msg.t === 'roverUplink') why = mars.uplink(p, msg.program);
     else if (msg.t === 'roverStop') why = mars.stop(p);
@@ -2111,7 +2162,9 @@ export class Net {
   private onYardSolve(client: Client, p: PlayerRecord, level: number, program: string): void {
     if (client.yardTries.take() > 0) return;
     const top = topLevel(p.roverYard);
-    if (p.monument || !this.yardSolves(p) || !solveLevel(p, level, program)) return this.toast(client, copy.roverYard.notSolved, 'error');
+    // (the base levels: only for mayors with a city, Dec 20)
+    const base = !!levelById(level)?.base && p.chunks.length === 0;
+    if (p.monument || base || !this.yardSolves(p) || !solveLevel(p, level, program)) return this.toast(client, copy.roverYard.notSolved, 'error');
     this.players.dirty = true;
     for (const c of this.yardSocketsOf(p.id)) this.send(c, { t: 'roverYard', yard: yardOf(p) });
     // (a new highest level: everyone sees it on the yard's roof)
@@ -2493,6 +2546,10 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       // the mission, and a lander's manifest counts, checked in full by the Moon bases (lunar.ts checkManifest)
       const kind = m.kind === undefined ? 'lander' : isMissionKind(m.kind) ? m.kind : null;
       if (kind === null) return null;
+      if (kind === 'marscargo') {
+        const cargo = cleanMarsManifest(m.cargo);
+        return cargo ? { t: 'launch', kind, cargo } : null;
+      }
       if (kind !== 'lander') return { t: 'launch', kind };
       if (typeof m.manifest !== 'object' || m.manifest === null || Array.isArray(m.manifest)) return null;
       const manifest: Record<string, number> = {};
@@ -2541,6 +2598,18 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return { t: 'roverStop' };
     case 'marsClaim':
       return typeof m.id === 'string' && m.id.length <= 64 ? { t: 'marsClaim', id: m.id } : null;
+    case 'marsBase':
+      return { t: 'marsBase' };
+    case 'marsMachine':
+      return typeof m.id === 'string' && m.id.length <= 64 ? { t: 'marsMachine', id: m.id } : null;
+    case 'baseStop':
+      return typeof m.id === 'string' && m.id.length <= 64 ? { t: 'baseStop', id: m.id } : null;
+    case 'baseUplink':
+      return typeof m.id === 'string' && m.id.length <= 64 && typeof m.program === 'string' && m.program.length <= MAX_TEXT
+        ? { t: 'baseUplink', id: m.id, program: m.program }
+        : null;
+    case 'cargoLand':
+      return typeof m.id === 'string' && m.id.length <= 64 && isInt(m.x) && isInt(m.y) ? { t: 'cargoLand', id: m.id, x: m.x, y: m.y } : null;
     case 'roverLand':
       return isInt(m.x) && isInt(m.y) ? { t: 'roverLand', x: m.x, y: m.y } : null;
     case 'roverUplink':
@@ -2587,6 +2656,8 @@ const launchNews: Record<Exclude<MissionKind, 'lander'>, string> = {
   crewed: copy.replies.launchNews.crewed,
   mars: copy.replies.launchNews.mars,
   marsrover: copy.replies.launchNews.marsrover,
+  marscargo: copy.replies.launchNews.marscargo,
+  marscrew: copy.replies.launchNews.marscrew,
   venusprobe: copy.replies.launchNews.venusprobe,
   venus: copy.replies.launchNews.venus,
   sunprobe: copy.replies.launchNews.sunprobe,

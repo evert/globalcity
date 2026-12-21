@@ -10,6 +10,7 @@
 // one working rover a city, its log, tracks and power readings rings, a few wrecks and parked rovers a city, reports.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import {
   AHEAD,
   AIR_SAMPLES,
@@ -80,6 +81,7 @@ import {
   type RoverStep,
 } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
+import { MarsBases } from './marsbase.ts';
 import type { PlayerRecord } from './players.ts';
 import type { MoonBaseHooks } from './moonbases.ts';
 import { log, warn } from './util.ts';
@@ -260,13 +262,18 @@ export class MarsRovers {
     goals(id: string): void;
   } = { toast: () => {}, mine: () => {}, map: () => {}, landed: () => {}, landing: () => {}, flight: () => null, sites: () => {}, goals: () => {} };
 
-  /** file: where it is saved; heights: the Mars map's (null: no Mars here, nothing lands); places: its craters and
-   *  valleys (the goals' names) */
+  /** the cities' bases on their claimed sites, once their surveys are complete (marsbase.ts) */
+  readonly base: MarsBases;
+
+  /** file: where it is saved (the bases beside it, marsbase.json); heights: the Mars map's (null: no Mars here, nothing
+   *  lands); places: its craters and valleys (the goals' names) */
   constructor(
     private readonly file: string,
     readonly heights: Heights | null,
     private readonly places: readonly MarsPlace[] = [],
   ) {
+    this.base = new MarsBases(path.join(path.dirname(file), 'marsbase.json'), heights);
+    this.base.hooks.site = (id) => this.baseSite(id);
     try {
       if (fs.existsSync(file)) {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile;
@@ -323,6 +330,21 @@ export class MarsRovers {
   /** The last save (shutdown). */
   flush(): void {
     if (this.dirty) this.save();
+    this.base.flush();
+  }
+
+  /** Is mayor id's survey complete: its base site claimed, and the survey of that site done (all its goals)? The base
+   *  stage opens then (marsbase.ts), and no more rovers go to survey (Dec 20, the user). */
+  surveyDone(id: string): boolean {
+    const c = this.cities.get(id);
+    return !!c?.claim && !!c.reports?.find((q) => q.id === c.claim!.id)?.done;
+  }
+  /** Mayor id's base site, once their survey is complete; null before. */
+  baseSite(id: string): { x: number; y: number; w: number; h: number } | null {
+    if (!this.surveyDone(id)) return null;
+    const c = this.cities.get(id)!;
+    const s = c.reports?.find((q) => q.id === c.claim!.id)?.site;
+    return s ? { x: s.x, y: s.y, w: s.w, h: s.h } : null;
   }
 
   /** Has mayor `id` a rover on Mars that is at work (as Mars knows: a lost one not, nor one parked, its survey done)?
@@ -453,7 +475,7 @@ export class MarsRovers {
   /** Is any rover running, or a command or a landing on its way? (Then the game ticks Mars every second.) */
   busy(now = Date.now()): boolean {
     for (const r of this.rovers.values()) if (!r.lost && !r.parked && (r.running || r.uplink || r.stop || r.landedAt > now - ROVER_LANDING_MS)) return true;
-    return false;
+    return this.base.busy();
   }
 
   /** Every rover's instructions as their times come, and what reaches the Earth told. */
@@ -469,6 +491,7 @@ export class MarsRovers {
       }
     }
     if (map) this.hooks.map();
+    this.base.tick(now);
     if (this.dirty && now - this.savedAt >= SAVE_MS) {
       this.savedAt = now;
       this.save();
@@ -993,7 +1016,9 @@ export class MarsRovers {
       }
     // (all of them: a page draws one from when it hits the ground, `at`, in a landing it may be watching)
     const shields = this.shields.map(({ ownerId: _o, ...q }) => q);
-    return { rovers, wrecks, shields };
+    // (the bases' machines, and their wrecks)
+    const b = this.base.map(now);
+    return { rovers: [...rovers, ...b.rovers], wrecks: [...wrecks, ...b.wrecks], shields };
   }
 
   // --- the claimed base sites (Phase 3) -------------------------------------------------------------------------------
@@ -1032,6 +1057,7 @@ export class MarsRovers {
       rep = c?.reports?.find((q) => q.id === id);
     if (!c || !rep?.site) return copy.marsRover.cant.noSite;
     if (c.claim?.id === id) return null;
+    if (this.base.has(p.id)) return copy.marsBase.cant.baseThere;
     const clash = claimClash(this.sites(), p.id, rep.site);
     if (clash) return copy.marsRover.cant.tooClose(clash.cityName);
     c.claim = { id, at: now, cityName: p.cityName, color: p.color };
@@ -1088,6 +1114,7 @@ export class MarsRovers {
       this.checkLost(r, now);
     }
     const claimed = !!this.cities.get(id)?.claim;
+    this.base.cityEnded(id);
     this.rovers.delete(id);
     this.cities.delete(id);
     this.save();
@@ -1176,6 +1203,7 @@ export class MarsRovers {
   }
   /** devRover: mayor id's rover gone (no wreck), and its goals and reports with it. */
   devClear(id: string): void {
+    this.base.devClear(id);
     this.rovers.delete(id);
     this.cities.delete(id);
     this.wrecks = this.wrecks.filter((w) => w.ownerId !== id);
@@ -1189,6 +1217,7 @@ export class MarsRovers {
 
   /** devReset: none. */
   reset(): void {
+    this.base.reset();
     this.rovers.clear();
     this.cities.clear();
     this.wrecks = [];

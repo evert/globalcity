@@ -27,6 +27,16 @@ export const missions = {
       where: 'Mars',
       does: 'Land and remotely control a Mars rover',
     },
+    marscargo: {
+      name: 'Mars cargo rocket',
+      where: 'Your Mars base site',
+      does: 'Robots, rovers and base modules for your Mars base',
+    },
+    marscrew: {
+      name: 'Mars crew rocket',
+      where: 'Your Mars base',
+      does: 'Four astronauts to your Mars base',
+    },
     venusprobe: {
       name: 'Venus probe',
       where: 'Venus orbit',

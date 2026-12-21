@@ -52,7 +52,8 @@ export interface MarsMapDelta {
 }
 
 /** Which rover of the map it is: the working one of a city, or one of its parked ones (by when it parked). */
-export const marsRoverKey = (r: MarsRoverInfo): string => (r.parked !== undefined ? `${r.ownerId}@${r.parked}` : r.ownerId);
+export const marsRoverKey = (r: MarsRoverInfo): string =>
+  r.mid !== undefined ? `${r.ownerId}#${r.mid}` : r.parked !== undefined ? `${r.ownerId}@${r.parked}` : r.ownerId;
 
 function roverPatch(i: number, a: MarsRoverInfo, b: MarsRoverInfo): MarsRoverPatch | null {
   const p: MarsRoverPatch = { i };

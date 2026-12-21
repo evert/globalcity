@@ -233,13 +233,15 @@ const what = new Uint8Array((BLOCK + 2) * (BLOCK + 2));
 
 /** Paints block (bx, by)'s rocks and sand into `out` (BLOCK * 16 art px a side, row by row; 0: nothing), from what
  *  groundAt says lies on each of its tiles, and the edges of those round it that reach into it. False: nothing. */
-export function paintBlock(h: Heights, bx: number, by: number, out: Uint32Array): boolean {
+export function paintBlock(h: Heights, bx: number, by: number, out: Uint32Array, cleared?: ReadonlySet<number>): boolean {
   const W = BLOCK + 2;
   let any = false;
   for (let j = 0; j < W; j++) {
     const ty = by * BLOCK + j - 1;
     for (let i = 0; i < W; i++) {
-      const k = ty < 0 || ty >= MARS_H ? AHEAD.edge : groundAt(h, bx * BLOCK + i - 1, ty);
+      const tx = bx * BLOCK + i - 1;
+      // (a rock broken or sand filled at a Mars base: clear ground now, marsbase.ts)
+      const k = ty < 0 || ty >= MARS_H ? AHEAD.edge : cleared?.has(ty * MARS_W + (((tx % MARS_W) + MARS_W) % MARS_W)) ? AHEAD.clear : groundAt(h, tx, ty);
       what[j * W + i] = k;
       if (k === AHEAD.rock || k === AHEAD.sand) any = true;
     }
@@ -284,6 +286,40 @@ export class MarsRockLayer {
 
   constructor(arrived: () => void, url = (cx: number, cy: number): string => `/map/mars/heights/${cx}/${cy}`) {
     this.heights = new MarsHeights(url, arrived);
+  }
+
+  /** the tiles cleared at the Mars bases (y * MARS_W + x): drawn as clear ground */
+  private cleared: ReadonlySet<number> = new Set();
+  /** The bases' cleared tiles now: the blocks round those that changed drawn anew. */
+  setCleared(next: ReadonlySet<number>): void {
+    const changed: number[] = [];
+    for (const k of next) if (!this.cleared.has(k)) changed.push(k);
+    for (const k of this.cleared) if (!next.has(k)) changed.push(k);
+    this.cleared = next;
+    for (const k of changed) {
+      const x = k % MARS_W,
+        y = Math.floor(k / MARS_W);
+      for (const [dx, dy] of [
+        [0, 0],
+        [-1, -1],
+        [1, 1],
+        [-1, 1],
+        [1, -1],
+      ]) {
+        const bx = Math.floor(((((x + dx) % MARS_W) + MARS_W) % MARS_W) / BLOCK),
+          by = Math.floor((y + dy) / BLOCK);
+        for (const half of [0, 1]) this.drop((by * BX + bx) * 2 + half);
+      }
+    }
+  }
+  private drop(key: number): void {
+    const b = this.blocks.get(key);
+    if (!b) return;
+    this.blocks.delete(key);
+    if (b.canvas) {
+      this.kept -= b.canvas.width * b.canvas.width;
+      b.canvas.width = b.canvas.height = 0;
+    }
   }
 
   /** Draws the blocks in view: tiles x0..x1, y0..y1, `s` device px each, tile (0, 0)'s corner at (ox, oy). Returns how
@@ -350,7 +386,7 @@ export class MarsRockLayer {
       this.img = new ImageData(BPX, BPX);
       this.pix = new Uint32Array(this.img.data.buffer);
     }
-    if (!paintBlock(this.heights, bx, by, this.pix)) return { canvas: null, used: 0 };
+    if (!paintBlock(this.heights, bx, by, this.pix, this.cleared)) return { canvas: null, used: 0 };
     const n = half ? BPX / 2 : BPX;
     const c = this.spare[half].pop() ?? Object.assign(document.createElement('canvas'), { width: n, height: n });
     const g = c.getContext('2d')!;

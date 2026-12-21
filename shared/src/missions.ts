@@ -24,7 +24,19 @@ import { AU_KM, heliocentric } from './sky.ts';
 /** A leg of a flight: a burn and what the craft is in after it (the cockpit's lamps, cockpitfeed.ts). */
 export type LegId = 'climb' | 'climbPolar' | 'gto' | 'geo' | 'tli' | 'loi' | 'descent';
 
-export type MissionKind = 'probe' | 'weather' | 'comms' | 'mars' | 'marsrover' | 'venusprobe' | 'venus' | 'sunprobe' | 'crewed' | 'lander';
+export type MissionKind =
+  | 'probe'
+  | 'weather'
+  | 'comms'
+  | 'mars'
+  | 'marsrover'
+  | 'marscargo'
+  | 'marscrew'
+  | 'venusprobe'
+  | 'venus'
+  | 'sunprobe'
+  | 'crewed'
+  | 'lander';
 export interface MissionDef {
   kind: MissionKind;
   name: string;
@@ -185,6 +197,50 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 0,
     stormLoss: 0,
   },
+  // (the Mars base, docs/mars-colony.md stage 3: once the city's rover survey is complete, cargo rockets bring robots,
+  // rovers and modules to its base site; the price is the rocket's, what it carries comes on top: marsbase.ts)
+  marscargo: {
+    kind: 'marscargo',
+    name: copy.missions.missions.marscargo.name,
+    emoji: '🔴',
+    where: copy.missions.missions.marscargo.where,
+    does: copy.missions.missions.marscargo.does,
+    needs: 'marsrover', // (no row till the city's survey is complete: launches.ts knows)
+    tech: null,
+    science: 0,
+    price: 4_000_000, // (the rocket; what it carries on top: marsbase.ts marsManifestPrice)
+    legs: ['climb'],
+    flightMs: 30 * DAY,
+    stayMs: null, // (in orbit till its mayor picks where it lands: server marsbase.ts)
+    homeMs: 0,
+    crew: 0,
+    satellite: false,
+    repeatable: true,
+    earthOrbit: false,
+    altKm: 0,
+    stormLoss: 0,
+  },
+  // (shown locked till the base's tanks hold a crew's fuel home; the crew stage itself is still to come)
+  marscrew: {
+    kind: 'marscrew',
+    name: copy.missions.missions.marscrew.name,
+    emoji: '🔴',
+    where: copy.missions.missions.marscrew.where,
+    does: copy.missions.missions.marscrew.does,
+    needs: 'marscargo',
+    tech: null,
+    science: 0,
+    price: 8_000_000,
+    legs: ['climb'],
+    flightMs: 30 * DAY,
+    stayMs: null,
+    homeMs: 0,
+    crew: 4,
+    satellite: false,
+    earthOrbit: false,
+    altKm: 0,
+    stormLoss: 0,
+  },
   venusprobe: {
     kind: 'venusprobe',
     name: copy.missions.missions.venusprobe.name,
@@ -297,8 +353,17 @@ export const isMissionKind = (v: unknown): v is MissionKind => typeof v === 'str
 
 /** The planets missions fly to, and the missions that do (planetflight.ts), each to its planet. */
 export type MissionPlanet = 'mars' | 'venus';
-export type PlanetKind = 'mars' | 'marsrover' | 'venusprobe' | 'venus';
-const PLANET_OF: Record<PlanetKind, MissionPlanet> = { mars: 'mars', marsrover: 'mars', venusprobe: 'venus', venus: 'venus' };
+export type PlanetKind = 'mars' | 'marsrover' | 'marscargo' | 'marscrew' | 'venusprobe' | 'venus';
+const PLANET_OF: Record<PlanetKind, MissionPlanet> = {
+  mars: 'mars',
+  marsrover: 'mars',
+  marscargo: 'mars',
+  marscrew: 'mars',
+  venusprobe: 'venus',
+  venus: 'venus',
+};
+/** The missions that fly to Mars. */
+export const isMarsKind = (k: MissionKind): boolean => isPlanetKind(k) && PLANET_OF[k] === 'mars';
 export const isPlanetKind = (k: MissionKind): k is PlanetKind => Object.hasOwn(PLANET_OF, k);
 export const planetOf = (k: PlanetKind): MissionPlanet => PLANET_OF[k];
 /** How far the planet is when its mission takes its `flightMs` (km): Mars as on Dec 15 2026, Venus about its median. */

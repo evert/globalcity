@@ -204,6 +204,16 @@ export class Game {
       sites: () => net.marsSitesChanged(),
       goals: (id) => this.marsRewards(id, true),
     };
+    Object.assign(mars.base.hooks, {
+      toast: hooks.toast,
+      mine: (id: string) => net.myMarsBaseChanged(id),
+      machine: (id: string, mid: string) => net.marsMachineChanged(id, mid),
+      bases: () => net.marsBasesChanged(),
+      map: () => net.marsRoversChanged(),
+      flights: (id: string) => launches.marsCargoFlights(id),
+      landed: (fid: string) => launches.marsCargoLanded(fid, true),
+      landing: (fid: string) => launches.marsCargoLanded(fid, false),
+    });
     // (the rewards of what the cities' rovers had done: no news)
     for (const p of players.players.values()) if (mars.doneOf(p.id).length || p.marsDone) this.marsRewards(p.id, false);
     this.watchVenus();

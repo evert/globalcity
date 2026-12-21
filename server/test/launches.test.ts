@@ -33,6 +33,9 @@ import {
   ROVER_LAUNCH_MILESTONE,
   YARD_AFTER_LAUNCH_MS,
   type LaunchKind,
+  CARGO_LANDING_MS,
+  lightMs,
+  marsManifestPrice,
 } from '@globalcity/shared';
 
 /** The splashdown news of a crewed orbit that opens the landers (no science, so it reads to its end). */
@@ -729,24 +732,41 @@ describe('the Mars rover mission', () => {
     expect(l.list().some((x) => x.kind === 'marsrover')).toBe(false);
     expect(mars.mine(p, f.arriveAt + 1)!.stage).toBe('ground');
     expect(l.cantLaunch(p, 'marsrover', f.arriveAt + 2)).toBe(copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower('marsrover')));
-    // its survey done, it parks: the city may send another, to survey another site
+    // its survey done, it parks, its site claimed: no more rovers to survey (Dec 20); the base's cargo rockets now,
+    // and the crew rocket shown, locked
     const done = f.arriveAt + DAY / 4;
     expect(mars.devDone(p.id, done)).toBe(true);
-    expect(l.cantLaunch(p, 'marsrover', done)).toBeNull();
-    expect(l.launch(p, 'marsrover', done)).toBeNull();
-    const g = l.list().find((x) => x.kind === 'marsrover')!;
+    expect(mars.surveyDone(p.id)).toBe(true);
+    expect(l.cantLaunch(p, 'marsrover', done)).toBe(copy.launchEvents.cantLaunch.yourCityHasDoneThis);
+    expect(l.knows(p, 'marscargo')).toBe(true);
+    expect(l.knows(p, 'marscrew')).toBe(true);
+    expect(l.cantLaunch(p, 'marscrew', done)).not.toBeNull();
+    mars.base.hooks.flights = (id) => l.marsCargoFlights(id);
+    mars.base.hooks.landed = (fid) => l.marsCargoLanded(fid, true);
+    mars.base.hooks.landing = (fid) => l.marsCargoLanded(fid, false);
+    const funds = p.funds;
+    expect(l.launch(p, 'marscargo', done), 'a manifest it must have').toBe(copy.marsBase.cant.empty);
+    expect(l.launch(p, 'marscargo', done, { robot: 2, solar: 2 })).toBeNull();
+    expect(funds - p.funds).toBe(marsManifestPrice({ robot: 2, solar: 2 }));
+    const g = l.list().find((x) => x.kind === 'marscargo')!;
+    expect(mars.base.mine(p, done)!.cargo[0].stage).toBe('flying');
     l.tick(g.arriveAt);
-    mars.tick(g.arriveAt + 1);
-    expect(
-      l.list().some((x) => x.id === g.id),
-      'the next one stays in orbit',
-    ).toBe(true);
-    y = 2300;
-    while (mars.land(p, 3000, y, g.arriveAt + 1)) y++;
-    // its city gone: the working one a wreck, the parked one parked still
+    expect(mars.base.mine(p, g.arriveAt)!.cargo[0].stage).toBe('orbit');
+    const site = mars.baseSite(p.id)!;
+    let x = site.x;
+    while (mars.base.land(p, g.id, x, site.y + site.h + 1, g.arriveAt + 1)) x++;
+    expect(l.list().find((q) => q.id === g.id)?.marsLand).toBeDefined();
+    const down = g.arriveAt + 1 + lightMs(g.arriveAt + 1) + CARGO_LANDING_MS;
+    mars.tick(down);
+    expect(l.list().some((q) => q.id === g.id)).toBe(false);
+    expect(mars.base.mine(p, down)!.machines).toHaveLength(2);
+    expect(l.cantLaunch(p, 'marscrew', down)).toBe(copy.marsBase.cant.crewFuel);
+    mars.base.devStock(p.id, { ch4: 2000, o2: 7000 });
+    expect(l.cantLaunch(p, 'marscrew', down)).toBe(copy.marsBase.cant.crewSoon);
+    // its city gone: its base with it, the parked rover parked still
     l.cityEnded(p);
-    expect(mars.map(g.arriveAt + DAY).wrecks.length).toBe(1);
-    expect(mars.map(g.arriveAt + DAY).rovers.map((r) => r.parked)).toEqual([done]);
+    expect(mars.base.has(p.id)).toBe(false);
+    expect(mars.map(down + DAY).rovers.map((r) => r.parked)).toEqual([done]);
   });
 });
 

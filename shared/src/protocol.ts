@@ -19,6 +19,7 @@ import type { YardBoard, YardInfo } from './roveryard.ts';
 import type { MarsCityInfo, MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMarsRover } from './marsrover.ts';
 import type { RoverProgram, SandboxMap } from './roversandbox.ts';
 import type { MarsMapDelta, MyMarsDelta } from './marsdelta.ts';
+import type { MarsBaseInfo, MarsManifest, MyMarsBase } from './marsbase.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -417,7 +418,7 @@ export type ClientMsg =
   /** launch mission `kind` (missions.ts; a Moon base lander unless said): a lander carries `manifest` and `crew`
    *  (lunar.ts: the first goes into lunar orbit and waits for its mayor to pick a plot, 'moonSite'; later ones land at
    *  the base) */
-  | { t: 'launch'; kind?: MissionKind; manifest?: Manifest; crew?: number }
+  | { t: 'launch'; kind?: MissionKind; manifest?: Manifest; crew?: number; cargo?: MarsManifest }
   /** my first lander, waiting in lunar orbit: land it on plot (cx, cy), my base's (Moon page) */
   | { t: 'moonSite'; cx: number; cy: number }
   /** switch my base's module at (x, y) (its top-left tile) on or off, and whether it runs at night */
@@ -474,6 +475,15 @@ export type ClientMsg =
   | { t: 'roverStop' }
   /** claim the base site of my survey report `id` as my city's on Mars (marsrover.ts MarsSite) */
   | { t: 'marsClaim'; id: string }
+  /** my Mars base (answered with 'marsBase'; marsbase.ts) */
+  | { t: 'marsBase' }
+  /** watch my base's machine `id` in its panel (answered with 'marsMachine', and again as it changes; '': none) */
+  | { t: 'marsMachine'; id: string }
+  /** send my base's machine `id` a program; Stop it (each reaches it a light time later) */
+  | { t: 'baseUplink'; id: string; program: string }
+  | { t: 'baseStop'; id: string }
+  /** land my cargo rocket `id`, in orbit round Mars, its 2x2's top-left on tile (x, y) */
+  | { t: 'cargoLand'; id: string; x: number; y: number }
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   /** I opened the inbox: everything up to `time` (the newest item's) is read */
@@ -615,6 +625,12 @@ export type ServerMsg =
   | ({ t: 'marsRoversDelta'; now: number } & MarsMapDelta)
   /** every city's claimed base site on Mars: for those watching its map */
   | { t: 'marsSites'; sites: MarsSite[] }
+  /** every city's Mars base (marsbase.ts): for those watching its map */
+  | { t: 'marsBases'; bases: MarsBaseInfo[]; now: number }
+  /** my Mars base as the Earth sees it (null: none) */
+  | { t: 'marsBase'; base: MyMarsBase | null; now: number }
+  /** my base's machine `id` that this page watches, as its panel shows it (null: gone) */
+  | { t: 'marsMachine'; id: string; mine: MyMarsRover | null; now: number }
   /** every city with a rover on Mars or on its way, and what it did there (on asking: the Mars stats) */
   | { t: 'marsStats'; cities: MarsCityInfo[] }
   /** (known: the times my city has recorded that matter there: eruptions; minutes after a touchdown) */

@@ -26,6 +26,8 @@ import {
   type YardInfo,
   type RoverProgram,
   type MarsRoverInfo,
+  type MarsBaseInfo,
+  type MyMarsBase,
   type MarsShield,
   type MarsCityInfo,
   type MarsSite,
@@ -322,6 +324,27 @@ export class AppState extends Emitter<StateEvents> {
   setMyMars(mine: MyMarsRover | null, now: number, v = -1): void {
     this.myMars = mine;
     this.myMarsV = v;
+    this.serverOffset = now - Date.now();
+    this.emit('mars', undefined);
+  }
+  /** every city's base on Mars (modules, crates, cable, landers), while its map is watched */
+  marsBases: MarsBaseInfo[] = [];
+  setMarsBases(bases: MarsBaseInfo[], now: number): void {
+    this.marsBases = bases;
+    this.serverOffset = now - Date.now();
+    this.emit('mars', undefined);
+  }
+  /** my Mars base as the Earth sees it (null: none; undefined: not heard) */
+  myBase: MyMarsBase | null | undefined = undefined;
+  setMyBase(base: MyMarsBase | null, now: number): void {
+    this.myBase = base;
+    this.serverOffset = now - Date.now();
+    this.emit('mars', undefined);
+  }
+  /** the base machine my Mars panel watches, as its panel shows it (null: none or gone) */
+  marsMachine: { id: string; mine: MyMarsRover | null } | null = null;
+  setMarsMachine(id: string, mine: MyMarsRover | null, now: number): void {
+    this.marsMachine = { id, mine };
     this.serverOffset = now - Date.now();
     this.emit('mars', undefined);
   }

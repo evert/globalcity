@@ -1,5 +1,5 @@
 // Game-level actions shared by the UI and the input handler.
-import type { ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode, TankHolds, SandboxMap } from '@globalcity/shared';
+import type { ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode, TankHolds, SandboxMap, MarsManifest } from '@globalcity/shared';
 import { CHUNK, CHUNKS_X, CHUNKS_Y, clamp, inWorld } from '@globalcity/shared';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
@@ -138,8 +138,16 @@ export class Actions {
   }
 
   /** Launch mission `kind` (missions.ts), not a lander. */
-  launchMission(kind: Exclude<MissionKind, 'lander'>): boolean {
-    return this.net.send({ t: 'launch', kind });
+  launchMission(kind: Exclude<MissionKind, 'lander'>, cargo?: MarsManifest): boolean {
+    return this.net.send(cargo ? { t: 'launch', kind, cargo } : { t: 'launch', kind });
+  }
+  /** Watch my Mars base's machine `id` in the Mars panel ('': none); answered with 'marsMachine' as it changes. */
+  watchMachine(id: string): boolean {
+    return this.net.send({ t: 'marsMachine', id });
+  }
+  /** Ask for my Mars base (answered with 'marsBase'). */
+  askMarsBase(): boolean {
+    return this.net.send({ t: 'marsBase' });
   }
 
   query(x: number, y: number): boolean {

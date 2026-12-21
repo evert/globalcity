@@ -1,0 +1,107 @@
+// The city's Mars base (docs/mars-colony.md, stage 3): its cargo, machines, modules and fuel (client marspanel.ts,
+// marsbaseart.ts, moonui.ts; server marsbase.ts).
+import { n } from './format.ts';
+
+export const marsBase = {
+  // what each thing a cargo rocket carries is called (the manifest, the cards on the map)
+  items: {
+    robot: 'Robot',
+    rover: 'Rover',
+    solar: 'Solar array',
+    battery: 'Battery',
+    icemine: 'Ice mine',
+    fuelplant: 'Fuel plant',
+    tankch4: 'Methane tank',
+    tanko2: 'Oxygen tank',
+    tankh2o: 'Water tank',
+    cable: 'Cable',
+  },
+  // a machine's name: its kind and its number
+  machine: {
+    robot: (k: number) => `Robot ${k}`,
+    rover: (k: number) => `Rover ${k}`,
+  },
+  // why the server refused
+  cant: {
+    noSite: 'No base site claimed',
+    empty: 'Nothing packed',
+    tooHeavy: 'Too heavy',
+    tooMany: 'Too many rockets on their way',
+    machines: (max: number) => `At most ${max} machines`,
+    modules: (max: number) => `At most ${max} modules`,
+    notInOrbit: 'No cargo waiting in orbit',
+    // why a lander can't land there (marsbase.ts landWhy)
+    land: {
+      far: 'Too far from the base site',
+      blocked: 'Not clear there',
+    },
+    // the crew rocket: not enough fuel in the tanks yet, then not ready yet
+    crewFuel: 'Not enough fuel',
+    crewSoon: 'Coming soon',
+    // the base site can't be moved once a base is on it
+    baseThere: 'Your base is there',
+  },
+  news: {
+    down: (machines: number, crates: number) =>
+      `Cargo down on Mars: ${n(machines)} machine${machines === 1 ? '' : 's'}, ${n(crates)} crate${crates === 1 ? '' : 's'}.`,
+    sDown: (city: string) => `${city}'s cargo has landed on Mars.`,
+    aborted: 'No clear ground there: your cargo is back in orbit.',
+    clean: 'New instructions: Break rock, Fill sand.',
+    lost: (name: string) => `${name} is lost.`,
+    orbitTitle: 'Cargo at Mars',
+    orbit: (emoji: string) => `${emoji} Your cargo is in orbit round Mars. Choose where it lands.`,
+    sOrbit: (emoji: string, city: string) => `${emoji} ${city}'s cargo has reached Mars.`,
+  },
+  // the base in the Mars panel
+  panel: {
+    base: 'Base',
+    machines: 'Machines',
+    cargo: 'Cargo',
+    water: 'Water',
+    methane: 'Methane',
+    oxygen: 'Oxygen',
+    cable: 'Cable',
+    power: 'Power',
+    // kW made now, kW used now
+    kw: (gen: number, use: number) => `${n(gen)} kW made · ${n(use)} kW used`,
+    stored: (kwh: number, cap: number) => `${n(kwh)} / ${n(cap)} kWh`,
+    kg: (v: number, cap: number) => `${n(v)} / ${n(cap)} kg`,
+    // a sol's change at the last step's rate
+    perSol: (v: number) => `${v >= 0 ? '+' : ''}${n(v)} kg a sol`,
+    tiles: (v: number) => `${n(v)} tiles`,
+    // the crew rocket's fuel: held / needed
+    crewFuel: 'Crew rocket fuel',
+    // a cargo rocket: on its way, in orbit, landing
+    flying: (t: string) => `Reaches Mars in ${t}`,
+    orbit: 'In orbit',
+    landing: 'Landing',
+    // its Land: the 2x2 picked (Land at X · Y)
+    pickLanding: 'Choose where it lands',
+    // what its arm holds
+    holds: (what: string) => `Holds: ${what}`,
+    // a crate or module card
+    packed: 'Packed',
+    working: 'Working',
+    idle: 'Idle',
+    // a cargo lander on the ground
+    lander: 'Cargo lander',
+    landed: 'Landed',
+    // a log line of GRAB or DROP, with what
+    grabbed: (what: string) => `Picked up ${what}`,
+    dropped: (what: string) => `Set down ${what}`,
+    // a base's card on the map, another city's
+    sBase: (city: string) => `${city}'s Mars base`,
+  },
+  // the cargo rocket's manifest (the Launch panel)
+  manifest: {
+    machines: 'Machines',
+    modules: 'Modules',
+    // a module's footprint, its power
+    size: (w: number, h: number) => `${w}×${h}`,
+    kw: (kw: number) => `${n(kw)} kW`,
+    drum: (tiles: number) => `${n(tiles)} tiles`,
+    payload: 'Payload',
+    // the crew rocket's fuel: needed and held
+    fuel: 'Fuel in your tanks',
+  },
+};

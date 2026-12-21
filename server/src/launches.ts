@@ -36,7 +36,10 @@ import {
   type LaunchKind,
   type MissionKind,
   type SatelliteKind,
+  type MarsManifest,
   copy,
+  crewFuelled,
+  marsManifestPrice,
 } from '@globalcity/shared';
 import { settings } from './settings.ts';
 import { refreshMilestoneStats, spend, type Players, type PlayerRecord } from './players.ts';
@@ -121,7 +124,10 @@ export class Launches {
       describe: (f) => {
         const o = f.ownerId ? this.players.players.get(f.ownerId) : undefined;
         const venus = f.kind === 'venus' && f.arrived && f.ownerId ? this.venus?.ship(f.ownerId) : undefined;
-        const marsLand = (f.kind === 'marsrover' && f.ownerId && this.mars?.landingOf(f.ownerId)) || undefined;
+        const marsLand =
+          (f.kind === 'marsrover' && f.ownerId && this.mars?.landingOf(f.ownerId)) ||
+          (f.kind === 'marscargo' && f.ownerId && this.mars?.base.landingOf(f.ownerId, f.id)) ||
+          undefined;
         return { cityName: o?.cityName ?? '', mayor: o?.name ?? '', color: o?.color ?? '#ffffff', venus, ...(marsLand && { marsLand }) };
       },
     });
@@ -241,12 +247,27 @@ export class Launches {
       return !!p.bodiesSeen?.includes('sun') || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || this.hasDone(p.id, kind);
     if (kind === 'marsrover')
       return this.hasDone(p.id, 'mars') || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || !!this.mars?.hasRover(p.id);
+    // (the Mars base: once the city's rover survey is complete, its cargo rockets, and the crew rocket shown locked)
+    if (kind === 'marscargo' || kind === 'marscrew')
+      return !!this.mars?.surveyDone(p.id) || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || !!this.mars?.base.has(p.id);
     return !isPlanetKind(kind) || this.found(p, planetOf(kind));
   }
   /** Mayor `id`'s rover on its way to Mars (when it gets there), or in orbit there; null: neither. */
   marsRoverFlight(id: string): { arriveAt: number; arrived: boolean } | null {
     const f = this.flights.find((x) => x.ownerId === id && x.kind === 'marsrover');
     return f ? { arriveAt: f.arriveAt, arrived: !!f.arrived } : null;
+  }
+  /** Mayor `id`'s cargo rockets on their way to Mars, or in orbit there. */
+  marsCargoFlights(id: string): { id: string; arriveAt: number; arrived: boolean }[] {
+    return this.flights.filter((x) => x.ownerId === id && x.kind === 'marscargo').map((f) => ({ id: f.id, arriveAt: f.arriveAt, arrived: !!f.arrived }));
+  }
+  /** Cargo flight `fid` touched down on Mars, or was sent Land: everyone hears of its flight. */
+  marsCargoLanded(fid: string, over: boolean): void {
+    const f = this.flights.find((x) => x.id === fid);
+    if (!f) return;
+    if (over) this.store.drop(f);
+    this.hooks.changed();
+    if (f.ownerId) this.hooks.changedFor(f.ownerId);
   }
   /** The cities with a rover on its way to Mars, or in orbit there (the Mars stats). */
   marsRoverOwners(): string[] {
@@ -264,8 +285,9 @@ export class Launches {
     this.hooks.changedFor(id);
   }
 
-  /** Why p can't launch mission `kind` now, or null when they can. `at`: as cantFly's. */
-  cantLaunch(p: PlayerRecord, kind: LaunchKind, at?: number): string | null {
+  /** Why p can't launch mission `kind` now, or null when they can. `at`: as cantFly's; `cargo`: a Mars cargo rocket's
+   *  manifest (without one, its row's state: can one go at all). */
+  cantLaunch(p: PlayerRecord, kind: LaunchKind, at?: number, cargo?: MarsManifest): string | null {
     if (!this.knows(p, kind)) return copy.launchEvents.cantLaunch.noSuchMission;
     const common = this.site?.cantFly(p, at);
     if (common) return common;
@@ -277,7 +299,15 @@ export class Launches {
       if (this.venus?.allAnswered(p.id)) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind && f.arrived)) return copy.venusMissions.cantDrop.landersLeft;
       if (this.flying(p.id, kind)) return copy.venusMissions.cantDrop.onItsWay;
+    } else if (kind === 'marscargo') {
+      return this.mars ? this.mars.base.cantCargo(p, cargo ?? { robot: 1 }) : copy.launchEvents.cantLaunch.noSuchMission;
+    } else if (kind === 'marscrew') {
+      // (locked till the tanks hold a crew's fuel home; then still to come: the crew stage isn't built)
+      const s = this.mars?.base.stockOf(p.id);
+      return s && crewFuelled(s) ? copy.marsBase.cant.crewSoon : copy.marsBase.cant.crewFuel;
     } else if (kind === 'marsrover') {
+      // (one survey a city, Dec 20: once it is complete, the base; a rover lost before it was can still be replaced)
+      if (this.mars?.surveyDone(p.id)) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
       if (this.flying(p.id, kind)) return copy.launchEvents.cantLaunch.yourCitysUnderWay(missionLower(kind));
       if (this.mars?.hasRover(p.id) || this.flights.some((f) => f.ownerId === p.id && f.kind === kind))
         return copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower(kind));
@@ -289,12 +319,14 @@ export class Launches {
     return null;
   }
 
-  /** Launch mission `kind` for p: paid for, its failure rolled now. Returns why not, or null. */
-  launch(p: PlayerRecord, kind: LaunchKind, now = this.now()): string | null {
-    const why = this.cantLaunch(p, kind, now);
+  /** Launch mission `kind` for p: paid for, its failure rolled now. Returns why not, or null. `cargo`: a Mars cargo
+   *  rocket's manifest, its price on top of the rocket's. */
+  launch(p: PlayerRecord, kind: LaunchKind, now = this.now(), cargo?: MarsManifest): string | null {
+    if (kind === 'marscargo' && !cargo) return copy.marsBase.cant.empty;
+    const why = this.cantLaunch(p, kind, now, cargo);
     if (why) return why;
     const m = MISSIONS[kind];
-    spend(p, 'construction', m.price);
+    spend(p, 'construction', kind === 'marscargo' ? marsManifestPrice(cargo!) : m.price);
     this.players.dirty = true;
     const pace = (ms: number): number => Math.round(ms / Math.max(1e-6, config.missionSpeed));
     // (no sooner than its rocket is seen to leave the pad, however fast missions fly)
@@ -316,6 +348,7 @@ export class Launches {
     const splash = pad && m.crew > 0 && f.endAt !== null ? this.site?.splashFor?.(pad, f.id, f.endAt) : null;
     if (splash) f.splash = splash;
     this.store.launch(f);
+    if (kind === 'marscargo') this.mars?.base.launched(p, f.id, cargo!, now);
     if (kind === 'marsrover' && p.roverLiftoffAt === undefined) p.roverLiftoffAt = now; // (the rover milestone's clock: roverYards)
     log(`${p.name} (${p.cityName}) launched the ${missionLower(kind)}${f.fails ? ' (fails)' : ''}`);
     this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: copy.launchEvents.launch.launches(this.cityOf(p.id), a(missionLower(kind))) });
@@ -376,6 +409,7 @@ export class Launches {
   /** Flight `f`'s rocket failed on its climb (the crew safe): it's gone. */
   private failed(f: FlightRec, _now: number): void {
     this.hooks.changedFor(f.ownerId!);
+    if (f.kind === 'marscargo') this.mars?.base.cargoGone(f.ownerId!, f.id);
     log(`${this.cityOf(f.ownerId!)}'s ${missionLower(f.kind)} failed on its climb`);
     this.own(
       f,
@@ -419,6 +453,11 @@ export class Launches {
       }
       this.own(f, copy.launchEvents.arrived.sunProbeInPlace, copy.launchEvents.arrived.yourSunProbeInPlace(m.emoji, sci));
       this.all(f, copy.launchEvents.arrived.sSunProbeInPlace(m.emoji, this.cityOf(id)));
+    } else if (f.kind === 'marscargo') {
+      // (in orbit, till its mayor picks where it lands: marsbase.ts)
+      this.succeeded(id, 'marscargo');
+      this.own(f, copy.marsBase.news.orbitTitle, copy.marsBase.news.orbit(m.emoji));
+      this.all(f, copy.marsBase.news.sOrbit(m.emoji, this.cityOf(id)));
     } else if (f.kind === 'marsrover') {
       // (in orbit, till its mayor picks where it lands: marsrovers.ts)
       this.succeeded(id, 'marsrover');
