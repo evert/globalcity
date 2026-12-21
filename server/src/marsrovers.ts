@@ -288,6 +288,7 @@ export class MarsRovers {
         for (const r of this.rovers.values()) {
           if (r.lost || r.parked || r.met?.ice !== undefined || !r.goals.some((g) => g.kind === 'ice')) continue;
           r.goals = r.goals.filter((g) => g.kind !== 'ice');
+          this.dirty = true;
           if (r.goals.every((g) => r.met?.[g.kind] !== undefined)) this.park(r, Math.max(r.clock, r.landedAt));
         }
         // (cities whose rovers drilled a base site before claims, Dec 19: their first one claimed, if it can be)
