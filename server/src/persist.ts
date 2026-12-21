@@ -1,5 +1,5 @@
 // Persistence: a world's edited chunks as raw little-endian tile files (tile kind + flags; looks follow from the map) and
-// its custom buildings (buildings.json) and buried power lines (buried.json); beside the Earth's, the game's players/claims (state.json).
+// its custom buildings (buildings.json); beside the Earth's, the game's players/claims (state.json).
 // Writes are atomic (temp file + rename). Flushed every 10 s if dirty and on shutdown. The simulation changes state.json
 // every tick (time, funds, stats): that alone (Players.progress) is written at most every STATE_PROGRESS_MS, so a crash
 // loses at most that much; what mayors do (Players.dirty: claims, builds, names) is written within 10 s.
@@ -8,14 +8,16 @@
 // The save's tile format is in format.txt (a save without one is format 1):
 //   1  Micropolis' 16-bit tiles, 2 bytes a tile (kind in bits 0-9, flags 10-15): every save made before format 2,
 //      and what the `main` branch writes
-//   2  4 bytes a tile: kind in bits 0-15, flags 16-21 (shared/src/tiles.ts)
-// Each chunk file is read by its size, so a save half way from 1 to 2 still loads; format 1 chunks are written back
-// as format 2 on the next flush. The `main` branch reads format 2 too (kinds it doesn't know become bare ground),
-// so a save can go back to it.
+//   2  4 bytes a tile: kind in bits 0-15, flags 16-21 (shared/src/tiles.ts); bits 22-30 may hold an old look
+//   3  as 2, with bit 22 BURIEDBIT (a buried power line under the tile) and 23-30 clear
+// Each chunk file is read by its size, so a save half way from 1 to 2 still loads. A chunk of an older format is
+// written back in this one on the next flush (format.txt only after: from 2, bits 22-30 are cleared on loading, as
+// they may be an old look; from 3 on, bit 22 is kept). Older servers read format 3 too (they clear bit 22: a buried
+// line under something stops conducting there, a bare one is drawn as bare ground), so a save can go back.
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { CHUNK, fromMicropolis16, withoutLook } from '@globalcity/shared';
+import { CHUNK, fromMicropolis16, withoutLook, withoutOldLook } from '@globalcity/shared';
 import { World } from './world.ts';
 import { Players, type StateFile } from './players.ts';
 import { log, warn } from './util.ts';
@@ -26,7 +28,7 @@ export const STATE_PROGRESS_MS = 60_000;
 /** how often mayors with nothing to keep are looked for (Players.prune) */
 const PRUNE_EVERY_MS = 60 * 60_000;
 /** The tile format this server writes (see the top of this file). */
-export const SAVE_FORMAT = 2;
+export const SAVE_FORMAT = 3;
 
 /** The world the Earth's saves from before the world.txt stamp are of (Persist's `unstamped`). */
 export const OLD_EARTH_SAVE = '8192x4096';
@@ -35,7 +37,6 @@ export class Persist {
   private readonly chunksDir: string;
   private readonly stateFile: string;
   private readonly buildingsFile: string;
-  private readonly buriedFile: string;
   private readonly formatFile: string;
   private formatWritten = false;
   private timer: NodeJS.Timeout | null = null;
@@ -54,7 +55,6 @@ export class Persist {
     this.chunksDir = path.join(saveDir, 'chunks');
     this.stateFile = path.join(saveDir, 'state.json');
     this.buildingsFile = path.join(saveDir, 'buildings.json');
-    this.buriedFile = path.join(saveDir, 'buried.json');
     this.formatFile = path.join(saveDir, 'format.txt');
     // A save belongs to one world size. Saves from before the stamp are `unstamped`'s.
     const stamp = path.join(saveDir, 'world.txt');
@@ -85,14 +85,7 @@ export class Persist {
         warn(`Could not load ${this.buildingsFile}: ${(e as Error).message}`);
       }
     }
-    if (fs.existsSync(this.buriedFile)) {
-      try {
-        this.world.loadBuried(JSON.parse(fs.readFileSync(this.buriedFile, 'utf8')));
-      } catch (e) {
-        warn(`Could not load ${this.buriedFile}: ${(e as Error).message}`);
-      }
-    }
-    return loadChunkFiles(this.world, this.chunksDir);
+    return loadChunkFiles(this.world, this.chunksDir, this.format);
   }
 
   /** The players and claims. False when there were none saved. */
@@ -122,10 +115,6 @@ export class Persist {
       atomicWrite(this.buildingsFile, JSON.stringify(this.world.buildings.saveList()));
       this.world.buildings.dirty = false;
     }
-    if (this.world.buriedDirty) {
-      atomicWrite(this.buriedFile, JSON.stringify(this.world.buriedList()));
-      this.world.buriedDirty = false;
-    }
     let state = false;
     const p = this.players;
     const progress = p?.progress && (!lazy || now - this.stateWrittenAt >= STATE_PROGRESS_MS);
@@ -139,12 +128,11 @@ export class Persist {
     return { chunks, state };
   }
 
-  /** Delete the save (chunk files, state.json, buildings.json, buried.json), leaving the directory as a fresh boot finds it (devReset). */
+  /** Delete the save (chunk files, state.json, buildings.json), leaving the directory as a fresh boot finds it (devReset). */
   wipe(): void {
     for (const name of fs.readdirSync(this.chunksDir)) fs.rmSync(path.join(this.chunksDir, name), { force: true });
     if (this.players) fs.rmSync(this.stateFile, { force: true });
     fs.rmSync(this.buildingsFile, { force: true });
-    fs.rmSync(this.buriedFile, { force: true });
     this.stateWrittenAt = 0;
   }
 
@@ -178,12 +166,13 @@ export class Persist {
   }
 }
 
-/** Overlay a world's saved chunk files (either tile format, by size); a format 1 chunk is marked to be written back
- *  as format 2. Returns how many were loaded. */
-function loadChunkFiles(world: World, chunksDir: string): number {
+/** Overlay a world's saved chunk files (2 or 4 bytes a tile, by size) of a save in tile format `format`; a chunk of an
+ *  older format than SAVE_FORMAT is marked to be written back in it. Returns how many were loaded. */
+function loadChunkFiles(world: World, chunksDir: string, format: number): number {
   let n = 0,
     old = 0;
   const tiles = CHUNK * CHUNK; // kind + flags only (old saves' look bits are cleared)
+  const clean = format >= 3 ? withoutLook : withoutOldLook;
   for (const name of fs.readdirSync(chunksDir)) {
     const m = /^(\d+)_(\d+)\.bin$/.exec(name);
     if (!m) continue;
@@ -192,20 +181,20 @@ function loadChunkFiles(world: World, chunksDir: string): number {
     if (!Number.isInteger(cx) || !Number.isInteger(cy) || cx >= world.CX || cy >= world.CY) continue;
     const buf = fs.readFileSync(path.join(chunksDir, name));
     const data = new Uint32Array(tiles);
-    if (buf.length === tiles * 4) for (let i = 0; i < tiles; i++) data[i] = withoutLook(buf.readUInt32LE(i * 4));
+    if (buf.length === tiles * 4) for (let i = 0; i < tiles; i++) data[i] = clean(buf.readUInt32LE(i * 4));
     else if (buf.length === tiles * 2) for (let i = 0; i < tiles; i++) data[i] = fromMicropolis16(buf.readUInt16LE(i * 2));
     else {
-      warn(`Skipping ${name}: size ${buf.length} is neither ${tiles * 2} (format 1) nor ${tiles * 4} (format 2)`);
+      warn(`Skipping ${name}: size ${buf.length} is neither ${tiles * 2} (format 1) nor ${tiles * 4} (format 2 on)`);
       continue;
     }
     world.loadChunk(cx, cy, data);
-    if (buf.length === tiles * 2) {
-      world.dirty.add(world.ci(cx, cy)); // written back as format 2 on the next flush
+    if (buf.length === tiles * 2 || format < SAVE_FORMAT) {
+      world.dirty.add(world.ci(cx, cy)); // written back in this format on the next flush
       old++;
     }
     n++;
   }
-  if (old) log(`${old} chunk(s) in tile format 1: converted, and saved as format ${SAVE_FORMAT} on the next flush`);
+  if (old) log(`${old} chunk(s) in tile format ${format}: converted, and saved as format ${SAVE_FORMAT} on the next flush`);
   return n;
 }
 

@@ -3,6 +3,7 @@
 // the server answers 'built' (after the tiles that carry the real change), and the prediction is dropped then.
 import {
   WORLD_W,
+  BURIEDBIT,
   WORLD_H,
   CUSTOM_BUILDINGS,
   MILESTONE_BUILDINGS,
@@ -82,6 +83,10 @@ class ScratchWorld implements BuildWorld {
   }
   set(x: number, y: number, v: number): void {
     this.writes.set(y * WORLD_W + x, v);
+  }
+  /** (the server's tiles carry it: BURIEDBIT) */
+  buriedAt(x: number, y: number): boolean {
+    return (this.get(x, y) & BURIEDBIT) !== 0;
   }
   frozen(x: number, y: number): boolean {
     const t = this.map.terrainAt(x, y);

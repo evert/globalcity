@@ -6,8 +6,9 @@
 
 // ---- the tile value ----
 // 32 bits: the tile kind in bits 0-15 (LOMASK: 65,536 kinds; Micropolis' own are 0-1023), its flags in bits
-// 16-21 (ZONEBIT ... PWRBIT, Micropolis' six, which sat at bits 10-15 of its 16-bit tile), and its look in bits
-// 22-30 (looks.ts). A value stays below 2^31, so it never turns negative in JavaScript's 32-bit bit operations.
+// 16-21 (ZONEBIT ... PWRBIT, Micropolis' six, which sat at bits 10-15 of its 16-bit tile) and 22 (BURIEDBIT,
+// GlobalCity's: since save format 3; before, bits 22-30 held an old look, looks.ts). Bits 23-30 are unused. A value
+// stays below 2^31, so it never turns negative in JavaScript's 32-bit bit operations.
 // Code names the parts (LOMASK, the flags, LOOK_BITS), never their positions.
 import { copy } from './copy/index.ts';
 
@@ -20,6 +21,11 @@ export const BURNBIT = 0x08 << FLAG_SHIFT; // tile is burnable
 export const CONDBIT = 0x10 << FLAG_SHIFT; // tile conducts power
 export const PWRBIT = 0x20 << FLAG_SHIFT; // tile is powered
 export const ALLBITS = 0x3f << FLAG_SHIFT;
+/** a buried power line runs under the tile (BURIEDBASE): it conducts whatever stands on it, and shows the line when
+ *  it is bare ground again (the server's World.set keeps the bit through every change but digging the line up) */
+export const BURIEDBIT = 0x40 << FLAG_SHIFT;
+/** Every bit a tile value has: its kind and flags. */
+export const TILE_BITS = LOMASK | ALLBITS | BURIEDBIT;
 /** Tile kinds that have pictures (tiles.png, recoloured per biome: looks.ts): Micropolis' 0-1023 and the
  *  parks after them (PARKBASE). The sheets
  *  are laid out in blocks of this many, not of the 65,536 kinds a tile can name; a kind beyond them draws as bare
@@ -275,8 +281,8 @@ export const fireStationKind = (v: number, level: number): number => {
 // ---- buried power lines (GlobalCity, researched: science.ts) ----
 // Laid on bare ground only, drawn like the underwater line (art/sheet/build_sheet.py). One kind per shape: BURIEDBASE + the
 // mask of the sides it links (N 1, E 2, S 4, W 8). To the game they are bare ground that conducts (isDirt): anything can
-// be built on them, and the line stays under it (the server's World.buried keeps it conducting, and shows it again when
-// the ground is bare once more).
+// be built on them, and the line stays under it (BURIEDBIT: it keeps conducting, and shows again when the ground is
+// bare once more).
 export const BURIEDBASE = 1584;
 export const LASTBURIED = BURIEDBASE + 15;
 export const isBuriedId = (id: number): boolean => id >= BURIEDBASE && id <= LASTBURIED;

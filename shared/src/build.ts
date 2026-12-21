@@ -137,8 +137,8 @@ export interface BuildWorld {
   set(x: number, y: number, v: number): void;
   /** is the water at (x,y) frozen (from the landscape; it never changes) */
   frozen(x: number, y: number): boolean;
-  /** Is a buried power line at (x,y), bare or under what was built on it? (the server's World.buried; without it,
-   *  only the bare ones are known) */
+  /** Is a buried power line at (x,y), bare or under what was built on it (BURIEDBIT)? (without it, only the bare ones
+   *  are known) */
   buriedAt?(x: number, y: number): boolean;
   /** Take the buried power line at (x,y) away (the server's: its tile is set to plain dirt after) */
   unbury?(x: number, y: number): void;
@@ -824,7 +824,7 @@ function layWire(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
 }
 
 /** A buried power line: on bare ground only (not on trees or rubble, not across anything); after, anything can be
- *  built on it, and it carries power under that (the server's World.buried). */
+ *  built on it, and it carries power under that (BURIEDBIT, kept by the server's World.set). */
 function layBuried(world: BuildWorld, p: BuildPlayer, x: number, y: number): BuildResult {
   const v = world.get(x, y);
   if (isBuried(v) || world.buriedAt?.(x, y)) return fail(copy.buildRules.layBuried.alreadyBuried, 'info');

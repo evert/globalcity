@@ -36,8 +36,10 @@ import {
   fromBaseV1,
   ringWidth,
   isBuried,
+  isDirt,
   isWater,
   buriedPiece,
+  BURIEDBIT,
   CONDBIT,
   BULLBIT,
 } from '@globalcity/shared';
@@ -64,11 +66,8 @@ export class World {
   iceMonth = -1;
   /** custom-building layer (non-square buildings drawn as images) */
   readonly buildings: Buildings;
-  /** Buried power lines (y * W + x): bare, or under what was built on them since. A tile here conducts whatever stands
-   *  on it, and shows the line again when it is bare ground once more (set). Saved in buried.json. */
-  readonly buried = new Set<number>();
-  /** `buried` changed since the last save */
-  buriedDirty = false;
+  /** the next set() digs up a buried power line (unbury, restoreChunk): it clears BURIEDBIT rather than keeping it */
+  private digging = false;
   /** Chunks modified since the last save (only ever-edited chunks get a file). */
   readonly dirty = new Set<ChunkIndex>();
   /** Chunks changed since the zoomed-out map (MapTiles) last caught up. */
@@ -131,23 +130,19 @@ export class World {
   set(x: number, y: number, v: number): void {
     const i = y * this.W + x;
     v = withoutLook(v);
-    // a buried power line: laid (its shape from the lines beside it), or something on it that now conducts, or bare
-    // ground again that shows it (water, which can't hold one, ends it)
-    let linked = false;
-    if (isBuried(v)) {
-      linked = !this.buried.has(i);
-      if (linked) this.buried.add(i);
-      v = (v & ~LOMASK) | buriedPiece(this, x, y) | CONDBIT;
-    } else if (this.buried.size && this.buried.has(i)) {
-      if ((v & LOMASK) === DIRT) v = (v & ~LOMASK) | buriedPiece(this, x, y) | CONDBIT | BULLBIT;
-      else if (isWater(v)) linked = this.buried.delete(i);
-      else v |= CONDBIT;
-    }
-    if (linked) {
-      this.buriedDirty = true;
-      this.relinkBuried(x, y);
-    }
-    const old = this.tiles[i];
+    const old = this.tiles[i],
+      dig = this.digging;
+    this.digging = false;
+    // a buried power line (BURIEDBIT): laid (a buried kind, its shape from the lines beside it), kept under whatever is
+    // built on it, which then conducts, and shown again on bare ground. Water, which can't hold one, ends it, and so
+    // does digging it up (unbury).
+    if (isBuried(v) || (old & BURIEDBIT && !dig)) {
+      if (isWater(v)) v &= ~BURIEDBIT;
+      else {
+        v |= BURIEDBIT | CONDBIT;
+        if (isDirt(v)) v = (v & ~LOMASK) | buriedPiece(this, x, y) | BULLBIT;
+      }
+    } else v &= ~BURIEDBIT;
     if (old === v) return;
     const cx = Math.floor(x / CHUNK),
       cy = Math.floor(y / CHUNK);
@@ -167,22 +162,20 @@ export class World {
     }
     arr.push(x, y, v);
     this.landCache[ci] = -1;
+    if ((old ^ v) & BURIEDBIT) this.relinkBuried(x, y);
   }
 
   /** Is a buried power line at (x, y), bare or under something? */
   buriedAt(x: number, y: number): boolean {
-    return this.buried.has(y * this.W + x);
+    return (this.tiles[y * this.W + x] & BURIEDBIT) !== 0;
   }
 
-  /** Take away the buried power line at (x, y): a bare one leaves dirt; one under something leaves it as it is, but
-   *  no longer conducting unless it would anyway. */
+  /** Dig up the buried power line at (x, y): a bare one leaves dirt; one under something leaves that as it is. */
   unbury(x: number, y: number): void {
-    const i = y * this.W + x;
-    if (!this.buried.delete(i)) return;
-    this.buriedDirty = true;
-    const v = this.tiles[i];
-    if (isBuried(v)) this.set(x, y, DIRT);
-    this.relinkBuried(x, y);
+    const v = this.tiles[y * this.W + x];
+    if (!(v & BURIEDBIT)) return;
+    this.digging = true;
+    this.set(x, y, isBuried(v) ? DIRT : v & ~BURIEDBIT);
   }
 
   /** The bare buried lines beside (x, y) take their shape again (one there came or went). */
@@ -196,24 +189,12 @@ export class World {
       if (nx >= 0 && ny >= 0 && nx < this.W && ny < this.H && isBuried(this.tiles[ny * this.W + nx])) this.set(nx, ny, this.tiles[ny * this.W + nx]);
   }
 
-  /** The buried lines to save (tile indexes, sorted). */
-  buriedList(): number[] {
-    return [...this.buried].sort((a, b) => a - b);
-  }
-  /** The buried lines as saved. */
-  loadBuried(list: unknown): void {
-    this.buried.clear();
-    if (Array.isArray(list)) for (const i of list) if (Number.isInteger(i) && i >= 0 && i < this.tiles.length) this.buried.add(i);
-  }
-
   /** Put chunk (cx, cy) back to its untouched landscape (from `pristine`), tile by tile so the change is saved and
    *  broadcast like any edit, and remove the custom buildings on it (admin: reset a city). Returns the tiles changed. */
   restoreChunk(cx: number, cy: number): number {
     const gone = new Set<ReturnType<Buildings['at']>>();
     for (let y = cy * CHUNK; y < (cy + 1) * CHUNK; y++) for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) gone.add(this.buildings.at(x, y));
     for (const b of gone) if (b) this.buildings.remove(b);
-    for (let y = cy * CHUNK; y < (cy + 1) * CHUNK; y++)
-      for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) if (this.buried.delete(y * this.W + x)) this.buriedDirty = true;
     const view = this.pristine.get(this.ci(cx, cy));
     if (!view) return 0; // never built on
     let n = 0;
@@ -223,6 +204,7 @@ export class World {
           y = cy * CHUNK + dy,
           v = view[dy * CHUNK + dx];
         if (this.get(x, y) !== v) {
+          this.digging = true; // (its buried lines go too)
           this.set(x, y, v);
           n++;
         }
@@ -251,8 +233,6 @@ export class World {
     this.loaded.clear();
     this.railDirty = true;
     this.buildings.clear();
-    this.buried.clear();
-    this.buriedDirty = false;
     this.trees = -1;
     return n;
   }
