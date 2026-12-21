@@ -294,7 +294,7 @@ function levels(): Level[] {
       t.rocks.add(tileAt(t, x, y));
     return t;
   });
-  add('layCable', 22, { goal: 'cable', adds: ['CABLE'], max: 6, power: 300, x0: 24, y0: 14, base: true }, 3, (k, _r, cap) => {
+  add('layCable', 22, { goal: 'cable', adds: ['CABLE'], max: 0, power: 300, x0: 24, y0: 14, base: true }, 3, (k, _r, cap) => {
     const n = [6, 8, 5][k];
     const t = blank(12, 3, { x: 1, y: 1, dir: E }, 220 + k, cap);
     t.cable = n;

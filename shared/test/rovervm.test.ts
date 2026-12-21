@@ -575,6 +575,14 @@ describe('rover test yard', () => {
     LEVELS.forEach((l, k) => expect([l.name, l.text, l.tip]).toEqual([words[k].name, words[k].goal, words[k].tip]));
   });
 
+  it('B2 can be done without a loop (Dec 21, the user: it teaches Lay cable, even before Jump)', () => {
+    const l = levelById(22)!;
+    const r = parse(Array(8).fill('FWD; CABLE').join('; '), kitOf(22));
+    expect(r.error).toBe(-1);
+    expect(fits(l, r.program)).toBe(true);
+    expect(l.tests.map((t) => runTest(l, t, r.program).m.why || 'ok')).toEqual(l.tests.map(() => 'ok'));
+  });
+
   it('cannot be done with a row of FWDs where a loop is meant', () => {
     // Long drive: its limit is well under the drive
     for (const id of [3]) {
