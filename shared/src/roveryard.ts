@@ -243,24 +243,13 @@ function levels(): Level[] {
     for (const x of [3, 8, 11]) t.rocks.add(tileAt(t, x, k % 2 ? 2 : 0));
     return t;
   });
-  // 11: a long way on a small battery: wait for the sun when it runs low
-  add('battery', 10, { goal: 'flag', adds: ['WAIT'], reads: ['P'], max: 8, power: 20, x0: 14, y0: 12 }, 3, (k, r) => {
-    // (halved with FWD's cost, Dec 19: a fixed rhythm of drives and waits still runs out on one of them)
-    const caps = [20, 30, 10],
-      suns = [5, 8, 3];
-    const t = blank(22, 3, { x: 0, y: 1, dir: E }, 100 + k, caps[k]);
-    t.sun = suns[k];
-    t.flag = tileAt(t, 21, 1);
-    for (let x = 1; x < 22; x += 2 + Math.floor(r() * 3)) t.rocks.add(tileAt(t, x, r() < 0.5 ? 0 : 2));
-    return t;
-  });
-  // 12: everything at once, as on Mars: a tile a east and b south, rocks and sand on the way, the battery
-  add('longHaul', 11, { goal: 'drill', adds: [], max: 26, power: 90, x0: 8, y0: 19 }, 3, (k, r) => {
+  // 11: everything at once, as on Mars: a tile a east and b south, rocks and sand on the way. (Battery, id 10, with
+  // WAIT and P, dropped Dec 21: the real rover charges itself when it runs low, so the battery is gone from here too)
+  add('longHaul', 11, { goal: 'drill', adds: [], max: 26, power: 1200, x0: 8, y0: 19 }, 3, (k, r, cap) => {
     const sy = [1, 2, 1][k],
       a = [17, 21, 19][k],
       b = [3, 2, 4][k];
-    const t = blank(24, 7, { x: 0, y: sy, dir: E }, 110 + k, [90, 120, 100][k]);
-    t.sun = 10;
+    const t = blank(24, 7, { x: 0, y: sy, dir: E }, 110 + k, cap);
     t.regs = { a, b };
     t.marks = [tileAt(t, a, sy + b)];
     // on the rover's row, before its turn south: never two side by side; the row above clear, and the way south

@@ -796,6 +796,20 @@ export class GlobeView {
     return this.focus.kind === 'body' && !this.fly ? this.focus.id : null;
   }
 
+  /** The world flight `key` is going round now (or coming down on, or lifting off from); null between worlds, or once
+   *  it is over. */
+  orbiting(key: string): WorldId | null {
+    const fs = this.host.flights?.(),
+      f = fs?.list.find((x) => x.id === key);
+    if (!f) return null;
+    const now = Date.now() + fs!.offset;
+    if (f.kind === 'lander') {
+      const p = missionFlight(f, now).phase;
+      return p === 'lunar-orbit' || p === 'descent' || p === 'ascent' ? 'moon' : p === 'earth-orbit' || p === 'entry' ? 'earth' : null;
+    }
+    return this.craftPlace(f, now, fs!.offset)?.body ?? null;
+  }
+
   /** The page moved to another world (main.ts): the camera stays where it is, round what is now this world. */
   pageChanged(): void {
     this.maps?.snowChanged(); // (the snow lies on the Earth's map only while the page is the Earth)

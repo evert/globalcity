@@ -103,7 +103,6 @@ city's rover.
 | 7   | Coordinates | the flag at (a, b)                       | BCK (X Y)   |     3 |  40 |
 | 8   | Base site   | drill a 4x4 square at (a, b)             | ADD SUB     |     3 |  40 |
 | 9   | Shallow ice | drill the marks, end on the least ice    | (D)         |     3 |   – |
-| 10  | Battery     | the flag, 20 tiles off                   | WAIT (P)    |     3 |   8 |
 | 11  | Long haul   | drill a tile a east, b south, past rocks | –           |     3 |  26 |
 
 - The levels are being redone one by one, from the first (Dec 19). **Forward** (1) and **Turning** (2) replaced Drive and
@@ -122,11 +121,12 @@ city's rover.
   solved and its rover keeps running Jump if programs; the ids are the same. The reference solutions use blocks.
 - **Shallow ice** (9): drill every marked tile, then end the program on the one with the shallowest ice: keep the
   least `D` and its `X`, and drive back.
-- **Battery** (10): a long straight drive on a small battery that the sun charges a bit with each WAIT; capacity and sun
-  differ from test to test. More FWDs than the level's limit, so it takes a loop that waits when P runs low.
+- **Battery** (id 10, WAIT and `P`) was dropped Dec 21 (the user: "it has no bearing on the real mars site anymore"):
+  since Dec 20 the rover waits and charges by itself on a line it has too little battery for. No level adds WAIT or `P`
+  now, so no rover has them. Its solves keep their memory (`MEMORY_BY_LEVEL`).
 - **Long haul** (11): everything at once, as on Mars: a target given as a distance, rocks and sand on the way to see
-  with LOOK and go round, and a battery to look after, with enough left for the drill at the end. It adds no
-  instruction; solving it is the yard's last step.
+  with LOOK and go round. A full battery, no sun (the battery left it with Battery, Dec 21). It adds no instruction;
+  solving it is the yard's last step.
 
 **Two groups** (`levelGroups`, Dec 19), worked out from the levels, not listed: **Basic Movement**, the levels played
 with only what every rover has (`ROVER_BASE`, no sensors), now Forward and Turning; and **Advanced Controls (optional)**, the rest,

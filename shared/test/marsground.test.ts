@@ -309,7 +309,8 @@ describe('The rover', () => {
     expect(parse('LOOK', kit).error).toBe(0);
     expect(unlockedBy('JMP')).toBe(3);
     expect(unlockedBy('LOOK')).toBe(6);
-    expect(unlockedBy('WAIT')).toBe(10);
+    // (no level has Wait since Battery was dropped, Dec 21: the panel doesn't list it as locked)
+    expect(unlockedBy('WAIT')).toBe(0);
   });
   it('is a few minutes of light away', () => {
     const ms = lightMs(Date.UTC(2026, 11, 18));
