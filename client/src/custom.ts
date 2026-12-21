@@ -8,14 +8,15 @@ import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { CREW_IMAGE } from './crews.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
 import { DEPOSIT_IMAGES, ICE_IMAGE, ROVER_IMAGE } from './rovers.ts';
-import { CARGO_LANDER, CREW_LANDER, MARS_BASE_IMAGES, MARS_CREW_IMAGES } from './marsbaseart.ts';
+import { CARGO_LANDER, CREW_LANDER, MARS_BASE_IMAGES, MARS_CREW_IMAGES, TOUCHDOWN_DUST } from './marsbaseart.ts';
+import { ROCKETS } from './rockets.ts';
 
 /** The images key of a custom building's frames while it works (CustomDef.workFrames). */
 export const workKey = (kind: string): string => `${kind}:work`;
 /** The Moon's solar arrays with dust on them, by their look (lunardust.ts dustLook: dusty, very dusty;
  *  art/prototype/moon/dust.py). */
 export const DUSTY_SOLAR = { 1: 'moon_solar-dusty', 2: 'moon_solar-verydusty' } as const;
-/** The images key of the spaceports' rocket sprite (rockets.ts). */
+/** The images key of the spaceports' rocket sprite (rockets.ts; the Mars rockets' own: ROCKETS). */
 export const ROCKET_IMAGE = 'rocket';
 /** The cities' landers on Venus, and their wrecks (venuslanders.ts). */
 export const VENUS_LANDER_IMAGE = 'venus_lander',
@@ -75,6 +76,8 @@ export class CustomLayer {
       ...Object.values(MARS_CREW_IMAGES),
       CARGO_LANDER,
       CREW_LANDER,
+      TOUCHDOWN_DUST,
+      ...Object.values(ROCKETS).map((r) => r.image),
     ];
     for (const name of [...sprites, ...Object.values(DUSTY_SOLAR), SOLAR_CLEANER, CREW_WALK]) {
       const img = new Image();

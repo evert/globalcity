@@ -51,6 +51,7 @@ import {
   type MissionPlanet,
   type PlanetFlight,
   type FlightInfo,
+  type MissionKind,
   SHIP_LANDERS,
   VENUS_W,
   VENUS_H,
@@ -180,6 +181,44 @@ const STAGES_MS = 6000,
     { along: 10.6, across: -0.8, back: -1.6, out: -4.5, spin: 0.9 },
     { along: 10.6, across: 0.8, back: -1.6, out: 4.5, spin: -0.9 },
   ] as const;
+/** A rocket's parts in orbit (rocket-stages.png's rows, or a Mars rocket's sheet laid out alike: cells `cell` px): each
+ *  as STAGES has them, shown from `after` ms on (from where it is on the carried craft then). The carried craft starts
+ *  `nose` px along from the middle and comes back to it over CARRY_MS; part `carried`, if any, is that craft packed,
+ *  drawn till then (and the craft's own picture after). */
+type StagePart = { along: number; across: number; back: number; out: number; spin: number; after?: number };
+type StageSet = { cell: number; parts: readonly StagePart[]; nose: number; carried?: number };
+const CARRY_MS = 2200;
+/** The Mars rockets' (art/prototype/mars/rockets/README.md: their offsets from the rocket's middle). The cargo rocket's:
+ *  stage 1, the upper stage, the fairing's west and east halves, the packed craft; the crew rocket's: its west, east and
+ *  centre cores, the upper stage with the capsule and tower, the tower, which flies off forwards as the craft comes out. */
+const MARS_STAGES: Partial<Record<MissionKind, StageSet & { image: string }>> = {
+  marscargo: {
+    image: '/assets/marscargo-stages.png',
+    cell: 29,
+    parts: [
+      { along: -9, across: 0, back: -6, out: 0, spin: 0.12 },
+      { along: 3.6, across: 0, back: -5.5, out: 0.4, spin: -0.2 },
+      { along: 13.7, across: -1.2, back: -3, out: -5, spin: 0.9 },
+      { along: 13.7, across: 1.4, back: -3, out: 5, spin: -0.9 },
+      { along: 11.2, across: 0, back: 0, out: 0, spin: 0 },
+    ],
+    nose: 11.2,
+    carried: 4,
+  },
+  marscrew: {
+    image: '/assets/marscrew-stages.png',
+    cell: 32,
+    parts: [
+      { along: -10.2, across: -2.1, back: -6.5, out: -3, spin: 0.3 },
+      { along: -5.9, across: 2.1, back: -6.5, out: 3, spin: -0.3 },
+      { along: -8, across: 0, back: -7, out: 0, spin: 0.12 },
+      { along: 13.1, across: 0, back: 0, out: 0, spin: 0 },
+      { along: 20.9 - 13.1, across: 0, back: 9, out: 2, spin: 1.4, after: CARRY_MS },
+    ],
+    nose: 13.1,
+    carried: 3,
+  },
+};
 /** How far off it follows one `r` Earth radii from the nearest world (km). */
 const rangeFor = (r: number): number => Math.max(0.6, Math.min(60, 0.35 * r + 1.5)) * EARTH_KM;
 /** ...and how big it is drawn meanwhile (screen px to an art px). */
@@ -235,10 +274,33 @@ const ease = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * 
 const LANDER_CELL = 42,
   LANDER_HEADINGS = 32,
   LANDER_LENGTHS = 3;
+/** The Mars rockets' sheets' rows: how much of its length shows in each (art/prototype/mars/rockets/README.md). */
+const MARS_LENGTHS = [1, 0.7, 0.45] as const;
+/** The missions that fly to Mars (the cards' words for them). */
+const TO_MARS: ReadonlySet<MissionKind> = new Set<MissionKind>(['mars', 'marsrover', 'marscargo', 'marscrew']);
 /** A craft's sheet in flight, laid out as lander-flight.png: cells `cell` px, a column per heading (LANDER_HEADINGS,
  *  counter-clockwise from its nose right), a row per share of its length showing (`lengths`), then the same with its
  *  engine lit; how far its nose, tail and flame reach from its middle along it, and its half width (its px). */
-type FlightSheet = { img: HTMLImageElement; cell: number; lengths: readonly number[]; nose: number; tail: number; flame: number; half: number };
+type FlightSheet = { img: HTMLImageElement; cell: number; lengths: readonly number[]; nose: number; tail: number; flame: number; half: number; trail?: number };
+/** A Mars rocket's craft on its way and in orbit (marscargo-ship-flight.png, marscrew-ship-flight.png): cells `cell` px, a
+ *  column per heading (LANDER_HEADINGS, counter-clockwise from its nose right), each frame in LANDER_LENGTHS rows by how
+ *  much of its length shows; every frame turns about the cell's middle, so its parts stay lined up. Its frames: the
+ *  craft coasting, firing (two, or none), its part that goes down (`down`: the aeroshell, the crew lander), the glow of
+ *  that in the air (none: drawn), and the part left up (none: not drawn); `r` how far it reaches (art px). */
+type ShipSheet = {
+  img: HTMLImageElement;
+  cell: number;
+  coasting: number;
+  firing: readonly number[];
+  down: number;
+  glow: readonly number[];
+  left?: number;
+  r: number;
+  /** its part going down goes this end first (1: its nose; -1: its tail), and the middle of that part is so far along
+   *  the nose from the cell's (art px) */
+  first: 1 | -1;
+  downAt: number;
+};
 /** satellite.png (art/prototype/space/satellite_sheet.py): cells this size (px), a column per heading (counter-clockwise
  *  from its dish up), a row per view: side-on, its dish partly towards or away from us, its panels partly towards or
  *  away from us, end-on with its dish away from us, end-on with its dish towards us. */
@@ -2268,7 +2330,7 @@ export class GlobeView {
       this.ground &&
       !this.ground.down &&
       this.craftHere === 'rocket' &&
-      sheet === this.rocketSheet &&
+      sheet !== this.homewardSheet &&
       this.focus.kind === 'flight' &&
       this.focus.key === key
     ) {
@@ -2288,7 +2350,7 @@ export class GlobeView {
     this.solid(x + cx * sheet.nose * f, y + cy * sheet.nose * f, x - cx * tail * f, y - cy * tail * f, sheet.half * k * dpr, key);
     if (smoke && smoke.thin < 1) {
       const earth = this.sys.get('earth')!.pos;
-      drawTail(g, x, y, angle, (k / 2) * dpr, smoke.t, dot(sub(at, earth), earth) > 0, smoke.thin, sheet.lengths[row % LANDER_LENGTHS]);
+      drawTail(g, x, y, angle, (k / 2) * dpr, smoke.t, dot(sub(at, earth), earth) > 0, smoke.thin, sheet.lengths[row % LANDER_LENGTHS], sheet.trail);
     }
     const img = sheet.img;
     if (img.complete && img.naturalWidth) {
@@ -2318,9 +2380,10 @@ export class GlobeView {
     };
   }
 
-  /** In orbit, `t` ms on (STAGES_MS in all): the rocket's stages fall behind and its nose opens in two, in the rocket's own
-   *  place and size at first (`k` CSS px to one of its px). Drawn behind the craft it carried; how far from its place
-   *  that is (device px): in the nose at first. */
+  /** In orbit, `t` ms on (STAGES_MS in all): the rocket's stages fall behind and its nose opens in two (mission `kind`'s
+   *  own rocket's: MARS_STAGES), in the rocket's own place and size at first (`k` CSS px to one of its px). Drawn behind
+   *  the craft it carried; how far from its place that is (device px): in the nose at first; `carried`: drawn here, still
+   *  packed (the caller draws it from then on). */
   private dropStages(
     g: CanvasRenderingContext2D,
     dpr: number,
@@ -2329,47 +2392,55 @@ export class GlobeView {
     key: string,
     t: number,
     k: number,
-  ): { x: number; y: number } {
-    const lp = t >= 0 && t < STAGES_MS ? this.place(at) : null,
-      img = this.stagesImg;
+    kind?: MissionKind,
+  ): { x: number; y: number; carried?: boolean } {
+    const own = kind ? MARS_STAGES[kind] : undefined,
+      set: StageSet = own ?? { cell: STAGES_CELL, parts: STAGES, nose: STAGES[1].along },
+      img = own ? this.stageImg(own.image) : this.stagesImg,
+      lengths = own ? MARS_LENGTHS : this.rocketSheet.lengths;
+    const lp = t >= 0 && t < STAGES_MS ? this.place(at) : null;
     if (!lp || !img.complete || !img.naturalWidth) return { x: 0, y: 0 };
     this.invalidate();
     const { angle, side } = this.headingOf(at, ahead, lp),
       row = side > 0.85 ? 0 : side > 0.55 ? 1 : 2,
       px = k * dpr,
-      s = t / 1000,
-      long = this.rocketSheet.lengths[row];
+      long = lengths[row];
     const spot = (along: number, across: number): { x: number; y: number } => ({
       x: (Math.cos(angle) * along * long + Math.sin(angle) * across) * px,
       y: (-Math.sin(angle) * along * long + Math.cos(angle) * across) * px,
     });
     const x = lp.x * dpr,
       y = lp.y * dpr,
-      cell = STAGES_CELL * px;
+      C = set.cell,
+      cell = C * px;
+    const e = Math.min(1, t / CARRY_MS),
+      nose = set.nose * (1 - e * e * (3 - 2 * e)),
+      carried = set.carried !== undefined && t < CARRY_MS;
+    const draw = (n: number, along: number, across: number, spin: number): void => {
+      const o = spot(along, across);
+      const col = Math.round(((angle + spin) / (2 * Math.PI)) * LANDER_HEADINGS);
+      const c = ((col % LANDER_HEADINGS) + LANDER_HEADINGS) % LANDER_HEADINGS;
+      g.drawImage(img, c * C, (n * LANDER_LENGTHS + row) * C, C, C, Math.round(x + o.x - cell / 2), Math.round(y + o.y - cell / 2), cell, cell);
+      this.solid(x + o.x, y + o.y, x + o.x, y + o.y, 4 * px, key);
+    };
     g.imageSmoothingEnabled = false;
     g.globalAlpha = Math.min(1, (STAGES_MS - t) / 1200);
-    STAGES.forEach((p, n) => {
-      const o = spot(p.along + p.back * s, p.across + p.out * s);
-      const col = Math.round(((angle + p.spin * s) / (2 * Math.PI)) * LANDER_HEADINGS);
-      const c = ((col % LANDER_HEADINGS) + LANDER_HEADINGS) % LANDER_HEADINGS;
-      g.drawImage(
-        img,
-        c * STAGES_CELL,
-        (n * LANDER_LENGTHS + row) * STAGES_CELL,
-        STAGES_CELL,
-        STAGES_CELL,
-        Math.round(x + o.x - cell / 2),
-        Math.round(y + o.y - cell / 2),
-        cell,
-        cell,
-      );
-      this.solid(x + o.x, y + o.y, x + o.x, y + o.y, 4 * px, key);
+    set.parts.forEach((p, n) => {
+      const s = (t - (p.after ?? 0)) / 1000;
+      if (n === set.carried || s < 0) return;
+      draw(n, p.along + p.back * s, p.across + p.out * s, p.spin * s);
     });
     g.globalAlpha = 1;
-    const e = Math.min(1, t / 2200);
-    return spot(STAGES[1].along * (1 - e * e * (3 - 2 * e)), 0);
+    if (carried) draw(set.carried!, nose, 0, 0);
+    return { ...spot(nose, 0), carried };
   }
   private readonly stagesImg = Object.assign(new Image(), { src: versioned('/assets/rocket-stages.png') });
+  private readonly stageImgs = new Map<string, HTMLImageElement>();
+  private stageImg(src: string): HTMLImageElement {
+    let img = this.stageImgs.get(src);
+    if (!img) this.stageImgs.set(src, (img = Object.assign(new Image(), { src: versioned(src) })));
+    return img;
+  }
 
   /**
    * A probe, satellite or crew in Earth orbit (missions.ts, orbits.ts), a flight to a planet climbing to its parking
@@ -2409,10 +2480,11 @@ export class GlobeView {
     const k = this.focus.kind === 'flight' && this.focus.key === key ? this.followedSize() : 2;
     if (serverNow < climbEnd(f)) {
       const nose = add(st.pos, climbNose(st.pos, sub(orbitAt(f, plan, serverNow + 100).pos, st.pos), this.earthPole()), NOSE_KM);
-      if (!this.drawRocket(g, dpr, at, W(nose), st.burning, k, '#ffe2a8', key, undefined, climbSmoke(serverNow - f.launchAt, climbEnd(f) - f.launchAt)))
+      const sheet = this.sheetOf(f.kind);
+      if (!this.drawRocket(g, dpr, at, W(nose), st.burning, k, '#ffe2a8', key, sheet, climbSmoke(serverNow - f.launchAt, climbEnd(f) - f.launchAt)))
         return null;
       const lp = this.place(at)!;
-      this.nameIfHovered(g, dpr, f, lp.x * dpr, lp.y * dpr, LANDER_CELL * 0.42 * k * dpr, lp.dist);
+      this.nameIfHovered(g, dpr, f, lp.x * dpr, lp.y * dpr, sheet.nose * 0.75 * k * dpr, lp.dist);
       return { x: lp.x, y: lp.y, r: 6 * k, at };
     }
     // there, round and round, or still on its way out to there: what the rocket carried
@@ -2538,9 +2610,10 @@ export class GlobeView {
     const k = followed ? this.followedSize() : 2;
     const lp = this.place(at);
     if (!lp) return null;
-    const from = this.dropStages(g, dpr, at, add(at, unitVec(way), NOSE_KM), f.id, serverNow - tr.t0, k);
+    const from = this.dropStages(g, dpr, at, add(at, unitVec(way), NOSE_KM), f.id, serverNow - tr.t0, k, f.kind);
     lp.x += from.x / dpr;
     lp.y += from.y / dpr;
+    const ship = this.marsShips[f.kind];
     const x = lp.x * dpr,
       y = lp.y * dpr,
       px = Math.round(k * dpr);
@@ -2554,6 +2627,12 @@ export class GlobeView {
       const next = pods?.find((p) => p.i === left - 1);
       if (drop && next && serverNow < drop.at - DROP_MS) this.hung.set(dropId(f.ownerId, drop.n), next);
       r = 8;
+    } else if (ship) {
+      // (a Mars rocket's craft: still packed in its rocket at first, which dropStages draws)
+      const fire = ship.firing.length && look === 'firing' ? ship.firing[Math.floor(performance.now() / 90) % ship.firing.length] : ship.coasting;
+      if (!from.carried && !this.drawShip(g, dpr, ship, fire, at, nose, x, y, k)) drawPixels(g, PROBE, x, y, px);
+      if (fire !== ship.coasting) this.invalidate();
+      r = ship.r;
     } else if (f.kind !== 'marsrover' || !this.drawMarsCraft(g, dpr, lp, nose, look, k)) drawPixels(g, PROBE, x, y, px);
     this.solid(x, y, x, y, r * px, key);
     this.nameIfHovered(g, dpr, f, x, y, (r + 2) * px, lp.dist);
@@ -2591,7 +2670,7 @@ export class GlobeView {
   private readonly marsEntryPaths = new Map<string, DropPath>();
   /** Flight `f` on its way down to Mars at server time `t`: its way, and how far into it (ms); null: it isn't. */
   private marsEntryOf(f: FlightInfo, t: number): { path: DropPath; t: number } | null {
-    const start = f.kind === 'marsrover' ? marsEntryStart(f) : null;
+    const start = f.kind === 'marsrover' || this.marsShips[f.kind] ? marsEntryStart(f) : null;
     if (start === null || t < start || !toPlanet(f) || !f.marsLand) return null;
     let path = this.marsEntryPaths.get(f.id);
     if (!path) {
@@ -2642,9 +2721,17 @@ export class GlobeView {
     const way = marsEntryWay(path, t),
       nose = turn(way, path.pole, Math.PI * marsEntryTurned(t)),
       heading = this.screenAngle(at, add(at, way, 20));
+    // (a Mars rocket's craft: its own frames, ShipSheet)
+    const ship = this.marsShips[f.kind];
     if (t < MARS_ENTRY.part) {
       const firing = marsEntryFiring(t);
       // (the burn: thrusters first, slowing it down)
+      if (ship) {
+        const fire = firing && ship.firing.length ? ship.firing[Math.floor(performance.now() / 90) % ship.firing.length] : ship.coasting;
+        if (firing && !ship.firing.length) drawPlasma(g, x, y, px, heading + Math.PI, 0.25, performance.now());
+        this.drawShip(g, dpr, ship, fire, at, nose, x, y, k);
+        return hit;
+      }
       if (firing) drawPlasma(g, x, y, px, heading + Math.PI, 0.25, performance.now());
       this.drawMarsCraft(g, dpr, lp, nose, firing ? 'firing' : 'coasting', k);
       return hit;
@@ -2652,13 +2739,30 @@ export class GlobeView {
     // the cruise stage, let go, from where it was on the craft
     const c = marsCruiseStageAt(path, t),
       cp = c && this.place(add(mars.pos, c.at), false);
-    if (c && cp) {
+    if (c && cp && ship) {
+      // (its frame has it where it was on the craft)
+      g.globalAlpha = c.shown;
+      if (ship.left !== undefined) this.drawShip(g, dpr, ship, ship.left, add(mars.pos, c.at), c.nose, cp.x * dpr, cp.y * dpr, k);
+      g.globalAlpha = 1;
+    } else if (c && cp) {
       const back = this.partOffset(nose, MARS_PART_X.cruise, k, dpr);
       g.globalAlpha = c.shown;
       this.drawMarsPart(g, 'cruise', cp.x * dpr + back.x, cp.y * dpr + back.y, c.nose, k, dpr);
       g.globalAlpha = 1;
     }
-    drawPlasma(g, x, y, px, heading, marsEntryFire(t), performance.now());
+    const fire = marsEntryFire(t);
+    if (ship) {
+      // (what goes down: the glow its own while it has one, else drawn round it; no parachute for the crew's)
+      drawPlasma(g, x, y, px, heading, ship.glow.length ? fire * 0.5 : fire, performance.now());
+      const glow = ship.glow.length && fire > 0.3 ? ship.glow[Math.floor(performance.now() / 120) % ship.glow.length] : ship.down;
+      if (t < MARS_ENTRY.chute || !ship.glow.length) {
+        // (that part's own middle on its way)
+        const n = ship.first < 0 ? nose.map((v) => -v) : nose,
+          o = this.partOffset(n, ship.downAt, k, dpr);
+        this.drawShip(g, dpr, ship, glow, at, n, x - o.x, y - o.y, k);
+        return hit;
+      }
+    } else drawPlasma(g, x, y, px, heading, fire, performance.now());
     if (t >= MARS_ENTRY.chute) {
       // (its parachute over it, as the map has it from far out: white and orange, opening)
       const open = ease((t - MARS_ENTRY.chute) / 500),
@@ -2673,6 +2777,11 @@ export class GlobeView {
       g.fillRect(x - w, top, w, h);
       g.fillStyle = '#ff7f00';
       g.fillRect(x, top, w, h);
+    }
+    if (ship) {
+      const o = this.partOffset(nose, ship.downAt, k, dpr);
+      this.drawShip(g, dpr, ship, ship.down, at, nose, x - o.x, y - o.y, k);
+      return hit;
     }
     const shell = this.partOffset(nose, MARS_PART_X.aeroshell, k, dpr);
     this.drawMarsPart(g, 'aeroshell', x + shell.x, y + shell.y, nose, k, dpr);
@@ -3024,6 +3133,86 @@ export class GlobeView {
     flame: 19,
     half: 3,
   };
+  /** the Mars rockets on their way up (marscargo-flight.png, marscrew-flight.png: art/prototype/mars/rockets/make.py);
+   *  `trail`: their base below their middle on the pad (rockets.ts ROCKETS) */
+  private readonly marsRocketSheets: Partial<Record<MissionKind, FlightSheet>> = {
+    marscargo: {
+      img: Object.assign(new Image(), { src: versioned('/assets/marscargo-flight.png') }),
+      cell: 70,
+      lengths: MARS_LENGTHS,
+      nose: 22,
+      tail: 22,
+      flame: 34,
+      half: 3,
+      trail: 30,
+    },
+    marscrew: {
+      img: Object.assign(new Image(), { src: versioned('/assets/marscrew-flight.png') }),
+      cell: 73,
+      lengths: MARS_LENGTHS,
+      nose: 24.5,
+      tail: 24.5,
+      flame: 35.5,
+      half: 3.5,
+      trail: 32.5,
+    },
+  };
+  /** The rocket mission `kind` flies up. */
+  private sheetOf(kind: MissionKind): FlightSheet {
+    return this.marsRocketSheets[kind] ?? this.rocketSheet;
+  }
+  /** the Mars rockets' craft on their way and round Mars (ShipSheet): the cargo's cruising, its aeroshell alone, glowing
+   *  (two), its cruise stage alone; the crew's coasting, firing (two), the crew lander alone */
+  private readonly marsShips: Partial<Record<MissionKind, ShipSheet>> = {
+    marscargo: {
+      img: Object.assign(new Image(), { src: versioned('/assets/marscargo-ship-flight.png') }),
+      cell: 25,
+      coasting: 0,
+      firing: [],
+      down: 1,
+      glow: [2, 3],
+      left: 4,
+      r: 8,
+      first: 1,
+      downAt: 2,
+    },
+    marscrew: {
+      img: Object.assign(new Image(), { src: versioned('/assets/marscrew-ship-flight.png') }),
+      cell: 44,
+      coasting: 0,
+      firing: [1, 2],
+      down: 3,
+      glow: [],
+      r: 16,
+      first: -1,
+      downAt: 12.5,
+    },
+  };
+  /** Frame `frame` of a Mars rocket's craft (ShipSheet) at `at` (km from the sun), its middle at (x, y) (device px), its
+   *  nose along `nose`, `k` CSS px to its px; false till its picture is in. */
+  private drawShip(
+    g: CanvasRenderingContext2D,
+    dpr: number,
+    ship: ShipSheet,
+    frame: number,
+    at: readonly number[],
+    nose: readonly number[],
+    x: number,
+    y: number,
+    k: number,
+  ): boolean {
+    const img = ship.img,
+      lp = this.place(at, false);
+    if (!img.complete || !img.naturalWidth || !lp) return false;
+    const { angle, side } = this.headingOf(at, add(at, unitVec(nose), NOSE_KM), lp);
+    const row = frame * LANDER_LENGTHS + (side > 0.85 ? 0 : side > 0.55 ? 1 : 2);
+    const col = ((Math.round((angle / (2 * Math.PI)) * LANDER_HEADINGS) % LANDER_HEADINGS) + LANDER_HEADINGS) % LANDER_HEADINGS;
+    const C = ship.cell,
+      s = C * k * dpr;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(img, col * C, row * C, C, C, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
+    return true;
+  }
   /** the lander alone, as the Moon's flat map draws it */
   private readonly landerImg = Object.assign(new Image(), { src: versioned('/assets/buildings/moon_lander.png') });
   /** the crew on their way home from the Moon, the command and service module, every heading (homeward.png,
@@ -3191,7 +3380,7 @@ export class GlobeView {
       if (m.kind !== 'lander') {
         // the probe, a satellite, crew in orbit, what flies to a planet
         const stage = flightStage(m, serverNow),
-          toMars = (m.kind === 'mars' || m.kind === 'marsrover') && toPlanet(m) && serverNow >= cruiseStart(m);
+          toMars = TO_MARS.has(m.kind) && toPlanet(m) && serverNow >= cruiseStart(m);
         if ((m.kind === 'venus' || m.kind === 'venusprobe') && planet && toPlanet(m) && serverNow >= cruiseStart(m)) {
           title(`${m.cityName}’s ${missionLower(m.kind)}`, m.color);
           if (stage === 'up') {
@@ -3230,13 +3419,13 @@ export class GlobeView {
                       ? copy.space.card.atWorkInOrbit
                       : copy.space.card.inOrbitOnly,
           );
-        if ((m.kind === 'mars' || m.kind === 'marsrover') && planet && (toMars || stage === 'there')) {
+        if (TO_MARS.has(m.kind) && planet && (toMars || stage === 'there')) {
           if (stage === 'up' && earth) line(copy.space.card.fromEarth(km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))));
           line(copy.space.card.aboveMars(km(Math.max(0, len(sub(l.at, planet)) - BODY.mars.r)), stage === 'there'));
           if (m.marsLand) line(copy.space.card.touchdownIn(fmtDuration(Math.max(0, m.marsLand.down - serverNow))));
         } else if (earth) line(copy.space.card.upFromEarth(km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))));
         if (m.crew) line(copy.space.card.crewAboard(m.crew));
-        if (stage === 'up') line(copy.space.card.atMarsInOrbitIn(m.kind === 'mars' || m.kind === 'marsrover', fmtDuration(m.arriveAt - serverNow)));
+        if (stage === 'up') line(copy.space.card.atMarsInOrbitIn(TO_MARS.has(m.kind), fmtDuration(m.arriveAt - serverNow)));
         else if (stage === 'there' && m.leaveAt !== null) line(copy.space.card.reEntersHeadsHomeIn(m.kind === 'probe', fmtDuration(m.leaveAt - serverNow)));
         else if (stage === 'home' && m.endAt !== null) line(copy.space.card.splashdownIn(fmtDuration(m.endAt - serverNow)));
         line(copy.space.card.atWorkSinceMayor(stage === 'there', m.leaveAt === null, when(m.arriveAt), m.mayor), true);
