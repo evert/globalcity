@@ -19,21 +19,25 @@ from _rk import *  # noqa: F401,F403,E402
 from PIL import Image  # noqa: E402
 
 
-def map_colour(c):
+def map_colour(c, lift=False):
     """sprite-ai colour -> Micropolis colour: the blue-grey metal to greys by brightness, browns and oranges to
-    ORANGE / SAND / DARK."""
+    ORANGE / SAND / DARK. lift: the metal one grey lighter (only the darkest shadows stay black)."""
     h, s, v = colorsys.rgb_to_hsv(*(x / 255 for x in c[:3]))
     h *= 360
+    if lift and v < 0.22 and (s < 0.45 or v < 0.12):
+        return BLACK if v < 0.12 else DARK
     if v < 0.22:
         return BLACK
     if s < 0.45 and not (h < 50 and s > 0.3):
+        if lift:
+            return WHITE if v > 0.7 else LIGHT if v > 0.42 else MID
         return WHITE if v > 0.93 else LIGHT if v > 0.7 else MID if v > 0.42 else DARK
     if h < 50 or h > 330:
         return ORANGE if v > 0.75 else SAND if v > 0.36 else DARK
     return MID if v > 0.42 else DARK
 
 
-def load(fn):
+def load(fn, lift=False):
     src = Image.open(os.path.join(HERE, fn)).convert('RGBA')
     src = src.crop(src.getbbox())
     out = {}
@@ -41,7 +45,7 @@ def load(fn):
         for x in range(src.width):
             c = src.getpixel((x, y))
             if c[3] > 128:
-                out[(x, y)] = map_colour(c)
+                out[(x, y)] = map_colour(c, lift)
     return out, src.size
 
 
@@ -112,7 +116,7 @@ CARGO_ANCHOR = (24, 33)        # the middle of the ground under its feet (its lo
 
 
 def cargo_frames():
-    pix, (w, h) = load('cargo_lander_ai.png')
+    pix, (w, h) = load('cargo_lander_ai.png', lift=True)
     ox, oy = CARGO_ANCHOR[0] - w // 2, CARGO_ANCHOR[1] - (h - 1)
     cont = {(x, y) for (x, y), c in pix.items() if y < 10}       # the cargo container on the deck
     noz = [(ox + 17, oy + 25), (ox + 20, oy + 26), (ox + 23, oy + 25)]

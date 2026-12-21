@@ -79,7 +79,7 @@ def cargo(parts=None, fire=0, nozzle=False):
 
 
 # ----------------------------------------------------------------------------------------------- the crew rocket
-CREW_BODY = (WHITE, LIGHT, MID, DARK)
+CREW_BODY = (WHITE, WHITE, LIGHT, MID)
 CREW_PARTS = ['side_e', 'side_w', 'core', 'stage2', 'capsule', 'tower']
 SIDE = 6
 
