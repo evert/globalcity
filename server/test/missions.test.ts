@@ -275,6 +275,6 @@ describe('missions', () => {
     expect(await station(4)).toBe('ok');
     expect(await station(8), 'one a city').toBe(copy.buildRules.applyBuildRules.yourCityAlreadyHasGroundStation);
     // (one city's probe: it stays, and no second one flies)
-    expect((await mine(a)).space!.cant.sunprobe).toBe(copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower('sunprobe')));
+    expect((await mine(a)).space!.cant.sunprobe).toBe(copy.launchEvents.cantLaunch.yourCityAlreadyHas(`a ${missionLower('sunprobe')}`));
   }, 60_000);
 });

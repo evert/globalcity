@@ -7,6 +7,10 @@ export const toolbar = {
       name: 'Roads',
       unit: 'roads',
     },
+    lines: {
+      name: 'Power lines',
+      unit: 'lines',
+    },
     fire: {
       name: 'Firefighting',
     },

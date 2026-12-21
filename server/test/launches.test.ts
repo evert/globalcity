@@ -17,11 +17,14 @@ import {
   FAIL_MIN,
   FLOAT_MS,
   MISSIONS,
+  MISSION_KINDS,
+  LAUNCH_KINDS,
   flightMsAt,
   TECHS,
   failChance,
   flightStage,
   techById,
+  deepSpaceOpen,
   GEO_SLOT_SEP,
   copy,
   scienceNews,
@@ -397,6 +400,80 @@ describe('launches', () => {
     expect(s.l.working(s.p.id, 'mars')).toBe(true);
   });
 
+  it('keeps the Deep Space Probe from a city till the world has its research and its own Mars and Venus probes got there', () => {
+    const { l, p, players } = setup();
+    const told = (): string[] => MISSION_KINDS.filter((k) => MISSIONS[k].researchOnly && l.knows(p, k));
+    const refused = (at: number): void => {
+      const funds = p.funds,
+        flights = l.list().length;
+      expect(l.launch(p, 'ioprobe', at)).toBe(copy.launchEvents.cantLaunch.noSuchMission);
+      expect([p.funds, l.list().length], 'nothing paid, nothing flown').toEqual([funds, flights]);
+    };
+    fly(l, p, 'probe', T0);
+    p.bodiesSeen = ['mars', 'venus', 'io', 'moon'];
+    expect(told(), 'no probe at Mars nor Venus').toEqual([]);
+    refused(T0 + DAY);
+    let t = fly(l, p, 'mars', T0 + DAY);
+    expect(told(), 'Mars only').toEqual([]);
+    refused(t + DAY);
+    const venus = l.launch(p, 'venusprobe', t + DAY);
+    expect(venus).toBeNull();
+    expect(told(), 'the Venus probe on its way').toEqual([]);
+    t = l.list().find((f) => f.kind === 'venusprobe')!.arriveAt;
+    l.tick(t);
+    expect(told(), 'both there; the Moon left out').toEqual(['ioprobe']);
+    expect(deepSpaceOpen(l.doneBy(p.id), players.science)).toBe(true);
+    players.science = techById('deepspace')!.cost - 1;
+    expect(told(), 'not researched yet').toEqual([]);
+    refused(t + DAY);
+    players.science = techById('deepspace')!.cost;
+    expect(l.launch(p, 'ioprobe', t + DAY)).toBeNull();
+    expect(l.launch(p, 'moonprobe', t + DAY)).toBe(copy.launchEvents.cantLaunch.noSuchMission);
+  });
+
+  it('sends a research probe to any other body its mayor has found, one each, for science only', () => {
+    const { l, p, toasts, science, found } = setup();
+    fly(l, p, 'probe', T0);
+    p.bodiesSeen = ['mars', 'venus'];
+    fly(l, p, 'venusprobe', fly(l, p, 'mars', T0 + DAY) + DAY);
+    p.bodiesSeen = [];
+    const milestones = found.length;
+    const told = (): string[] => MISSION_KINDS.filter((k) => MISSIONS[k].researchOnly && l.knows(p, k));
+    expect(told(), 'nothing found').toEqual([]);
+    expect(l.launch(p, 'ioprobe', T0 + 100 * DAY)).toBe('No such mission');
+    p.bodiesSeen = ['io', 'uranus', 'sun'];
+    expect(told().sort(), 'those found and no others; the Sun has its own').toEqual(['ioprobe', 'uranusprobe']);
+    const opened = LAUNCH_KINDS.filter((k) => l.cantLaunch(p, k) === null);
+    let t = T0 + 100 * DAY;
+    for (const [k, body, again] of [
+      ['ioprobe', 'Io', 'an Io probe'],
+      ['uranusprobe', 'Uranus', 'a Uranus probe'],
+    ] as const) {
+      const n = science.length,
+        funds = p.funds;
+      expect(l.launch(p, k, t)).toBeNull();
+      expect(p.funds).toBe(funds - MISSIONS[k].price);
+      const f = l.list().find((x) => x.kind === k)!;
+      expect(f.leaveAt, 'one way').toBeNull();
+      l.tick(f.arriveAt);
+      expect(science.slice(n)).toEqual([{ id: p.id, n: MISSIONS[k].science }]);
+      expect(toasts.join('\n')).toContain(copy.launchEvents.arrived.yourProbeReachedAnd(MISSIONS[k].emoji, body, ''));
+      expect(l.cantLaunch(p, k)).toBe(copy.launchEvents.cantLaunch.yourCityAlreadyHas(again));
+      t = f.arriveAt + DAY;
+    }
+    expect(found.slice(milestones), 'no milestone').toEqual([]);
+    expect(
+      LAUNCH_KINDS.filter((k) => l.cantLaunch(p, k) === null),
+      'opens nothing',
+    ).toEqual(opened.filter((k) => !MISSIONS[k].researchOnly));
+    for (const k of MISSION_KINDS.filter((x) => MISSIONS[x].researchOnly)) {
+      expect(
+        MISSION_KINDS.some((j) => MISSIONS[j].needs === k),
+        k,
+      ).toBe(false);
+    }
+  });
+
   it('sends a probe to Venus once its mayor has found it, and landers only once the probe is there', () => {
     const { l, p, toasts, science, dice } = setup();
     fly(l, p, 'probe', T0);
@@ -745,7 +822,7 @@ describe('the Mars rover mission', () => {
     mars.tick(land.down);
     expect(l.list().some((x) => x.kind === 'marsrover')).toBe(false);
     expect(mars.mine(p, f.arriveAt + 1)!.stage).toBe('ground');
-    expect(l.cantLaunch(p, 'marsrover', f.arriveAt + 2)).toBe(copy.launchEvents.cantLaunch.yourCityAlreadyHas(missionLower('marsrover')));
+    expect(l.cantLaunch(p, 'marsrover', f.arriveAt + 2)).toBe(copy.launchEvents.cantLaunch.yourCityAlreadyHas(`a ${missionLower('marsrover')}`));
     // its survey done, it parks, its site claimed: no more rovers to survey (Dec 20); the base's cargo rockets now,
     // and the crew rocket shown, locked
     const done = f.arriveAt + DAY / 4;

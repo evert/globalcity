@@ -21270,7 +21270,7 @@ exports[`the Moon’s life model, pinned > the Moon’s lists 1`] = `
       "nightOn": false,
       "packable": true,
       "tonnes": 8,
-      "unique": false,
+      "unique": true,
       "w": 3,
       "workers": 3,
     },

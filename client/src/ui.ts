@@ -234,6 +234,7 @@ const HISTORY_TAB_LABELS: Record<HistoryTab, string> = {
 /** Toolbar groups: members share one button with a flyout once two or more of them are unlocked. */
 const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string }[] = [
   { id: 'roads', name: copy.toolbar.toolGroups.roads.name, members: ['road', 'bikelane'], unit: copy.toolbar.toolGroups.roads.unit },
+  { id: 'lines', name: copy.toolbar.toolGroups.lines.name, members: ['wire', 'buried'], unit: copy.toolbar.toolGroups.lines.unit },
   { id: 'fire', name: copy.toolbar.toolGroups.fire.name, members: ['fire', 'helibase'] },
   { id: 'power', name: copy.toolbar.toolGroups.power.name, members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar', 'tidal', 'fusion'] },
   {
