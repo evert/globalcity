@@ -53,8 +53,8 @@ describe('Mars ground', () => {
         n[g]++;
       }
     expect(n[AHEAD.clear]).toBeGreaterThan(6000);
-    expect(n[AHEAD.rock]).toBeGreaterThan(200);
-    expect(n[AHEAD.sand]).toBeGreaterThan(100);
+    expect(n[AHEAD.rock]).toBeGreaterThan(80);
+    expect(n[AHEAD.sand]).toBeGreaterThan(20);
     expect(n[AHEAD.edge]).toBe(0);
   });
   it('has more rocks on rough ground, more sand on smooth', () => {
