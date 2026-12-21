@@ -62,6 +62,7 @@ import {
   SENSORS,
   copy,
   type GoalProgress,
+  type Ground,
   type Heights,
   type Machine,
   type MarsGoal,
@@ -661,15 +662,16 @@ export class MarsRovers {
     const m = r.m,
       before = poseKey(m),
       looked = r.look === before && m.regs.L === AHEAD.rock;
-    const ev = step(
-      p,
-      m,
-      marsGround(
+    // (the clean-up, its yard level solved: on everyone's ground, as a base's machines do it, Dec 21)
+    const ground: Ground = {
+      ...marsGround(
         h,
         () => m,
         () => t,
       ),
-    );
+      act: (op, mm) => (op === 'SMASH' || op === 'FILL' ? this.base.clearAhead(r.ownerId, op, mm) : 'act'),
+    };
+    const ev = step(p, m, ground);
     if (!ev && m.why === 'power') {
       // (too little for this line: it waits on it, charging, and goes on)
       r.need = SPEC[p[m.pc].op].power;
