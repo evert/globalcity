@@ -4,12 +4,30 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHUNK, GOODS, PWRBIT, TRANSFER_MS, copy, shipmentArrives, shipmentAt, techById, type PortInfo, type SeaRoute } from '@globalcity/shared';
+import {
+  CAR_GAP,
+  CHUNK,
+  GOODS,
+  PWRBIT,
+  TERMINAL_STOCK_KG,
+  TERMINAL_TRANSFER_MS,
+  TRADE_MILESTONE,
+  TRAIN_CARS,
+  TRANSFER_MS,
+  copy,
+  shipmentArrives,
+  shipmentAt,
+  shipmentCraft,
+  techById,
+  type PortInfo,
+  type SeaRoute,
+  type Shipment,
+} from '@globalcity/shared';
 import { railLine, waysFrom, type NetWorld, type Station } from '../src/goodsnet.ts';
-import { GoodsMarket } from '../src/market.ts';
+import { GoodsMarket, legsAt } from '../src/market.ts';
 import { MoonBases } from '../src/moonbases.ts';
 import type { Launches } from '../src/launches.ts';
-import type { Players, PlayerRecord } from '../src/players.ts';
+import { unlockedOf, type Players, type PlayerRecord } from '../src/players.ts';
 import type { Sim } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 import { tickFlights } from './support/flights.ts';
@@ -62,6 +80,41 @@ describe('the trade network', () => {
   it('loads no trains at a city’s own seaport: it needs its Grand Central', () => {
     const w = net([[0, 100, 10]], [gc('b', 5, 10)], [{ x: 98, y: 12, ownerId: 'a' }]);
     expect(waysFrom(w, 'a')).toEqual([]);
+  });
+
+  it('stands a train in a container terminal as it loads and unloads, and changes to its ships there quicker', () => {
+    const t = (ownerId: string, x: number, y: number): Station => ({ ownerId, x, y, terminal: true });
+    // m's terminal: its track at (90, 10), its quay to the south
+    const ports: PortInfo[] = [
+      { x: 90, y: 16, ownerId: 'm', terminal: { side: 's', close: 0.5, x: 90, y: 10 } },
+      { x: 400, y: 200, ownerId: 'c' },
+    ];
+    const w = net([[0, 100, 10]], [t('a', 10, 10), t('m', 90, 10)], ports, [{ a: 0, b: 1, pts: [90, 16, 400, 200] }]);
+    const ways = waysFrom(w, 'a');
+    // the terminal is m's own station too
+    const rail = ways.find((x) => x.cityId === 'm')!.legs[0];
+    const train = (TRAIN_CARS - 1) * CAR_GAP;
+    expect(rail.from).toBeCloseTo(train, 9);
+    expect(rail.pts[0]).toBeCloseTo(10 - train / 2, 9); // its middle at the track's
+    expect(rail.pts.at(-2)).toBeCloseTo(90 + train / 2, 9);
+    expect(rail.load && rail.unload).toBeTruthy();
+    const c = ways.find((x) => x.cityId === 'c')!;
+    expect(c.legs.map((l) => l.mode)).toEqual(['rail', 'sea']);
+    expect(c.legs[1].load).toMatchObject({ vx: 1, vy: 0 }); // along the quay
+    expect(c.legs[1].pts.slice(0, 4), 'closed in on it').toEqual([90, 15.5, 90, 16]);
+    expect(c.legs[1].unload).toBeUndefined(); // (c's is a seaport)
+    expect(c.ms).toBeCloseTo(c.legs[0].ms + c.legs[1].ms + 2 * TERMINAL_TRANSFER_MS, 5);
+    // on the clock: both the train and the ship are at the terminal while it changes over
+    const legs = legsAt(c, 1000, 1);
+    expect(legs[0].depart).toBe(1000 + TERMINAL_TRANSFER_MS);
+    const s = { legs } as Shipment;
+    expect(shipmentCraft(s, 1000)).toMatchObject([{ d: train, dock: {} }]);
+    expect(shipmentCraft(s, legs[0].arrive + 100).map((x) => [x.leg.mode, !!x.dock])).toEqual([
+      ['rail', true],
+      ['sea', true],
+    ]);
+    expect(shipmentCraft(s, legs[1].depart + 10).map((x) => x.leg.mode)).toEqual(['sea']);
+    expect(shipmentArrives(s)).toBeCloseTo(1000 + c.ms, -1);
   });
 
   it('follows the track’s curves', () => {
@@ -154,6 +207,19 @@ describe('the goods market', () => {
     expect(again.shipments).toEqual([]);
     again.tick(end + 1);
     expect(b.goods, 'once').toEqual({ he3: 5 });
+  });
+
+  it('unlocks the container terminal for buyer and seller, which then holds more', () => {
+    const { a, b, m } = setup();
+    m.offer(a, 'he3', 12, 1000);
+    m.buy(b, m.info(b).offers[0].id, 5, T0);
+    expect(unlockedOf(a).concat(unlockedOf(b)), 'not before it is delivered').not.toContain(TRADE_MILESTONE.id);
+    m.tick(shipmentArrives(m.shipments[0]));
+    for (const p of [a, b]) expect(unlockedOf(p)).toContain(TRADE_MILESTONE.id);
+    b.goods = { he3: GOODS.he3.cityMax };
+    expect(m.room(b, 'he3')).toBe(0);
+    b.stats.built = { terminal: 1 };
+    expect(m.room(b, 'he3')).toBe(TERMINAL_STOCK_KG - GOODS.he3.cityMax);
   });
 
   it('refuses what can’t be: too much, no money, no room, bad numbers; a taken back offer is whole', () => {

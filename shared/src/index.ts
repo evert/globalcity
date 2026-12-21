@@ -51,6 +51,7 @@ export * from './flightplan.ts';
 export * from './helium3.ts';
 export * from './goods.ts';
 export * from './trade.ts';
+export * from './terminal.ts';
 export * from './planetflight.ts';
 export * from './venus.ts';
 export * from './venuslander.ts';

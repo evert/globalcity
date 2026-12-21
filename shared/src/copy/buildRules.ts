@@ -23,6 +23,7 @@ export const buildRules = {
       `The observatory unlocks when your universities have added ${n(need)} science to the world's research`,
     yourCityAlreadyHasObservatory: 'Your city already has an observatory (one per city)',
     yourCityAlreadyHasRoverYard: 'Your city already has a rover test yard (one per city)',
+    yourCityAlreadyHasTerminal: 'Your city already has a container terminal',
     depotsMax: (n: number) => `Max ${n} repair depots a city`,
     heliportsMax: (n: number) => `Max ${n} Fire Heliports a city`,
     grandCentralUnlocksWhenYou: (unlock: string) => `Grand Central unlocks when you ${unlock}`,

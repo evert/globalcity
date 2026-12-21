@@ -129,19 +129,6 @@ def render(model, size, heading, top):
     return im
 
 
-def outlined(im, c=(0, 0, 0)):
-    """A dark line round it, as the Micropolis ship has."""
-    out = im.copy()
-    w, h = im.size
-    for y in range(h):
-        for x in range(w):
-            if im.getpixel((x, y))[3]:
-                continue
-            if any(0 <= x + dx < w and 0 <= y + dy < h and im.getpixel((x + dx, y + dy))[3] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-                out.putpixel((x, y), c + (255,))
-    return out
-
-
 TRAIN, SHIP = 32, 88
 rows = [(loco, TRAIN, 5), (wagon(BLUE, RED), TRAIN, 5), (wagon(TEAL, LG), TRAIN, 5), (ship, SHIP, 13)]
 sheet = Image.new('RGBA', (SHIP * 8, TRAIN * 3 + SHIP))
@@ -149,7 +136,7 @@ y = 0
 for model, size, top in rows:
     for h in range(8):
         im = render(model, size, h, top)
-        sheet.paste(outlined(im, (20, 20, 28)) if size == SHIP else im, (h * size, y))
+        sheet.paste(im, (h * size, y))
     y += size
 sheet.save(OUT)
 

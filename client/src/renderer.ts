@@ -20,6 +20,10 @@ import {
   LASTFIRE,
   TOOLS,
   CUSTOM_BUILDINGS,
+  STACK_LEVELS,
+  isTerminal,
+  isWater,
+  terminalKindAt,
   footprintOrigin,
   toolW,
   toolH,
@@ -63,7 +67,7 @@ import { BURST_MS, dropId, groundLegAt, MODULES, fireStationRange, onPad, type F
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
-import { TradeLayer } from './tradecraft.ts';
+import { TradeLayer, type Terminal } from './tradecraft.ts';
 import { PASSENGER_SHIP, drawShipMark } from './shipmark.ts';
 import { drawTile, proceduralMinimap, versioned } from './assets.ts';
 import { ANI_TILE, isAnimatedId } from './anim.ts';
@@ -436,6 +440,9 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly shipLayer = new ShipLayer();
   /** goods on their way, by train and ship */
   readonly tradeLayer = new TradeLayer();
+  /** the container terminals in sight where a ship or train is loading or unloading */
+  private readonly terminalsAtWork: Terminal[] = [];
+  private readonly openWater = (x: number, y: number): boolean => isWater(this.map.get(x, y) ?? 0);
   /** Santa's sleigh in December (see shared/santa.ts) and its sprite */
   readonly santaLayer = new SantaLayer();
   /** capsules floating at sea after their splashdown (the Earth's map) */
@@ -1563,9 +1570,11 @@ export class Renderer extends Emitter<RendererEvents> {
       }
       if (this.fireHelis.landed()) this.invalidate(); // (it stands on its pad now)
     }
-    const hitTrade = (s: Shipment, x: number, y: number, r: number): void => this.hits.around('trade', s, x, y, r);
+    const hitTrade = (s: Shipment, x: number, y: number, rx: number, ry = rx): void => this.hits.add('trade', s, x - rx, y - ry, x + rx, y + ry);
     if (tile) {
       if (trade) visible += this.tradeLayer.drawNear(g, toPx, this.tilePx() * d, (x, y) => this.map.get(x, y), hitTrade);
+      for (const b of this.terminalsAtWork)
+        this.tradeLayer.drawCranes(g, b, this.dx(b.x), this.dy(b.y), (this.tilePx() * d) / TILE_PX, this.openWater, this.tradeLayer.workAt(b));
       // zoomed in: the Micropolis sprites at true scale (48px sprite = 3 tiles)
       if (this.sprites) {
         this.sprites.drawFlights(g, flights, toPx, this.tilePx() * d * 3);
@@ -1792,6 +1801,7 @@ export class Renderer extends Emitter<RendererEvents> {
       g.imageSmoothingEnabled = false;
       const life = this.state.baseHere?.life ?? null;
       const mods = life ? new Map(life.modules.map((m) => [`${m.x},${m.y}`, m])) : null;
+      this.terminalsAtWork.length = 0;
       for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
         const at = stopped && (`${b.x},${b.y}` as const);
         const look = at && b.kind === 'moon_solar' ? dusty.get(at) : undefined;
@@ -1822,7 +1832,21 @@ export class Renderer extends Emitter<RendererEvents> {
           const src = def.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img;
           g.drawImage(src, f * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
           if (ms) customAnimMs = Math.min(customAnimMs, ms - (Date.now() % ms) + 5);
+        } else if (img && isTerminal(b.kind)) {
+          // its stacks stand as high as what the city holds
+          const fw = img.naturalWidth / STACK_LEVELS,
+            n = this.state.here.claimAt(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK))?.stacks ?? 0;
+          g.drawImage(img, Math.min(n, STACK_LEVELS - 1) * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
         } else if (img) g.drawImage(def?.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img, x0, y0, x1 - x0, y1 - y0);
+        // a container terminal's cranes: at work they are drawn over the ship and the train (renderFlights)
+        if (img && isTerminal(b.kind)) {
+          const t = { kind: b.kind, x: b.x, y: b.y };
+          if (this.isTileMode() && this.tradeLayer.workAt(t)) this.terminalsAtWork.push(t);
+          else {
+            const on = this.animated && this.isTileMode() && ((this.map.get(b.x + 1, b.y + 1) ?? 0) & PWRBIT) !== 0;
+            customAnimMs = Math.min(customAnimMs, this.tradeLayer.drawCranes(g, t, x0, y0, (x1 - x0) / (16 * b.w), this.openWater, null, on));
+          }
+        }
         // a rover test yard: its mayor's highest level solved, on its roof, and its rover driving the course
         if (img && b.kind === 'roveryard') {
           const n = this.state.here.claimAt(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK))?.yardLevel;
@@ -2137,6 +2161,18 @@ export class Renderer extends Emitter<RendererEvents> {
       py0 = this.dy(y0),
       px1 = this.dx(x0 + fw),
       py1 = this.dy(y0 + fh);
+    if (tool.id === 'terminal' && ok && this.isTileMode()) {
+      // as it would stand here: which side its quay is on, or none
+      const kind = terminalKindAt(x0, y0, this.openWater),
+        img = this.customs.ready(kind);
+      if (img) {
+        g.globalAlpha = 0.6;
+        g.imageSmoothingEnabled = false;
+        g.drawImage(img, 0, 0, img.naturalWidth / STACK_LEVELS, img.naturalHeight, px0, py0, px1 - px0, py1 - py0);
+        this.tradeLayer.drawCranes(g, { kind, x: x0, y: y0 }, px0, py0, (px1 - px0) / (16 * fw), this.openWater, null);
+        g.globalAlpha = 1;
+      }
+    }
     g.fillStyle = ok ? 'rgba(255,255,255,0.12)' : 'rgba(255,60,60,0.18)';
     g.fillRect(px0, py0, px1 - px0, py1 - py0);
     g.lineWidth = Math.max(2, Math.round(2 * this.dpr));

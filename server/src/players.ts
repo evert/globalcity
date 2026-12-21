@@ -64,6 +64,8 @@ import {
   FUSION_MILESTONE,
   ROVER_LAUNCH_MILESTONE,
   DEPOT_MILESTONE,
+  TRADE_MILESTONE,
+  stacksOf,
   depotOf,
   type MarsGoalKind,
   fireHelicopters,
@@ -108,6 +110,8 @@ export interface PlayerRecord {
   /** its Moon base has mined helium 3 (helium3.ts: the helium 3 milestone, which unlocks the fusion plant), for good:
    *  whatever becomes of the base, its stock or its plants */
   helium3?: boolean;
+  /** it has traded: goods it bought or sold were delivered (market.ts; the milestone the container terminal comes with), for good */
+  traded?: boolean;
   /** its own fusion plant has powered it (helium3.ts: the fusion power milestone), for good */
   fusionPower?: boolean;
   /** its solar watch probe got to its place (sunwatch.ts): it unlocks the ground station, for the city's life */
@@ -432,6 +436,7 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...(p.discovered ?? []),
       ...(p.moonBase ? [MOONBASE_MILESTONE.id] : []),
       ...(p.helium3 ? [HELIUM3_MILESTONE.id] : []),
+      ...(p.traded ? [TRADE_MILESTONE.id] : []),
       ...(p.fusionPower ? [FUSION_MILESTONE.id] : []),
       ...(p.roverLaunched ? [ROVER_LAUNCH_MILESTONE.id] : []),
       ...(depotOf(p.marsDone).depot ? [DEPOT_MILESTONE.id] : []),
@@ -796,6 +801,7 @@ export class Players {
     p.railLinked = false;
     delete p.moonBase; // (its base stays on the Moon: moonbases.ts)
     delete p.helium3;
+    delete p.traded;
     delete p.fusionPower;
     delete p.sunWatch;
     delete p.roverLiftoffAt; // (its space program goes with the city: launches.ts cityEnded)
@@ -830,6 +836,7 @@ export class Players {
       railLinked: p.railLinked,
       citySci: p.citySci,
       ...(p.helium3 ? { helium3: true } : {}),
+      ...(p.traded ? { traded: true } : {}),
       ...(p.fusionPower ? { fusionPower: true } : {}),
       ...(p.roverLaunched ? { roverLaunched: true } : {}),
       ...(p.fireLevel ? { fireLevel: p.fireLevel } : {}),
@@ -974,6 +981,8 @@ export class Players {
     if (p.fireLevel) info.fireLevel = p.fireLevel;
     const yard = topLevel(p.roverYard);
     if (yard) info.yardLevel = yard;
+    const stacks = p.stats.built?.terminal ? stacksOf(p.goods) : 0;
+    if (stacks) info.stacks = stacks;
     return info;
   }
 

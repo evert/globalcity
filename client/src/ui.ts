@@ -122,6 +122,8 @@ import {
   UPKEEP_FUSION,
   FUSION_BURN_KG_DAY,
   HELIUM3_MILESTONE,
+  TRADE_MILESTONE,
+  isTerminal,
   FUSION_MILESTONE,
   VENUS_MILESTONE,
   fmtHe3,
@@ -239,7 +241,7 @@ const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string 
     name: copy.toolbar.toolGroups.education.name,
     members: ['school', 'university', 'observatory', 'groundstation', 'moonrockmuseum', 'roveryard'],
   },
-  { id: 'ports', name: copy.toolbar.toolGroups.ports.name, members: ['seaport', 'airport', 'spaceport'] },
+  { id: 'ports', name: copy.toolbar.toolGroups.ports.name, members: ['seaport', 'terminal', 'airport', 'spaceport'] },
 ];
 interface ToolGroupUi {
   def: (typeof TOOL_GROUPS)[number];
@@ -2169,6 +2171,16 @@ export class UI {
         btn.title = `${TOOLS[id].name} — ${priceLabel(id)}.${TOOLS[id].tradeoff ? ` ${TOOLS[id].tradeoff}` : ''}`;
         continue;
       }
+      if (id === 'terminal') {
+        // unlocked by the city's first trade (terminal.ts); hidden until then
+        const built = (st?.built?.terminal ?? 0) >= 1;
+        btn.classList.toggle('hidden', !(st?.unlocked?.includes(TRADE_MILESTONE.id) ?? false));
+        btn.classList.toggle('built', built);
+        const cost = btn.querySelector('.cost');
+        if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
+        btn.title = `${TOOLS[id].name} — ${priceLabel(id)}. ${TOOLS[id].tradeoff}`;
+        continue;
+      }
       const found = discoveryFor(id);
       if (found) {
         // unlocked by a discovery (discover.ts): hidden until then, like the discovery itself. One that also needs
@@ -3594,6 +3606,8 @@ export class UI {
     if ((st?.built?.spaceport ?? 0) > 0 || has(MOONBASE_MILESTONE.id)) moon.push(tag(this.moonBaseRow(), MOONBASE_MILESTONE.id));
     if (has(MOONBASE_MILESTONE.id) || has(HELIUM3_MILESTONE.id)) moon.push(tag(this.helium3Row(), HELIUM3_MILESTONE.id));
     if (has(HELIUM3_MILESTONE.id) || has(FUSION_MILESTONE.id)) moon.push(tag(this.fusionRow(), FUSION_MILESTONE.id));
+    // a first trade: once the city has a station or a port to trade from
+    if ((st?.built?.grandcentral ?? 0) > 0 || (st?.built?.seaport ?? 0) > 0 || has(TRADE_MILESTONE.id)) rows.unshift(tag(this.tradeRow(), TRADE_MILESTONE.id));
     const venus = this.venusRow();
     // the rover to Mars: once its mission shows in the Launch panel (or the city has the milestone)
     const rover = this.state.space?.cant && 'marsrover' in this.state.space.cant;
@@ -3755,6 +3769,19 @@ export class UI {
       el('div', { class: 'ms-meta muted', text: copy.progress.milestones.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
     ];
     return this.goalRow((c) => this.icons.paint(c, 'depot', 72), DEPOT_MILESTONE.name, copy.marsRover.milestone.chip, 'ready', parts);
+  }
+  /** The first trade's milestone's row (terminal.ts). */
+  private tradeRow(): HTMLDivElement {
+    const t = TOOLS.terminal,
+      st = this.state.stats;
+    const cls = (st?.built?.terminal ?? 0) > 0 ? 'done' : st?.unlocked?.includes(TRADE_MILESTONE.id) ? 'ready' : 'locked';
+    const parts: HTMLElement[] = [
+      el('ul', { class: 'ms-benefits' }, el('li', { text: copy.market.milestone.unlocksTerminal })),
+      el('div', { class: 'ms-meta muted', text: copy.progress.milestones.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
+    ];
+    if (cls === 'locked') parts.push(el('div', { class: 'ms-status locked', text: TRADE_MILESTONE.unlock }));
+    if (cls === 'done') parts.push(el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached }));
+    return this.goalRow((c) => this.icons.paint(c, 'terminal', 72), TRADE_MILESTONE.name, copy.market.milestone.chip, cls, parts);
   }
   /** The fusion power milestone's row: an achievement, it unlocks nothing. */
   private fusionRow(): HTMLDivElement {
@@ -4357,7 +4384,7 @@ export class UI {
       return;
     }
     // my seaport or Grand Central opens the goods market (others' show their card)
-    if (info.owner && info.owner.id === this.state.me?.id && (mod?.kind === 'grandcentral' || isSeaport(info.tile & LOMASK))) {
+    if (info.owner && info.owner.id === this.state.me?.id && (mod?.kind === 'grandcentral' || isTerminal(mod?.kind) || isSeaport(info.tile & LOMASK))) {
       this.hideQuery();
       this.market.open();
       return;

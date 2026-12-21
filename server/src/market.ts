@@ -14,15 +14,19 @@ import {
   PRICE_MAX,
   PWRBIT,
   TRADE_STEP_KG,
+  TERMINAL_TRANSFER_MS,
   TRANSFER_MS,
   CHUNK,
   addGood,
   chunkOf,
+  cityHolds,
   copy,
   isResearched,
+  isTerminal,
   parseChunkKey,
   shipmentArrives,
   ZONEBIT,
+  type Dock,
   type GoodId,
   type GoodsStock,
   type MarketInfo,
@@ -33,7 +37,7 @@ import {
   type TradeLink,
 } from '@globalcity/shared';
 import { config } from './config.ts';
-import { waysFrom, type NetWorld, type Station, type Way } from './goodsnet.ts';
+import { waysFrom, type NetWorld, type Station, type Way, type WayLeg } from './goodsnet.ts';
 import { atomicWrite } from './persist.ts';
 import { earn, refreshMilestoneStats, spend, type PlayerRecord, type Players } from './players.ts';
 import type { Sim, SimToast } from './sim.ts';
@@ -93,19 +97,21 @@ export class GoodsMarket implements NetWorld {
   }
 
   // ---- the network (NetWorld) ----
-  /** Every Grand Central: its owner, a tile of its track (the footprint's bottom row), and whether it has power. */
-  private grandCentrals(): (Station & { powered: boolean })[] {
-    const { w, h } = CUSTOM_BUILDINGS.grandcentral;
+  /** Every Grand Central and container terminal: its owner, a tile of its track, and whether it has power. */
+  private allStations(): (Station & { powered: boolean })[] {
     return this.world.buildings.list().flatMap((b) => {
-      if (b.kind !== 'grandcentral') return [];
+      const def = CUSTOM_BUILDINGS[b.kind],
+        terminal = isTerminal(b.kind);
+      if (!terminal && b.kind !== 'grandcentral') return [];
       const c = chunkOf(b.x + 1, b.y + 1),
         owner = this.players.ownerOf(c.cx, c.cy);
       if (!owner || owner.monument) return [];
-      return [{ ownerId: owner.id, x: b.x + (w >> 1), y: b.y + h - 1, powered: (this.world.get(b.x + 1, b.y + 1) & PWRBIT) !== 0 }];
+      const powered = (this.world.get(b.x + 1, b.y + 1) & PWRBIT) !== 0;
+      return [{ ownerId: owner.id, x: b.x + (def.w >> 1), y: b.y + def.railRow!, powered, ...(terminal ? { terminal } : {}) }];
     });
   }
   stations(): Station[] {
-    return this.grandCentrals().filter((s) => s.powered);
+    return this.allStations().filter((s) => s.powered);
   }
   ports() {
     return this.sim.shipping.ports;
@@ -134,12 +140,11 @@ export class GoodsMarket implements NetWorld {
     const ports = this.ports().filter((q) => q.ownerId === p.id);
     if (ports.length) out.push('noRoutes');
     else if (this.hasSeaport(p)) out.push(this.seaportPowered(p) ? 'noRoutes' : 'portPower');
-    const gc = this.grandCentrals().find((s) => s.ownerId === p.id);
-    if (gc) {
-      const cities = gc.powered ? this.sim.trackCities(gc.x, gc.y) : [];
-      out.push(!gc.powered ? 'stationPower' : cities.some((id) => id !== p.id) ? 'noStationThere' : 'noTrack');
+    for (const st of this.allStations().filter((q) => q.ownerId === p.id)) {
+      const cities = st.powered ? this.sim.trackCities(st.x, st.y) : [];
+      out.push(!st.powered ? (st.terminal ? 'terminalPower' : 'stationPower') : cities.some((id) => id !== p.id) ? 'noStationThere' : 'noTrack');
     }
-    return out.length ? out : ['noStation'];
+    return out.length ? [...new Set(out)] : ['noStation'];
   }
   private *seaportsOf(p: PlayerRecord): Generator<number> {
     for (const key of p.chunks) {
@@ -168,7 +173,7 @@ export class GoodsMarket implements NetWorld {
     return kg;
   }
   room(p: PlayerRecord, good: GoodId): number {
-    return Math.max(0, GOODS[good].cityMax - (p.goods?.[good] ?? 0) - this.spokenFor(p.id, good));
+    return Math.max(0, cityHolds(good, p.stats.built) - (p.goods?.[good] ?? 0) - this.spokenFor(p.id, good));
   }
 
   // ---- what a mayor sees ----
@@ -205,7 +210,7 @@ export class GoodsMarket implements NetWorld {
       ],
       links: [...links.values()],
       // (with others to trade with, only what is broken: a station without power)
-      why: this.why(p).filter((w) => !ways.length || w === 'portPower' || w === 'stationPower'),
+      why: this.why(p).filter((w) => !ways.length || w.endsWith('Power')),
     };
   }
   /** Where p's city is on the network: where its goods leave from, else its first plot. */
@@ -287,6 +292,7 @@ export class GoodsMarket implements NetWorld {
     const here = this.shipments.filter((s) => shipmentArrives(s) <= now);
     if (!here.length) return;
     this.shipments = this.shipments.filter((s) => !here.includes(s));
+    const news = new Set<PlayerRecord>();
     for (const s of here) {
       const p = this.players.players.get(s.toId);
       if (!p) continue;
@@ -299,6 +305,9 @@ export class GoodsMarket implements NetWorld {
         refreshMilestoneStats(p);
       }
       log(`market: ${def.fmt(s.kg)} of ${s.good} arrived at ${p.cityName}`);
+      news.add(p);
+      const from = this.players.players.get(s.fromId);
+      if (from?.chunks.length) news.add(from);
       const last = s.legs[s.legs.length - 1].pts;
       const x = ((last[last.length - 2] % this.W) + this.W) % this.W;
       this.toast({
@@ -307,6 +316,13 @@ export class GoodsMarket implements NetWorld {
         msg: copy.market.arrived(def.fmt(s.kg), def.name, s.fromCity, first && isResearched('fusion', this.players.science)),
         at: { x: Math.floor(x), y: Math.floor(last[last.length - 1]) },
       });
+    }
+    // a city's first trade, bought or sold, brings it the container terminal
+    for (const p of news) {
+      if (p.traded) continue;
+      p.traded = true;
+      refreshMilestoneStats(p);
+      this.toast({ playerId: p.id, kind: 'success', msg: copy.market.terminalNews });
     }
     this.kept();
     this.changed();
@@ -328,13 +344,23 @@ export class GoodsMarket implements NetWorld {
   }
 }
 
-/** A way's legs, leaving at `now`: each as the last gets in, with the time to move the goods across. */
+/** A way's legs, leaving at `now` (once loaded, from a terminal): each as the last gets in, with the time to move the
+ *  goods across. */
 export function legsAt(way: Pick<Way, 'legs'>, now: number, speed = config.tradeSpeed): ShipmentLeg[] {
   let t = now;
-  return way.legs.map(({ mode, pts, ms }, i) => {
-    if (i > 0) t += TRANSFER_MS / speed;
+  const dock = (d: WayLeg['load']): Dock | undefined => d && { ...d, ms: Math.round(TERMINAL_TRANSFER_MS / speed) };
+  return way.legs.map(({ mode, pts, ms, from, load, unload }, i) => {
+    t += (load || (i > 0 && way.legs[i - 1].unload) ? TERMINAL_TRANSFER_MS : i > 0 ? TRANSFER_MS : 0) / speed;
     const depart = Math.round(t);
     t += ms / speed;
-    return { mode, pts, depart, arrive: Math.round(t) };
+    return {
+      mode,
+      pts,
+      depart,
+      arrive: Math.round(t),
+      ...(from ? { from } : {}),
+      ...(load ? { load: dock(load) } : {}),
+      ...(unload ? { unload: dock(unload) } : {}),
+    };
   });
 }
