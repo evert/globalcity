@@ -569,8 +569,9 @@ export class MoonBases extends BaseCore<BaseRec> {
     const pad = b.cx === null ? undefined : this.freePads(b)[0];
     const bare = b.cx !== null && !pad;
     const spaceport = this.padOf(p) ?? undefined;
+    const flightId = crypto.randomUUID();
     this.flights.launch({
-      id: crypto.randomUUID(),
+      id: flightId,
       kind: 'lander',
       ownerId: p.id,
       base: b.id,
@@ -593,6 +594,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       except: p.id,
       kind: 'info',
       msg: copy.moonEvents.launch.launchesLanderBuildBaseOn(cityOf(p.cityName, p.name), n),
+      open: { flight: flightId },
     });
     this.hooks.changed();
     this.hooks.changedFor(p.id);

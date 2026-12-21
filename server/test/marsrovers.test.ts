@@ -23,6 +23,7 @@ import {
   type Heights,
   type MarsGoal,
   type RoverLogEntry,
+  type ToastOpen,
 } from '@globalcity/shared';
 import { LANDING_LEAD_MS, LOG_MAX, MarsRovers, PATH_MAX, PATH_MS, SHIELDS_A_CITY, TRACKS_MAX, readMarsPlaces } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
@@ -603,7 +604,7 @@ describe('Mars rovers', () => {
 
   it('reports its survey, parks once every goal is done, and the city can send another', () => {
     const { r, inOrbit, file } = rovers();
-    const news: { msg: string; open?: string }[] = [];
+    const news: { msg: string; open?: ToastOpen }[] = [];
     r.hooks.toast = (t) => news.push(t);
     const p = mayor();
     const at = clearRow(flat, 1);

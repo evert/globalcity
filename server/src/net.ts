@@ -134,6 +134,7 @@ import type { Weather } from './weather.ts';
 import { config, updateConfig } from './config.ts';
 import { TokenBucket } from './ratelimit.ts';
 import { SkinSheets } from './skins.ts';
+import { countSent } from './sentbytes.ts';
 
 const VIEW_RATE_PER_SEC = 10;
 /** a 'view' older than this no longer appears in presence frames */
@@ -455,7 +456,9 @@ export class Net {
       }
     });
     // (no message from the client is anywhere near this big: a bigger one is refused, not parsed)
-    const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MESSAGE_BYTES });
+    // (compressed: a chunk of a city is ~16 KB as sent and ~2 KB deflated, which is what a phone feels; small messages
+    // go as they are)
+    const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MESSAGE_BYTES, perMessageDeflate: { threshold: 1024 } });
     wss.on('connection', (ws, req) => this.accept(ws, String(req.headers['user-agent'] ?? '').slice(0, MAX_USER_AGENT), clientAddr(req)));
     this.httpServer = server;
     this.presenceTimer ??= setInterval(() => this.presenceTick(), PRESENCE_INTERVAL_MS);
@@ -857,6 +860,7 @@ export class Net {
   // WebSocket
   // ---------------------------------------------------------------------------
   private accept(ws: WebSocket, userAgent: string, addr: string): void {
+    countSent(ws);
     const client = newClient(ws, userAgent, addr);
     this.clients.add(client);
     ws.on('message', (data: RawData, isBinary: boolean) => {

@@ -1845,7 +1845,9 @@ export class UI {
   /** My rover where it was last seen, on Mars' map (open to us, as my landers on Venus'). */
   private myRoverAt(): { x: number; y: number } | null {
     const m = this.state.myMars;
-    return this.state.here.world === 'mars' && this.state.canLookAt() && m?.stage === 'ground' && m.last ? m.last : null;
+    // (on the ground: working, parked for good after its survey, or lost where it stopped)
+    const down = m?.stage === 'ground' || m?.stage === 'parked' || m?.stage === 'lost';
+    return this.state.here.world === 'mars' && this.state.canLookAt() && down && m?.last ? m.last : null;
   }
   /** Fly to my rover. */
   private toMyRover(): boolean {
@@ -1854,10 +1856,10 @@ export class UI {
     goToWorld('mars', false, { x: at.x + 0.5, y: at.y + 0.5, zoom: Math.max(this.renderer.cam.zoom, 2) });
     return true;
   }
-  /** The dock's Rover: the panel open, and the map on my rover (the panel already open: only the map). */
+  /** The dock's Rover: the panel open, and the map on my rover. */
   private openRover(): void {
     if (!this.mars.isOpen) this.mars.show();
-    else this.toMyRover();
+    this.toMyRover();
   }
   /** G: my base, my landers or my rover, with their world on the screen, else my city (wherever we are). */
   goHome(): void {
@@ -1876,6 +1878,7 @@ export class UI {
   /** What news opens: the Mars rover's survey report (its panel, on Mars). */
   openNews(what: ToastOpen): void {
     if (what === 'marsReport') this.mars.openReport();
+    else this.flightFollower?.follow(what.flight);
   }
   /** A toast that opens something (its news') when clicked. */
   toastOpens(t: HTMLElement, what: ToastOpen): void {
