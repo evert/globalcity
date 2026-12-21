@@ -302,14 +302,16 @@ export class Launches {
     spend(p, 'construction', m.price);
     this.players.dirty = true;
     const pace = (ms: number): number => Math.round(ms / Math.max(1e-6, config.missionSpeed));
-    // (no sooner than its rocket is seen to leave the pad, however fast missions fly)
-    const arriveAt = now + Math.max(pace(flightMsAt(kind, now)), config.liftoffMs);
+    // (it counts down on the pad first: the flight is from its ignition, no sooner over than its rocket is seen to leave
+    // the pad, however fast missions fly)
+    const ignite = now + config.countdownMs;
+    const arriveAt = ignite + Math.max(pace(flightMsAt(kind, ignite)), config.liftoffMs);
     const leaveAt = m.stayMs === null ? null : arriveAt + pace(m.stayMs);
     const f: FlightRec = {
       id: crypto.randomUUID(),
       ownerId: p.id,
       kind,
-      launchAt: now,
+      launchAt: ignite,
       arriveAt,
       leaveAt,
       endAt: leaveAt === null ? null : leaveAt + pace(m.homeMs),
@@ -320,8 +322,8 @@ export class Launches {
     if (kind === 'comms') this.placeInRing(f);
     const splash = pad && m.crew > 0 && f.endAt !== null ? this.site?.splashFor?.(pad, f.id, f.endAt) : null;
     if (splash) f.splash = splash;
-    this.store.launch(f);
-    if (kind === 'marsrover' && p.roverLiftoffAt === undefined) p.roverLiftoffAt = now; // (the rover milestone's clock: roverYards)
+    this.store.launch(f, now);
+    if (kind === 'marsrover' && p.roverLiftoffAt === undefined) p.roverLiftoffAt = ignite; // (the rover milestone's clock: roverYards)
     log(`${p.name} (${p.cityName}) launched the ${missionLower(kind)}${f.fails ? ' (fails)' : ''}`);
     this.hooks.toast({
       playerId: '*',

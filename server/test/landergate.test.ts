@@ -4,7 +4,8 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHUNK, PWRBIT, techById } from '@globalcity/shared';
+import { CHUNK, PAD_COUNTDOWN_MS, PWRBIT, techById } from '@globalcity/shared';
+import { config } from '../src/config.ts';
 import { MoonBases } from '../src/moonbases.ts';
 import type { Launches } from '../src/launches.ts';
 import type { Players, PlayerRecord } from '../src/players.ts';
@@ -26,7 +27,7 @@ function setup(science: number, withBase: boolean, base: object = {}, pads = 1) 
   const world = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT } as unknown as World;
   const players = { players: new Map([[p.id, p]]), science } as unknown as Players;
   const placed = withBase && pads ? [{ kind: 'moon_pad', ...PAD }] : [];
-  const moonWorld = { buildings: { list: () => placed, resized: () => [] } } as unknown as World;
+  const moonWorld = { buildings: { list: () => placed, resized: () => [] }, get: () => 0 } as unknown as World;
   const mb = new MoonBases(file, { world, players }, { world: moonWorld });
   const done = new Set<string>();
   mb.launches = { hasDone: (_id: string, k: string) => done.has(k) } as unknown as Launches;
@@ -61,5 +62,21 @@ describe('Moon base landers', () => {
     expect(why({}, 0), 'no pad, a lander parked').toBe('Your base has no landing pad: scrap a lander or fly one home first, and pack a pad on the next');
     expect(why({ stock: { pad: 1 } }, 0), 'and a pad in its cargo').toBe('Place your landing pad first: a lander needs a free one');
     expect(why({ landers: [] }, 0), 'no pad and no lander: it comes down beside the base').toBeNull();
+  });
+  it('count down on the pad before their ignition: the flight from then, the pad told when it was launched', () => {
+    const { mb, p, done } = setup(techById('spaceflight')!.cost, true);
+    done.add('crewed');
+    const was = config.countdownMs;
+    config.countdownMs = PAD_COUNTDOWN_MS;
+    try {
+      const T = 1_800_000_000_000;
+      Object.assign(p, { stats: { funds: p.funds } });
+      expect(mb.launch(p, { solar: 1 }, 0, T)).toBeNull();
+      const f = mb.flights.list().find((x) => x.ownerId === p.id)!;
+      expect(f.launchAt).toBe(T + PAD_COUNTDOWN_MS);
+      expect(mb.flights.pads(T)).toEqual([expect.objectContaining({ ownerId: p.id, orderAt: T, launchAt: T + PAD_COUNTDOWN_MS, kind: 'lander' })]);
+    } finally {
+      config.countdownMs = was;
+    }
   });
 });

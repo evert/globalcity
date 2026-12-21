@@ -2086,7 +2086,7 @@ export class GlobeView {
       dpr,
       at,
       W(ahead),
-      engineBurning(m.home ? FLIGHT_H.land - h : h),
+      engineBurning(m.home ? FLIGHT_H.land - h : h) && serverNow >= m.launchAt, // (not lit while it counts down on the pad)
       k,
       tint,
       key,

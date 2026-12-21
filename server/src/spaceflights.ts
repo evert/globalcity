@@ -148,12 +148,20 @@ export class SpaceFlights {
     return this.flights.includes(f);
   }
 
-  /** Flight `f` lifts off from its city's spaceport: the next rocket is on that pad SPACEPORT_COOLDOWN_MS later (sooner
-   *  on a sped-up server, but not before this one is seen to leave). */
-  launch(f: FlightRec): void {
+  /** Flight `f`, launched at `orderAt`, lifts off from its city's spaceport at its launchAt (counting down on the pad
+   *  till then): the next rocket is on that pad SPACEPORT_COOLDOWN_MS later (sooner on a sped-up server, but not before
+   *  this one is seen to leave). */
+  launch(f: FlightRec, orderAt = f.launchAt): void {
     const wait = Math.round((SPACEPORT_COOLDOWN_MS * MISSION_SPEED) / Math.max(1e-6, config.missionSpeed));
-    this.waits = this.waits.filter((w) => w.readyAt > f.launchAt && w.ownerId !== f.ownerId);
-    if (f.ownerId) this.waits.push({ ownerId: f.ownerId, launchAt: f.launchAt, readyAt: f.launchAt + Math.max(wait, config.liftoffMs) });
+    this.waits = this.waits.filter((w) => w.readyAt > orderAt && w.ownerId !== f.ownerId);
+    if (f.ownerId)
+      this.waits.push({
+        ownerId: f.ownerId,
+        launchAt: f.launchAt,
+        readyAt: f.launchAt + Math.max(wait, config.liftoffMs),
+        ...(orderAt < f.launchAt ? { orderAt } : {}),
+        kind: f.kind,
+      });
     this.add(f);
   }
   /** How long (ms) after `now` the next rocket is on mayor `id`'s pad; 0: it's there. */

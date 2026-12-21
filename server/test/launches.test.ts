@@ -36,6 +36,10 @@ import {
   ROVER_LAUNCH_MILESTONE,
   YARD_AFTER_LAUNCH_MS,
   type LaunchKind,
+  PAD_COUNTDOWN_MS,
+  groundLegAt,
+  orbitAt,
+  orbitPlan,
 } from '@globalcity/shared';
 
 /** The splashdown news of a crewed orbit that opens the landers (no science, so it reads to its end). */
@@ -796,6 +800,53 @@ describe('launches', () => {
     const lost = toasts.slice(n);
     expect(lost.map((t) => t.playerId).sort()).toEqual(['*', p.id].sort());
     for (const t of lost) expect(t).toMatchObject({ open: { flight: f.id }, at: { x: 100, y: 50 } });
+  });
+
+  it('counts down on the pad before its ignition: the whole flight later by that, the pad told when it was launched', () => {
+    const { l, p, site } = setup();
+    Object.assign(site, { padOf: () => ({ x: 100, y: 50 }) });
+    const was = config.countdownMs;
+    config.countdownMs = PAD_COUNTDOWN_MS;
+    try {
+      expect(l.launch(p, 'probe', T0)).toBeNull();
+      const f = l.list()[0];
+      expect(f.launchAt, 'its ignition').toBe(T0 + PAD_COUNTDOWN_MS);
+      const without = setup();
+      Object.assign(without.site, { padOf: () => ({ x: 100, y: 50 }) });
+      config.countdownMs = 0;
+      expect(without.l.launch(without.p, 'probe', T0)).toBeNull();
+      const g = without.l.list()[0];
+      expect(f.arriveAt - f.launchAt, 'the same flight, later').toBe(g.arriveAt - g.launchAt);
+      expect(f.arriveAt).toBe(g.arriveAt + PAD_COUNTDOWN_MS);
+      expect(l.store.pads(T0)).toEqual([{ ownerId: p.id, orderAt: T0, launchAt: T0 + PAD_COUNTDOWN_MS, readyAt: expect.any(Number), kind: 'probe' }]);
+      expect(l.store.pads(T0)[0].readyAt - (T0 + PAD_COUNTDOWN_MS), 'the next rocket as long after its ignition').toBe(
+        without.l.store.pads(T0)[0].readyAt - T0,
+      );
+      // (one rocket in one place: on the pad till its ignition in every view, its engines lit only then)
+      expect(groundLegAt(f, T0)).toMatchObject({ world: 'earth', way: 'up', x: 100, y: 50 });
+      expect(groundLegAt(f, f.launchAt + 1000)).toMatchObject({ way: 'up' });
+      const plan = orbitPlan(f, [0, 1, 0], null);
+      expect(orbitAt(f, plan, T0 + 1000).burning).toBe(false);
+      expect(orbitAt(f, plan, T0 + 1000).pos).toEqual(orbitAt(f, plan, f.launchAt).pos);
+      expect(orbitAt(f, plan, f.launchAt + 1000).burning).toBe(true);
+      // it gets there at its time, and not before
+      l.tick(f.arriveAt - 1);
+      expect(l.hasDone(p.id, 'probe')).toBe(false);
+      l.tick(f.arriveAt);
+      expect(l.hasDone(p.id, 'probe')).toBe(true);
+    } finally {
+      config.countdownMs = was;
+    }
+  });
+
+  it("loads a pad's wait from before the countdown", () => {
+    const { file } = setup();
+    fs.writeFileSync(
+      path.join(path.dirname(file), 'flights.json'),
+      JSON.stringify({ flights: [], pads: [{ ownerId: 'p1', launchAt: T0, readyAt: T0 + DAY }] }),
+    );
+    const again = setup(file);
+    expect(again.l.store.pads(T0)).toEqual([{ ownerId: 'p1', launchAt: T0, readyAt: T0 + DAY }]);
   });
 
   it('crew splash down at sea off their spaceport, and the capsule floats a while', () => {

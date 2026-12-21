@@ -4,7 +4,7 @@
 // moves the camera from one to the other, each taking over at the other's place and scale, and the page to the other
 // world where it comes down there, while the camera is still in space. Dragging the map, going anywhere else or Escape
 // lets go; zooming doesn't.
-import { cameDownAt, groundLegAt, nextGroundLeg, type FlightInfo, type GroundLeg, type WorldId } from '@globalcity/shared';
+import { cameDownAt, groundLegAt, ignitionOf, nextGroundLeg, type FlightInfo, type GroundLeg, type WorldId } from '@globalcity/shared';
 import { craftAt, lookOf } from './crafts.ts';
 import { DESCEND_MS, type GlobeView } from './globe.ts';
 import type { CameraTrack, Renderer } from './renderer.ts';
@@ -319,7 +319,7 @@ export class Journey {
       at: (t) => craftAt(this.f?.id === f.id ? this.f : f, leg, t + this.host.flights().offset),
       under: () => this.globe.craftTile(f.id) ?? leg,
       minZoom: this.globe.handoverZoom(),
-      ...(lookOf(leg) === 'rocket' && { pad: { x: leg.x, y: leg.y, since: (t: number) => t + this.host.flights().offset - leg.from } }),
+      ...(lookOf(leg) === 'rocket' && { pad: { x: leg.x, y: leg.y, since: (t: number) => t + this.host.flights().offset - ignitionOf(leg) } }),
       letGo: () => this.letGo(),
     };
   }

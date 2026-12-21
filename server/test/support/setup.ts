@@ -4,6 +4,9 @@ import { afterAll } from 'vitest';
 import { configureWorld } from '@globalcity/shared';
 import { closeAll } from './client.ts';
 import { FIXTURE_H, FIXTURE_W } from './fixture.ts';
+import { config } from '../../src/config.ts';
 
 configureWorld(FIXTURE_W, FIXTURE_H);
+// (the tests' own Launches and MoonBases too: no countdown on the pad unless a test asks for one)
+config.countdownMs = 0;
 afterAll(closeAll);

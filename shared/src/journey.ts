@@ -3,7 +3,7 @@
 // coming down to its base on the Moon or lifting off from it, or to its spot on Venus or on Mars. The rest of the way it is in space. The client's journey.ts moves the camera over from one to the other by this.
 import { CHUNK } from './constants.ts';
 import { landerDown, landerUp, type MoonBaseInfo } from './lunar.ts';
-import { LIFTOFF_MS } from './liftoff.ts';
+import { LIFTOFF_MS, PAD_COUNTDOWN_MS } from './liftoff.ts';
 import type { FlightInfo } from './missions.ts';
 import { capsuleDown } from './splash.ts';
 import { DROP_FALL_MS } from './venusdrop.ts';
@@ -19,6 +19,8 @@ export interface GroundLeg {
   from: number;
   to: number;
 }
+/** A rocket's climb off its pad (an Earth leg up): its ignition, after the countdown its leg starts with. */
+export const ignitionOf = (leg: Pick<GroundLeg, 'to'>): number => leg.to - LIFTOFF_MS;
 
 /** Flight `f`'s parts on the flat maps, in order. */
 export function groundLegs(f: FlightInfo): GroundLeg[] {
@@ -28,7 +30,8 @@ export function groundLegs(f: FlightInfo): GroundLeg[] {
   const mars = f.marsLand;
   if (mars) return [{ world: 'mars', way: 'down', x: mars.x + 0.5, y: mars.y + 0.5, from: mars.at, to: mars.down }];
   const out: GroundLeg[] = [];
-  if (f.pad && !f.home) out.push({ world: 'earth', way: 'up', ...f.pad, from: f.launchAt, to: f.launchAt + LIFTOFF_MS });
+  // (from its countdown on the pad, before its ignition at launchAt)
+  if (f.pad && !f.home) out.push({ world: 'earth', way: 'up', ...f.pad, from: f.launchAt - PAD_COUNTDOWN_MS, to: f.launchAt + LIFTOFF_MS });
   // (a lander stands on two tiles by two, a capsule floats on one)
   const up = landerUp(f);
   if (up) out.push({ world: 'moon', way: 'up', x: up.x + 1, y: up.y + 1, from: up.from, to: up.at });

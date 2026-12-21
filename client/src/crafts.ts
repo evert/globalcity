@@ -2,7 +2,7 @@
 // off its pad, a lander coming down on the Moon or lifting off it, a capsule under its parachutes, a Venus lander
 // falling, a Mars rover's lander under its parachute. The renderer draws each where its own layer has it; this finds the same place from the flight, for the
 // camera that follows one (journey.ts) and for a click on one (hits.ts).
-import { landersNow, type FlightInfo, type GroundLeg } from '@globalcity/shared';
+import { ignitionOf, landersNow, type FlightInfo, type GroundLeg } from '@globalcity/shared';
 import { landingOffset } from './landings.ts';
 import { marsLandingOffset } from './marslanding.ts';
 import { launchedRocketAt } from './rockets.ts';
@@ -26,7 +26,7 @@ export function craftAt(f: FlightInfo, leg: GroundLeg, now: number): { x: number
     return { x: leg.x + d.x, y: leg.y + d.y };
   }
   if (leg.world === 'earth') {
-    if (leg.way === 'up') return launchedRocketAt(leg, now - leg.from);
+    if (leg.way === 'up') return launchedRocketAt(leg, now - ignitionOf(leg));
     const d = capsuleOffset(share);
     return { x: leg.x + d.x, y: leg.y + d.y };
   }

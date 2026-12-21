@@ -492,6 +492,8 @@ export class Net {
       clearInterval(this.presenceTimer);
       this.presenceTimer = null;
     }
+    for (const t of this.ignitions) clearTimeout(t);
+    this.ignitions.clear();
     for (const c of [...this.clients, ...this.yardPages]) c.ws.close(1001, 'server shutting down');
     this.httpServer?.close();
   }
@@ -1957,12 +1959,26 @@ export class Net {
     for (const c of this.socketsOf(id)) this.send(c, this.myMoonBaseMsg(c.player!));
   }
 
-  /** My own liftoff's news: a click follows the flight that just lifted off (from its pad, while it is there). */
+  /** My own liftoff's news: a click follows the flight that just lifted off (from its pad, while it is there). One that
+   *  counts down on its pad first: its countdown's now, `msg` at its ignition (to every page of its mayor's then, if it
+   *  is still on its way). */
   private liftoffNews(client: Client, p: PlayerRecord, msg: string): void {
-    const f = this.moonBases?.flights.newestOf(p.id),
+    const flights = this.moonBases?.flights,
+      f = flights?.newestOf(p.id),
       news = f && flightNews(f);
-    this.toast(client, msg, 'success', news?.at && newsPlace(news.at), false, news?.open);
+    const tell = (c: Client, text: string): void => this.toast(c, text, 'success', news?.at && newsPlace(news.at), false, news?.open);
+    const wait = f ? f.launchAt - Date.now() : 0;
+    if (!f || wait < 1000) return tell(client, msg);
+    tell(client, copy.replies.moonMessage.countdown(Math.round(wait / 1000)));
+    const timer = setTimeout(() => {
+      this.ignitions.delete(timer);
+      if (!flights!.has(f)) return;
+      for (const c of this.socketsOf(p.id)) tell(c, msg);
+    }, wait);
+    this.ignitions.add(timer);
   }
+  /** The liftoff news waiting for its rocket's ignition (liftoffNews). */
+  private readonly ignitions = new Set<ReturnType<typeof setTimeout>>();
 
   /** Mayor p's space programme and Moon base. */
   private onMoonMessage(client: Client, p: PlayerRecord, mb: MoonBases, msg: ClientMsg): void {
@@ -1979,6 +1995,7 @@ export class Net {
         this.toast(client, why, 'error');
         this.send(client, this.myMoonBaseMsg(p));
       } else {
+        // (counting down on the pad first: that's said now, this at its ignition)
         this.liftoffNews(client, p, kind === 'lander' ? copy.replies.moonMessage.liftoffYourLanderOnIts : copy.replies.moonMessage.liftoff(launchNews(kind)));
         this.sendStatsIfChanged(client);
       }
