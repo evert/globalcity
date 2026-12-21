@@ -70,7 +70,7 @@ export const roverYard = {
     b: 'Yours to set',
     c: 'Yours to set',
     X: 'Where it is: east-west',
-    Y: 'Where it is: north-south, more to the south',
+    Y: 'Where it is: north-south, counting from north to south',
     H: 'Facing: 0 north, 1 east, 2 south, 3 west',
     L: 'What Look saw ahead: 0 clear, 1 rock, 2 sand, 3 edge',
     D: 'Ice depth at the last Drill (cm)',
