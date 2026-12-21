@@ -16,16 +16,21 @@ import {
   BLBNBIT,
   isBuried,
   isRoad,
+  MILESTONE_BUILDINGS,
+  MILESTONE_LADDER,
+  milestonePercent,
+  milestoneSecret,
+  nextMilestone,
   type BuildPlayer,
   type ToolId,
 } from '@globalcity/shared';
 import { World } from '../src/world.ts';
 import { Persist } from '../src/persist.ts';
 
-const player = (sciencePool = techById('buried')!.cost): BuildPlayer => ({
+const player = (sciencePool = techById('buried')!.cost, unlocked: string[] = ['buried', 'residential']): BuildPlayer => ({
   funds: 100_000,
   ownsChunk: () => true,
-  unlocked: () => [],
+  unlocked: () => unlocked,
   inSeason: () => true,
   railLinked: false,
   countMilestone: () => 0,
@@ -45,11 +50,25 @@ describe('buried power lines', () => {
   };
   const build = (w: World, tool: ToolId, x: number, y: number, p = player()) => applyBuildRules(w, p, tool, x, y);
 
-  it('waits for the research', () => {
+  it('waits for the research and 350,000 people', () => {
     const w = fresh();
-    const r = build(w, 'buried', 10, 10, player(techById('buried')!.cost - 1));
-    expect(r.ok).toBe(false);
+    expect(build(w, 'buried', 10, 10, player(techById('buried')!.cost - 1)).ok).toBe(false);
+    expect(build(w, 'buried', 10, 10, player(undefined, [])).ok).toBe(false);
     expect(w.get(10, 10)).toBe(DIRT);
+    expect(MILESTONE_BUILDINGS.buried.pop).toBe(350_000);
+  });
+
+  it('is a secret till researched: no milestone to count, never the next step', () => {
+    const pool = techById('buried')!.cost;
+    expect(nextMilestone(320_000, pool - 1)?.building).toBe('airport');
+    expect(nextMilestone(320_000, pool)?.building).toBe('buried');
+    expect(nextMilestone(320_000)?.building, 'without a pool: everything researched').toBe('buried');
+    expect(milestoneSecret('buried', pool - 1)).toBe(true);
+    expect(milestoneSecret('offshore', 0), 'the others show while researched').toBe(false);
+    // not counted (nor missed) before it is researched
+    const all = MILESTONE_LADDER.filter((b) => b !== 'buried');
+    expect(milestonePercent(all, pool - 1)).toBeGreaterThan(milestonePercent(all, pool));
+    expect(milestonePercent([...all, 'buried'], pool)).toBeGreaterThan(milestonePercent(all, pool));
   });
 
   it('goes on bare ground only', () => {

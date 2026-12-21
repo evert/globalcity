@@ -187,6 +187,15 @@ export const buildings = {
         yearTileKeepUp: (upkeepBikeLane: number, upkeepRoad: number) => `$${n(upkeepBikeLane)} a year a tile (a road: $${n(upkeepRoad)})`,
       },
     },
+    buried: {
+      name: 'Buried power line',
+      lower: 'buried power line',
+      news: 'You can build buried power lines now.',
+      benefits: {
+        bareGroundOnly: 'Goes on bare ground',
+        buildOnIt: 'Anything can be built on it',
+      },
+    },
     seaport: {
       name: 'Seaport',
       news: 'You can build a seaport now. Industry pays more tax.',

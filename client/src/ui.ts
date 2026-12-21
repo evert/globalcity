@@ -78,6 +78,7 @@ import {
   minLandToClaim,
   MILESTONE_BUILDINGS,
   MILESTONE_LADDER,
+  milestoneSecret,
   isSeasonal,
   isMilestoneTool,
   nextMilestone,
@@ -2171,7 +2172,7 @@ export class UI {
           built = id === 'spaceport' && (st?.built?.spaceport ?? 0) >= 1;
         const peak = st?.peakPop ?? 0,
           reached = u.pop === undefined || peak >= u.pop,
-          next = nextMilestone(peak);
+          next = nextMilestone(peak, this.state.science?.pool ?? Infinity);
         const isNext = !reached && (!next || next.pop > u.pop!);
         // the spaceport, its population reached but the Moon not found yet: shown locked, saying how to find it
         const toFind = !unlocked && id === 'spaceport' && u.pop !== undefined && reached;
@@ -2232,7 +2233,10 @@ export class UI {
       const m = MILESTONE_BUILDINGS[id];
       const unlocked = st?.unlocked?.includes(id) ?? false;
       const atMax = unlocked && m.max !== undefined && (st?.built?.[id] ?? 0) >= m.max;
-      const shown = isSeasonal(id) ? (st?.inSeason?.includes(id) ?? false) : unlocked || nextMilestone(st?.peakPop ?? 0)?.building === id;
+      const pool = this.state.science?.pool ?? Infinity;
+      const shown =
+        !milestoneSecret(id, pool) &&
+        (isSeasonal(id) ? (st?.inSeason?.includes(id) ?? false) : unlocked || nextMilestone(st?.peakPop ?? 0, pool)?.building === id);
       const waiting = techFor(id) && !this.researched(id) ? this.researchLock(id) : null;
       // a locked one shows only if each of its locks is one being worked on: the next milestone, the research now
       btn.classList.toggle('hidden', !shown || (!!waiting && !this.researchingNow(id)));
@@ -2247,7 +2251,7 @@ export class UI {
           ? `${m.name}: ${waiting.text}.`
           : atMax
             ? copy.toolbar.tools.yourCityAlreadyHasOne(m.name)
-            : `${m.name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff ?? `${m.benefits.join('. ')}.`}`;
+            : `${m.name} — ${priceLabel(id)}${TOOLS[id].hotkey ? ` (${TOOLS[id].hotkey.toUpperCase()})` : ''}. ${TOOLS[id].tradeoff ?? `${m.benefits.join('. ')}.`}`;
     }
     this.layoutToolGroups();
   }
@@ -3520,6 +3524,7 @@ export class UI {
     const visible = (b: MilestoneBuilding): boolean => {
       const tool = MILESTONE_BUILDINGS[b].tool;
       if (!techFor(tool) || this.researched(tool)) return true;
+      if (MILESTONE_BUILDINGS[b].afterResearch) return false; // (a secret till then: buried power lines)
       const sci = this.state.science;
       return !!sci && nextTech(sci.pool)?.tools.includes(tool) === true && (st?.unlocked?.includes('university') ?? false);
     };
