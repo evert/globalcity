@@ -553,7 +553,7 @@ export abstract class BaseCore<B extends CoreRec> {
           const sw = b.switches[p.key];
           if (over <= 0 || p.id !== id || !sw?.workers) continue;
           const left = sw.workers - Math.min(over, sw.workers);
-          const n = left < moduleMinWorkers(p.id) ? sw.workers : sw.workers - left;
+          const n = left < moduleMinWorkers(p.id, this.world) ? sw.workers : sw.workers - left;
           sw.workers -= n;
           if (!sw.workers) delete sw.workers;
           over -= n;
@@ -619,7 +619,11 @@ export abstract class BaseCore<B extends CoreRec> {
     const have: Partial<Record<CanisterHolds, number>> = {};
     for (const c of cans) have[c.contents!] = (have[c.contents!] ?? 0) + 1;
     // (the caps need no power grids: lifeBase's modules without them)
-    const caps = lifeCaps(placed.map((p) => ({ ...newModuleOn(p.id, this.world), ...b.switches[p.key], ...(p.contents ? { contents: p.contents } : {}) })));
+    const caps = lifeCaps(
+      placed.map((p) => ({ ...newModuleOn(p.id, this.world), ...b.switches[p.key], ...(p.contents ? { contents: p.contents } : {}) })),
+      true,
+      this.world,
+    );
     let ch = canisterChange(b.stocks, caps, have, Infinity);
     const need = CANISTER_HOLDS.reduce((n, k) => n + ch.add[k], 0);
     const at = near ?? this.stowAt(b, placed);
@@ -1117,7 +1121,7 @@ export abstract class BaseCore<B extends CoreRec> {
   protected ventTank(b: B, k: string): number {
     const lb = this.lifeBase(b);
     const holds = lb.modules[lb.keys.indexOf(k)]?.holds ?? 'water';
-    const kg = tankVent(b.stocks, lifeCaps(lb.modules, true, this.world), holds);
+    const kg = tankVent(b.stocks, lifeCaps(lb.modules, true, this.world), holds, this.world);
     b.stocks[holds] -= kg;
     return kg;
   }
@@ -1384,7 +1388,7 @@ export abstract class BaseCore<B extends CoreRec> {
     const state = (i: number): MoonModuleInfo['state'] =>
       this.isDark(lb.modules[i], lit)
         ? 'dark'
-        : b.crew <= 0
+        : b.crew <= 0 && this.world.standby
           ? 'off'
           : f.running.includes(i)
             ? 'running'
@@ -1396,7 +1400,9 @@ export abstract class BaseCore<B extends CoreRec> {
                   ? 'dry'
                   : f.storm && shelters(lb.modules[i]) && lb.modules[i].on && (f.sunUp || lb.modules[i].night)
                     ? 'storm'
-                    : 'off';
+                    : f.full?.includes(i)
+                      ? 'full'
+                      : 'off';
     const pads = lb.modules.filter((m) => m.id === 'pad').length;
     const home = habitatCrew(lb, f);
     const room = lb.modules.filter((m, i) => m.id === 'habitat' && m.on && state(i) !== 'dark' && state(i) !== 'shed').length * HABITAT_ROOM;
@@ -1427,7 +1433,14 @@ export abstract class BaseCore<B extends CoreRec> {
       sunUp: f.sunUp,
       sunChange: fc.sunChange,
       runsOut: b.crew > 0 && !b.emergency ? fc.runsOut : null,
-      power: { load: f.loadKw, solar: f.solarKw, fuelCell: f.fuelCellKw, split: f.splitKw, waste: f.wasteKw },
+      power: {
+        load: f.loadKw,
+        solar: f.solarKw,
+        fuelCell: f.fuelCellKw,
+        split: f.splitKw,
+        waste: f.wasteKw,
+        ...(f.batteryKw !== undefined ? { battery: f.batteryKw } : {}),
+      },
       modules: lb.modules.map((m, i) => {
         const [x, y] = lb.keys[i].split(',').map(Number);
         const k = lb.keys[i];

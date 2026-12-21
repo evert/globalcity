@@ -1370,12 +1370,18 @@ export class MarsBases extends BaseCore<MarsRec> {
     return true;
   }
   /** devBase: every crate of mayor id's base set up at once, as its robots would (a row from its plot's top-left, each
-   *  where it first fits, touching: one grid). How many. */
+   *  where it first fits, on ground its machines cleared first: one grid). How many. */
   devSetUp(id: string, now = this.now()): number {
     const b = this.baseOf(id);
     if (!b || !this.surface || b.cx === null || b.cy === null) return 0;
     const x0 = b.cx * CHUNK,
       y0 = b.cy * CHUNK;
+    for (let y = y0 + 1; y < y0 + 7; y++)
+      for (let x = x0 + 1; x < x0 + CHUNK - 1; x++)
+        if (this.heights && groundAt(this.heights, x, y) !== AHEAD.clear && this.clearedOf(id) < CLEARED_MAX) {
+          this.clearedBy.set(tileKey(x, y), id);
+          this.cleared.add(tileKey(x, y));
+        }
     let n = 0;
     for (const c of this.crates(b)) {
       const d = this.def(c.id);

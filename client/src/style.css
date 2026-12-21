@@ -251,6 +251,10 @@ a {
   overflow-y: auto;
   scrollbar-width: thin;
 }
+/* (on Mars, beside the Mars panel) */
+body.on-mars #moonToolbar {
+  left: 410px;
+}
 .tool {
   position: relative;
   display: grid;
@@ -1336,7 +1340,8 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
     display: none;
   } /* the city is renamed from its city hall instead */
   #toolbar,
-  #moonToolbar {
+  #moonToolbar,
+  body.on-mars #moonToolbar {
     top: auto;
     bottom: 8px;
     left: 8px;

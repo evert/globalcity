@@ -2695,7 +2695,8 @@ export class Renderer extends Emitter<RendererEvents> {
       return;
     }
     const def = MODULES[m.id];
-    if (m.state === 'running' || !(def.kw || def.workers)) return;
+    // (a fuel plant whose tanks are full stands ready, as one running)
+    if (m.state === 'running' || m.state === 'full' || !(def.kw || def.workers)) return;
     if (img) g.drawImage(this.dimmedImage(artOf(`moon_${m.id}`, this.state.here.world), img), x0, y0, w, h);
     if (m.state === 'dark') {
       // nothing that makes power is linked to it: the Earth's own sign for that, the bolt, on its middle tile

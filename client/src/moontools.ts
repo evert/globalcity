@@ -59,3 +59,21 @@ export function paintMoonToolIcon(c: HTMLCanvasElement, name: MoonToolIcon, css 
   g.imageSmoothingQuality = 'high';
   g.drawImage(up, 0, 0, box, box);
 }
+
+/** A building's own picture (`image`: an images key under /assets/buildings, Mars's module art) as an icon, whole and
+ *  centred in the box, pixels kept sharp. */
+export function paintArtIcon(c: HTMLCanvasElement, image: string, css = ART): void {
+  const box = Math.round(css * iconDpr());
+  c.width = c.height = box;
+  const img = new Image();
+  img.onload = () => {
+    const k = Math.min(box / img.naturalWidth, box / img.naturalHeight);
+    const w = Math.round(img.naturalWidth * k),
+      h = Math.round(img.naturalHeight * k);
+    const g = c.getContext('2d')!;
+    g.clearRect(0, 0, box, box);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(img, Math.round((box - w) / 2), Math.round((box - h) / 2), w, h);
+  };
+  img.src = versioned(`/assets/buildings/${image}.png`);
+}

@@ -1819,12 +1819,13 @@ export class UI {
   private askedMars = false;
   /** The dock's Base (and ☰'s): how my base is doing, in its title and a mark under it (its verdict). */
   private refreshBaseBtn(): void {
-    const b = this.state.myMoonBase;
-    const v = baseVerdict(b?.life ?? null, b?.stranded ?? null, Date.now() + this.state.serverOffset);
+    const mars = this.state.here.world === 'mars';
+    const b = this.state.baseShown;
+    const v = baseVerdict(b?.life ?? null, b?.stranded ?? null, Date.now() + this.state.serverOffset, !mars);
     for (const e of [this.baseBtn, this.baseItem]) {
       e.classList.toggle('mb-warn', v.level === 'warn');
       e.classList.toggle('mb-bad', v.level === 'bad');
-      e.title = copy.topbar.baseBtn.yourMoonBase(v.text.replace(/^\P{L}+/u, ''));
+      e.title = (mars ? copy.topbar.baseBtn.yourMarsBase : copy.topbar.baseBtn.yourMoonBase)(v.text.replace(/^\P{L}+/u, ''));
     }
   }
   /** My city's landers on Venus, while its map is open to us and on the screen. */
@@ -1861,7 +1862,7 @@ export class UI {
   /** G: my base, my landers or my rover, with their world on the screen, else my city (wherever we are). */
   goHome(): void {
     if (this.toNextLander() || this.toMyRover()) return;
-    if (this.moon.bar.landed()) goToWorld('moon', true);
+    if (this.state.here.world === 'moon' && this.moon.bar.landed()) goToWorld('moon', true);
     else if (this.state.hasCity) goToWorld('earth', true);
   }
   /** Go to a tile, on whichever world. */

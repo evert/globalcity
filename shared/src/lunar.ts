@@ -894,7 +894,8 @@ export interface MoonModuleInfo {
   /** what it's doing now: running, switched off (or off for the night), no one to staff it, shut down for power,
    *  no power at all where it stands (nothing that makes power is linked to it: lay a cable), a hydroponics bay
    *  standing still for want of water */
-  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark' | 'dry' | 'storm';
+  /** full: a fuel plant whose methane stores are full (Mars) */
+  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark' | 'dry' | 'storm' | 'full';
   /** a landing pad's lander: parked on it, or on its way to it; a lander module: parked there (always) */
   lander?: 'parked' | 'coming';
   /** crew given work there */
@@ -956,7 +957,8 @@ export interface MoonLife {
   /** the first supply to run out at the rate they go now, within a lunar day, and when (lunarlife.ts forecastLife) */
   runsOut: { resource: Resource; at: number } | null;
   /** kW */
-  power: { load: number; solar: number; fuelCell: number; split: number; waste: number };
+  /** battery: kW out of the batteries now (a world with batteries: Mars) */
+  power: { load: number; solar: number; fuelCell: number; split: number; waste: number; battery?: number };
   modules: MoonModuleInfo[];
 }
 /** A mayor's own base, with what's waiting to be placed (sent to its owner). */

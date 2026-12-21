@@ -4,6 +4,7 @@
 // whether a base runs with no crew, what the crew must keep to fly home. The Moon's numbers are the defaults: a world
 // that leaves a field out has the Moon's.
 import { lunarSurface, marsSubsolarPoint, sunElevation } from './sun.ts';
+import { copy } from './copy/index.ts';
 import {
   LAUNCH_COST,
   MODULE_IDS,
@@ -103,6 +104,8 @@ export const SOL_H = 24.6597;
 /** What a sol's worth is a day. */
 const perDay = (perSol: number): number => (perSol * 24) / SOL_H;
 
+/** What a Mars storage tank holds of each (kg). */
+const MARS_TANK_KG = { water: 5_000, oxygen: 8_000, methane: 2_000 } as const;
 /** Mars (docs/mars-colony.md): robots build it before crew come, so what needs no crew runs with none; the sun rises and
  *  sets each sol and a battery keeps the night's power; the ice mine and the fuel plant fill the tanks with the crew's
  *  fuel home. A modest base (8 arrays, a battery, an ice mine, a fuel plant, tanks) fills a crew's fuel in about a day,
@@ -116,7 +119,7 @@ export const MARS_BASE: BaseWorld = {
     pad: { w: 5, h: 5 },
     // (the ice mine digs with no crew, day and night while it has power)
     icemine: { w: 5, h: 5, tonnes: 8, kw: 10, workers: 0, nightOn: true },
-    tank: { tonnes: 1.5 },
+    tank: { tonnes: 1.5, blurb: copy.moonBuildings.modules.tankMethane(MARS_TANK_KG.water, MARS_TANK_KG.oxygen, MARS_TANK_KG.methane) },
   },
   kinds: { lander: 'mars_lander', pad: 'mars_pad' },
   sun: (lat, lon, ms) => {
@@ -126,7 +129,7 @@ export const MARS_BASE: BaseWorld = {
   standby: false,
   storms: 'mars',
   tankHolds: ['water', 'oxygen', 'methane'],
-  tankKg: { water: 5_000, oxygen: 8_000, methane: 2_000 },
+  tankKg: MARS_TANK_KG,
   iceKgDay: perDay(10_000),
   mineHoldsKg: 500,
   battery: { kwh: 200, kw: 50 },

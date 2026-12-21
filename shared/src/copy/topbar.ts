@@ -102,6 +102,7 @@ export const topbar = {
   },
   baseBtn: {
     yourMoonBase: (text: string) => `Your Moon base: ${text} (H)`,
+    yourMarsBase: (text: string) => `Your Mars base: ${text} (H)`,
   },
   alerts: {
     firesBurningInYourCity: (fires: number) => `${plural(fires, 'fire', 'fires')} burning in your city`,

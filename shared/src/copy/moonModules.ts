@@ -13,6 +13,9 @@ export const moonModules = {
     shutDown: 'Shut down: not enough power',
     noPower: 'No power: lay a power line to a solar array',
     offForLunarNight: 'Off for the lunar night',
+    offForNight: 'Off for the night',
+    // a fuel plant standing still: nowhere to put its methane
+    tanksFull: 'Tanks full',
     switchedOff: 'Switched off',
     // a hydroponics bay standing still
     notEnoughWater: 'Not enough water',

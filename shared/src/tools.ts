@@ -919,6 +919,9 @@ function moduleBuildings(): Record<string, CustomDef> {
     garage: 1,
     fuelcell: 1,
     pad: 1,
+    // (Mars's own: art/prototype/mars/modules)
+    battery: 2,
+    fuelplant: 2,
   };
   // moving while they run: frames in the -work strip (art/prototype/moon/moonbase.py WORK_FRAMES)
   const work: Partial<Record<ModuleId, number>> = { he3mine: 8 };
