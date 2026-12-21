@@ -58,16 +58,19 @@ import {
   PARK_BUILDINGS,
   roundaboutTile,
   roundaboutClass,
+  railCorner,
+  railDiagonalTile,
   ROUNDABOUT_REACH,
   windShare,
   copy,
 } from '@globalcity/shared';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
-import { BURST_MS, dropId, groundLegAt, MODULES, fireStationRange, onPad, type FlightInfo, type Shipment } from '@globalcity/shared';
+import { BURST_MS, dropId, groundLegAt, MODULES, fireStationRange, onPad, type FlightInfo, type PassengerLine, type Shipment } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
 import { TradeLayer, type Terminal } from './tradecraft.ts';
+import { PassengerLayer } from './passengertrain.ts';
 import { PASSENGER_SHIP, drawShipMark } from './shipmark.ts';
 import { drawTile, proceduralMinimap, versioned } from './assets.ts';
 import { ANI_TILE, isAnimatedId } from './anim.ts';
@@ -247,9 +250,9 @@ interface ChunkCanvas {
   /** per tile: drawn as snowy ground (real weather), as of weather.snowVersion snowVer; null: no snow here */
   snow: Uint8Array | null;
   snowVer: number;
-  /** per tile: what about it can make or break a roundabout (roundaboutClass), as last drawn */
+  /** per tile: what about it can make or break a roundabout or diagonal track (JOIN_CLASS), as last drawn */
   ring: Uint8Array;
-  /** tile index -> the piece of a roundabout drawn there */
+  /** tile index -> the piece of a roundabout or of diagonal track drawn there */
   round: Map<number, number>;
   /** to be drawn anew (its tiles came again, or have another owner); it stands in until that is done */
   stale: boolean;
@@ -395,6 +398,17 @@ const MODULE_CHIPS: Record<'off' | 'night' | 'unstaffed' | 'shed' | 'dry' | 'sto
   },
 };
 
+/** What about a tile can change the look of those round it, in a roundabout (roundaboutClass) or in diagonal track (a
+ *  rail corner: RAIL_CLASS and up). A table: it is asked for every tile of a plot being drawn. */
+const RAIL_CLASS = 100;
+const JOIN_CLASS = Uint8Array.from({ length: LOMASK + 1 }, (_, k) => {
+  const c = railCorner(k);
+  return c < 0 ? roundaboutClass(k) : RAIL_CLASS + c;
+});
+/** The piece of a roundabout or of diagonal track to draw at (x, y), whose JOIN_CLASS is `cls`; null: its own picture. */
+const joinedTile = (get: (x: number, y: number) => number | undefined, x: number, y: number, cls: number): number | null =>
+  cls >= RAIL_CLASS ? railDiagonalTile(get, x, y) : roundaboutTile(get, x, y);
+
 export class Renderer extends Emitter<RendererEvents> {
   readonly ctx: CanvasRenderingContext2D;
   cam: Camera = { x: WORLD_W / 2, y: WORLD_H / 2, zoom: 0.03 };
@@ -440,6 +454,8 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly shipLayer = new ShipLayer();
   /** goods on their way, by train and ship */
   readonly tradeLayer = new TradeLayer();
+  /** the passenger trains between Grand Centrals */
+  readonly passengerLayer = new PassengerLayer();
   /** the container terminals in sight where a ship or train is loading or unloading */
   private readonly terminalsAtWork: Terminal[] = [];
   private readonly openWater = (x: number, y: number): boolean => isWater(this.map.get(x, y) ?? 0);
@@ -576,6 +592,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.animated = opts.animated ?? true;
     this.weather = opts.weather ?? new WeatherLayer();
     this.night = new NightLayer(state.here.world);
+    this.tradeLayer.onReady = this.passengerLayer.onReady = () => this.invalidate();
     this.aurora = new AuroraLayer();
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('2d context unavailable');
@@ -1163,6 +1180,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.flightLayer.set([], Date.now());
     this.shipLayer.set([], [], Date.now());
     this.tradeLayer.clear();
+    this.passengerLayer.clear();
     this.santaLayer.set([], Date.now());
     this.splashLayer.set([], [], 0);
     this.fireHelis.set([], Date.now(), true);
@@ -1492,7 +1510,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const capsules = this.splashLayer.now(this.wall);
     const helis = this.isTileMode() && this.fireHelis.any;
     this.bursts = this.bursts.filter((b) => this.wall < b.at + BURST_MS);
-    if (!flights.length && !ships.length && !sleigh && !capsules.length && !helis && !this.bursts.length && !trade) {
+    if (!flights.length && !ships.length && !sleigh && !capsules.length && !helis && !this.bursts.length && !trade && !this.passengerLayer.lines.length) {
       if (this.flightLayer.interCity || this.shipLayer.routes.length || this.santaLayer.active || this.splashLayer.any) this.scheduleFlights(2000);
       return;
     }
@@ -1571,7 +1589,9 @@ export class Renderer extends Emitter<RendererEvents> {
       if (this.fireHelis.landed()) this.invalidate(); // (it stands on its pad now)
     }
     const hitTrade = (s: Shipment, x: number, y: number, rx: number, ry = rx): void => this.hits.add('trade', s, x - rx, y - ry, x + rx, y + ry);
+    const hitPassenger = (l: PassengerLine, x: number, y: number, r: number): void => this.hits.around('passenger', l, x, y, r);
     if (tile) {
+      visible += this.passengerLayer.drawNear(g, toPx, this.tilePx() * d, (x, y) => this.map.get(x, y), hitPassenger);
       if (trade) visible += this.tradeLayer.drawNear(g, toPx, this.tilePx() * d, (x, y) => this.map.get(x, y), hitTrade);
       for (const b of this.terminalsAtWork)
         this.tradeLayer.drawCranes(g, b, this.dx(b.x), this.dy(b.y), (this.tilePx() * d) / TILE_PX, this.openWater, this.tradeLayer.workAt(b));
@@ -1631,6 +1651,7 @@ export class Renderer extends Emitter<RendererEvents> {
         drawShipMark(g, PASSENGER_SHIP, at.x, at.y, v.vx, v.vy, Math.max(1, Math.round(d)));
       }
       g.restore();
+      visible += this.passengerLayer.drawFar(g, toPx, d, hitPassenger);
       if (trade)
         visible += this.tradeLayer.drawFar(
           g,
@@ -3061,11 +3082,13 @@ export class Renderer extends Emitter<RendererEvents> {
     get: (x: number, y: number) => number | undefined,
     fireLevel: number | null,
   ): number {
-    cc.ring[idx] = roundaboutClass(v);
-    // part of a roundabout (roundabout.ts): its piece of the roundabout, still (no traffic drawn on it)
-    const ra = cc.ring[idx] ? roundaboutTile(get, x, y) : null;
+    const was = cc.ring[idx],
+      cls = (cc.ring[idx] = v & ZONEBIT ? 0 : JOIN_CLASS[v & LOMASK]); // (a zone's middle is part of neither)
+    // part of a roundabout (roundabout.ts): its piece of the roundabout, still (no traffic drawn on it); or of diagonal
+    // track (raildiagonal.ts)
+    const ra = cls ? joinedTile(get, x, y, cls) : null;
     if (ra !== null) cc.round.set(idx, ra);
-    else if (cc.round.size) cc.round.delete(idx);
+    else if (was) cc.round.delete(idx);
     // (a fire station: as its city's Venus landers have built it up)
     let station: number | null = null;
     if (isFireStationTile(v)) station = cc.stations.put(idx, v, fireLevel ?? this.fireLevelAt(Math.floor(x / CHUNK), Math.floor(y / CHUNK)));
@@ -3267,7 +3290,7 @@ export class Renderer extends Emitter<RendererEvents> {
         for (const cc of this.drawnOn(key, idx)) {
           const was = cc.ring[idx];
           this.drawTileAt(cc, tiles, idx, own);
-          // a road came or went (traffic doesn't count): roundabouts round it may have too
+          // a road came or went (traffic doesn't count): roundabouts and diagonal track round it may have too
           if (cc.ring[idx] !== was) this.redrawAround(cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK), ROUNDABOUT_REACH, ROUNDABOUT_REACH);
         }
     }
@@ -3342,7 +3365,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** (for roundabout.ts) */
   private readonly mapGet = (x: number, y: number): number | undefined => this.map.get(x, y);
 
-  /** Redraw the drawn tiles within rx, ry of (x, y) whose roundabout look may have changed. */
+  /** Redraw the drawn tiles within rx, ry of (x, y) whose look in a roundabout or diagonal track may have changed. */
   private redrawAround(x: number, y: number, rx: number, ry: number): void {
     for (let ty = y - ry; ty <= y + ry; ty++)
       for (let tx = x - rx; tx <= x + rx; tx++) {
@@ -3350,7 +3373,7 @@ export class Renderer extends Emitter<RendererEvents> {
           cy = Math.floor(ty / CHUNK);
         const idx = (ty - cy * CHUNK) * CHUNK + (tx - cx * CHUNK);
         for (const cc of this.drawnOn(chunkKey(cx, cy), idx)) {
-          if (!cc.ring[idx] || (roundaboutTile(this.mapGet, tx, ty) ?? undefined) === cc.round.get(idx)) continue;
+          if (!cc.ring[idx] || (joinedTile(this.mapGet, tx, ty, cc.ring[idx]) ?? undefined) === cc.round.get(idx)) continue;
           const tiles = this.map.getChunk(cx, cy);
           if (tiles) this.drawTileAt(cc, tiles, idx, this.state.here.ownsChunk(cx, cy));
         }

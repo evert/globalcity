@@ -29,7 +29,7 @@ for k in range(4):
 # (a city without any keeps Micropolis' own, FIRESTBASE 761)
 for k in range(1, 4):
     ADDITIONS.append((1552 + 9 * (k - 1), 3, f'art/prototype/venus/firestation/fire_{k}.png'))
-ART_KINDS = 1600  # shared/src/tiles.ts: the sheet holds this many kinds (Micropolis' 1024, parks, bike lanes, roundabouts, fire stations, buried lines)
+ART_KINDS = 1616  # shared/src/tiles.ts: the sheet holds this many kinds (Micropolis' 1024, parks, bike lanes, roundabouts, fire stations, buried lines, diagonal track)
 # Roads with bike lanes (BIKE_GREEN_BASE 1056, BIKE_ORANGE_BASE 1200, BIKE_BLUE_BASE 1344): each a copy of the road kinds
 # 64..206 (art/prototype/roads/bikeroads.py writes them 16 a row, tile k = kind base + k)
 BIKE_SETS = [(1056, 'art/prototype/roads/bike_green.png'), (1200, 'art/prototype/roads/bike_orange.png'),
@@ -132,6 +132,13 @@ for m in range(16):
     tid = BURIEDBASE + m
     sheet.paste(buried(m), ((tid % COLS) * T, (tid // COLS) * T))
 count = max(count, BURIEDBASE + 16)
+# Diagonal track (RAIL_DIAGONAL_BASE 1600, 12 of them): art/prototype/roads/diagonal_rail.py
+RAIL_DIAGONAL_BASE = 1600
+im = Image.open(os.path.join(ROOT, 'art/prototype/roads/diagonal_rail.png')).convert('RGB')
+for k in range(12):
+    tid = RAIL_DIAGONAL_BASE + k
+    sheet.paste(im.crop((k * T, 0, k * T + T, T)), ((tid % COLS) * T, (tid // COLS) * T))
+count = max(count, ART_KINDS)
 assert count <= ART_KINDS, f'{count} tiles: grow ART_KINDS here and in shared/src/tiles.ts'
 sheet.save(OUT)
 json.dump({'tileSize': T, 'width': sheet.width, 'height': sheet.height, 'cols': COLS, 'count': count},

@@ -32,6 +32,7 @@ import {
   type MarketInfo,
   type MarketOffer,
   type NoTrade,
+  type PassengerStop,
   type Shipment,
   type ShipmentLeg,
   type TradeLink,
@@ -71,7 +72,7 @@ export class GoodsMarket implements NetWorld {
     private readonly file: string,
     private readonly world: World,
     private readonly players: Players,
-    private readonly sim: Pick<Sim, 'shipping' | 'trackAt' | 'trackCities'>,
+    private readonly sim: Pick<Sim, 'shipping' | 'trackAt' | 'trackCities' | 'trackVersion'>,
   ) {
     this.W = world.W;
     this.H = world.H;
@@ -112,6 +113,13 @@ export class GoodsMarket implements NetWorld {
   }
   stations(): Station[] {
     return this.allStations().filter((s) => s.powered);
+  }
+  /** The powered Grand Centrals, for the passenger trains (passengers.ts). */
+  passengerStops(): PassengerStop[] {
+    return this.stations().flatMap((s) => (s.terminal ? [] : [{ cityName: cityOf(this.players.players.get(s.ownerId)!), x: s.x, y: s.y }]));
+  }
+  get trackVersion(): number {
+    return this.sim.trackVersion;
   }
   ports() {
     return this.sim.shipping.ports;

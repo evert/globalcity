@@ -30,7 +30,7 @@ export const TILE_BITS = LOMASK | ALLBITS | BURIEDBIT;
  *  parks after them (PARKBASE). The sheets
  *  are laid out in blocks of this many, not of the 65,536 kinds a tile can name; a kind beyond them draws as bare
  *  ground until its art is added (and this grows). */
-export const ART_KINDS = 1600; // Micropolis' 1024, two rows of 16 from PARKBASE (parks, burnt woods), bike lanes (BIKE_GREEN_BASE), roundabouts, fire stations, buried power lines
+export const ART_KINDS = 1616; // Micropolis' 1024, two rows of 16 from PARKBASE (parks, burnt woods), bike lanes (BIKE_GREEN_BASE), roundabouts, fire stations, buried power lines, diagonal track
 /** Where kind `k`'s picture is in the plain sheet: itself, or bare ground for a kind without art yet. */
 export const artKind = (k: number): number => (k < ART_KINDS ? k : 0);
 /** A tile value saved before the kind was widened (Micropolis' 16 bits: kind 0-9, flags 10-15) in today's layout. */
@@ -286,6 +286,9 @@ export const fireStationKind = (v: number, level: number): number => {
 export const BURIEDBASE = 1584;
 export const LASTBURIED = BURIEDBASE + 15;
 export const isBuriedId = (id: number): boolean => id >= BURIEDBASE && id <= LASTBURIED;
+/** Diagonal track (art/prototype/roads/diagonal_rail.py): no tile is ever of these kinds; the renderer draws a staircase
+ *  of rail corners with them (raildiagonal.ts). 12, three a corner. */
+export const RAIL_DIAGONAL_BASE = 1600;
 /** A buried power line on bare ground. */
 export const isBuried = (v: number): boolean => isBuriedId(v & LOMASK);
 /** A road with bike lanes (any colour). */

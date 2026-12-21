@@ -22,8 +22,10 @@ import {
   PORTBASE,
   LASTPORT,
   shipmentArrives,
+  passengerAt,
   shipmentAt,
   type Shipment,
+  type PassengerLine,
   TAX_PARTS,
   MONUMENT_MIN_POP,
   ABANDON_MAX_FUNDS,
@@ -210,6 +212,7 @@ import type { AppState } from './state.ts';
 import { addShortcuts, setCockpitKeys } from './keys.ts';
 import { MarketPanel } from './marketpanel.ts';
 import { TRADE_COLOR } from './tradecraft.ts';
+import { PASSENGER_COLOR } from './passengertrain.ts';
 import { draggableDialogs } from './draggable.ts';
 import { Inbox } from './inbox.ts';
 import { goToNews } from './newsgo.ts';
@@ -4653,6 +4656,22 @@ export class UI {
           { text: T.carrying(good.fmt(s.kg), good.name) },
           { text: T.arrivesIn(fmtDuration(shipmentArrives(s) - now)), muted: true },
         ],
+      },
+      cssX,
+      cssY,
+    );
+  }
+
+  /** A passenger train: from where, to where, and when it is there. */
+  showPassengerTrain(l: PassengerLine, cssX: number, cssY: number): void {
+    const T = copy.market,
+      at = passengerAt(l, this.renderer.passengerLayer.now());
+    if (!at) return;
+    this.showCard(
+      {
+        title: T.passengerTrain,
+        color: PASSENGER_COLOR,
+        rows: [{ text: T.from(at.from.cityName) }, { text: T.to(at.to.cityName) }, { text: T.arrivesIn(fmtDuration(at.left)), muted: true }],
       },
       cssX,
       cssY,

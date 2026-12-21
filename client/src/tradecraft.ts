@@ -2,11 +2,8 @@
 // each goes and when; everyone sees the same. The art: art/prototype/vehicles/trade.py.
 import {
   CAR_GAP,
-  HRAIL,
-  LOMASK,
   TERMINAL_H,
   TERMINAL_W,
-  VRAIL,
   alongLine,
   shipmentArrives,
   shipmentAt,
@@ -21,6 +18,7 @@ import { versioned } from './assets.ts';
 import { ServerClock } from './serverclock.ts';
 import { CONTAINER_SHIP, drawShipMark } from './shipmark.ts';
 import { dirFrame } from './sprites.ts';
+import { carsOf } from './traincars.ts';
 
 /** The sheet: rows of eight headings, an engine, two kinds of wagon, and the ship. */
 const CAR = 32,
@@ -207,19 +205,11 @@ export class TradeLayer {
         continue;
       }
       g.globalAlpha = leg.load || leg.unload ? alpha : 1;
-      // the wagons follow the engine out of the station; the northernmost first, so that those in front cover them
-      const cars = CARS.flatMap((row, i) => {
-        const p = alongLine(at.leg.pts, at.d - i * CAR_GAP);
-        if (!p) return [];
-        // (in a tunnel under the water: out of sight)
-        const v = (tileAt(Math.floor(p.x), Math.floor(p.y)) ?? 0) & LOMASK;
-        if (v === HRAIL || v === VRAIL) return [];
-        const px = toPx(p.x, p.y);
-        return px ? [{ row, p, px }] : [];
-      }).sort((a, b) => a.px.y - b.px.y || b.px.x - a.px.x);
-      for (const { row, p, px } of cars) {
-        put(row, CAR, 0, px.x, px.y + 3 * k, p.vx, p.vy); // (its wheels on the rails)
-        hit(s, px.x, px.y, 0.8 * tile);
+      // the wagons follow the engine out of the station
+      const cars = carsOf(leg.pts, at.d, CARS.length, CAR_GAP, toPx, tileAt);
+      for (const c of cars) {
+        put(CARS[c.i], CAR, 0, c.x, c.y + 3 * k, c.vx, c.vy); // (its wheels on the rails)
+        hit(s, c.x, c.y, 0.8 * tile);
       }
       g.globalAlpha = 1;
       if (cars.length) seen++;

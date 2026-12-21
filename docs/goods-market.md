@@ -31,6 +31,14 @@ Mayors sell goods to each other on the Earth. Helium 3 is the first good; `share
 - **Looks**: the stacks have five heights, for what the city holds (`ClaimInfo.stacks`). The client draws the cranes and
   the truck (`TradeLayer.drawCranes`). Art: `art/prototype/vehicles/terminal.py`.
 
+## Trains and track
+
+- **Diagonal track** is only a look: rail corners that alternate (a staircase) are drawn as straight track at 45 degrees
+  (`shared/src/raildiagonal.ts`, art `art/prototype/roads/diagonal_rail.py`). A corner on its own keeps its curve.
+- **Passenger trains** run between powered Grand Centrals on one connected track, there and back, stopping at each. The
+  server works out the lines (`server/src/passengers.ts`); where a train is follows from its line and the clock
+  (`shared/src/passenger.ts`). Art: `art/prototype/vehicles/passenger.py`.
+
 ## Adding a good
 
 Add its id to `GoodId`, an entry to `GOODS`, and its name to `copy/market.ts` `goods`. Then give it a source and a use.

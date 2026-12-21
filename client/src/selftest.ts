@@ -471,12 +471,13 @@ export async function runSelfTest(): Promise<void> {
     assert(moved > 0.28 && moved < 0.401, `train moved 0.4 tiles between two frames 100 ms apart (${x0},${y0} -> ${t.x},${t.y})`);
     eng.frame(2100, view()); // a long gap (tab was hidden) is clamped so nothing teleports
     assert(Math.hypot(t.x - x0, t.y - y0) < 0.81, 'frame delta clamped after a pause');
-    assert(t.frame === (t.dx === 0 ? 0 : 1), 'train uses the vertical frame for N/S and horizontal for E/W');
+    const [mx, my] = [t.dx + t.ex!, t.dy + t.ey!];
+    assert(t.frame === (mx === 0 ? 0 : my === 0 ? 1 : mx > 0 === my > 0 ? 2 : 3), 'train uses the frame for the way it goes');
     // it keeps circling the loop and never leaves the rail
     for (let i = 0; i < 200; i++) {
       eng.step(0.05, view());
-      const tx = Math.floor(t.x),
-        ty = Math.floor(t.y);
+      const tx = t.tx,
+        ty = t.ty;
       assert(
         tx >= LX0 && tx <= LX1 && ty >= LY0 && ty <= LY1 && (tx === LX0 || tx === LX1 || ty === LY0 || ty === LY1),
         `train stays on the loop (${t.x},${t.y})`,

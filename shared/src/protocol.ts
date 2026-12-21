@@ -16,6 +16,7 @@ import type { SplashInfo } from './splash.ts';
 import type { LanderSpan, MyVenus, VenusCityInfo, VenusLanderInfo, VenusRecord } from './venuslander.ts';
 import type { He3Stats } from './helium3.ts';
 import type { GoodId, GoodsStock } from './goods.ts';
+import type { PassengerLine } from './passenger.ts';
 import type { MarketInfo, Shipment } from './trade.ts';
 import type { YardBoard, YardInfo } from './roveryard.ts';
 import type { MarsCityInfo, MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMarsRover } from './marsrover.ts';
@@ -622,6 +623,8 @@ export type ServerMsg =
   | { t: 'market'; market: MarketInfo }
   /** goods on their way, by train and ship (on welcome and when they change), for those watching the Earth */
   | { t: 'shipments'; list: Shipment[]; now: number }
+  /** the passenger trains' lines (passenger.ts), on coming to the Earth's page and when they change */
+  | { t: 'passengers'; lines: PassengerLine[]; now: number }
   | { t: 'fireHelis'; legs: HeliLeg[]; now: number; all?: boolean } // fire helicopters' legs as they start (`all`: every one's, on starting to watch); `now` the server clock
   /** every Moon base and the landers on their way (lunar.ts): on welcome and whenever they change; `now` the server clock */
   | { t: 'moonBases'; bases: MoonBaseInfo[]; flights: FlightInfo[]; splashdowns?: SplashInfo[]; pads?: PadWait[]; bursts?: BurstInfo[]; now: number } // `flights`: every flight, the landers too (missions.ts); `splashdowns`: capsules floating at sea (splash.ts); `pads`: the spaceports waiting for their next rocket; `bursts`: rockets just lost on their climb (burst.ts)

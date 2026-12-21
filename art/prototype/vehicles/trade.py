@@ -105,8 +105,9 @@ def ship(u, v, z):
     return None
 
 
-def render(model, size, heading, top):
-    """The model turned to `heading` (0 north, clockwise by 45 degrees), in a size x size frame."""
+def render(model, size, heading, top, west=0.72, south=0.55):
+    """The model turned to `heading` (0 north, clockwise by 45 degrees), in a size x size frame. `west`, `south`: how
+    light its walls on those sides are."""
     im = Image.new('RGBA', (size, size))
     a = heading * math.pi / 4
     fx, fy = math.sin(a), -math.cos(a)
@@ -122,31 +123,36 @@ def render(model, size, heading, top):
                     continue
                 if model(u, v, z + 1) is not None:
                     # a wall: the one to the west lighter than the one to the south
-                    south = model(u + fy, v + fx, z) is None
-                    c = shade(c, 0.55 if south else 0.72)
+                    to_south = model(u + fy, v + fx, z) is None
+                    c = shade(c, south if to_south else west)
                 im.putpixel((px, py), c + (255,))
                 break
     return im
 
 
-TRAIN, SHIP = 32, 88
-rows = [(loco, TRAIN, 5), (wagon(BLUE, RED), TRAIN, 5), (wagon(TEAL, LG), TRAIN, 5), (ship, SHIP, 13)]
-sheet = Image.new('RGBA', (SHIP * 8, TRAIN * 3 + SHIP))
-y = 0
-for model, size, top in rows:
-    for h in range(8):
-        im = render(model, size, h, top)
-        sheet.paste(im, (h * size, y))
-    y += size
-sheet.save(OUT)
+def main():
+    TRAIN, SHIP = 32, 88
+    rows = [(loco, TRAIN, 5), (wagon(BLUE, RED), TRAIN, 5), (wagon(TEAL, LG), TRAIN, 5), (ship, SHIP, 13)]
+    sheet = Image.new('RGBA', (SHIP * 8, TRAIN * 3 + SHIP))
+    y = 0
+    for model, size, top in rows:
+        for h in range(8):
+            im = render(model, size, h, top)
+            sheet.paste(im, (h * size, y))
+        y += size
+    sheet.save(OUT)
 
-S = 4
-old = Image.open(os.path.join(HERE, '../../../client/public/assets/micropolis/sprites.png')).convert('RGBA')
-prev = Image.new('RGBA', (SHIP * 8, sheet.height + 48), (92, 140, 70, 255))
-prev.paste((58, 86, 170, 255), (0, TRAIN * 3, SHIP * 8, prev.height))
-prev.alpha_composite(sheet)
-for i in range(4):
-    prev.alpha_composite(old.crop((i * 32, 0, i * 32 + 32, 32)), (270 + i * 34, 4))
-for i in range(8):
-    prev.alpha_composite(old.crop((i * 48, 112, i * 48 + 48, 160)), (i * SHIP + 16, sheet.height))
-prev.resize((prev.width * S, prev.height * S), 0).save(os.path.join(HERE, 'trade_preview.png'))
+    S = 4
+    old = Image.open(os.path.join(HERE, '../../../client/public/assets/micropolis/sprites.png')).convert('RGBA')
+    prev = Image.new('RGBA', (SHIP * 8, sheet.height + 48), (92, 140, 70, 255))
+    prev.paste((58, 86, 170, 255), (0, TRAIN * 3, SHIP * 8, prev.height))
+    prev.alpha_composite(sheet)
+    for i in range(4):
+        prev.alpha_composite(old.crop((i * 32, 0, i * 32 + 32, 32)), (270 + i * 34, 4))
+    for i in range(8):
+        prev.alpha_composite(old.crop((i * 48, 112, i * 48 + 48, 160)), (i * SHIP + 16, sheet.height))
+    prev.resize((prev.width * S, prev.height * S), 0).save(os.path.join(HERE, 'trade_preview.png'))
+
+
+if __name__ == '__main__':
+    main()

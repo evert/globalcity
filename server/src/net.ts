@@ -1644,6 +1644,7 @@ export class Net {
       this.send(client, this.santaMsg());
       this.send(client, this.shippingMsg());
       this.send(client, this.shipmentsMsg());
+      if (this.game.passengers?.lines.length) this.send(client, this.passengersMsg());
     }
     this.send(client, { t: 'buildings', list: map.world.buildings.list() });
     if (map.id === 'mars' && this.mars) {
@@ -2048,6 +2049,13 @@ export class Net {
   }
   private shipmentsMsg(): ServerMsg {
     return { t: 'shipments', list: this.game.market?.shipments ?? [], now: Date.now() };
+  }
+  private passengersMsg(): ServerMsg {
+    return { t: 'passengers', lines: this.game.passengers?.lines ?? [], now: Date.now() };
+  }
+  /** The passenger trains go along other lines now. */
+  passengersChanged(): void {
+    this.toWatchers('earth', this.passengersMsg());
   }
   /** Goods left, or arrived: those watching the Earth hear. */
   shipmentsChanged(): void {

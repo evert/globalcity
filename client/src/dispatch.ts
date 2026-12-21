@@ -188,6 +188,10 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
       renderer.shipLayer.set(msg.ports, msg.routes, msg.now);
       renderer.invalidate();
       break;
+    case 'passengers':
+      renderer.passengerLayer.set(msg.lines, msg.now);
+      renderer.invalidate();
+      break;
     case 'shipments':
       renderer.tradeLayer.set(msg.list, msg.now);
       renderer.invalidate();
