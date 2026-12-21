@@ -2355,6 +2355,10 @@ a.btn {
 #launchPanel .mb-tabs {
   margin: 6px 0 8px;
 }
+/* (three tabs, the Active one with its count: a little narrower, to fit) */
+#launchPanel .world-tab {
+  padding: 4px 9px;
+}
 #launchPanel .mb-tab-n {
   display: inline-block;
   min-width: 18px;
@@ -2659,9 +2663,9 @@ a.btn {
   line-height: 1;
   text-align: center;
 }
-/* the research probes: a small button each, as there can be many */
-#launchPanel .mb-probes-head {
-  margin: 10px 0 4px;
+/* the custom missions: a small button each, as there can be many */
+#launchPanel .mb-custom-head {
+  margin: 0 0 8px;
   font-weight: 600;
 }
 #launchPanel .mb-probes {

@@ -197,10 +197,11 @@ export interface FlightFinder {
   mayor(): PushPlayer;
   toast(msg: string, kind: 'error'): void;
 }
-type LaunchTab = 'missions' | 'active';
+type LaunchTab = 'missions' | 'custom' | 'active';
 
-/** The spaceport's Launch panel (the dock's Missions, on every world's page): the missions to launch, and a tab for my
- *  city's flights under way, each a click from following it in space. */
+/** The spaceport's Launch panel (the dock's Missions, on every world's page): the missions to launch, the custom
+ *  missions (a probe to each body found, for science only), and a tab for my city's flights under way, each a click
+ *  from following it in space. */
 export class LaunchPanel {
   readonly root: HTMLElement;
   private readonly body: HTMLElement;
@@ -220,8 +221,9 @@ export class LaunchPanel {
   /** the cargo of the next lander */
   private pack: Manifest = {};
   private crew = 0;
-  /** the mission picked (null: the next one to do) */
+  /** the mission picked (null: the next one to do), and the custom one (null: the first) */
   private kind: MissionKind | null = null;
+  private customKind: MissionKind | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   /** what it says of the next rocket ('': it's on the pad) */
   private waiting = '';
@@ -240,6 +242,7 @@ export class LaunchPanel {
     const tabs = el('div', { class: 'world-tabs mb-tabs', role: 'tablist' });
     for (const [t, label] of [
       ['missions', copy.moonPanel.launchPanel.missions],
+      ['custom', copy.moonPanel.launchPanel.custom],
       ['active', copy.moonPanel.launchPanel.active],
     ] as const) {
       const b = el('button', { class: 'btn world-tab', type: 'button', role: 'tab' }, label, ...(t === 'active' ? [this.activeCount] : []));
@@ -353,6 +356,22 @@ export class LaunchPanel {
       if (this.bell.root.parentElement !== this.foot) {
         this.foot.replaceChildren(this.bell.root);
         void this.bell.refresh();
+      }
+      this.body.scrollTop = scroll;
+      return;
+    }
+    if (this.tab === 'custom') {
+      const c = this.customPicked();
+      const head = el('p', { class: 'mb-custom-head', text: copy.moonPanel.launchPanel.scienceOnly });
+      if (!c) {
+        this.body.replaceChildren(head, el('p', { class: 'muted', text: copy.moonPanel.launchPanel.noBodiesFound }));
+        this.foot.replaceChildren();
+        this.foot.classList.add('hidden');
+      } else {
+        this.body.replaceChildren(head, this.customList(c), ...this.missionAbout(c));
+        const foot = this.missionFooter(c);
+        this.foot.replaceChildren(...foot);
+        this.foot.classList.toggle('hidden', !foot.length);
       }
       this.body.scrollTop = scroll;
       return;
@@ -501,7 +520,7 @@ export class LaunchPanel {
   }
   /** The mission picked, or the next one to do: the first open one not done yet, else the landers. */
   private picked(): MissionKind {
-    const shown = missionsShown(this.state.space);
+    const shown = missionsShown(this.state.space).filter((k) => !MISSIONS[k].researchOnly);
     if (this.kind && shown.includes(this.kind)) return this.kind;
     const ready = (k: MissionKind): boolean => !MISSIONS[k].needs || this.done(MISSIONS[k].needs);
     return shown.find((k) => k !== 'lander' && k !== 'venus' && !this.done(k) && !MISSIONS[k].satellite && ready(k)) ?? 'lander';
@@ -559,18 +578,31 @@ export class LaunchPanel {
       };
       list.append(row);
     }
-    // the research probes, out from the sun, each planet's moons after it: they open nothing, so apart from the rest, and
-    // small
+    return list;
+  }
+
+  /** The custom missions shown, out from the sun, each planet's moons after it. */
+  private customShown(): MissionKind[] {
     const at = (id: BodyId): number => BODIES.findIndex((b) => b.id === id);
     const order = (k: MissionKind): number => {
       if (!isPlanetKind(k)) return 0;
       const { id, parent } = BODY[planetOf(k)];
       return parent ? at(parent) + at(id) / 100 : at(id);
     };
-    const probes = shown.filter((k) => MISSIONS[k].researchOnly).sort((a, b) => order(a) - order(b));
-    if (!probes.length) return list;
-    const chips = el('div', { class: 'mb-probes' });
-    for (const k of probes) {
+    return missionsShown(this.state.space)
+      .filter((k) => MISSIONS[k].researchOnly)
+      .sort((a, b) => order(a) - order(b));
+  }
+  /** The custom mission picked: the first not yet flown, or the first; null: none to show. */
+  private customPicked(): MissionKind | null {
+    const shown = this.customShown();
+    if (this.customKind && shown.includes(this.customKind)) return this.customKind;
+    return shown.find((k) => !this.underWay(k)) ?? shown[0] ?? null;
+  }
+  /** The custom missions: a small button each, as there can be many. */
+  private customList(picked: MissionKind): HTMLElement {
+    const chips = el('div', { class: 'mb-probes', role: 'listbox', 'aria-label': copy.moonPanel.launchPanel.custom });
+    for (const k of this.customShown()) {
       const st = this.status(k),
         body = isPlanetKind(k) ? BODY[planetOf(k)].name : MISSIONS[k].name;
       const chip = el(
@@ -587,13 +619,12 @@ export class LaunchPanel {
         el('span', { class: 'mb-mname', text: body }),
       );
       chip.onclick = () => {
-        this.kind = k;
+        this.customKind = k;
         this.render();
       };
       chips.append(chip);
     }
-    list.append(el('div', { class: 'mb-probes-head', text: copy.moonPanel.missionList.researchProbes }), chips);
-    return list;
+    return chips;
   }
 
   /** What mission k is: what it brings, where it goes, how long it takes, and the odds. */

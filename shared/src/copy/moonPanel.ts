@@ -4,7 +4,10 @@ export const moonPanel = {
   launchPanel: {
     close: 'Close',
     missions: '🚀 Missions',
+    custom: '🔬 Custom missions',
     active: '🛰️ Active',
+    scienceOnly: 'For science only',
+    noBodiesFound: 'Nothing found yet',
     missionNotifications: 'Mission notifications',
     spaceport: '🚀 Spaceport',
     askingMissionControl: 'Asking mission control…',
@@ -42,7 +45,6 @@ export const moonPanel = {
   },
   missionList: {
     missions: 'Missions',
-    researchProbes: '🔬 Research probes',
   },
   missionAbout: {
     getThere: (k: string) => `${k} to get there`,
