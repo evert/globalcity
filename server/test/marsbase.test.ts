@@ -324,6 +324,66 @@ describe('the Mars base', () => {
     expect(groundAt(w2.r.heights!, rock!.x + 1, rock!.y)).toBe(AHEAD.clear);
   });
 
+  it('gives the parked survey rover the clean-up once B3 is solved, before any cargo: everyone’s ground, on the map', () => {
+    const w = setup();
+    const a = mayor('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    expect(w.r.mine(a, t)).toMatchObject({ stage: 'parked' });
+    expect(w.r.mine(a, t)!.ops).not.toContain('SMASH');
+    expect(w.r.uplink(a, 'SMASH', t)).toBe(copy.marsRover.cant.line(1));
+    const b3 = { ...a, roverYard: { ...a.roverYard, 23: {} } } as unknown as PlayerRecord;
+    expect(w.r.mine(b3, t)!.ops).toEqual(expect.arrayContaining(['SMASH', 'FILL']));
+    expect(w.r.base.has('a')).toBe(false);
+    // (a clear tile with `kind` east of it, away from the site)
+    const site = w.r.baseSite('a')!;
+    const beside = (kind: number): { x: number; y: number } => {
+      for (let y = site.y + 80; y < site.y + 200; y++)
+        for (let x = site.x; x < site.x + 200; x++)
+          if (groundAt(w.r.heights!, x, y) === AHEAD.clear && groundAt(w.r.heights!, x + 1, y) === kind) return { x, y };
+      throw new Error('none');
+    };
+    const rover = (
+      w.r as unknown as { rovers: Map<string, { m: { pose: { x: number; y: number; dir: Dir }; regs: Record<string, number> }; wear: number }> }
+    ).rovers.get('a')!;
+    const moveTo = (p: { x: number; y: number }): void => {
+      rover.m.pose = { x: p.x, y: p.y, dir: 1 };
+      Object.assign(rover.m.regs, { X: p.x, Y: p.y, H: 1, P: 600 });
+    };
+    let told = 0;
+    w.r.base.marsHooks.bases = () => told++;
+    const rock = beside(AHEAD.rock);
+    moveTo(rock);
+    expect(w.r.uplink(b3, 'SMASH; FWD', t)).toBeNull();
+    t += lightMs(t) + 30 * MIN;
+    w.r.tick(t);
+    expect(groundAt(w.r.heights!, rock.x + 1, rock.y)).toBe(AHEAD.clear);
+    expect(groundAt(flat, rock.x + 1, rock.y)).toBe(AHEAD.rock);
+    expect(rover.m.pose.x).toBe(rock.x + 1);
+    expect(rover.m.regs.P).toBeLessThan(600);
+    const sand = beside(AHEAD.sand);
+    moveTo(sand);
+    expect(w.r.uplink(b3, 'FILL; FWD', t)).toBeNull();
+    t += lightMs(t) + 30 * MIN;
+    w.r.tick(t);
+    expect(groundAt(w.r.heights!, sand.x + 1, sand.y)).toBe(AHEAD.clear);
+    expect(rover.m.pose.x).toBe(sand.x + 1);
+    expect(rover.wear).toBe(0);
+    expect(w.r.mine(b3, t)!.log.map((e) => e.op)).toEqual(expect.arrayContaining(['SMASH', 'FILL']));
+    // (everyone's map: the bases' message carries the tiles cleared)
+    expect(told).toBeGreaterThanOrEqual(2);
+    expect(w.r.base.clearedTiles()).toEqual([rock.x + 1, rock.y, sand.x + 1, sand.y]);
+    expect(w.r.base.has('a')).toBe(false);
+    // (no rock ahead now: the run stops, nothing cleared)
+    expect(w.r.uplink(b3, 'SMASH', t)).toBeNull();
+    t += lightMs(t) + 30 * MIN;
+    w.r.tick(t);
+    expect(w.r.mine(b3, t)!.last).toMatchObject({ op: 'SMASH', why: 'noRock' });
+    w.r.flush();
+    const w2 = setup(w.file);
+    expect(groundAt(w2.r.heights!, rock.x + 1, rock.y)).toBe(AHEAD.clear);
+    expect(groundAt(w2.r.heights!, sand.x + 1, sand.y)).toBe(AHEAD.clear);
+  });
+
   it('runs with no crew: a powered ice mine and fuel plant fill the tanks; the crew rocket unlocks with a powered habitat', () => {
     const w = setup();
     const a = mayor('a');

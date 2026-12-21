@@ -10,7 +10,7 @@
 import type { Kit, Op } from './rovervm.ts';
 import { MARS_W, marsPlotKey, offMap, wrapX } from './marsground.ts';
 import { CHUNK } from './constants.ts';
-import { roverKit } from './marsrover.ts';
+import { CLEAN_OPS, roverKit } from './marsrover.ts';
 import { defOf, type Manifest, type MachineKind, type ModuleId, type MoonBaseInfo, type MyMoonBase } from './lunar.ts';
 import { MARS_BASE } from './baseworld.ts';
 
@@ -95,10 +95,10 @@ export const keyY = (k: number): number => Math.floor(k / MARS_W);
 /** A robot's arm, every robot's: what it adds to the rover's kit, in place of the drill, camera and air sampler. */
 export const ARM_OPS: readonly Op[] = ['GRAB', 'DROP', 'CABLE'];
 export const SENSOR_OPS: readonly Op[] = ['DRL', 'PIC', 'AIR'];
-/** What every machine can run once its city's first cargo is down: break a rock, fill sand. */
-export const CLEAN_OPS: readonly Op[] = ['SMASH', 'FILL'];
-/** What a base machine of `kind` can run: the rover's kit from the yard levels solved (roverKit), a robot's with its arm
- *  for the rover's sensors, and the clean-up once the city's first cargo is down (`clean`). */
+export { CLEAN_OPS };
+/** What a base machine of `kind` can run: the rover's kit from the yard levels solved (roverKit: the clean-up too, once
+ *  its level is solved), a robot's with its arm for the rover's sensors, and the clean-up once the city's first cargo is
+ *  down (`clean`). */
 export function machineKit(kind: MachineKind, solved: Iterable<number>, clean: boolean): Kit {
   const k = roverKit(solved);
   const ops = new Set(k.ops);

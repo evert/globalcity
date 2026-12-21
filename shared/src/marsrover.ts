@@ -52,11 +52,17 @@ export function marsGoalName(g: Pick<MarsGoal, 'kind' | 'name'> | undefined, kin
 /** How long light takes between the Earth and Mars at `ms` (ms), one way: 3 to 22 minutes. A command takes as long. */
 export const lightMs = (ms: number): number => Math.round((planetKm('mars', ms) / 299_792.458) * 1000);
 
-/** What a city's rover can run: its base, and what its mayor's yard has unlocked (but the base's arm and clean-up,
- *  which its machines have: marsbase.ts machineKit). */
+/** The clean-up: break a rock, fill sand (everyone's ground). Every machine of a city has it once the city's first cargo
+ *  is down (marsbase.ts machineKit), or once its mayor has solved the yard's level that teaches it (B3; Dec 21). */
+export const CLEAN_OPS: readonly Op[] = ['SMASH', 'FILL'];
+/** What a city's rover can run: its base, and what its mayor's yard has unlocked (but the base's arm, which its robots
+ *  have: marsbase.ts machineKit). The clean-up once the base level teaching it is solved, before any base. */
 export function roverKit(solved: Iterable<number>): Kit {
-  const k = firmware(solved);
-  return { ops: new Set([...ROVER_BASE, ...k.ops].filter((o) => !ACTS.includes(o))), regs: k.regs };
+  const ids = new Set(solved);
+  const k = firmware(ids);
+  const ops = new Set([...ROVER_BASE, ...k.ops].filter((o) => !ACTS.includes(o)));
+  for (const l of LEVELS) if (l.base && ids.has(l.id)) for (const o of l.adds) if (CLEAN_OPS.includes(o)) ops.add(o);
+  return { ops, regs: k.regs };
 }
 /** The yard level that unlocks each instruction the base hasn't (the first that adds it). */
 export const unlockedBy = (op: Op): number => LEVELS.find((l) => l.adds.includes(op))?.id ?? 0;

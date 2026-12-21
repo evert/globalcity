@@ -7,8 +7,8 @@
 // the base's cargo), cable and supplies go to the stock. Each machine runs its own program on the rover's machine
 // (rovervm.ts), sent with the light delay: robots pick crates up and set the modules up (GRAB, DROP, by the same rules as
 // a click) and lay cable (CABLE); a robot that grabs an empty cargo lander scraps it into a storage tank, freeing its
-// pad; once the first cargo is down every machine can break rocks and fill sand anywhere (SMASH, FILL: everyone's
-// ground). With no crew the base runs on (no standby on Mars): the ice mine digs, the fuel plant fills the tanks with
+// pad; once the first cargo is down (or the yard's B3 solved: the survey rover too, before any base) every machine can
+// break rocks and fill sand anywhere (SMASH, FILL: everyone's ground). With no crew the base runs on (no standby on Mars): the ice mine digs, the fuel plant fills the tanks with
 // methane and oxygen. Once they hold the fuel to fly a crew home and a powered habitat has room, the crew rocket
 // (`marscrew`) unlocks. With crew there the mayor builds by click as on the Moon, and commands go with no delay; down to
 // MARS_BASE.evac days of a supply, the crew flies home a lander at a time, as far as the fuel goes. Kept in
@@ -1158,22 +1158,28 @@ export class MarsBases extends BaseCore<MarsRec> {
       this.fitHoused(b, t);
       return this.acted(b);
     }
-    if (op === 'SMASH' || op === 'FILL') {
-      // (anywhere it can reach, in its base or out of it: the ground is everyone's, Dec 20)
-      if (!b.clean) return 'act';
-      const want = op === 'SMASH' ? AHEAD.rock : AHEAD.sand;
-      const h = this.heights;
-      const ground = h ? groundAt(h, ax, ay) : AHEAD.clear;
-      if (offMap(ay) || w?.buildings.at(ax, ay) || this.machineAt(ax, ay, r.id) || ground !== want) return op === 'SMASH' ? 'noRock' : 'noSand';
-      if (this.clearedBy.size >= CLEARED_ALL_MAX || this.clearedOf(b.ownerId ?? '') >= CLEARED_MAX) return 'clearedMax';
-      const k = tileKey(ax, ay);
-      this.clearedBy.set(k, b.ownerId ?? '');
-      this.cleared.add(k);
-      this.dirty = true;
-      this.marsHooks.bases();
-      return null;
-    }
+    // (the clean-up: its kit says if it has it, the first cargo down or its level solved)
+    if (op === 'SMASH' || op === 'FILL') return this.clearAhead(b.ownerId ?? '', op, m, r.id);
     return 'act';
+  }
+  /** Machine m of mayor `id` breaks the rock or fills the sand ahead of it (SMASH, FILL): a base's machine, or their
+   *  survey rover before there is a base (marsrovers.ts; Dec 21). Anywhere it can reach, in a base or out of it: the
+   *  ground is everyone's (Dec 20). Why it couldn't, or null. */
+  clearAhead(id: string, op: 'SMASH' | 'FILL', m: Machine, self?: string): Why | null {
+    const { x, y, dir } = m.pose;
+    const ax = wrapX(x + DX[dir]),
+      ay = y + DY[dir];
+    const want = op === 'SMASH' ? AHEAD.rock : AHEAD.sand;
+    const h = this.heights;
+    const ground = h ? groundAt(h, ax, ay) : AHEAD.clear;
+    if (offMap(ay) || this.surface?.world.buildings.at(ax, ay) || this.machineAt(ax, ay, self) || ground !== want) return op === 'SMASH' ? 'noRock' : 'noSand';
+    if (this.clearedBy.size >= CLEARED_ALL_MAX || this.clearedOf(id) >= CLEARED_MAX) return 'clearedMax';
+    const k = tileKey(ax, ay);
+    this.clearedBy.set(k, id);
+    this.cleared.add(k);
+    this.dirty = true;
+    this.marsHooks.bases();
+    return null;
   }
   /** What a robot's arm did changed the base: everyone's map, its owner's panel. */
   private acted(b: MarsRec): null {

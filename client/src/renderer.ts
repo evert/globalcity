@@ -1906,6 +1906,7 @@ export class Renderer extends Emitter<RendererEvents> {
     if (this.trackedFar && this.track!.look === 'lander') this.drawTracked(g, true);
     // Mars' rovers, their tracks, wrecks and heat shields, and my rover's goals: on the ground, as its rocks
     if (this.state.here.world === 'mars' && this.state.marsSites.length) drawMarsSites(g, this.roverView(), this.isTileMode(), this.state.marsSites);
+    if (this.state.here.world === 'mars') this.syncMarsCleared();
     if (this.state.here.world === 'mars' && (this.state.marsBases.length || this.marsGhosts?.land)) this.drawMarsBases(g);
     if (this.state.here.world === 'mars') this.drawMarsRovers(g);
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
@@ -2879,16 +2880,20 @@ export class Renderer extends Emitter<RendererEvents> {
   /** the bases as last drawn: their cleared tiles given to the rocks once they change */
   private marsBasesSeen: readonly MarsBaseInfo[] | null = null;
   private marsBaseTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The tiles cleared on Mars given to the rocks, as the bases' message changes: by a base's machines, or by a survey
+   *  rover before there is any base (Dec 21). */
+  private syncMarsCleared(): void {
+    const bases = this.state.marsBases;
+    if (bases === this.marsBasesSeen) return;
+    this.marsBasesSeen = bases;
+    const c = this.state.marsCleared,
+      cleared = new Set<number>();
+    for (let i = 0; i < c.length; i += 2) cleared.add(c[i + 1] * MARS_W + c[i]);
+    this.marsRocks.setCleared(cleared);
+  }
   /** The Mars bases (marsbaseart.ts): under the machines; again while a lander comes down. */
   private drawMarsBases(g: CanvasRenderingContext2D): void {
     const bases = this.state.marsBases;
-    if (bases !== this.marsBasesSeen) {
-      this.marsBasesSeen = bases;
-      const c = this.state.marsCleared,
-        cleared = new Set<number>();
-      for (let i = 0; i < c.length; i += 2) cleared.add(c[i + 1] * MARS_W + c[i]);
-      this.marsRocks.setCleared(cleared);
-    }
     if (this.isTileMode()) drawMarsPlots(g, this.roverView(), bases, this.state.me?.id ?? null, this.dpr, this.overlayInset);
     const ms = drawMarsBases(
       g,
