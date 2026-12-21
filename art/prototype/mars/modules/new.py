@@ -1,5 +1,5 @@
 """New modules for the Mars base, drawn as the Moon's are (moonbase.py: the space helpers, the oblique view, on
-see-through ground), with Mars dust over them (_mars.dust):
+see-through ground), with Mars dust over them (_mars.dust: in the feet, on the roofs and lids):
 
   mars_battery    3x2  battery bank: two rows of white battery cabinets with door seams, a yellow band, status
                        lights and roof fans; an inverter with its warning stripe at the east end; a cable run west
@@ -19,7 +19,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _mars import *  # noqa: F401,F403,E402
-from _mars import mb  # noqa: E402
+from _mars import mb, tops  # noqa: E402
 import _civ  # noqa: E402
 
 WIN, WARM_, BEAC = mb.WIN, mb.WARM_, mb.BEAC
@@ -55,7 +55,6 @@ def battery():
     lamp = south_px(X, Y, W, D, h, 1, 2, 3); px(im, *lamp, RED)
     line(im, [(36, 23), (37, 23)], DARK)                   # bus bar to the front row
     mb.person(im, 2, 28)
-    im = dust(im, 'bat', cover=0.6)
     odd = {p: LED for i, p in enumerate(leds) if i % 2}
     even = {p: LED for i, p in enumerate(leds) if i % 2 == 0}
     return im, [{**odd, **even, lamp: BEAC}, {**even}]
@@ -75,10 +74,33 @@ def ball(im, gx, gy, r, L, shades=(WHITE, LIGHT, MID, DARK)):
     return cx, cy
 
 
+def vessel(im, gx, gy, r, h, band=None, cap=LIGHT):
+    """An upright process vessel standing at ground (gx, gy): white, its layers band[0]..band[1] orange all the way
+    round (so the band shows as a stripe across the leaning body), a lid of colour `cap`."""
+    b0, b1 = band or (h + 1, h + 1)
+    cylinder(im, gx, gy, r, b0 - 1, top=None, rim=WHITE, shadow=h // 2 + 2)
+    if band:
+        cylinder(im, gx, gy, r, b1 - b0, top=None, lift=b0, body=(ORANGE, ORANGE, ORANGE, SAND), shadow=0)
+    if b1 < h:
+        cylinder(im, gx, gy, r, h - b1 - 1, top=cap, rim=WHITE, lift=b1 + 1, shadow=0)
+
+
+def rack(im, pts, h):
+    """A pipe on a rack: two pipes side by side raised h px over the ground line pts (light over mid), a leg every
+    fourth px, their shadow on the ground to the east."""
+    (a, b), (c, d) = pts
+    n = max(abs(c - a), abs(d - b))
+    for k in range(n + 1):
+        x, y = a + (c - a) * k // n, b + (d - b) * k // n
+        mb.deep(im, x + 2, y + 1)
+        if k % 4 == 0: line(im, [(x, y), (x + h - 1, y - h + 1)], DARK)
+        px(im, x + h, y - h, LIGHT); px(im, x + h, y - h + 1, MID)
+
+
 def fuelplant(flame=0):
     """The methane and oxygen plant, 3x3: ice water piped in from the west, split and joined with carbon dioxide from
-    the air in the white process hall (a ribbed compressor on its roof, windows and a door south), the reactor column
-    beside it, the gases piped to a big orange methane sphere and a white oxygen one, and a flare stack in the
+    the air in the white process hall (a ribbed compressor on its roof, windows and a door south), the reactor and
+    separator vessels beside it on pipe racks, the gases piped to a big orange methane sphere and a white oxygen one, and a flare stack in the
     north-west corner burning off what's left."""
     im = canvas(3, 3)
     # the flare stack: a thin mast leaning up-right on a little foot, its flame at the top
@@ -91,40 +113,38 @@ def fuelplant(flame=0):
     fl = [(0, -1, YELLOW), (1, -2, ORANGE), (0, -2, YELLOW), (1, -3, RED)] if flame == 0 else \
          [(0, -1, YELLOW), (0, -2, ORANGE), (1, -2, YELLOW), (2, -3, ORANGE)]
     for (dx, dy, c) in fl: px(im, tip[0] + dx, tip[1] + dy, c)
-    # ice water in from the west: a pipe on sleepers, a blue collar
-    for x in range(0, 11):
-        px(im, x, 41, LIGHT); px(im, x, 42, MID)
-        if x % 4 == 1: mb.deep(im, x, 43)
-    px(im, 3, 41, WATER); px(im, 3, 42, BLUE)
+    # ice water in from the west: a pipe on sleepers into the hall's west wall, a blue collar
+    for x in range(0, 7):
+        px(im, x, 33, LIGHT); px(im, x, 34, MID)
+        if x % 4 == 1: mb.deep(im, x, 35)
+    px(im, 2, 33, WATER); px(im, 2, 34, BLUE)
     # the process hall
-    X, Y, W, D, H = 15, 24, 16, 10, 7
+    X, Y, W, D, H = 12, 22, 13, 9, 6
     block(im, X, Y, W, D, H, roof=LIGHT, west=WHITE, south=MID, skew=1, sh=(3, 3))
     for u in range(W): px(im, *south_px(X, Y, W, D, H, 1, u, 1), ORANGE)
-    wins = [south_px(X, Y, W, D, H, 1, u, 3) for u in (8, 10, 12)]
+    wins = [south_px(X, Y, W, D, H, 1, u, 3) for u in (7, 9, 11)]
     for p in wins: px(im, *p, BLACK)
-    door = south_px(X, Y, W, D, H, 1, 3, 3)
+    door = south_px(X, Y, W, D, H, 1, 3, 2)
     rect(im, door[0] - 1, door[1], door[0], door[1] + 3, DARK)
-    for v in range(2, 6): px(im, *west_px(X, Y, W, D, H, 1, 4, v), MID)   # (a seam down the west wall)
     # on the roof: the compressor, a grey box ribbed with fins, and an intake for the Martian air
-    cx0, cy0 = X + 3, Y + 2
-    block(im, cx0, cy0, 8, 4, 3, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(1, 1), edge=False)
-    for u in range(0, 8, 2): line(im, [(cx0 + u, cy0), (cx0 + u, cy0 + 3)], DARK)
-    cylinder(im, X + 13, Y + 5, 1, 3, top=BLACK, rim=LIGHT, shadow=1)
-    # the reactor column north-east of the hall: white, an orange band, a dark top
-    RX, RY, R = 35, 27, 4
-    cylinder(im, RX, RY, R, 4, top=None, rim=WHITE, shadow=4)
-    cylinder(im, RX, RY, R, 1, top=None, lift=4, body=(ORANGE, ORANGE, SAND, DARK), shadow=0)
-    cylinder(im, RX, RY, R, 3, top=LIGHT, rim=WHITE, lift=6, shadow=0)
-    line(im, [(X + W, Y + 4), (RX - 2, Y + 4)], LIGHT)                   # hall to the column
-    # the spheres south-east: methane (orange foam, as the cargo rocket's tanks) and oxygen (white, blue collar)
-    line(im, [(30, 36), (30, 40)], LIGHT); line(im, [(31, 36), (31, 40)], MID)
-    line(im, [(22, 36), (22, 42)], LIGHT); px(im, 22, 40, BLUE)
-    line(im, [(31, 38), (35, 38)], LIGHT); px(im, 34, 38, ORANGE)
-    ball(im, 20, 46, 3, 2)                                               # oxygen
-    ball(im, 31, 46, 6, 2, shades=(ORANGE, ORANGE, SAND, DARK))        # methane
-    top = mb.beacon_mast(im, 44, 46, 9, top=RED)
-    mb.person(im, 9, 44)
-    im = dust(im, 'fuel', cover=0.58)
+    cx0, cy0 = X + 2, Y + 2
+    block(im, cx0, cy0, 7, 4, 3, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(1, 1), edge=False)
+    for u in range(0, 7, 2): line(im, [(cx0 + u, cy0), (cx0 + u, cy0 + 3)], DARK)
+    cylinder(im, X + 11, Y + 4, 1, 3, top=BLACK, rim=LIGHT, shadow=1)
+    # the process kit east of the hall: the reactor (a wide white vessel, an orange band round its middle, a relief
+    # valve on its lid) on a pipe rack from the hall, and the separator (a smaller vessel, a dark lid) in front of it
+    rack(im, [(25, 28), (28, 27)], 3)
+    vessel(im, 31, 24, 4, 9, band=(4, 5), cap=LIGHT)
+    line(im, [(41, 14), (42, 13)], DARK); px(im, 43, 12, RED)
+    rack(im, [(33, 29), (37, 29)], 2)
+    vessel(im, 38, 30, 3, 5, cap=MID)
+    # the spheres: methane (orange foam, as the cargo rocket's tanks) south-east, oxygen (white, blue collar) south
+    line(im, [(20, 37), (20, 41)], LIGHT); line(im, [(21, 37), (21, 41)], MID); px(im, 20, 39, BLUE)
+    line(im, [(29, 30), (29, 36)], LIGHT); line(im, [(30, 30), (30, 36)], MID); px(im, 29, 33, ORANGE)
+    ball(im, 18, 46, 3, 2)                                               # oxygen
+    ball(im, 30, 46, 6, 2, shades=(ORANGE, ORANGE, SAND, DARK))         # methane
+    mb.person(im, 8, 40)
+    top = tip
     lit = {p: WIN for p in wins}
     lit[(door[0], door[1] + 1)] = WARM_
     fl_lit = {(tip[0] + dx, tip[1] + dy): FLAME[0] if c == YELLOW else FLAME[1] for (dx, dy, c) in fl}
@@ -134,7 +154,7 @@ def fuelplant(flame=0):
 def fuelplant_night():
     im, lit, fl0, top = fuelplant(0)
     _, _, fl1, _ = fuelplant(1)
-    return im, [{**lit, **fl0, top: BEAC}, {**lit, **fl1}]
+    return im, [{**lit, **fl0}, {**lit, **fl1}]
 
 
 def crate():
@@ -152,11 +172,13 @@ def crate():
         for v in (2, 3): px(im, *west_px(X, Y, W, D, H, 1, u, v), DARK)
     lamp = (X + W - 1, Y)                                  # a tag light on the lid's far corner
     px(im, *lamp, GRASS)
-    return dust(im, 'crate', foot=1, cover=0.75), [{lamp: LED}]
+    return im, [{lamp: LED}]
 
 
 if __name__ == '__main__':
-    for slug, w, h, fn in (('battery', 3, 2, battery), ('fuelplant', 3, 3, fuelplant_night), ('crate', 1, 1, crate)):
-        im, night = fn()
-        out = save_mars(im, slug, w, h, night)
+    for slug, w, h, fn, foot in (('battery', 3, 2, battery, 2), ('fuelplant', 3, 3, fuelplant_night, 2),
+                                 ('crate', 1, 1, crate, 1)):
+        with tops(globals()) as found:
+            im, night = fn()
+        out = save_mars(dust(im, slug, foot=foot, tops=found), slug, w, h, night)
         print('mars_' + slug, out.size, len(night), 'night frames')

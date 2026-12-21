@@ -5,6 +5,7 @@ mars_<slug>.png next to the Moon's moon_<slug>.png (same size, frames and anchor
 Everything stays on the 14 Micropolis colours. Mars' warmth comes from the two earth colours: DIRT (the pale
 salmon-ochre of fine dust in the sun) and SAND (the khaki-brown of dust in shade).
 """
+import math
 import os
 import sys
 sys.dont_write_bytecode = True
@@ -62,25 +63,67 @@ def remap_where(im, mask, mapping):
             if mask(x, y) and p[x, y] in mapping: p[x, y] = mapping[p[x, y]]
 
 
-def noise(x, y, seed, scale=6):
-    """Smooth value noise in 0..1 (bilinear between fixed random corners `scale` px apart): where dust has settled."""
-    gx, gy = x / scale, y / scale
-    x0, y0 = int(gx), int(gy)
-    fx, fy = gx - x0, gy - y0
-    v = lambda a, b: rnd(a, b, seed) % 1000 / 999
-    top = v(x0, y0) * (1 - fx) + v(x0 + 1, y0) * fx
-    bot = v(x0, y0 + 1) * (1 - fx) + v(x0 + 1, y0 + 1) * fx
-    return top * (1 - fy) + bot * fy
+class Tops(set):
+    """Up-facing px; those in edge_only (round lids: a lattice on a small disc reads as spots) get only the drift
+    along their south edge."""
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.edge_only = set()
 
 
-def dust(im, seed, foot=2, cover=0.55, keep=()):
+@contextmanager
+def tops(*spaces):
+    """While inside, record the up-facing surfaces the drawing helpers lay down (the roof of a block, the lid of a
+    cylinder, the crest of a vault that isn't glass; not a dome: dust slides off an inflated skin): the yielded set gets their px, for dust()
+    to coat. Patches the helpers in moonbase's and _moon's namespaces and in each dict of `spaces` (a script's
+    globals(), for what it calls by name)."""
+    import _moon
+    found = Tops()
+    orig = {'block': _moon.block, 'cylinder': _moon.cylinder, 'vault': _moon.vault}
+
+    def block(im, x, y, w, d, h, *a, **k):
+        found.update((x + i, y + j) for i in range(w) for j in range(d))
+        return orig['block'](im, x, y, w, d, h, *a, **k)
+
+    def cylinder(im, cx, cy, r, h, *a, **k):
+        ox, oy = orig['cylinder'](im, cx, cy, r, h, *a, **k)
+        ry = k.get('ry') or r
+        lid = {(x, y) for y in range(oy - ry, oy + ry + 1) for x in range(ox - r, ox + r + 1)
+               if ((x - ox) / (r + .5)) ** 2 + ((y - oy) / (ry + .5)) ** 2 <= 1}
+        found.update(lid); found.edge_only.update(lid)
+        return ox, oy
+
+    def vault(im, x0, x1, yc, R, glass=None, *a, **k):
+        if glass is None:
+            for i in range(6 * R + 1):
+                th = math.pi * i / (6 * R)
+                if 1.0 < th < 2.2:
+                    found.update((round(x + R * math.sin(th)), round(yc - R * math.cos(th) - R * math.sin(th)))
+                                 for x in range(x0, x1 + 1))
+        return orig['vault'](im, x0, x1, yc, R, glass, *a, **k)
+    new = {'block': block, 'cylinder': cylinder, 'vault': vault}
+    patched = []
+    for ns in (mb.__dict__, _moon.__dict__, *spaces):
+        for n, f in orig.items():
+            if ns.get(n) is f:
+                ns[n] = new[n]; patched.append((ns, n, f))
+    try:
+        yield found
+    finally:
+        for ns, n, f in patched: ns[n] = f
+
+
+def dust(im, seed, foot=2, tops=(), keep=()):
     """Mars dust over everything a module drew (in place, on the key-coloured RGB drawing). It banks against the
-    foot of each wall and part (the lowest px of each column of it: solid, then every other px), and lies in drifts
-    on the roofs and faces where the noise is over `cover`, dithered every other px (every fourth on a drift's edge): DIRT on lit grey, SAND on the
-    mid grey; on white only every fourth px. Black, the colours of lights and paint, and `keep` (a set of (x, y))
-    stay as they are."""
+    foot of each wall and part (the lowest px of each column of it: solid, then every other px, then every fourth),
+    and settles on the up-facing surfaces `tops` (from tops()): an even coat on grey, every fourth px in a regular
+    lattice (not on white, nor on a round lid: there it would read as spots), and every other px along a surface's south edge,
+    where it drifts against the drop. DIRT on white and light grey, SAND
+    on mid grey. Black, the colours of lights and paint, and `keep` (a set of (x, y)) stay as they are."""
     p = im.load()
     W, H = im.size
+    edge_only = getattr(tops, 'edge_only', set())
+    tops = set(tops)
     out = {}
     for x in range(W):
         up = None
@@ -91,15 +134,11 @@ def dust(im, seed, foot=2, cover=0.55, keep=()):
             up = 0 if up is None else up + 1
             c = p[x, y]
             if (x, y) in keep or c not in (WHITE, LIGHT, MID): continue
-            odd = (x + y) % 2
-            if up < foot and (up == 0 or odd):
+            odd, fourth = (x + y) % 2, (x + 2 * y) % 4 == 0
+            if up < foot and (up == 0 or odd) or up == foot and fourth:
                 out[(x, y)] = DIRT if c in (WHITE, LIGHT) else SAND
-            else:
-                n = noise(x, y, seed)
-                # the drift's core every other px, its thin edge every fourth
-                core, edge = n > cover + 0.1 and odd, n > cover and odd and x % 2
-                if c == WHITE and edge or c != WHITE and (core or edge):
-                    out[(x, y)] = DIRT if c in (WHITE, LIGHT) else SAND
+            elif (x, y) in tops and (fourth and c != WHITE and (x, y) not in edge_only or odd and (x, y + 1) not in tops):
+                out[(x, y)] = DIRT if c in (WHITE, LIGHT) else SAND
     for q, c in out.items(): p[q] = c
     return im
 

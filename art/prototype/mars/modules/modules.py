@@ -27,7 +27,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _mars import *  # noqa: F401,F403,E402
-from _mars import mb, recoloured, HERE  # noqa: E402
+from _mars import mb, recoloured, tops, HERE  # noqa: E402
 import _civ  # noqa: E402
 
 sys.path.insert(0, os.path.join(ROOT, 'art', 'prototype', 'mars', 'rockets'))
@@ -36,10 +36,18 @@ import landers as craft  # noqa: E402
 WIN, WARM_, BEAC = mb.WIN, mb.WARM_, mb.BEAC
 
 
-def moon(fn, seed, **kw):
-    """A Moon module drawn again, Mars dust over it."""
-    im, night = fn()
-    return dust(im, seed, **kw), night
+def moon(fn, seed, extra_tops=(), **kw):
+    """A Moon module drawn again, Mars dust over it: in the feet of its walls and parts, on its roofs, lids, domes and
+    vaults (and on the px of extra_tops)."""
+    with tops() as found:
+        im, night = fn()
+    found.update(extra_tops); found.edge_only.update(extra_tops)
+    return dust(im, seed, tops=found, **kw), night
+
+
+def disc(cx, cy, r):
+    return {(x, y) for y in range(cy - r, cy + r + 1) for x in range(cx - r, cx + r + 1)
+            if (x - cx) ** 2 + (y - cy) ** 2 <= r * r}
 
 
 def habitat():
@@ -52,12 +60,27 @@ def habitat():
         return real(im, cx, cy, r, dh, body=body or (WHITE, LIGHT, MID, DARK), band=band, **kw)
     mb.rotunda = rusty
     try:
-        im, night = mb.habitat()
+        with tops() as found:
+            im, night = mb.habitat()
     finally:
         mb.rotunda = real
-    # the bags' seams: a dashed dark line every third row, staggered, on the drum
-    remap_where(im, lambda x, y: y % 3 == 0 and (x // 3 + y // 3) % 2 == 0, {DIRT: SAND, SAND: DARK})
-    return dust(im, 'hab'), night
+    bags(im)
+    return dust(im, 'hab', tops=found), night
+
+
+def bags(im, length=3):
+    """Sandbags on the habitat's drum (its DIRT and SAND, before the dust: nothing else in the habitat is), laid like
+    bricks: rows of bags 2 px high, each `length` px long, every other row half a bag along. A bag's top row keeps
+    its colour (lit), its lower row and its end go a shade down (the gaps between bags)."""
+    p = im.load()
+    down = {DIRT: SAND, SAND: DARK}
+    for y in range(im.height):
+        for x in range(im.width):
+            c = p[x, y]
+            if c not in down: continue
+            u = (x + (y // 2) % 2 * 2) % length
+            if u == length - 1: p[x, y] = down[c]
+            elif y % 2 and c == DIRT: p[x, y] = SAND
 
 
 def icemine():
@@ -72,12 +95,13 @@ def icemine():
         return g
     for n, f in real.items(): setattr(mb, n, under_rust(f))
     try:
-        im, night = mb.icemine()
+        with tops() as found:
+            im, night = mb.icemine()
     finally:
         for n, f in real.items(): setattr(mb, n, f)
     ramp = {(34 + k, 30 - k // 3) for k in range(16)}
     remap_where(im, lambda x, y: (x, y) in ramp, {LIGHT: DIRT, MID: SAND})
-    return dust(im, 'ice'), night
+    return dust(im, 'ice', tops=found), night
 
 
 # ------------------------------------------------------------------------------------------------ landers
@@ -99,7 +123,7 @@ def parked(frame, anchor, seed, lights):
     for (x, y) in shadow:
         if 0 <= x < im.width and 0 <= y < im.height and im.getpixel((x, y)) == KEY: im.putpixel((x, y), KEY_SHADE)
     for p, c in pix.items(): px(im, *p, c)
-    dust(im, seed, foot=2, cover=0.8)
+    dust(im, seed, foot=2)
     steady = {(x + dx, y + dy): c for (x, y, c, blink) in lights if not blink}
     blink = {(x + dx, y + dy): c for (x, y, c, blink) in lights if blink}
     return im, [{**steady, **blink}, dict(steady)]
@@ -120,7 +144,8 @@ def lander_crew():
 def pad():
     """A landing pad for the Mars landers, 5x5: the Moon pad (moonbase.py pad()) made bigger. Its disc is centred
     under where a parked lander's bulk stands (at tile (1, 1) of the pad, its feet at (40, 60)), a little south of
-    the pad's middle, so the berm round its north-east fills the top. The berm is rust."""
+    the pad's middle, so an apron fills the top: a sintered strip for unloading, joined to the disc by a taxi lane.
+    The blast berm round the east is rust."""
     im = canvas(5, 5)
     CX, CY, R = 40, 49, 28
     for y in range(CY - R, CY + R + 1):
@@ -140,8 +165,26 @@ def pad():
         t = math.radians(a)
         p = (CX + round((R - 1) * math.cos(t)), CY + round((R - 1) * math.sin(t)))
         px(im, *p, RED if a in (0, 180) else YELLOW); lights.append(p)
-    # the blast berm round the north-east: heaped rust regolith, lit on top, shadowed east
-    for a in range(-120, 16, 1):
+    # the apron to the north: a sintered strip for unloading, a taxi lane down to the disc, yellow edge marks, two
+    # parking marks (a white T each), a light at each end
+    AX0, AY0, AX1, AY1 = 6, 4, 42, 14
+    for y in range(AY0, AY1 + 1):
+        for x in range(AX0, AX1 + 1):
+            edge = y in (AY0, AY1) or x in (AX0, AX1)
+            px(im, x, y, MID if edge else DARK)
+    for y in range(AY1, CY - R + 2):
+        for x in range(34, 41):
+            px(im, x, y, MID if x in (34, 40) else DARK)
+    for x in range(AX0 + 2, AX1 - 1, 3):
+        px(im, x, AY0 + 1, YELLOW)
+        if not 33 <= x <= 41: px(im, x, AY1 - 1, YELLOW)
+    for y in range(AY1 + 1, CY - R, 3): px(im, 37, y, YELLOW)
+    for tx in (14, 26):
+        line(im, [(tx - 2, AY0 + 4), (tx + 2, AY0 + 4)], WHITE); line(im, [(tx, AY0 + 5), (tx, AY0 + 8)], WHITE)
+    lights += [(AX0 + 1, AY1 - 1), (AX1 - 1, AY1 - 1)]
+    for p in lights[-2:]: px(im, *p, YELLOW)
+    # the blast berm round the east: heaped rust regolith, lit on top, shadowed east
+    for a in range(-70, 24, 1):
         t = math.radians(a)
         for rr in (R + 3, R + 4, R + 5, R + 6):
             x, y = CX + round(rr * math.cos(t)), CY + round(rr * math.sin(t))
@@ -151,7 +194,7 @@ def pad():
     # a fuel cart at the south-west edge, a hose to the pad
     block(im, 6, 72, 6, 4, 3, roof=WHITE, west=LIGHT, south=MID, skew=1, sh=(1, 1), edge=False)
     line(im, [(14, 73), (17, 71)], DARK)
-    dust(im, 'mpad', cover=0.6)
+    dust(im, 'mpad')
     return im, [{p: (BEAC if im.getpixel(p) == RED else WARM_) for p in lights}]
 
 
@@ -178,14 +221,14 @@ SPECS = [
     ('lab', 3, 3, lambda: moon(mb.lab, 'lab')),
     ('hydroponics', 4, 2, lambda: moon(mb.hydroponics, 'hyd')),
     ('icemine', 5, 5, icemine),
-    ('tank', 2, 2, lambda: moon(mb.tank, 'tank', cover=0.62)),
+    ('tank', 2, 2, lambda: moon(mb.tank, 'tank', extra_tops=disc(20, 10, 5))),   # (its head: tank()'s CX + TOP, CY - TOP)
     ('dish', 3, 3, lambda: moon(mb.dish, 'dish')),
     ('garage', 3, 2, lambda: moon(mb.garage, 'gar')),
-    ('solar', 2, 2, lambda: moon(mb.solar, 'sol', foot=1, cover=0.7)),
+    ('solar', 2, 2, lambda: moon(mb.solar, 'sol', foot=1)),
     ('lander', 3, 3, lander),
     ('lander_crew', 3, 3, lander_crew),
     ('pad', 5, 5, pad),
-] + [(slug, 1, 1, (lambda fn, s: lambda: moon(fn, s, foot=1, cover=0.7))(fn, slug)) for slug, _, _, _, _, fn in mb.CANISTER_SPECS]
+] + [(slug, 1, 1, (lambda fn, s: lambda: moon(fn, s, foot=1))(fn, slug)) for slug, _, _, _, _, fn in mb.CANISTER_SPECS]
 
 
 if __name__ == '__main__':
