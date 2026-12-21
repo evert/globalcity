@@ -118,7 +118,7 @@ import { drawYardRover } from './yardrover.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
 import { craftAt, lookOf } from './crafts.ts';
 import { Hits, type Hit } from './hits.ts';
-import { CLIMB_TILES, drawRocket, drawRocketFar, drawTail, TAIL_PX, rocketRedrawIn } from './rockets.ts';
+import { CLIMB_TILES, drawRocket, drawRocketFar, drawTail, padRocketAt, ROCKET, TAIL_PX, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
 import { AuroraLayer } from './aurora.ts';
 import { onLowGraphics } from './lowgfx.ts';
@@ -890,13 +890,21 @@ export class Renderer extends Emitter<RendererEvents> {
       y = Math.round(((p.y - this.cam.y) * this.tilePx() + this.cssH / 2) * this.dpr);
     const s = this.dpr * this.handedScale(t);
     if (t.look === 'rocket') {
-      const img = this.customs.ready(ROCKET_IMAGE);
+      // (its own rocket's sprite once it's in)
+      let r = t.pad ? padRocketAt(t.pad, this.wall) : ROCKET,
+        img = this.customs.ready(r.image);
+      if (!img) {
+        r = ROCKET;
+        img = this.customs.ready(ROCKET_IMAGE);
+      }
       if (img && t.pad) {
         const night = this.nightAtChunk(Math.floor(t.pad.x / CHUNK), Math.floor(t.pad.y / CHUNK)) >= LIGHTS_ON;
         if (!this.isTileMode()) this.drawFarTrail(g, t.pad, x, y, night);
         drawTail(g, x, y, Math.PI / 4, s, t.pad.since(this.wall), night);
       }
-      if (img) drawRocketFar(g, img, x, y, s, this.wall);
+      // (under the night's shade at its pad, as the map has it now: dimmed zoomed in)
+      const shade = t.pad ? this.shadeAtTile(t.pad.x, t.pad.y) * (this.isTileMode() ? NIGHT_CITY_DIM : 1) : 0;
+      if (img) drawRocketFar(g, img, x, y, s, this.wall, shade, r, !t.pad || t.pad.since(this.wall) >= 0);
     } else if (t.look === 'lander') {
       // (on the map the night's shade falls on it, in the space view it doesn't: from the one to the other on the way)
       const img = this.customs.ready('moon_lander'),
@@ -1828,8 +1836,8 @@ export class Renderer extends Emitter<RendererEvents> {
         }
         if (img && b.kind === 'spaceport') {
           // its rocket, standing on the pad (the launch is drawn after the night shade: it shines)
-          const rocket = this.customs.ready(ROCKET_IMAGE);
-          if (rocket) drawRocket(g, rocket, b, x0, y0, (x1 - x0) / img.naturalWidth, this.wall, false);
+          if (this.customs.ready(ROCKET_IMAGE))
+            drawRocket(g, this.rocketImage, b, x0, y0, (x1 - x0) / img.naturalWidth, this.wall, false, false, this.followsPad(b) ? 1 : 0);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
         // (a pad's lander coming down now is drawn over it, not its ghost)
@@ -1977,10 +1985,10 @@ export class Renderer extends Emitter<RendererEvents> {
           const x0 = this.dx(b.x),
             x1 = this.dx(b.x + b.w);
           const night = this.nightAtChunk(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK)) >= LIGHTS_ON;
-          const pad = this.trackedFar ? this.track!.pad : undefined,
-            own = !!pad && b.x + (b.w >> 1) === pad.x && b.y + (b.h >> 1) === pad.y,
-            apart = own ? (TAIL_PX * this.handedScale(this.track!)) / this.cam.zoom : 0;
-          drawRocket(g, rocket, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, this.wall, true, night, apart);
+          const apart = this.followsPad(b) ? (TAIL_PX * this.handedScale(this.track!)) / this.cam.zoom : 0;
+          // (the night's shade on the climbing rocket as on its spaceport: its flame shines)
+          const shade = this.shadeAtTile(b.x + (b.w >> 1), b.y + (b.h >> 1)) * NIGHT_CITY_DIM;
+          drawRocket(g, this.rocketImage, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, this.wall, true, night, apart, shade);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
       // a rocket lifting off: every frame the screen allows (MOVING_FRAME_MS apart), not a timer and then a frame
@@ -2534,6 +2542,19 @@ export class Renderer extends Emitter<RendererEvents> {
     const lat = 90 - (((cy + 0.5) * CHUNK) / WORLD_H) * 180,
       lon = (((cx + 0.5) * CHUNK) / WORLD_W) * 360 - 180;
     return this.night.levelAt(lat, lon);
+  }
+
+  /** Is the rocket of spaceport `b` the craft followed, drawn by itself (drawTracked)? */
+  private followsPad(b: { x: number; y: number; w: number; h: number }): boolean {
+    const pad = this.trackedFar ? this.track!.pad : undefined;
+    return !!pad && b.x + (b.w >> 1) === pad.x && b.y + (b.h >> 1) === pad.y;
+  }
+  /** The rockets' images by key (rockets.ts drawRocket), loaded or not. */
+  private readonly rocketImage = (key: string): HTMLImageElement | null => this.customs.ready(key);
+
+  /** The night's shade (its alpha, night.ts) over tile (x, y) right now, before the zoomed-in city's dimming. */
+  private shadeAtTile(x: number, y: number): number {
+    return this.night.shadeAt(90 - ((y + 0.5) / WORLD_H) * 180, ((x + 0.5) / WORLD_W) * 360 - 180);
   }
 
   /** Lights are on or off, never half: they all switch on together when plot (cx, cy) gets dark enough. */

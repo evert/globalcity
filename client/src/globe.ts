@@ -9,6 +9,7 @@
 // it is open it is what we report as our own view (viewReport).
 import {
   isWorldId,
+  nightLevel,
   WORLD_H,
   WORLD_W,
   fmtHe3,
@@ -123,7 +124,8 @@ import {
 } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { fmtDuration } from './moonui.ts';
-import { sunAt, sunNow } from './night.ts';
+import { nightShade, sunAt, sunNow } from './night.ts';
+import { drawShaded, type Twin } from './nightsprite.ts';
 import { lowGraphics, onLowGraphics } from './lowgfx.ts';
 import { AT_SEA, CAPSULE, CHUTES, PROBE, SATELLITE, SPACECRAFT, VENUS_CAPSULE, VENUS_CHUTES, VENUS_POD, drawPixels, drawPlasma } from './capsule.ts';
 import { VENUS_CRAFT_CELL, venusCraftBurn, venusCraftFrame, venusPods, type VenusCraftLook } from './venuscraft.ts';
@@ -210,6 +212,12 @@ const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] 
 const sub = (a: readonly number[], b: readonly number[]): number[] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: readonly number[], b: readonly number[], k = 1): number[] => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const len = (v: readonly number[]): number => Math.hypot(v[0], v[1], v[2]);
+/** A flight sheet's burning rows are its first LANDER_LENGTHS rows with the flame (nightsprite.ts); a sheet without. */
+const burnTwin =
+  (cell: number): Twin =>
+  (x, y) =>
+    y >= LANDER_LENGTHS * cell ? [x, y - LANDER_LENGTHS * cell] : null;
+const unlit: Twin = () => null;
 const unitVec = (v: readonly number[]): number[] => {
   const l = len(v) || 1;
   return [v[0] / l, v[1] / l, v[2] / l];
@@ -2078,7 +2086,7 @@ export class GlobeView {
       dpr,
       at,
       W(ahead),
-      engineBurning(m.home ? FLIGHT_H.land - h : h),
+      engineBurning(m.home ? FLIGHT_H.land - h : h) && serverNow >= m.launchAt, // (not lit while it counts down on the pad)
       k,
       tint,
       key,
@@ -2315,7 +2323,8 @@ export class GlobeView {
       const cell = sheet.cell,
         s = cell * k * dpr;
       g.imageSmoothingEnabled = false;
-      g.drawImage(img, col * cell, row * cell, cell, cell, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
+      // (in the Earth's night as the ground under it, its flame bright)
+      drawShaded(g, img, burnTwin(cell), this.craftShade(at), col * cell, row * cell, cell, cell, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
     } else {
       g.fillStyle = tint;
       g.beginPath();
@@ -2323,6 +2332,22 @@ export class GlobeView {
       g.fill();
     }
     return true;
+  }
+
+  /** The night's shade (its alpha, night.ts) on a craft at `at` (km from the sun), as the Earth's night side has it
+   *  under it (spacegl.ts): by the sun's height over its horizon, which dips the higher it is (up there the sun sets
+   *  later). Far out, only in the Earth's shadow. */
+  private craftShade(at: readonly number[]): number {
+    const earth = this.sys.get('earth'),
+      sun = this.sys.get('sun');
+    if (!earth || !sun) return 0;
+    const rel = sub(at, earth.pos),
+      r = len(rel),
+      R = earth.def.r;
+    if (r <= 0) return 0;
+    const elev = Math.asin(Math.max(-1, Math.min(1, dot(rel, unitVec(sub(sun.pos, at))) / r))),
+      dip = r > R ? Math.acos(R / r) : 0;
+    return nightShade(nightLevel(((elev + dip) * 180) / Math.PI));
   }
 
   /** The way a craft at `at` (`lp` on the screen) points, towards `ahead`: its angle there (radians, counter-clockwise from
@@ -2368,12 +2393,16 @@ export class GlobeView {
       cell = STAGES_CELL * px;
     g.imageSmoothingEnabled = false;
     g.globalAlpha = Math.min(1, (STAGES_MS - t) / 1200);
+    const shade = this.craftShade(at);
     STAGES.forEach((p, n) => {
       const o = spot(p.along + p.back * s, p.across + p.out * s);
       const col = Math.round(((angle + p.spin * s) / (2 * Math.PI)) * LANDER_HEADINGS);
       const c = ((col % LANDER_HEADINGS) + LANDER_HEADINGS) % LANDER_HEADINGS;
-      g.drawImage(
+      drawShaded(
+        g,
         img,
+        unlit,
+        shade,
         c * STAGES_CELL,
         (n * LANDER_LENGTHS + row) * STAGES_CELL,
         STAGES_CELL,

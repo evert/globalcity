@@ -484,7 +484,7 @@ async function boot(): Promise<void> {
     // the Missions dialog's Active tab: a flight followed in space, the globe opened for it (with an observatory)
     ui.flightFollower = {
       locked: () => spaceLocked(false),
-      follow: (id) => journey.follow(id),
+      follow: (id, tell) => journey.follow(id, tell),
     };
     renderer.onUserZoom = (zoom, glide) => {
       if (globe.isShown || !lastViewGlobe() || !ui.globeUnlocked || zoom >= globe.handoverZoom()) return;
@@ -530,7 +530,14 @@ async function boot(): Promise<void> {
     if (!state.pads.size) return null;
     const owner = state.here.claims.get(chunkKey(Math.floor((bx + 1) / CHUNK), Math.floor((by + 1) / CHUNK)))?.ownerId;
     const p = owner ? state.pads.get(owner) : undefined;
-    return p ? { launchAt: p.launchAt - state.serverOffset, readyAt: p.readyAt - state.serverOffset } : null;
+    if (!p) return null;
+    const off = state.serverOffset;
+    return {
+      launchAt: p.launchAt - off,
+      readyAt: p.readyAt - off,
+      ...(p.orderAt !== undefined ? { orderAt: p.orderAt - off } : {}),
+      ...(p.kind ? { kind: p.kind } : {}),
+    };
   });
   /** Those coming down on the world on the screen: capsules to the Earth's sea, landers to the Moon or to
    *  Venus. */

@@ -192,6 +192,17 @@ export function emptyYearBook(): YearBook {
   return { ...lines, taxBy: {} };
 }
 /** The running year book, created on first use. */
+/** Where mayor p's city is, for its news: the middle of its first plot (none without a plot). */
+export function cityPlace(p: Pick<PlayerRecord, 'chunks'>): { x: number; y: number } | undefined {
+  const [cx, cy] = (p.chunks?.[0] ?? '').split(',').map(Number);
+  return Number.isInteger(cx) && Number.isInteger(cy) ? { x: cx * CHUNK + CHUNK / 2, y: cy * CHUNK + CHUNK / 2 } : undefined;
+}
+/** News of p's city as a whole (a milestone): a click on it goes to the city. */
+export const atCity = (p: Pick<PlayerRecord, 'chunks'>): { at?: { x: number; y: number } } => {
+  const at = cityPlace(p);
+  return at ? { at } : {};
+};
+
 export const bookOf = (p: PlayerRecord): YearBook => (p.yearBook ??= emptyYearBook());
 export function roundedYear(book: YearBook, year: number): BudgetYear {
   const y = emptyBudgetYear(year);

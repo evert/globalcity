@@ -4,7 +4,7 @@
 // moves the camera from one to the other, each taking over at the other's place and scale, and the page to the other
 // world where it comes down there, while the camera is still in space. Dragging the map, going anywhere else or Escape
 // lets go; zooming doesn't.
-import { cameDownAt, groundLegAt, nextGroundLeg, type FlightInfo, type GroundLeg, type WorldId } from '@globalcity/shared';
+import { cameDownAt, groundLegAt, ignitionOf, nextGroundLeg, type FlightInfo, type GroundLeg, type WorldId } from '@globalcity/shared';
 import { craftAt, lookOf } from './crafts.ts';
 import { DESCEND_MS, type GlobeView } from './globe.ts';
 import type { CameraTrack, Renderer } from './renderer.ts';
@@ -88,28 +88,37 @@ export class Journey {
   }
 
   // ---------- starting ----------
-  /** Follow flight `id` (the Missions dialog): where it is now. */
-  follow(id: string): void {
+  /** Follow flight `id` (the Missions dialog, its news): where it is now. False: there's no such flight (any more), or
+   *  space is closed to us (`tell`: say so). */
+  follow(id: string, tell = true): boolean {
     const s = this.host,
       f = this.host.flights().list.find((x) => x.id === id);
-    if (!f) return;
+    if (!f) return false;
     const leg = groundLegAt(f, this.now);
-    if (!this.globe.isShown && leg && leg.world === this.here && s.state.canLookAt()) return this.onMap(f, leg);
+    if (!this.globe.isShown && leg && leg.world === this.here && s.state.canLookAt()) {
+      this.onMap(f, leg);
+      return true;
+    }
     if (this.globe.isShown && leg && leg.world === this.here && this.host.spaceLocked(false)) {
       const v = this.globe.viewReport();
       this.globe.hide();
       s.renderer.setCamera(v.x, v.y, v.zoom);
       s.globeShown(false);
-      return this.onMap(f, leg);
+      this.onMap(f, leg);
+      return true;
     }
-    if (this.host.spaceLocked(true)) return;
+    if (this.host.spaceLocked(tell)) return false;
     if (!this.globe.isShown) {
       this.letGo();
-      if (f.drop || f.marsLand) return this.upTo(id);
+      if (f.drop || f.marsLand) {
+        this.upTo(id);
+        return true;
+      }
       this.globe.show(s.renderer.cam.x, s.renderer.cam.y);
       s.globeShown(true);
     }
     this.globe.follow(id);
+    return true;
   }
 
   /** From the flat map up to Venus lander `id` (or a Mars rover on its way down) without a cut: out to the space view's scale, and from there to it. (Not if
@@ -310,7 +319,7 @@ export class Journey {
       at: (t) => craftAt(this.f?.id === f.id ? this.f : f, leg, t + this.host.flights().offset),
       under: () => this.globe.craftTile(f.id) ?? leg,
       minZoom: this.globe.handoverZoom(),
-      ...(lookOf(leg) === 'rocket' && { pad: { x: leg.x, y: leg.y, since: (t: number) => t + this.host.flights().offset - leg.from } }),
+      ...(lookOf(leg) === 'rocket' && { pad: { x: leg.x, y: leg.y, since: (t: number) => t + this.host.flights().offset - ignitionOf(leg) } }),
       letGo: () => this.letGo(),
     };
   }

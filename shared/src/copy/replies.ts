@@ -56,6 +56,7 @@ export const replies = {
     noLaunchesOnThisServer: 'No launches on this server',
     liftoffYourLanderOnIts: '🚀 Liftoff! Your lander is on its way to the Moon.',
     liftoff: (launchNews: string) => `🚀 Liftoff! ${launchNews}`,
+    countdown: (seconds: number) => `🚀 Liftoff in ${seconds} s`,
     landerLiftedOffForEarth: (crew: number) => `🚀 A lander lifted off for the Earth${crew ? ` with ${crew} crew` : ''}.`,
     landerScrapped: '🔧 Lander scrapped. Its storage tank is in your cargo.',
   },

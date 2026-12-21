@@ -46,6 +46,7 @@ async function boot(dataDir: string): Promise<void> {
       WEATHER: 'off',
       ROUTE_CHECK: '0',
       LIFTOFF_MS: '0',
+      COUNTDOWN_MS: '0',
       NEW_MAYOR_LIMIT: '0',
       NOTIFY_DB: '',
       MARS_DIR: path.join(work, 'no-mars'),

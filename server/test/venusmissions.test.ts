@@ -112,7 +112,7 @@ describe('a city’s work on Venus', () => {
     expect(toasts).toEqual([]);
     v.tick(at);
     v.tick(at + 1);
-    expect(toasts).toMatchObject([{ playerId: '*', except: 'p1' }]);
+    expect(toasts).toMatchObject([{ playerId: '*', except: 'p1', at: { world: 'venus', ...landerSpot(v.list().landers[0]) } }]);
   });
   it('brings it down at once for a page that can’t follow it from space', () => {
     const { v, p } = setup();
@@ -157,6 +157,8 @@ describe('a city’s work on Venus', () => {
     expect(done.answered).toContain('peak');
     expect(levels).toEqual([done.answered.length]);
     expect(toasts.filter((t) => t.playerId === 'p1')).toHaveLength(done.answered.length);
+    for (const t of toasts.filter((x) => x.playerId === 'p1'))
+      expect(t, 'its news goes to it').toMatchObject({ at: { world: 'venus', ...landerSpot(landers[0]) } });
     expect(v.record('p1', 1, T0 + 1e9)).toEqual(done);
     expect(v.record('p2', 1, T0 + 1e9), 'not another mayor’s').toBeNull();
     expect(v.mine('p1').records).toMatchObject([{ n: 1, answered: done.answered, sent: 1, made: 1 }]);
