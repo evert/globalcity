@@ -64,6 +64,7 @@ import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
 import { TradeLayer } from './tradecraft.ts';
+import { PASSENGER_SHIP, drawShipMark } from './shipmark.ts';
 import { drawTile, proceduralMinimap, versioned } from './assets.ts';
 import { ANI_TILE, isAnimatedId } from './anim.ts';
 import { TileMap, DIRTY_ALL } from './map.ts';
@@ -1612,21 +1613,7 @@ export class Renderer extends Emitter<RendererEvents> {
       for (const v of ships) {
         const at = toPx(v.x, v.y);
         if (!at) continue;
-        // ship: a small hull along its heading
-        const ux = v.vx,
-          uy = v.vy,
-          hw = r * 0.55;
-        g.fillStyle = '#e8eef5';
-        g.strokeStyle = 'rgba(0,30,80,0.9)';
-        g.beginPath();
-        g.moveTo(at.x + ux * r * 1.4, at.y + uy * r * 1.4);
-        g.lineTo(at.x + ux * r * 0.3 + uy * hw, at.y + uy * r * 0.3 - ux * hw);
-        g.lineTo(at.x - ux * r * 1.1 + uy * hw, at.y - uy * r * 1.1 - ux * hw);
-        g.lineTo(at.x - ux * r * 1.1 - uy * hw, at.y - uy * r * 1.1 + ux * hw);
-        g.lineTo(at.x + ux * r * 0.3 - uy * hw, at.y + uy * r * 0.3 + ux * hw);
-        g.closePath();
-        g.fill();
-        g.stroke();
+        drawShipMark(g, PASSENGER_SHIP, at.x, at.y, v.vx, v.vy, Math.max(1, Math.round(d)));
       }
       g.restore();
       if (trade)

@@ -2,6 +2,7 @@
 // each goes and when; everyone sees the same. The art: art/prototype/vehicles/trade.py.
 import { HRAIL, LOMASK, VRAIL, alongLine, shipmentArrives, shipmentAt, type Shipment } from '@globalcity/shared';
 import { versioned } from './assets.ts';
+import { CONTAINER_SHIP, drawShipMark } from './shipmark.ts';
 import { dirFrame } from './sprites.ts';
 
 /** The sheet: rows of eight headings, an engine, two kinds of wagon, and the ship. */
@@ -85,7 +86,7 @@ export class TradeLayer {
     return seen;
   }
 
-  /** ...and on the zoomed-out map: the way gone so far, and a container where it is, `d` device px to a CSS px. */
+  /** ...and on the zoomed-out map: the way gone so far, and a small ship (as the others there, in its own colours) or a train's container where it is, `d` device px to a CSS px. */
   drawFar(g: CanvasRenderingContext2D, line: (pts: readonly number[]) => void, toPx: ToPx, d: number, hit: Hit): number {
     const now = this.now();
     let seen = 0;
@@ -103,6 +104,11 @@ export class TradeLayer {
       const px = toPx(p.x, p.y);
       if (!px) continue;
       seen++;
+      if (at.leg.mode === 'sea') {
+        drawShipMark(g, CONTAINER_SHIP, px.x, px.y, p.vx, p.vy, Math.max(1, Math.round(d)));
+        hit(s, px.x, px.y, 7 * d);
+        continue;
+      }
       const w = Math.round(9 * d),
         h = Math.round(6 * d),
         x = Math.round(px.x - w / 2),
