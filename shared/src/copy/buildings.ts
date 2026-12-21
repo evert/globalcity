@@ -201,7 +201,7 @@ export const buildings = {
       news: 'You can build a seaport now. Industry pays more tax.',
       benefits: {
         industryPaysMoreTax: (seaportIndTaxBoost: number) => `Industry pays ${seaportIndTaxBoost}% more tax (only one seaport counts)`,
-        mustBeWithin6Tiles: 'Must be within 6 tiles of water',
+        mustTouchWater: 'Must touch open water',
         somePollution: 'Some pollution',
         needsPower: 'Needs power',
       },

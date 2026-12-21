@@ -584,6 +584,7 @@ async function boot(): Promise<void> {
     // (what was drawn over the tiles: hits.ts)
     onHit: (hit, x, y) => {
       if (hit.kind === 'flight') ui.showFlight(hit.ref, x, y);
+      else if (hit.kind === 'trade') ui.showShipment(hit.ref, x, y);
       else if (hit.kind === 'marsRover') ui.mars.showRover(hit.ref, x, y);
       else if (hit.kind === 'marsSite') ui.mars.showSite(hit.ref, x, y);
       else if (hit.kind === 'marsGoal') ui.mars.showGoal(hit.ref, x, y);

@@ -2,6 +2,8 @@
 
 import crypto from 'node:crypto';
 import {
+  addGood,
+  type GoodsStock,
   type YardBest,
   type YardSolves,
   type RoverProgram,
@@ -150,9 +152,9 @@ export interface PlayerRecord {
   userAgent?: string;
   /** how many technologies (science.ts) this mayor has been told about: the ones after that are news for them */
   techsSeen?: number;
-  /** helium 3 in the city's stock, kg (helium3.ts HE3_CITY_MAX_KG at most): flown home from its Moon base, burned by
-   *  its fusion plants */
-  he3?: number;
+  /** the goods in the city's stock (goods.ts), kg: helium 3 flown home from its Moon base or bought (market.ts), burned
+   *  by its fusion plants. What it has offered for sale isn't in here */
+  goods?: GoodsStock;
   /** the mayor's own news, oldest first (inbox.ts) */
   inbox?: InboxItem[];
   /** the inbox is read up to this time (ms epoch; absent: none of it) */
@@ -799,7 +801,7 @@ export class Players {
     delete p.roverLiftoffAt; // (its space program goes with the city: launches.ts cityEnded)
     delete p.roverLaunched;
     delete p.marsDone; // (its Mars records go with the city: marsrovers.ts cityEnded)
-    delete p.he3; // (its stock would say it had mined some)
+    delete p.goods; // (its helium 3 would say it had mined some)
     delete p.bikeSet; // the next city decides its own
     delete p.fireLevel;
     p.citySci = 0;
@@ -1094,7 +1096,10 @@ export class Players {
       delete (p as { popHistory?: unknown }).popHistory; // briefly kept here before history.db
       // saves from before the helium 3 milestone: a city with helium 3 or a fusion plant has it (moonbases.ts: or a
       // base that mined some)
-      if ((p.he3 ?? 0) > 0 || p.grandfathered?.includes('fusion')) p.helium3 = true;
+      const old = p as { he3?: number }; // (saves from before the goods market: helium 3 was all a city stocked)
+      if ((old.he3 ?? 0) > 0) p.goods = addGood(p.goods, 'he3', old.he3!);
+      delete old.he3;
+      if ((p.goods?.he3 ?? 0) > 0 || p.grandfathered?.includes('fusion')) p.helium3 = true;
       loadInbox(p, now);
       this.players.set(p.id, p);
       if (!p.cityName && p.chunks.length > 0) unnamed.push(p);

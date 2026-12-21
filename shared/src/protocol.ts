@@ -15,6 +15,8 @@ import type { BurstInfo } from './burst.ts';
 import type { SplashInfo } from './splash.ts';
 import type { LanderSpan, MyVenus, VenusCityInfo, VenusLanderInfo, VenusRecord } from './venuslander.ts';
 import type { He3Stats } from './helium3.ts';
+import type { GoodId, GoodsStock } from './goods.ts';
+import type { MarketInfo, Shipment } from './trade.ts';
 import type { YardBoard, YardInfo } from './roveryard.ts';
 import type { MarsCityInfo, MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMarsRover } from './marsrover.ts';
 import type { RoverProgram, SandboxMap } from './roversandbox.ts';
@@ -221,8 +223,8 @@ export type CityEnergy = Pick<PlayerStats, 'powerSupply' | 'powerDemand' | 'powe
   lastYear?: Pick<BudgetYear, 'year' | 'power' | 'powerSold' | 'powerBought'>;
 };
 
-export const INCOME_LINES = ['taxes', 'powerSold', 'lifeline', 'gifts'] as const;
-// heliports, depots: their own lines (Dec 21), absent from years before them
+export const INCOME_LINES = ['taxes', 'powerSold', 'goodsSold', 'lifeline', 'gifts'] as const;
+// heliports, depots, goodsSold, goodsBought: their own lines (Dec 21), absent from years before them
 export const EXPENSE_LINES = [
   'roads',
   'rail',
@@ -232,6 +234,7 @@ export const EXPENSE_LINES = [
   'depots',
   'research',
   'powerBought',
+  'goodsBought',
   'repaid',
   'construction',
   'plots',
@@ -282,11 +285,12 @@ export const BUDGET_YEARS_SENT = 5;
 export const BUILD_BURST = 90;
 export const BUILD_RATE_PER_SEC = 60;
 /** Totals of a budget year: upkeep, power trade (sold minus bought), the operating result and the net funds change. */
-export function budgetTotals(y: BudgetYear): { upkeep: number; trade: number; operating: number; net: number } {
+export function budgetTotals(y: BudgetYear): { upkeep: number; trade: number; goods: number; operating: number; net: number } {
   const upkeep = y.roads + y.rail + y.power + y.services + (y.heliports ?? 0) + (y.depots ?? 0);
   const trade = y.powerSold - y.powerBought;
   const operating = y.taxes - upkeep - (y.research ?? 0) + trade - y.repaid; // research: absent from years before it
-  return { upkeep, trade, operating, net: operating - y.construction - y.plots + y.lifeline + y.gifts };
+  const goods = (y.goodsSold ?? 0) - (y.goodsBought ?? 0); // (sales and purchases, as they come: not the city's running)
+  return { upkeep, trade, goods, operating, net: operating + goods - y.construction - y.plots + y.lifeline + y.gifts };
 }
 
 export interface LeaderboardEntry {
@@ -457,8 +461,14 @@ export type ClientMsg =
       storm?: 'work' | 'shelter';
     }
   /** send one of my base's parked landers home (freeing its pad), with `crew` of the crew aboard (0..LANDER_SEATS):
-   *  the one on the pad, or the lander module, whose top-left tile is (x, y); without them, any */
-  | { t: 'moonSendHome'; crew: number; x?: number; y?: number }
+   *  the one on the pad, or the lander module, whose top-left tile is (x, y); without them, any. `goods`: how much it
+   *  takes; absent: all that was mined there, and none of what came from the Earth */
+  | { t: 'moonSendHome'; crew: number; x?: number; y?: number; goods?: GoodsStock }
+  /** the goods market (answered with 'market'); offer goods from my stock, take an offer back, buy from one */
+  | { t: 'market' }
+  | { t: 'marketOffer'; good: GoodId; kg: number; price: number }
+  | { t: 'marketCancel'; id: string }
+  | { t: 'marketBuy'; id: string; kg: number }
   /** scrap the parked lander on the pad, or the lander module, whose top-left tile is (x, y), for LANDER_SCRAP */
   | { t: 'moonScrap'; x: number; y: number }
   /** my work on Venus (answered with 'myVenus'; venuslander.ts) */
@@ -607,6 +617,9 @@ export type ServerMsg =
   | { t: 'flares'; list: FlareInfo[]; now: number } // solar flares that have flashed and still show (flares.ts): on hello, and when one flashes or is over
   /** the repair depots' crews' legs as they start (`all`: every one's, on starting to watch; depot.ts); `now` the server clock */
   | { t: 'crews'; legs: CrewLeg[]; now: number; all?: boolean }
+  | { t: 'market'; market: MarketInfo }
+  /** goods on their way, by train and ship (on welcome and when they change), for those watching the Earth */
+  | { t: 'shipments'; list: Shipment[]; now: number }
   | { t: 'fireHelis'; legs: HeliLeg[]; now: number; all?: boolean } // fire helicopters' legs as they start (`all`: every one's, on starting to watch); `now` the server clock
   /** every Moon base and the landers on their way (lunar.ts): on welcome and whenever they change; `now` the server clock */
   | { t: 'moonBases'; bases: MoonBaseInfo[]; flights: FlightInfo[]; splashdowns?: SplashInfo[]; pads?: PadWait[]; bursts?: BurstInfo[]; now: number } // `flights`: every flight, the landers too (missions.ts); `splashdowns`: capsules floating at sea (splash.ts); `pads`: the spaceports waiting for their next rocket; `bursts`: rockets just lost on their climb (burst.ts)

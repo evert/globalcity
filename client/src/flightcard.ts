@@ -31,7 +31,7 @@ export function flightCard(f: FlightInfo, now: number): FlightCard | null {
   } else if (leg.world === 'moon') {
     title = C.sLander(f.cityName, n(f.n), true);
     crew();
-    const he3 = shownHe3(f.he3);
+    const he3 = shownHe3(f.goods?.he3);
     if (he3) rows.push({ text: C.he3Aboard(fmtHe3(he3)) });
     else if (!f.crew) rows.push({ text: C.noOneAboard });
     rows.push({ text: C.landerSplashdownIn(left(f.arriveAt)) });

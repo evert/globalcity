@@ -1,5 +1,5 @@
 // Game-level actions shared by the UI and the input handler.
-import type { ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode, TankHolds, SandboxMap } from '@globalcity/shared';
+import type { GoodsStock, ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode, TankHolds, SandboxMap } from '@globalcity/shared';
 import { CHUNK, CHUNKS_X, CHUNKS_Y, clamp, inWorld } from '@globalcity/shared';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
@@ -123,8 +123,8 @@ export class Actions {
 
   /** Send one of my Moon base's parked landers home with `crew` aboard: the one at `at` (its pad's, or the lander
    *  module's, top-left tile), else any. */
-  moonSendHome(crew: number, at?: { x: number; y: number }): boolean {
-    return this.net.send({ t: 'moonSendHome', crew, ...at });
+  moonSendHome(crew: number, at?: { x: number; y: number }, goods?: GoodsStock): boolean {
+    return this.net.send({ t: 'moonSendHome', crew, ...at, ...(goods ? { goods } : {}) });
   }
 
   /** Scrap my Moon base's parked lander at (x, y) (its pad's, or the lander module's, top-left tile). */

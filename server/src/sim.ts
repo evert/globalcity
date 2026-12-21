@@ -238,6 +238,7 @@ import {
   GRAND_CENTRAL_RANGE,
   GRAND_CENTRAL_RAIL_BOOST,
   UPKEEP_GRANDCENTRAL,
+  addGood,
   TIDAL_PEAK,
   UPKEEP_TIDAL,
   FUSION_POWER,
@@ -1294,6 +1295,16 @@ export class Sim {
         for (let dx = 0; dx < CHUNK; dx++, i++) if (isRail(tiles[i]) && !this.railComp.has(i)) fill(i);
       }
     }
+  }
+
+  /** The connected track tile (x, y) is part of (a number of this rebuild's), or undefined where there is none. */
+  trackAt(x: number, y: number): number | undefined {
+    return this.railComp.get(y * this.world.W + x);
+  }
+  /** The cities (ids) on the track tile (x, y) is part of. */
+  trackCities(x: number, y: number): string[] {
+    const comp = this.trackAt(x, y);
+    return comp === undefined ? [] : [...this.compCities[comp]];
   }
 
   /** Number of cities on the rail network containing tile (x,y); 0 if it is not (known) rail. */
@@ -2815,8 +2826,8 @@ export class Sim {
 
   /**
    * Helium 3, before the power scan: each city's fusion plants burn FUSION_BURN_KG_DAY a real day each from its own
-   * stock (PlayerRecord.he3, flown home from its Moon base), and make power only as far as they got it (fusionFuel):
-   * none once it's gone. There is no trade in it. A frozen city (mayor away) burns too: its plants run on, using its
+   * stock (PlayerRecord.goods: flown home from its Moon base, or bought), and make power only as far as they got it
+   * (fusionFuel): none once it's gone. A frozen city (mayor away) burns too: its plants run on, using its
    * stock, as the Moon bases do. (Bounded: a city's stock never grows past HE3_CITY_MAX_KG.)
    */
   private he3Step(cities: PlayerRecord[], now: number): void {
@@ -2833,7 +2844,7 @@ export class Sim {
     for (const p of cities) {
       const n = plants.get(p.id) ?? 0,
         burn = n * burnEach,
-        had = p.he3 ?? 0;
+        had = p.goods?.he3 ?? 0;
       // (one with helium 3, or with a plant on a plot it took over, has the milestone that unlocks them: no news)
       if (!p.helium3 && (n > 0 || had > 0)) {
         p.helium3 = true;
@@ -2843,9 +2854,12 @@ export class Sim {
       const fuel = n === 0 ? 0 : burn > 0 ? Math.min(1, had / burn) : had > 0 ? 1 : 0;
       this.fusionFuel.set(p.id, fuel);
       const left = Math.min(HE3_CITY_MAX_KG, Math.max(0, had - burn));
-      p.he3 = left < 1e-9 ? 0 : left;
-      if (had !== p.he3) this.players.dirty = true;
-      p.stats.he3 = n > 0 || p.he3 > 0 ? { kg: Math.round(p.he3 * 1e6) / 1e6, plants: n, fuel: round4(fuel) } : undefined;
+      if (had !== left) {
+        p.goods = addGood(p.goods, 'he3', left - had);
+        this.players.dirty = true;
+      }
+      const kg = p.goods?.he3 ?? 0;
+      p.stats.he3 = n > 0 || kg > 0 ? { kg: Math.round(kg * 1e6) / 1e6, plants: n, fuel: round4(fuel) } : undefined;
       // news when its plants run dry (again only after they had some)
       if (n > 0 && burn > 0 && had === 0) {
         if (!this.he3Out.has(p.id)) {

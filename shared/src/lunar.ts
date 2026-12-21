@@ -11,6 +11,7 @@
 // drawn in the space view, is flightplan.ts's.
 import { copy } from './copy/index.ts';
 import { LIFTOFF_MS, PAD_IGNITE_MS, climbAt, climbMs, liftoffMs } from './liftoff.ts';
+import { GOODS, GOOD_IDS, isGoodId, type GoodId, type GoodsStock } from './goods.ts';
 import type { FlightInfo } from './missions.ts';
 import type { DustLook } from './lunardust.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
@@ -301,10 +302,12 @@ export const SUPPLY_IDS = Object.keys(SUPPLIES) as SupplyId[];
 export const isSupplyId = (v: unknown): v is SupplyId => typeof v === 'string' && v in SUPPLIES;
 /** Power cable, by the tile (laid on the Moon with the power line tool; modules that touch share power without it). */
 export const CABLE = { id: 'cable', name: copy.moonBuildings.cable.name, tonnesPerTile: 0.05, maxTiles: 600 } as const;
-/** Anything a lander carries: a module, a tonne of supplies, or a tile's length of power cable. */
-export type CargoId = ModuleId | SupplyId | 'cable';
-export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS, 'cable'];
-const cargoTonnes = (id: CargoId): number => (id === 'cable' ? CABLE.tonnesPerTile : isSupplyId(id) ? SUPPLIES[id].tonnes : MODULES[id].tonnes);
+/** Anything a lander carries: a module, a tonne of supplies, a kg of goods from the city's stock (goods.ts), or a tile's
+ *  length of power cable. */
+export type CargoId = ModuleId | SupplyId | GoodId | 'cable';
+export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS, ...GOOD_IDS, 'cable'];
+const cargoTonnes = (id: CargoId): number =>
+  id === 'cable' ? CABLE.tonnesPerTile : isGoodId(id) ? 0.001 : isSupplyId(id) ? SUPPLIES[id].tonnes : MODULES[id].tonnes;
 export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && v in MODULES;
 /** A module's kind in the custom-building layer (CUSTOM_BUILDINGS) and its tool. */
 export const moduleKind = (id: ModuleId): string => `moon_${id}`;
@@ -363,8 +366,10 @@ export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => b
   if (!m || typeof m !== 'object') return copy.moonBuildings.checkManifest.packSomethingFirst;
   const counts = m as Record<string, unknown>;
   for (const [k, v] of Object.entries(counts)) {
-    if (k !== 'cable' && !isSupplyId(k) && (!isModuleId(k) || !MODULES[k].packable)) return copy.moonBuildings.checkManifest.cantBePacked(k);
+    if (k !== 'cable' && !isSupplyId(k) && !isGoodId(k) && (!isModuleId(k) || !MODULES[k].packable)) return copy.moonBuildings.checkManifest.cantBePacked(k);
     if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > (k === 'cable' ? CABLE.maxTiles : 99)) return copy.moonBuildings.checkManifest.badCount;
+    if (isGoodId(k) && (v as number) > GOODS[k].baseMax)
+      return copy.moonBuildings.checkManifest.landerCarriesAtMostKg(GOODS[k].baseMax, GOODS[k].name.toLowerCase());
     const sup = isSupplyId(k) ? SUPPLIES[k] : null;
     if (sup && (v as number) > sup.max)
       return copy.moonBuildings.checkManifest.landerCarriesAtMostKg(Math.round(sup.max * sup.tonnes * 1000), sup.name.toLowerCase());
@@ -867,6 +872,10 @@ export interface MyMoonBase extends MoonBaseInfo {
   uniques: ModuleId[];
   /** its radio dish runs now: a lander launched to or from it now takes TRACKED_TRIP of the time */
   tracking: boolean;
+  /** goods from the Earth in its store, kg: they stay till a lander takes them (apart from what its mines dug) */
+  goods?: GoodsStock;
+  /** all it holds of each good, its mines' and what is on its way there with it, kg (at most GOODS baseMax) */
+  goodsHeld?: GoodsStock;
   /** life there, once its first lander has landed */
   life: MoonLife | null;
 }

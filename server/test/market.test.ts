@@ -1,0 +1,233 @@
+// The goods market (market.ts, goodsnet.ts): the ways between cities by rail and sea, offers, purchases that travel, and
+// goods on a lander to the Moon and back.
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { CHUNK, GOODS, PWRBIT, TRANSFER_MS, copy, shipmentArrives, shipmentAt, techById, type PortInfo, type SeaRoute } from '@globalcity/shared';
+import { railLine, waysFrom, type NetWorld, type Station } from '../src/goodsnet.ts';
+import { GoodsMarket } from '../src/market.ts';
+import { MoonBases } from '../src/moonbases.ts';
+import type { Launches } from '../src/launches.ts';
+import type { Players, PlayerRecord } from '../src/players.ts';
+import type { Sim } from '../src/sim.ts';
+import type { World } from '../src/world.ts';
+import { tickFlights } from './support/flights.ts';
+
+/** A world of rows of track: each [x0, x1, y] its own line. */
+function net(lines: [number, number, number][], stations: Station[], ports: PortInfo[] = [], routes: SeaRoute[] = []): NetWorld {
+  const track = (x: number, y: number): number | undefined => {
+    const i = lines.findIndex(([a, b, r]) => y === r && x >= a && x <= b);
+    return i < 0 ? undefined : i;
+  };
+  return { W: 1000, H: 500, stations: () => stations, ports: () => ports, routes: () => routes, track };
+}
+const gc = (ownerId: string, x: number, y: number): Station => ({ ownerId, x, y });
+
+describe('the trade network', () => {
+  it('joins Grand Centrals on the same track, and no others', () => {
+    const w = net(
+      [
+        [0, 100, 10],
+        [0, 100, 20],
+      ],
+      [gc('a', 5, 10), gc('b', 95, 10), gc('c', 50, 20)],
+    );
+    const ways = waysFrom(w, 'a');
+    expect(ways.map((x) => x.cityId)).toEqual(['b']);
+    expect(ways[0].legs.map((l) => l.mode)).toEqual(['rail']);
+    expect(ways[0].legs[0].pts).toEqual([5.5, 10.5, 95.5, 10.5]);
+  });
+
+  it('goes through another city’s seaport, from train to ship, though that city has no Grand Central', () => {
+    const ports = [
+      { x: 98, y: 12, ownerId: 'm' },
+      { x: 400, y: 200, ownerId: 'c' },
+    ];
+    const w = net([[0, 100, 10]], [gc('a', 5, 10)], ports, [{ a: 0, b: 1, pts: [98, 12, 400, 200] }]);
+    const c = waysFrom(w, 'a').find((x) => x.cityId === 'c')!;
+    expect(c.legs.map((l) => l.mode)).toEqual(['rail', 'sea']);
+    expect(c.ms).toBeCloseTo(c.legs[0].ms + c.legs[1].ms + TRANSFER_MS, 5);
+    // the city in between takes no delivery by train without a station of its own; it still trades by sea
+    expect(waysFrom(w, 'a').some((x) => x.cityId === 'm')).toBe(false);
+    expect(waysFrom(w, 'm').map((x) => x.cityId)).toEqual(['c']);
+    // and back
+    expect(
+      waysFrom(w, 'c')
+        .find((x) => x.cityId === 'a')!
+        .legs.map((l) => l.mode),
+    ).toEqual(['sea', 'rail']);
+  });
+
+  it('loads no trains at a city’s own seaport: it needs its Grand Central', () => {
+    const w = net([[0, 100, 10]], [gc('b', 5, 10)], [{ x: 98, y: 12, ownerId: 'a' }]);
+    expect(waysFrom(w, 'a')).toEqual([]);
+  });
+
+  it('follows the track’s curves', () => {
+    // a staircase is one slanting line between its ends' middles
+    expect(
+      railLine([
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [2, 1],
+        [2, 2],
+      ]),
+    ).toEqual([0.5, 0.5, 1, 0.5, 2.5, 2, 2.5, 2.5]);
+    const l = railLine([
+      [0, 0],
+      [1, 0],
+      [2, 0],
+    ]);
+    expect(l).toEqual([0.5, 0.5, 2.5, 0.5]);
+  });
+});
+
+const T0 = Date.UTC(2027, 0, 10);
+const mayor = (id: string, funds: number, cx: number): PlayerRecord =>
+  ({
+    id,
+    name: `Mayor ${id}`,
+    cityName: `City ${id}`,
+    color: '#f00',
+    funds,
+    stats: { funds, unlocked: [], built: {} },
+    chunks: [`${cx},0`],
+  }) as unknown as PlayerRecord;
+
+function setup() {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'market-')), 'market.json');
+  const a = mayor('a', 0, 0),
+    b = mayor('b', 1_000_000, 1),
+    c = mayor('c', 1_000_000, 2);
+  a.goods = { he3: 20 };
+  const list = [a, b, c];
+  const players = {
+    players: new Map(list.map((p) => [p.id, p])),
+    science: 0,
+    dirty: false,
+    ownerOf: (cx: number, cy: number) => list.find((p) => p.chunks.includes(`${cx},${cy}`)),
+  } as unknown as Players;
+  // a and b have stations on one line; c has one with no track
+  const at = (cx: number, y: number) => ({ kind: 'grandcentral', x: cx * CHUNK + 4, y });
+  const world = { W: 1000, H: 500, buildings: { list: () => [at(0, 8), at(1, 8), at(2, 30)] }, get: () => PWRBIT } as unknown as World;
+  const sim = {
+    shipping: { ports: [], routes: [] },
+    trackAt: (_x: number, y: number) => (y === 10 ? 0 : undefined),
+    trackCities: () => [],
+  } as unknown as Sim;
+  const boot = (): GoodsMarket => new GoodsMarket(file, world, players, sim);
+  return { a, b, c, players, boot, m: boot() };
+}
+
+describe('the goods market', () => {
+  it('shows offers only to the cities linked with the seller', () => {
+    const { a, b, c, m } = setup();
+    expect(m.offer(a, 'he3', 12, 1000)).toBeNull();
+    expect(a.goods).toEqual({ he3: 8 });
+    expect(m.info(b).offers).toMatchObject([{ sellerId: 'a', kg: 12, price: 1000 }]);
+    expect(m.info(b).cities.map((x) => x.id)).toEqual(['b', 'a']);
+    expect(m.info(c).offers).toEqual([]);
+    expect(m.info(c).why).toEqual(['noTrack']);
+    expect(m.buy(c, m.info(b).offers[0].id, 1, T0)).toBe(copy.market.noWay);
+    expect(c.funds).toBe(1_000_000);
+  });
+
+  it('is paid at once, delivered on arrival, and kept over a restart', () => {
+    const { a, b, m, boot } = setup();
+    m.offer(a, 'he3', 12, 1000);
+    expect(m.buy(b, m.info(b).offers[0].id, 5, T0)).toBeNull();
+    expect([a.funds, b.funds]).toEqual([5000, 995_000]);
+    expect(b.goods?.he3 ?? 0, 'not here yet').toBe(0);
+    expect(m.info(b).offers[0].kg).toBe(7);
+    const again = boot();
+    const s = again.shipments[0],
+      end = shipmentArrives(s);
+    expect(shipmentAt(s, (T0 + end) / 2)!.leg.mode).toBe('rail');
+    again.tick(end - 1);
+    expect(b.goods?.he3 ?? 0).toBe(0);
+    expect(b.helium3).toBeFalsy();
+    again.tick(end);
+    expect(b.goods).toEqual({ he3: 5 });
+    expect(b.helium3, 'the first delivery unlocks the fusion plant').toBe(true);
+    expect(again.shipments).toEqual([]);
+    again.tick(end + 1);
+    expect(b.goods, 'once').toEqual({ he3: 5 });
+  });
+
+  it('refuses what can’t be: too much, no money, no room, bad numbers; a taken back offer is whole', () => {
+    const { a, b, m } = setup();
+    expect(m.offer(a, 'he3', 21, 1000)).toBe(copy.market.notInStock);
+    expect(m.offer(a, 'he3', -1, 1000)).toBe(copy.market.badAmount);
+    expect(m.offer(a, 'he3', NaN, 1000)).toBe(copy.market.badAmount);
+    expect(m.offer(a, 'he3', 1, 0.5)).toBe(copy.market.badPrice);
+    m.offer(a, 'he3', 20, 100_000);
+    const { id } = m.info(b).offers[0];
+    expect(m.buy(b, id, 25, T0)).not.toBeNull();
+    expect(m.buy(b, id, 11, T0)).not.toBeNull(); // ($1,100,000)
+    expect(m.buy(b, id, -3, T0)).toBe(copy.market.badAmount);
+    expect(m.buy(a, id, 1, T0), 'one’s own').toBe(copy.market.gone);
+    b.goods = { he3: GOODS.he3.cityMax - 2 };
+    expect(m.buy(b, id, 3, T0)).not.toBeNull();
+    expect(m.cancel(b, id), 'someone else’s').toBe(copy.market.gone);
+    expect(m.cancel(a, id)).toBeNull();
+    expect(a.goods).toEqual({ he3: 20 });
+    expect([a.funds, b.funds]).toEqual([0, 1_000_000]);
+  });
+
+  it('a city that ends takes its offers with it, and what was on its way to it', () => {
+    const { a, b, m } = setup();
+    m.offer(a, 'he3', 12, 1000);
+    m.buy(b, m.info(b).offers[0].id, 5, T0);
+    m.cityEnded(b);
+    expect(m.shipments).toEqual([]);
+    m.cityEnded(a);
+    expect(m.info(b).offers).toEqual([]);
+  });
+});
+
+describe('goods on a lander', () => {
+  function base(mined: number, stock: number) {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'goods-')), 'moonbases.json');
+    const p = { ...mayor('p1', 50_000_000, 0), goods: { he3: stock } } as PlayerRecord;
+    const rec = { id: 'b1', ownerId: p.id, cityName: 'T', mayor: 'M', color: '#f00', cx: 3, cy: 3, stock: {}, crew: 0, lifeAt: T0 };
+    fs.writeFileSync(
+      file,
+      JSON.stringify([
+        { ...rec, stocks: { water: 0, oxygen: 0, hydrogen: 0, food: 0, he3: mined }, landers: [{ pad: `${3 * CHUNK + 20},${3 * CHUNK + 10}`, n: 1 }] },
+      ]),
+    );
+    const world = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT } as unknown as World;
+    const players = { players: new Map([[p.id, p]]), science: techById('he3')!.cost, dirty: false } as unknown as Players;
+    const pads = [20, 10].map((d) => ({ kind: 'moon_pad', x: 3 * CHUNK + d, y: 3 * CHUNK + 10 }));
+    const moon = { buildings: { list: () => pads, resized: () => [] }, get: () => 0, W: 1024, H: 512, CX: 16, CY: 8 } as unknown as World;
+    const mb = new MoonBases(file, { world, players }, { world: moon });
+    mb.launches = { hasDone: () => true, landed: () => false } as unknown as Launches;
+    tickFlights(mb);
+    return { p, mb };
+  }
+
+  it('goes from the city’s stock into the base’s, and stays when a lander leaves unless it is told to take it', () => {
+    const { p, mb } = base(4, 30);
+    expect(mb.launch(p, { he3: 31 }, 0, T0)).not.toBeNull();
+    expect(mb.launch(p, { he3: 22 }, 0, T0), 'the base holds 25 kg, 4 of them there').not.toBeNull();
+    expect(p.goods).toEqual({ he3: 30 });
+    expect(mb.launch(p, { he3: 10 }, 0, T0)).toBeNull();
+    expect(p.goods).toEqual({ he3: 20 });
+    const down = mb.mine(p, T0)!.inFlight[0].arriveAt;
+    mb.tick(down);
+    expect(mb.mine(p, down)!.goods).toEqual({ he3: 10 });
+    expect(mb.mine(p, down)!.goodsHeld, 'with the 4 mined there').toEqual({ he3: 14 });
+    // home: only what was mined
+    expect(mb.sendHome(p, 0, undefined, down)).toBeNull();
+    expect(mb.mine(p, down)!.homeward.map((f) => f.goods)).toEqual([{ he3: 4 }]);
+    expect(mb.mine(p, down)!.goods).toEqual({ he3: 10 });
+    // and as much as asked
+    expect(mb.sendHome(p, 0, undefined, down, { he3: 7 })).toBeNull();
+    expect(mb.mine(p, down)!.goods).toEqual({ he3: 3 });
+    mb.tick(mb.mine(p, down)!.homeward[1].arriveAt);
+    expect(p.goods).toEqual({ he3: 31 });
+    expect(mb.list().bases[0].he3Home, 'what came from the Earth wasn’t mined').toBe(4);
+  });
+});

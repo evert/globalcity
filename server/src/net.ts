@@ -98,6 +98,10 @@ import {
   copy,
   venusGroundAt,
   CARGO_IDS,
+  GOOD_IDS,
+  addGood,
+  isGoodId,
+  type GoodsStock,
   topLevel,
   YARD_RATES,
   type ToastOpen,
@@ -1036,7 +1040,7 @@ export class Net {
       // {t:'devHe3', kg: 20}: set this player's city's helium 3 stock (helium3.ts); answered {t:'devHe3', ok}
       const ok = isNum(m.kg) && m.kg >= 0 && m.kg <= HE3_CITY_MAX_KG;
       if (ok) {
-        client.player.he3 = m.kg as number;
+        client.player.goods = addGood({ ...client.player.goods, he3: 0 }, 'he3', m.kg as number);
         this.players.dirty = true;
       }
       this.sendRaw(client, { t: 'devHe3', ok });
@@ -1258,6 +1262,12 @@ export class Net {
       case 'moonSendHome':
       case 'moonScrap':
         if (this.moonBases) this.onMoonMessage(client, p, this.moonBases, msg);
+        break;
+      case 'market':
+      case 'marketOffer':
+      case 'marketCancel':
+      case 'marketBuy':
+        this.onMarketMessage(client, p, msg);
         break;
       case 'myVenus':
       case 'venusSpot':
@@ -1633,6 +1643,7 @@ export class Net {
       this.send(client, this.airportsMsg());
       this.send(client, this.santaMsg());
       this.send(client, this.shippingMsg());
+      this.send(client, this.shipmentsMsg());
     }
     this.send(client, { t: 'buildings', list: map.world.buildings.list() });
     if (map.id === 'mars' && this.mars) {
@@ -2010,13 +2021,37 @@ export class Net {
           : mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers, msg.mode, undefined, msg.storm);
       if (why) this.toast(client, why, 'error'); // (as a refused landing or flight home)
     } else if (msg.t === 'moonSendHome') {
-      const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined);
+      const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined, undefined, msg.goods);
       if (why) this.toast(client, why, 'error');
       else this.liftoffNews(client, p, copy.replies.moonMessage.landerLiftedOffForEarth(msg.crew));
     } else if (msg.t === 'moonScrap') {
       const why = mb.scrapLander(p, msg.x, msg.y);
       this.toast(client, why ?? copy.replies.moonMessage.landerScrapped, why ? 'error' : 'success');
     }
+  }
+
+  /** The goods market (market.ts): p looks at it, or trades there. The answer is the market as it is then. */
+  private onMarketMessage(client: Client, p: PlayerRecord, msg: ClientMsg): void {
+    const { market } = this.game;
+    if (!market || !p.chunks.length) return;
+    const why =
+      msg.t === 'marketOffer'
+        ? market.offer(p, msg.good, msg.kg, msg.price)
+        : msg.t === 'marketCancel'
+          ? market.cancel(p, msg.id)
+          : msg.t === 'marketBuy'
+            ? market.buy(p, msg.id, msg.kg)
+            : null;
+    if (why) this.toast(client, why, 'error');
+    this.send(client, { t: 'market', market: market.info(p) });
+    if (msg.t !== 'market') this.sendStatsIfChanged(client);
+  }
+  private shipmentsMsg(): ServerMsg {
+    return { t: 'shipments', list: this.game.market?.shipments ?? [], now: Date.now() };
+  }
+  /** Goods left, or arrived: those watching the Earth hear. */
+  shipmentsChanged(): void {
+    this.toWatchers('earth', this.shipmentsMsg());
   }
 
   // ---------------------------------------------------------------------------
@@ -2442,6 +2477,16 @@ const isName = (v: unknown): v is string => typeof v === 'string' && v.length > 
 /** A graph's range from a client message: game years back, or nothing (all of it). */
 const range = (r: unknown): { range?: number } => (typeof r === 'number' && r > 0 && r <= 1e5 ? { range: r } : {});
 
+/** Amounts of goods as sent, kg. */
+function goodsOf(m: Record<string, unknown>): GoodsStock {
+  const out: GoodsStock = {};
+  for (const id of GOOD_IDS) {
+    const kg = m[id];
+    if (isNum(kg) && kg >= 0) out[id] = kg;
+  }
+  return out;
+}
+
 function parseClientMsg(raw: unknown): ClientMsg | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const m = raw as Record<string, unknown>;
@@ -2552,7 +2597,20 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
         : null;
     case 'moonSendHome':
       if (!isInt(m.crew)) return null;
-      return isInt(m.x) && isInt(m.y) ? { t: 'moonSendHome', crew: m.crew, x: m.x, y: m.y } : { t: 'moonSendHome', crew: m.crew };
+      return {
+        t: 'moonSendHome',
+        crew: m.crew,
+        ...(isInt(m.x) && isInt(m.y) ? { x: m.x, y: m.y } : {}),
+        ...(typeof m.goods === 'object' && m.goods !== null ? { goods: goodsOf(m.goods as Record<string, unknown>) } : {}),
+      };
+    case 'market':
+      return { t: 'market' };
+    case 'marketOffer':
+      return isGoodId(m.good) && isNum(m.kg) && isNum(m.price) ? { t: 'marketOffer', good: m.good, kg: m.kg, price: m.price } : null;
+    case 'marketCancel':
+      return typeof m.id === 'string' ? { t: 'marketCancel', id: m.id } : null;
+    case 'marketBuy':
+      return typeof m.id === 'string' && isNum(m.kg) ? { t: 'marketBuy', id: m.id, kg: m.kg } : null;
     case 'moonScrap':
       return isInt(m.x) && isInt(m.y) ? { t: 'moonScrap', x: m.x, y: m.y } : null;
     case 'myVenus':

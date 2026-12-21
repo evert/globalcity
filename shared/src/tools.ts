@@ -540,7 +540,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     centres: [T.PORT],
     benefits: [
       copy.buildings.milestoneBuildings.seaport.benefits.industryPaysMoreTax(Math.round(SEAPORT_IND_TAX_BOOST * 100)),
-      copy.buildings.milestoneBuildings.seaport.benefits.mustBeWithin6Tiles,
+      copy.buildings.milestoneBuildings.seaport.benefits.mustTouchWater,
       copy.buildings.milestoneBuildings.seaport.benefits.somePollution,
       copy.buildings.milestoneBuildings.seaport.benefits.needsPower,
     ],

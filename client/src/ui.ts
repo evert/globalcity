@@ -18,6 +18,12 @@ import { Panels } from './panels.ts';
 import {
   placedKind,
   budgetTotals,
+  GOODS,
+  PORTBASE,
+  LASTPORT,
+  shipmentArrives,
+  shipmentAt,
+  type Shipment,
   TAX_PARTS,
   MONUMENT_MIN_POP,
   ABANDON_MAX_FUNDS,
@@ -130,7 +136,7 @@ import { MarsPanel } from './marspanel.ts';
 import { gameYard } from './roverhost.ts';
 import { RoverYardPanel } from './roveryard.ts';
 import { venusOn } from './venussurface.ts';
-import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar, stormLine } from './moonui.ts';
+import { BasePanel, baseCentre, baseVerdict, fmtDuration, LaunchPanel, ModulePanel, MoonHud, MoonToolbar, stormLine } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { VenusStats } from './venusstats.ts';
 import { MarsStats } from './marsstats.ts';
@@ -200,6 +206,8 @@ import { worldLink, worldUrl, goToWorld } from './address.ts';
 import { WORLD_DEFS, type DockItem, type Row } from './worlddefs.ts';
 import type { AppState } from './state.ts';
 import { addShortcuts, setCockpitKeys } from './keys.ts';
+import { MarketPanel } from './marketpanel.ts';
+import { TRADE_COLOR } from './tradecraft.ts';
 import { draggableDialogs } from './draggable.ts';
 import { Inbox } from './inbox.ts';
 import { goToNews } from './newsgo.ts';
@@ -404,6 +412,8 @@ export function fmtDate(year: number, month: number): string {
 /** The touch bar's button: what tool `id` does (on the Moon: `moon`). */
 const touchVerb = (id: ToolId, moon: boolean): string =>
   id !== 'bulldozer' ? copy.toolbar.touchVerb.build : moon ? moonToolName(id) : copy.toolbar.touchVerb.bulldoze;
+
+const isSeaport = (id: number): boolean => id >= PORTBASE && id <= LASTPORT;
 
 export class UI {
   readonly root: HTMLElement;
@@ -2874,6 +2884,8 @@ export class UI {
   /** my landers on Venus, beside its map */
   venus!: VenusPanel;
   mars!: MarsPanel;
+  /** the goods market, opened from my seaport or Grand Central */
+  market!: MarketPanel;
   private venusStats!: VenusStats;
   private marsStats!: MarsStats;
   private moon!: { bar: MoonToolbar; base: BasePanel; stats: MoonStats };
@@ -2911,6 +2923,13 @@ export class UI {
       },
     );
     this.moon = { bar, base, stats };
+    this.market = new MarketPanel({
+      state: this.state,
+      panels: this.panels,
+      send: (m) => this.net.send(m),
+      shipments: () => ({ list: this.renderer.tradeLayer.list, now: this.renderer.tradeLayer.now() }),
+      mapTiles: () => this.renderer.mapTiles,
+    });
     this.venusStats = new VenusStats(this.state, this.panels);
     this.marsStats = new MarsStats(this.state, this.panels, () => this.net.send({ t: 'marsStats' }));
     this.venus.onChange = () => this.refreshDock();
@@ -2939,6 +2958,7 @@ export class UI {
       stats.root,
       this.venus.root,
       this.mars.root,
+      this.market.root,
       this.venusStats.root,
       this.marsStats.root,
     );
@@ -4336,6 +4356,12 @@ export class UI {
       this.roverYard.open();
       return;
     }
+    // my seaport or Grand Central opens the goods market (others' show their card)
+    if (info.owner && info.owner.id === this.state.me?.id && (mod?.kind === 'grandcentral' || isSeaport(info.tile & LOMASK))) {
+      this.hideQuery();
+      this.market.open();
+      return;
+    }
     // Clicking a fire or police station shows its coverage map; clicking elsewhere drops a map view opened that way.
     const id = info.tile & LOMASK;
     const auto: OverlayMode | null = id >= FIRESTBASE && id < FIRESTBASE + 9 ? 'fire' : id >= POLICESTBASE && id < POLICESTBASE + 9 ? 'crime' : null;
@@ -4582,6 +4608,28 @@ export class UI {
       .filter(Boolean)
       .join(', ');
     return [{ text: `${sky}, ${c} °C`, title: copy.toolbar.weatherRows.realWeatherHereAt(when) }, ...(extra ? [{ text: extra, muted: true }] : [])];
+  }
+
+  /** A trade train or ship: whose goods, where to, and when they get there. */
+  showShipment(s: Shipment, cssX: number, cssY: number): void {
+    const T = copy.market,
+      good = GOODS[s.good],
+      now = this.renderer.tradeLayer.now(),
+      at = shipmentAt(s, now);
+    this.showCard(
+      {
+        title: at?.leg.mode === 'rail' ? T.train : T.ship,
+        color: TRADE_COLOR,
+        rows: [
+          { text: T.from(s.fromCity) },
+          { text: T.to(s.toCity) },
+          { text: T.carrying(good.fmt(s.kg), good.name) },
+          { text: T.arrivesIn(fmtDuration(shipmentArrives(s) - now)), muted: true },
+        ],
+      },
+      cssX,
+      cssY,
+    );
   }
 
   /** Where a plane or ship is going, where from, and what it carries (cargo is cosmetic, the same for everyone). */
@@ -4844,6 +4892,7 @@ function budgetRows(b: Budget, debt: number, year: number, past: number): HTMLEl
   if (any((y) => y.repaid) || debt > 0) rows.push(row('sub', copy.cityPanels.budget.lifelineRepayment, (y) => y.repaid, -1));
   // below the operating result: one-off money (building, land, loans, gifts), each row only when it happened
   const extras: [string, (y: BudgetYear) => number, 1 | -1][] = [
+    [copy.cityPanels.budget.goodsTrade, (y) => budgetTotals(y).goods, 1],
     [copy.cityPanels.budget.construction, (y) => y.construction, -1],
     [copy.cityPanels.budget.newPlots, (y) => y.plots, -1],
     [copy.cityPanels.budget.lifelineTaken, (y) => y.lifeline, 1],

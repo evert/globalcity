@@ -59,10 +59,12 @@ import {
   copy,
 } from '@globalcity/shared';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
-import { BURST_MS, dropId, groundLegAt, MODULES, fireStationRange, onPad, type FlightInfo } from '@globalcity/shared';
+import { BURST_MS, dropId, groundLegAt, MODULES, fireStationRange, onPad, type FlightInfo, type Shipment } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
+import { TradeLayer } from './tradecraft.ts';
+import { PASSENGER_SHIP, drawShipMark } from './shipmark.ts';
 import { drawTile, proceduralMinimap, versioned } from './assets.ts';
 import { ANI_TILE, isAnimatedId } from './anim.ts';
 import { TileMap, DIRTY_ALL } from './map.ts';
@@ -432,6 +434,8 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly flightLayer = new FlightLayer();
   /** ships between seaports */
   readonly shipLayer = new ShipLayer();
+  /** goods on their way, by train and ship */
+  readonly tradeLayer = new TradeLayer();
   /** Santa's sleigh in December (see shared/santa.ts) and its sprite */
   readonly santaLayer = new SantaLayer();
   /** capsules floating at sea after their splashdown (the Earth's map) */
@@ -1151,6 +1155,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.disasters = [];
     this.flightLayer.set([], Date.now());
     this.shipLayer.set([], [], Date.now());
+    this.tradeLayer.clear();
     this.santaLayer.set([], Date.now());
     this.splashLayer.set([], [], 0);
     this.fireHelis.set([], Date.now(), true);
@@ -1476,10 +1481,11 @@ export class Renderer extends Emitter<RendererEvents> {
     const flights = this.flightLayer.interCity ? this.flightLayer.flights() : [];
     const ships = this.shipLayer.voyages();
     const sleigh = this.santaLayer.sleigh();
+    const trade = this.tradeLayer.active().length > 0;
     const capsules = this.splashLayer.now(this.wall);
     const helis = this.isTileMode() && this.fireHelis.any;
     this.bursts = this.bursts.filter((b) => this.wall < b.at + BURST_MS);
-    if (!flights.length && !ships.length && !sleigh && !capsules.length && !helis && !this.bursts.length) {
+    if (!flights.length && !ships.length && !sleigh && !capsules.length && !helis && !this.bursts.length && !trade) {
       if (this.flightLayer.interCity || this.shipLayer.routes.length || this.santaLayer.active || this.splashLayer.any) this.scheduleFlights(2000);
       return;
     }
@@ -1557,7 +1563,9 @@ export class Renderer extends Emitter<RendererEvents> {
       }
       if (this.fireHelis.landed()) this.invalidate(); // (it stands on its pad now)
     }
+    const hitTrade = (s: Shipment, x: number, y: number, r: number): void => this.hits.around('trade', s, x, y, r);
     if (tile) {
+      if (trade) visible += this.tradeLayer.drawNear(g, toPx, this.tilePx() * d, (x, y) => this.map.get(x, y), hitTrade);
       // zoomed in: the Micropolis sprites at true scale (48px sprite = 3 tiles)
       if (this.sprites) {
         this.sprites.drawFlights(g, flights, toPx, this.tilePx() * d * 3);
@@ -1611,23 +1619,23 @@ export class Renderer extends Emitter<RendererEvents> {
       for (const v of ships) {
         const at = toPx(v.x, v.y);
         if (!at) continue;
-        // ship: a small hull along its heading
-        const ux = v.vx,
-          uy = v.vy,
-          hw = r * 0.55;
-        g.fillStyle = '#e8eef5';
-        g.strokeStyle = 'rgba(0,30,80,0.9)';
-        g.beginPath();
-        g.moveTo(at.x + ux * r * 1.4, at.y + uy * r * 1.4);
-        g.lineTo(at.x + ux * r * 0.3 + uy * hw, at.y + uy * r * 0.3 - ux * hw);
-        g.lineTo(at.x - ux * r * 1.1 + uy * hw, at.y - uy * r * 1.1 - ux * hw);
-        g.lineTo(at.x - ux * r * 1.1 - uy * hw, at.y - uy * r * 1.1 + ux * hw);
-        g.lineTo(at.x + ux * r * 0.3 - uy * hw, at.y + uy * r * 0.3 + ux * hw);
-        g.closePath();
-        g.fill();
-        g.stroke();
+        drawShipMark(g, PASSENGER_SHIP, at.x, at.y, v.vx, v.vy, Math.max(1, Math.round(d)));
       }
       g.restore();
+      if (trade)
+        visible += this.tradeLayer.drawFar(
+          g,
+          (pts) => {
+            for (const off of [0, -FLIGHT_WORLD_W, FLIGHT_WORLD_W]) {
+              g.beginPath();
+              for (let i = 0; i < pts.length; i += 2) g.lineTo(this.dx(pts[i] + off), this.dy(pts[i + 1]));
+              g.stroke();
+            }
+          },
+          toPx,
+          d,
+          hitTrade,
+        );
       if (sleigh) this.drawSleigh(g, sleigh, toPx, Math.round(30 * d));
     }
     if (visible > 0) {

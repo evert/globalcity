@@ -240,6 +240,25 @@ describe('build rules', () => {
     expect(w.reg.size).toBe(1);
   });
 
+  it('a seaport touches open water with at least one tile', () => {
+    // 4x4 from one up and left of the click; the river's first row is 40
+    const at = (w: World, x: number, y: number) => applyBuildRules(w, player(1e6, ['seaport']), 'seaport', X0 + x, Y0 + y, {}, rng);
+    expect(at(new World(), 10, 37).ok, 'against the river').toBe(true);
+    const w = new World();
+    expect(at(w, 10, 36), 'a tile away').toMatchObject({ ok: false, msg: copy.buildRules.applyBuildRules.seaportMustTouchWater });
+    expect(w.tiles.size, 'nothing built').toBe(0);
+    const pond = (x: number, y: number): World => {
+      const p = new World();
+      p.set(X0 + x, Y0 + y, RIVER);
+      return p;
+    };
+    expect(at(pond(13, 12), 10, 10).ok, 'one tile of it beside').toBe(true);
+    expect(at(pond(13, 13), 10, 10).ok, 'only at its corner').toBe(false);
+    const ice = new World();
+    ice.frozen = () => true;
+    expect(at(ice, 10, 37).ok, 'ice').toBe(false);
+  });
+
   it('the discoveries’ buildings: locked until then; the tidal plant on the coast, one spaceport a city', () => {
     const tidalAt = (w: World, unlocked: string[]) => applyBuildRules(w, player(1e6, unlocked), 'tidal', X0 + 10, Y0 + 38, {}, rng); // 4x3 from (9, 37): next to the river at 40
     expect(tidalAt(new World(), [])).toMatchObject({ ok: false, msg: expect.stringMatching(/unlocks when you discover the Moon/) });

@@ -356,12 +356,11 @@ needs isn't in, it says so. Before it's earned the Helium 3 row doesn't name the
   grid draws. That is about right: deuterium and helium 3 give about 70 GWh a kilogram, and 3 GW for a day is
   72 GWh. With part of a step's burn, that part; then it stops.
   The burn is in real time, as the mine's output is: the game's clock runs too fast for it.
-- **Only its own city's.** A city's helium 3 comes from its own Moon base, flown home by its landers; no money or
-  helium 3 moves between cities. (A world market for it, where cities short of it bought from cities with more,
-  was taken out on Dec 14.)
+- **Its own city's stock**: helium 3 flown home from its Moon base, or bought from a connected city (goods-market.md,
+  Dec 21; an earlier world market was taken out on Dec 14).
 - **Out of helium 3, it stops** until a lander brings more: it makes no power, and the city's zones go without
   if nothing else carries them. The toast says so, once: "Your fusion plant is out of helium 3, so it makes no
-  power. Fly some home from your Moon base." A city whose mayor is away burns on too (Dec 14), as the Moon bases live on: the helium 3 runs down offline.
+  power. Buy some or fly some home from your Moon base." A city whose mayor is away burns on too (Dec 14), as the Moon bases live on: the helium 3 runs down offline.
   Its plants power its own zones first and sell only the surplus to neighbours, paid; an idle city never buys
   power, so once its helium 3 is gone the zones it can't power go dark until the mayor is back (Dec 14).
 - One full Moon mine (1.5 kg a day) keeps one and a half plants going.

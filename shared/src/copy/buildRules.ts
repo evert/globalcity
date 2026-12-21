@@ -32,6 +32,7 @@ export const buildRules = {
     alsoNeedsPeople: (toolName: string, pop: number) => `The ${toolName} also needs ${n(pop)} people`,
     yourCityAlreadyHasSpaceport: 'Your city already has a spaceport (one per city)',
     tidalPowerPlantMustStand: 'A tidal power plant must stand on the coast',
+    seaportMustTouchWater: 'A seaport must touch open water (not ice)',
     thatPart: (buildingsName: string) => `That is part of the ${buildingsName}`,
   },
   bulldoze: {
@@ -82,7 +83,6 @@ export const buildRules = {
     cantBuildOnWater: "Can't build on water",
     areaMustBeClear: 'Area must be clear',
     notEnoughFunds: 'Not enough funds',
-    yourSeaportNeedsBeNear: 'A seaport needs open water nearby (not ice)',
   },
   placeCustom: {
     needsStraightEastWestStretch: (defName: string) => `${defName} needs a straight east-west stretch of rail (no junctions or crossings)`,
