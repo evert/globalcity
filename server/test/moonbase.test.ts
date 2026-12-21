@@ -21,6 +21,7 @@ import { ANY, TestClient, resetServer, configure, waitFor, settle, moonSkip, moo
 import { at } from './support/fixture.ts';
 
 type Mine = Extract<ServerMsg, { t: 'myMoonBase' }>;
+type Toast = Extract<ServerMsg, { t: 'toast' }>;
 const lastMine = (c: TestClient): Mine | undefined => [...c.log].reverse().find((m): m is Mine => m.t === 'myMoonBase');
 /** Wait until an async check holds (waitFor's checks are synchronous). */
 async function until(check: () => Promise<boolean>, label: string, ms = 15_000): Promise<void> {
@@ -105,6 +106,9 @@ describe('a Moon base', () => {
     const na = a.toasts.length;
     a.send({ t: 'launch', manifest: { habitat: 1, fuelcell: 1, garage: 1, solar: 3, pad: 1, water: 1, oxygen: 1, food: 1 }, crew: 4 });
     await a.toastAfter(na, /Liftoff/);
+    // (a click on its news follows it, from its spaceport)
+    const lift = [...a.log].reverse().find((x): x is Toast => x.t === 'toast' && /Liftoff/.test(x.msg));
+    expect(lift).toMatchObject({ open: { flight: expect.any(String) }, place: { world: 'earth' } });
     await waitFor(() => a.stats!.funds <= funds - LAUNCH_COST, 'the launch is paid for');
     const b = (await mine(m)).base as MyMoonBase;
     expect(b).toMatchObject({ cx: null, cy: null, launches: 1, life: null });
@@ -125,6 +129,10 @@ describe('a Moon base', () => {
     const sci = a.stats!.science ?? 0;
     m.send({ t: 'moonSite', cx: PX, cy: PY });
     await m.toastAfter(0, /Touchdown/, 15_000);
+    // (a click on it goes to where it came down, on the Moon)
+    const down = [...m.log].reverse().find((x): x is Toast => x.t === 'toast' && /Touchdown/.test(x.msg));
+    expect(down?.place).toMatchObject({ world: 'moon' });
+    expect(Math.floor(down!.place!.x / CHUNK), 'on its plot').toBe(PX);
     // (the city's first Moon landing: more science than the landers after it)
     expect(m.toastText(0)).toMatch(/\+150,000 science for the world's research/);
     await waitFor(() => (a.stats!.science ?? 0) >= sci + MISSIONS.lander.science + FIRST_LANDING_SCIENCE, 'the lander’s science, credited to its mayor');

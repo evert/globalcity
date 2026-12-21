@@ -82,7 +82,7 @@ import type { Launches } from './launches.ts';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
 import { Splashdowns } from './splash.ts';
-import { SpaceFlights, type FlightRec } from './spaceflights.ts';
+import { SpaceFlights, flightNews, type FlightRec } from './spaceflights.ts';
 import { log, warn } from './util.ts';
 import { BaseCore, cityOf, gridFloor, key, ventedText, NO_ROOM, type BaseHooks, type BaseSays, type CoreRec, type LanderRec } from './basecore.ts';
 
@@ -563,30 +563,35 @@ export class MoonBases extends BaseCore<BaseRec> {
     }
     spend(p, 'construction', LAUNCH_COST);
     this.earth.players.dirty = true;
-    const flight = this.tripOf(b, FLIGHT_MS, now);
+    // (it counts down on the pad first: the flight is from its ignition)
+    const ignite = now + config.countdownMs;
+    const flight = this.tripOf(b, FLIGHT_MS, ignite);
     flight.ms = Math.max(flight.ms, config.liftoffMs); // (its rocket leaves the pad first, however fast missions fly)
     const n = ++b.launches;
     const pad = b.cx === null ? undefined : this.freePads(b)[0];
     const bare = b.cx !== null && !pad;
     const spaceport = this.padOf(p) ?? undefined;
     const flightId = crypto.randomUUID();
-    this.flights.launch({
-      id: flightId,
-      kind: 'lander',
-      ownerId: p.id,
-      base: b.id,
-      launchAt: now,
-      arriveAt: now + flight.ms,
-      leaveAt: null,
-      endAt: null,
-      ...(flight.trip ? { trip: flight.trip } : {}),
-      n,
-      manifest: { ...man },
-      ...(crew ? { crew } : {}),
-      ...(pad ? { landPad: pad } : {}),
-      ...(bare ? { bare } : {}),
-      ...(spaceport ? { pad: spaceport } : {}),
-    });
+    this.flights.launch(
+      {
+        id: flightId,
+        kind: 'lander',
+        ownerId: p.id,
+        base: b.id,
+        launchAt: ignite,
+        arriveAt: ignite + flight.ms,
+        leaveAt: null,
+        endAt: null,
+        ...(flight.trip ? { trip: flight.trip } : {}),
+        n,
+        manifest: { ...man },
+        ...(crew ? { crew } : {}),
+        ...(pad ? { landPad: pad } : {}),
+        ...(bare ? { bare } : {}),
+        ...(spaceport ? { pad: spaceport } : {}),
+      },
+      now,
+    );
     this.save();
     log(`${p.name} (${p.cityName}) launched to the Moon, mission ${n}, ${crew} crew${b.cx === null ? '' : `, to ${b.cx},${b.cy}`}`);
     this.hooks.toast({
@@ -594,7 +599,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       except: p.id,
       kind: 'info',
       msg: copy.moonEvents.launch.launchesLanderBuildBaseOn(cityOf(p.cityName, p.name), n),
-      open: { flight: flightId },
+      ...flightNews({ id: flightId, pad: spaceport }),
     });
     this.hooks.changed();
     this.hooks.changedFor(p.id);
@@ -639,6 +644,7 @@ export class MoonBases extends BaseCore<BaseRec> {
         kind: 'success',
         big: true,
         msg: copy.moonEvents.nearMoon.yourLanderOrbitingMoon,
+        ...flightNews(f),
         push: { title: copy.moonEvents.nearMoon.pickLandingPlot, flight: f.id, url: MOON_PAGE },
       });
       this.hooks.changedFor(b.ownerId);
@@ -689,6 +695,7 @@ export class MoonBases extends BaseCore<BaseRec> {
     const stowed = this.stow(b, near);
     if (b.lifeAt < gridFloor(now)) b.lifeAt = gridFloor(now); // (a base in standby starts its clock now)
     log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} touched down at ${b.cx},${b.cy} with ${crew} crew`);
+    const down = spot ? this.onWorld(spot) : this.atBase(b);
     if (b.ownerId) {
       // a city's first lander to land adds its science (missions.ts) and FIRST_LANDING_SCIENCE, credited to its mayor;
       // the landers after it add none (Dec 14: the crewed orbit is the one to repeat for science)
@@ -700,6 +707,7 @@ export class MoonBases extends BaseCore<BaseRec> {
         kind: 'success',
         big: true,
         msg: first ? copy.moonEvents.touchDown.touchdownYourLanderOnMoon(news) : copy.moonEvents.touchDown.touchdownLanderDownBesideYour(m.bare, crew, news),
+        ...down,
         push: { title: copy.moonEvents.touchDown.touchdown, flight: m.id, url: MOON_PAGE },
       });
       const canned = stowed.added ? copy.moonEvents.touchDown.supplyCanisterSupplyCanistersPut(stowed.added) : '';
@@ -709,8 +717,15 @@ export class MoonBases extends BaseCore<BaseRec> {
           playerId: b.ownerId,
           kind: 'info',
           msg: [canned, vented ? `💨 ${vented}: ${NO_ROOM}.` : ''].filter(Boolean).join(' '),
+          ...down,
         });
-      this.hooks.toast({ playerId: '*', except: b.ownerId, kind: 'info', msg: copy.moonEvents.touchDown.sLanderTouchedDownOn(cityOf(b.cityName, b.mayor)) });
+      this.hooks.toast({
+        playerId: '*',
+        except: b.ownerId,
+        kind: 'info',
+        msg: copy.moonEvents.touchDown.sLanderTouchedDownOn(cityOf(b.cityName, b.mayor)),
+        ...down,
+      });
     }
     if (b.emergency) this.relieve(b, now);
     this.changedNow(b, now);
@@ -745,7 +760,7 @@ export class MoonBases extends BaseCore<BaseRec> {
         kind: 'success',
         big: true,
         msg: copy.moonEvents.splashDown.splashdownYourLanderYourAstronaut(crew, he3, lost, fmtHe3(HE3_CITY_MAX_KG)),
-        ...(at ? { at } : {}),
+        ...flightNews(h),
         push: { title: copy.moonEvents.splashDown.splashdown, flight: h.id, ...(at ? { url: mapLink(at) } : {}) },
       });
     }
@@ -755,7 +770,7 @@ export class MoonBases extends BaseCore<BaseRec> {
         except: b.ownerId,
         kind: 'info',
         msg: copy.moonEvents.splashDown.sMoonCrewSplashedDown(cityOf(b.cityName, b.mayor)),
-        ...(at ? { at } : {}),
+        ...flightNews(h),
       });
     }
     this.save();
@@ -775,6 +790,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       except: b.ownerId ?? undefined,
       kind: 'info',
       msg: copy.moonEvents.crash.sLanderCrashedOnMoon(cityOf(b.cityName, b.mayor)),
+      ...this.atBase(b),
     });
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
@@ -864,12 +880,14 @@ export class MoonBases extends BaseCore<BaseRec> {
           kind: 'success',
           big: true,
           msg: copy.moonEvents.survey.yourRoverFoundIce,
+          ...this.onWorld(at),
         });
       this.hooks.toast({
         playerId: '*',
         except: b.ownerId ?? undefined,
         kind: 'info',
         msg: copy.moonEvents.survey.sRoverFoundIceOn(cityOf(b.cityName, b.mayor)),
+        ...this.onWorld(at),
       });
       this.hooks.changed();
       return;
@@ -910,6 +928,7 @@ export class MoonBases extends BaseCore<BaseRec> {
             kind: 'success',
             big: true,
             msg: copy.moonEvents.find.yourRoverFound(kind === 'ice', what, mine, pct),
+            ...this.onWorld(at),
           });
         this.hooks.changed();
         return;
@@ -927,6 +946,7 @@ export class MoonBases extends BaseCore<BaseRec> {
         kind: k.rare ? 'success' : 'info',
         ...(k.rare ? { big: true } : {}),
         msg: copy.moonEvents.find.yourRoverFoundSample(k.name, Math.round(sci), k.rare),
+        ...this.onWorld(route.tileAt(trip.tiles)),
       });
     }
   }
@@ -948,8 +968,15 @@ export class MoonBases extends BaseCore<BaseRec> {
       kind: 'success',
       big: true,
       msg: copy.moonEvents.checkMilestone.yourMoonBaseComplete,
+      ...this.atBase(b),
     });
-    this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: copy.moonEvents.checkMilestone.builtMoonBase(cityOf(p.cityName, p.name), p.name) });
+    this.hooks.toast({
+      playerId: '*',
+      except: p.id,
+      kind: 'info',
+      msg: copy.moonEvents.checkMilestone.builtMoonBase(cityOf(p.cityName, p.name), p.name),
+      ...this.atBase(b),
+    });
     this.hooks.changed();
   }
 
@@ -963,8 +990,14 @@ export class MoonBases extends BaseCore<BaseRec> {
     this.earth.players.dirty = true;
     log(`${p.name} (${p.cityName}) reached the helium 3 milestone`);
     const canBuild = isResearched('fusion', this.earth.players.science);
-    this.hooks.toast({ playerId: p.id, kind: 'success', big: true, msg: copy.moonEvents.firstHelium3.yourMoonBaseMined(canBuild) });
-    this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: copy.moonEvents.firstHelium3.minedHelium3(cityOf(p.cityName, p.name), p.name) });
+    this.hooks.toast({ playerId: p.id, kind: 'success', big: true, msg: copy.moonEvents.firstHelium3.yourMoonBaseMined(canBuild), ...this.atBase(b) });
+    this.hooks.toast({
+      playerId: '*',
+      except: p.id,
+      kind: 'info',
+      msg: copy.moonEvents.firstHelium3.minedHelium3(cityOf(p.cityName, p.name), p.name),
+      ...this.atBase(b),
+    });
   }
 
   /**

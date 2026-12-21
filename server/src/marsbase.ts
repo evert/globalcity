@@ -116,7 +116,7 @@ import { atomicWrite } from './persist.ts';
 import type { PlayerRecord } from './players.ts';
 import type { World } from './world.ts';
 import { log, warn } from './util.ts';
-import { BaseCore, gridFloor, key, type BaseSays, type CoreRec, type LanderRec, type OutLander, type Rect } from './basecore.ts';
+import { BaseCore, gridFloor, key, type BaseHooks, type BaseSays, type CoreRec, type LanderRec, type OutLander, type Rect } from './basecore.ts';
 
 const MIN = 60_000,
   H = 3_600_000;
@@ -213,7 +213,7 @@ const capOf = (kind: MachineKind): number => (kind === 'robot' ? ROBOT_CAP : ROV
 const clickFor = (w: number, h: number, x: number, y: number): { x: number; y: number } => (w === 1 && h === 1 ? { x, y } : { x: x + 1, y: y + 1 });
 
 export interface MarsBaseHooks {
-  toast(t: { playerId: string; except?: string; kind: 'success' | 'error' | 'info'; msg: string; big?: boolean }): void;
+  toast: BaseHooks['toast'];
   /** mayor `id`'s base changed (its panel) */
   mine(id: string): void;
   /** machine `mid` of mayor `id` changed (its panel, for the pages watching it) */
@@ -372,6 +372,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         kind: this.evacuating ? 'error' : 'success',
         big: true,
         msg: this.evacuating ? N.evac(crew) : N.leave(crew),
+        ...this.atBase(b),
       });
     }
   }
@@ -947,14 +948,16 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.changedNow(b, t);
     this.save();
     log(`${b.cityName}'s lander touched down on Mars at ${l.x},${l.y}${c.crew ? ` with ${c.crew} crew` : ''}`);
+    // (its news goes to where it came down)
+    const down = this.onWorld(l);
     if (c.crew) {
-      this.marsHooks.toast({ playerId: id, kind: 'success', big: true, msg: copy.marsBase.news.crewDown(c.crew) });
-      this.marsHooks.toast({ playerId: '*', except: id, kind: 'info', msg: copy.marsBase.news.sCrewDown(b.cityName) });
+      this.marsHooks.toast({ playerId: id, kind: 'success', big: true, msg: copy.marsBase.news.crewDown(c.crew), ...down });
+      this.marsHooks.toast({ playerId: '*', except: id, kind: 'info', msg: copy.marsBase.news.sCrewDown(b.cityName), ...down });
     } else {
-      this.marsHooks.toast({ playerId: id, kind: 'success', big: true, msg: copy.marsBase.news.down(machines, crates) });
-      this.marsHooks.toast({ playerId: '*', except: id, kind: 'info', msg: copy.marsBase.news.sDown(b.cityName) });
+      this.marsHooks.toast({ playerId: id, kind: 'success', big: true, msg: copy.marsBase.news.down(machines, crates), ...down });
+      this.marsHooks.toast({ playerId: '*', except: id, kind: 'info', msg: copy.marsBase.news.sDown(b.cityName), ...down });
     }
-    if (first) this.marsHooks.toast({ playerId: id, kind: 'success', msg: copy.marsBase.news.clean });
+    if (first) this.marsHooks.toast({ playerId: id, kind: 'success', msg: copy.marsBase.news.clean, ...this.atBase(b) });
     this.marsHooks.mine(id);
     this.marsHooks.bases();
     this.saveNow();
@@ -1263,7 +1266,8 @@ export class MarsBases extends BaseCore<MarsRec> {
     }
     b.machines.splice(b.machines.indexOf(r), 1);
     this.save();
-    if (b.ownerId) this.marsHooks.toast({ playerId: b.ownerId, kind: 'error', msg: copy.marsBase.news.lost(machineName(r.kind, r.n)) });
+    if (b.ownerId)
+      this.marsHooks.toast({ playerId: b.ownerId, kind: 'error', msg: copy.marsBase.news.lost(machineName(r.kind, r.n)), ...this.onWorld(r.m.pose) });
     this.marsHooks.bases();
     log(`${b.cityName}'s Mars ${r.kind} ${r.n} is lost at ${r.m.pose.x},${r.m.pose.y}`);
   }

@@ -1,0 +1,20 @@
+// Where a click on news (a toast, an inbox item) takes us: what it opens first (the Mars rover's survey report; a craft,
+// followed while it flies), else where it happened. One rule for every kind of news: the server sets what each opens
+// and where it was (shared protocol.ts InboxItem).
+import type { Place, ToastOpen } from '@globalcity/shared';
+
+export interface NewsGoes {
+  /** the Mars rover's survey report */
+  report(): void;
+  /** follow flight `id`; false: it is gone (or space is closed to us: `tell` says so) */
+  follow(id: string, tell: boolean): boolean;
+  /** go to the tile */
+  goTo(at: Place): void;
+}
+
+export function goToNews(what: ToastOpen | undefined, at: Place | undefined, go: NewsGoes): void {
+  if (what === 'marsReport') return go.report();
+  // (said why not only when there's nowhere else to go)
+  if (what && go.follow(what.flight, !at)) return;
+  if (at) go.goTo(at);
+}

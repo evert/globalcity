@@ -552,8 +552,14 @@ export const SPACEPORT_COOLDOWN_MS = 10 * MIN;
  *  on the pad (ms epoch). Everyone hears: the pad stands empty for all (client rockets.ts). */
 export interface PadWait {
   ownerId: string;
+  /** its last launch's ignition */
   launchAt: number;
   readyAt: number;
+  /** when that launch was ordered: from then till launchAt the rocket counts down on the pad (absent: no countdown, as
+   *  launches from before it) */
+  orderAt?: number;
+  /** what that launch was (its rocket: client rockets.ts rocketOf; absent: not known) */
+  kind?: MissionKind;
 }
 /** "Next rocket arrives in 8 min", `ms` before it does (the last minute: in seconds). */
 export function rocketArrives(ms: number): string {

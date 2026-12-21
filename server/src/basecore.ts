@@ -100,6 +100,7 @@ import {
   stormsOn,
   stormHeardAt,
   copy,
+  type NewsAt,
   type ToastOpen,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
@@ -202,11 +203,12 @@ export interface BaseHooks {
     msg: string;
     kind: 'info' | 'success' | 'error';
     big?: boolean;
-    at?: { x: number; y: number };
+    /** where it happened (sim.ts SimToast) */
+    at?: NewsAt;
     push?: MissionPush;
     /** only for mayors who have reached the Moon (true) or haven't (false) */
     moon?: boolean;
-    /** what a click on it opens (the Mars rover's survey report) */
+    /** what a click on it opens first (the Mars rover's survey report, a craft to follow) */
     open?: ToastOpen;
   }): void;
   /** science for the world's pool, credited to mayor `ownerId` (a research lab's work, a mission that made it) */
@@ -304,6 +306,18 @@ export abstract class BaseCore<B extends CoreRec> {
 
   /** the build rules' options for the world */
   protected readonly rules: BuildOpts = { moonBase: true };
+  /** A tile on the world, for news there (a click goes to it). */
+  protected onWorld(at: { x: number; y: number }): { at: NewsAt } {
+    return { at: { world: this.world.id, x: at.x, y: at.y } };
+  }
+  /** News of base b: a click goes to it (the middle of its plot; none before it has one). */
+  protected atBase(b: Pick<CoreRec, 'cx' | 'cy'> | undefined): { at?: NewsAt } {
+    return !b || b.cx === null || b.cy === null ? {} : this.onWorld({ x: b.cx * CHUNK + CHUNK / 2, y: b.cy * CHUNK + CHUNK / 2 });
+  }
+  /** ...mayor `id`'s base (news of it from elsewhere: its milestone). */
+  newsAt(id: string): { at?: NewsAt } {
+    return this.atBase(this.baseOf(id));
+  }
   /** Module `id` as it is on the world. */
   protected def(id: ModuleId): ModuleDef {
     return defOf(id, this.world);
@@ -574,6 +588,7 @@ export abstract class BaseCore<B extends CoreRec> {
         playerId: b.ownerId,
         kind: 'info',
         msg: this.says.crewMoved(freed),
+        ...this.atBase(b),
       });
   }
 
@@ -948,6 +963,7 @@ export abstract class BaseCore<B extends CoreRec> {
       except: b.ownerId ?? undefined,
       kind: 'info',
       msg: this.says.crewStrandedAt(b.crew, cityOf(b.cityName, b.mayor), what),
+      ...this.atBase(b),
     });
     this.hooks.changed();
   }
@@ -1014,14 +1030,20 @@ export abstract class BaseCore<B extends CoreRec> {
     this.changedNow(b, this.now());
     log(`${this.name} base ${b.cityName}: ${n} crew lost`);
     this.tell(b, this.says.crewWasLost(n));
-    this.hooks.toast({ playerId: '*', except: b.ownerId ?? undefined, kind: 'info', msg: this.says.lostCrewOn(cityOf(b.cityName, b.mayor), n) });
+    this.hooks.toast({
+      playerId: '*',
+      except: b.ownerId ?? undefined,
+      kind: 'info',
+      msg: this.says.lostCrewOn(cityOf(b.cityName, b.mayor), n),
+      ...this.atBase(b),
+    });
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
     this.hooks.changed();
   }
 
   protected tell(b: B, msg: string, push?: MissionPush, kind: 'success' | 'error' = 'error'): void {
-    if (b.ownerId) this.hooks.toast({ playerId: b.ownerId, kind, big: true, msg, ...(push ? { push } : {}) });
+    if (b.ownerId) this.hooks.toast({ playerId: b.ownerId, kind, big: true, msg, ...this.atBase(b), ...(push ? { push } : {}) });
   }
 
   /** p switches their base's module at (x, y) on or off, sets whether it runs at night, its workers, or (a fuel cell
@@ -1112,7 +1134,7 @@ export abstract class BaseCore<B extends CoreRec> {
     this.fitHoused(b, now); // (hydrogen vented: by night the habitats may be short of power)
     this.save();
     this.hooks.changedFor(p.id);
-    if (vented) this.hooks.toast({ playerId: p.id, kind: 'info', msg: `💨 ${ventText(vented, was)}` });
+    if (vented) this.hooks.toast({ playerId: p.id, kind: 'info', msg: `💨 ${ventText(vented, was)}`, ...this.onWorld({ x, y }) });
     return null;
   }
 
@@ -1196,7 +1218,8 @@ export abstract class BaseCore<B extends CoreRec> {
     this.fitHoused(b, now);
     this.changedNow(b, now);
     const cut = [...this.darkModules(b)].filter((k) => !dark.has(k)).length;
-    if (cut && b.ownerId) this.hooks.toast({ playerId: b.ownerId, kind: 'info', msg: copy.moonEvents.moonBases.moduleHasModulesHaveNo(cut, LINK_IT(cut)) });
+    if (cut && b.ownerId)
+      this.hooks.toast({ playerId: b.ownerId, kind: 'info', msg: copy.moonEvents.moonBases.moduleHasModulesHaveNo(cut, LINK_IT(cut)), ...this.atBase(b) });
     log(`${this.name} base ${b.cityName}: a lander was scrapped`);
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);

@@ -377,18 +377,29 @@ export interface Place {
   y: number;
 }
 
+/** Where news happened, for a click on it to go there: a tile on a world (`world` absent: the Earth, as all news was
+ *  before). */
+export interface NewsAt {
+  x: number;
+  y: number;
+  world?: WorldId;
+}
+/** NewsAt as a Place. */
+export const newsPlace = (at: NewsAt): Place => ({ world: at.world ?? 'earth', x: at.x, y: at.y });
+
 /** A piece of a mayor's own news kept in their inbox (server inbox.ts): what its toast said, and when (`time`: server
- *  clock ms). `at`: a tile on the Earth to fly to; `big`: news to notice (a disaster, a breakthrough). */
+ *  clock ms). What a click on it does: `open` (a craft followed while it flies), else `at` (a tile to go to; the
+ *  craft's place once it is gone); `big`: news to notice (a disaster, a breakthrough). */
 export interface InboxItem {
   time: number;
   msg: string;
   kind: 'info' | 'error' | 'success';
-  at?: { x: number; y: number };
+  at?: NewsAt;
   big?: boolean;
-  /** what a click on it opens, instead of a place */
+  /** what a click on it opens, before its place */
   open?: ToastOpen;
 }
-/** What news can open: the Mars rover's survey report (its panel), or a flight to follow (another city's launch). */
+/** What news can open: the Mars rover's survey report (its panel), or a craft to follow (its flight's id). */
 export type ToastOpen = 'marsReport' | { flight: string };
 /** the same news again this soon after (a second fire) moves its inbox item up to now instead of adding another */
 export const INBOX_REPEAT_MS = 10 * 60_000;

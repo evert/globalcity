@@ -13,7 +13,7 @@ import { SpaceFlights } from '../src/spaceflights.ts';
 import { config } from '../src/config.ts';
 import type { Players, PlayerRecord } from '../src/players.ts';
 import { World } from '../src/world.ts';
-import { TestClient, resetServer, settle, waitFor } from './support/client.ts';
+import { TestClient, resetServer, settle, textRe, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 const MIN = 60_000,
@@ -121,7 +121,7 @@ describe('a spaceport’s next rocket', () => {
       for (const f of flights.all().filter((x) => x.kind === 'crewed')) flights.drop(f);
     }
     const saved = JSON.parse(fs.readFileSync(path.join(dir, 'flights.json'), 'utf8')) as { pads: unknown[] };
-    expect(saved.pads).toEqual([{ ownerId: 'p', launchAt: T0 + 5 * DAY, readyAt: T0 + 5 * DAY + COOLDOWN }]);
+    expect(saved.pads).toEqual([{ ownerId: 'p', launchAt: T0 + 5 * DAY, readyAt: T0 + 5 * DAY + COOLDOWN, kind: 'crewed' }]);
   });
 
   it('comes sooner on a sped-up server, but not before the last one has left', () => {
@@ -162,15 +162,30 @@ describe('a spaceport’s next rocket', () => {
       await new Promise((r) => setTimeout(r, 100));
     }
     expect(cant(), 'ready to launch').toBeNull();
-    a.sendRaw({ t: 'devConfig', missionSpeed: MISSION_SPEED });
+    // (it counts down on the pad first: its news then, and Liftoff at its ignition, both following it)
+    a.sendRaw({ t: 'devConfig', missionSpeed: MISSION_SPEED, countdownMs: 1500 });
     await a.sync();
     const pads = (c: TestClient) => [...c.log].reverse().find((m) => m.t === 'moonBases')?.pads ?? [];
-    const before = Date.now();
+    const before = Date.now(),
+      k = a.toasts.length;
     a.send({ t: 'launch', kind: 'crewed' });
-    await a.toastAfter(0, /Liftoff/);
+    const lift = textRe(copy.replies.moonMessage.liftoff(copy.replies.launchNews.crewed));
+    const count = await a.toastAfter(
+      k,
+      new RegExp(`${textRe(copy.replies.moonMessage.countdown(1)).source}|${textRe(copy.replies.moonMessage.countdown(2)).source}`),
+    );
+    expect(
+      a.toasts.slice(k).some((t) => lift.test(t.msg)),
+      'not lifted off yet',
+    ).toBe(false);
+    const liftoff = await a.toastAfter(k, lift, 4000);
+    expect(Date.now() - before).toBeGreaterThanOrEqual(1400);
+    expect(count.open).toEqual({ flight: expect.any(String) });
+    expect(liftoff.open).toEqual(count.open);
     const wait = await waitFor(() => pads(b)[0], 'the pad’s wait');
-    expect(wait).toMatchObject({ ownerId: a.id });
-    expect(wait.launchAt).toBeGreaterThanOrEqual(before);
+    expect(wait).toMatchObject({ ownerId: a.id, kind: 'crewed' });
+    expect(wait.orderAt).toBeGreaterThanOrEqual(before);
+    expect(wait.launchAt - wait.orderAt!).toBe(1500);
     expect(wait.readyAt - wait.launchAt).toBe(COOLDOWN);
     const late = await TestClient.connect('Latecomer');
     expect(await waitFor(() => pads(late)[0], 'on welcome')).toEqual(wait);

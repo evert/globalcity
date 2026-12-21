@@ -6,6 +6,8 @@ import {
   FLIGHT_MS,
   HOME_MS,
   LIFTOFF_MS,
+  PAD_COUNTDOWN_MS,
+  ignitionOf,
   MISSIONS,
   cameDownAt,
   capsulesNow,
@@ -74,7 +76,10 @@ describe('which view shows a flight', () => {
 
   it('says where the craft is: its spaceport, the middle of its landing spot, its capsule', () => {
     const f = out(10);
-    expect(groundLegAt(f, T)).toMatchObject({ ...PAD, from: T, to: T + LIFTOFF_MS });
+    // (from its countdown on the pad: its ignition at its launchAt)
+    expect(groundLegAt(f, T)).toMatchObject({ ...PAD, from: T - PAD_COUNTDOWN_MS, to: T + LIFTOFF_MS });
+    expect(groundLegAt(f, T - 1000)).toMatchObject(PAD);
+    expect(ignitionOf(groundLegAt(f, T)!)).toBe(T);
     expect(nextGroundLeg(f, T)).toMatchObject({ world: 'moon', way: 'down', x: LAND.x + 1, y: LAND.y + 1, to: f.arriveAt });
     expect(nextGroundLeg(f, f.arriveAt)).toBeNull();
     expect(nextGroundLeg(home(10), T)).toMatchObject({ world: 'earth', x: SEA.x + 0.5, y: SEA.y + 0.5 });

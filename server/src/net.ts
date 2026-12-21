@@ -105,6 +105,7 @@ import {
   topLevel,
   YARD_RATES,
   type ToastOpen,
+  newsPlace,
 } from '@globalcity/shared';
 import { cityRates } from './history.ts';
 import { WorldStatsCounter } from './worldstats.ts';
@@ -129,6 +130,7 @@ import { boardOf, changePrograms, keepSandbox, programsOf, ranksOf, solveLevel, 
 import { Leaderboard } from './leaderboard.ts';
 import type { MoonBases } from './moonbases.ts';
 import type { MarsBases } from './marsbase.ts';
+import { flightNews } from './spaceflights.ts';
 import { log, warn } from './util.ts';
 import { Admin, type Announcement, type GrantResult, type ResetCityResult, type ScienceResult, type TellResult, type Who } from './admin.ts';
 import type { Notify } from './notify.ts';
@@ -497,6 +499,8 @@ export class Net {
       clearInterval(this.presenceTimer);
       this.presenceTimer = null;
     }
+    for (const t of this.ignitions) clearTimeout(t);
+    this.ignitions.clear();
     for (const c of [...this.clients, ...this.yardPages]) c.ws.close(1001, 'server shutting down');
     this.httpServer?.close();
   }
@@ -1716,8 +1720,7 @@ export class Net {
     for (const c of this.clients) {
       if (!c.player || (t.needs && !unlockedOf(c.player).includes(t.needs)) || (t.space && !this.hearsSpace(c.player))) continue;
       if (t.moon !== undefined && (this.moonBases?.moonUnlocked(c.player.id) ?? false) !== t.moon) continue;
-      if (t.playerId === '*' ? c.player.id !== t.except : c.player.id === t.playerId)
-        this.toast(c, t.msg, t.kind, t.at && { world: 'earth', ...t.at }, t.big, t.open);
+      if (t.playerId === '*' ? c.player.id !== t.except : c.player.id === t.playerId) this.toast(c, t.msg, t.kind, t.at && newsPlace(t.at), t.big, t.open);
     }
   }
 
@@ -2000,6 +2003,27 @@ export class Net {
     for (const c of this.socketsOf(id)) this.send(c, this.myMoonBaseMsg(c.player!));
   }
 
+  /** My own liftoff's news: a click follows the flight that just lifted off (from its pad, while it is there). One that
+   *  counts down on its pad first: its countdown's now, `msg` at its ignition (to every page of its mayor's then, if it
+   *  is still on its way). */
+  private liftoffNews(client: Client, p: PlayerRecord, msg: string): void {
+    const flights = this.moonBases?.flights,
+      f = flights?.newestOf(p.id),
+      news = f && flightNews(f);
+    const tell = (c: Client, text: string): void => this.toast(c, text, 'success', news?.at && newsPlace(news.at), false, news?.open);
+    const wait = f ? f.launchAt - Date.now() : 0;
+    if (!f || wait < 1000) return tell(client, msg);
+    tell(client, copy.replies.moonMessage.countdown(Math.round(wait / 1000)));
+    const timer = setTimeout(() => {
+      this.ignitions.delete(timer);
+      if (!flights!.has(f)) return;
+      for (const c of this.socketsOf(p.id)) tell(c, msg);
+    }, wait);
+    this.ignitions.add(timer);
+  }
+  /** The liftoff news waiting for its rocket's ignition (liftoffNews). */
+  private readonly ignitions = new Set<ReturnType<typeof setTimeout>>();
+
   /** Mayor p's space programme and Moon base. */
   private onMoonMessage(client: Client, p: PlayerRecord, mb: MoonBases, msg: ClientMsg): void {
     if (msg.t === 'moonBase') this.send(client, this.myMoonBaseMsg(p));
@@ -2015,7 +2039,8 @@ export class Net {
         this.toast(client, why, 'error');
         this.send(client, this.myMoonBaseMsg(p));
       } else {
-        this.toast(client, kind === 'lander' ? copy.replies.moonMessage.liftoffYourLanderOnIts : copy.replies.moonMessage.liftoff(launchNews(kind)), 'success');
+        // (counting down on the pad first: that's said now, this at its ignition)
+        this.liftoffNews(client, p, kind === 'lander' ? copy.replies.moonMessage.liftoffYourLanderOnIts : copy.replies.moonMessage.liftoff(launchNews(kind)));
         this.sendStatsIfChanged(client);
       }
     } else if (msg.t === 'moonSite') {
@@ -2034,7 +2059,8 @@ export class Net {
       if (why) this.toast(client, why, 'error'); // (as a refused landing or flight home)
     } else if (msg.t === 'moonSendHome') {
       const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined);
-      this.toast(client, why ?? copy.replies.moonMessage.landerLiftedOffForEarth(msg.crew), why ? 'error' : 'success');
+      if (why) this.toast(client, why, 'error');
+      else this.liftoffNews(client, p, copy.replies.moonMessage.landerLiftedOffForEarth(msg.crew));
     } else if (msg.t === 'moonScrap') {
       const why = mb.scrapLander(p, msg.x, msg.y);
       this.toast(client, why ?? copy.replies.moonMessage.landerScrapped, why ? 'error' : 'success');

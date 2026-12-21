@@ -8,6 +8,9 @@
 export const PAD_IGNITE_MS = 5_000;
 export const PAD_ASCENT_MS = 18_000;
 export const LIFTOFF_MS = PAD_IGNITE_MS + PAD_ASCENT_MS;
+/** Before that, from the press of Launch, it stands on the pad this long venting, counting down (the server's
+ *  `countdownMs`): a flight's launchAt is its ignition, this long after it was launched. */
+export const PAD_COUNTDOWN_MS = 30_000;
 /** The climb to orbit takes this long at the least, so that there is time to bend over after that... */
 export const CLIMB_LEAST_MS = 1.6 * LIFTOFF_MS;
 /** ...and a whole flight from the Earth this long, however fast missions fly (the server's `liftoffMs`). */

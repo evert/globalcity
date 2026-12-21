@@ -38,6 +38,7 @@ import {
   type VenusRecord,
   type VenusGroundTask,
   type VenusTask,
+  type NewsAt,
 } from '@globalcity/shared';
 import { config } from './config.ts';
 import { atomicWrite } from './persist.ts';
@@ -88,6 +89,9 @@ function diceOf(...of: number[]): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** News of a lander on Venus: a click goes to where it came down. */
+const onVenus = (l: Parameters<typeof landerSpot>[0] | undefined): { at?: NewsAt } => (l ? { at: { world: 'venus', ...landerSpot(l) } } : {});
 
 export class VenusMissions {
   /** where Venus' eruptions come from: the server's secret, rolled once */
@@ -292,7 +296,8 @@ export class VenusMissions {
         city = this.falling.get(id);
       if (city !== undefined && m >= 0) {
         this.falling.delete(id);
-        this.hooks.toast({ playerId: '*', except: id, kind: 'info', msg: copy.launchEvents.arrived.sLanderOnVenus(MISSIONS.venus.emoji, city) });
+        const l = this.landings.of(id, rec.n);
+        this.hooks.toast({ playerId: '*', except: id, kind: 'info', msg: copy.launchEvents.arrived.sLanderOnVenus(MISSIONS.venus.emoji, city), ...onVenus(l) });
       }
       if (m >= rec.end) {
         this.over(id, c, rec);
@@ -334,12 +339,13 @@ export class VenusMissions {
         kind: 'success',
         big: true,
         msg: copy.venusMissions.news.answered(MISSIONS.venus.emoji, copy.venusMissions.answers[a], news),
+        ...onVenus(l),
       });
     });
     // (the last one: a milestone, and all that the others hear of it)
     const p = this.players.players.get(id);
     if (p && rec.answered.length && answered === c.asks.length + c.past) this.hooks.toast(milestoneNews(p, copy.venusMissions.milestone.did));
-    if (!rec.answered.length) this.hooks.toast({ playerId: id, kind: 'info', msg: copy.venusMissions.news.done(MISSIONS.venus.emoji, rec.end) });
+    if (!rec.answered.length) this.hooks.toast({ playerId: id, kind: 'info', msg: copy.venusMissions.news.done(MISSIONS.venus.emoji, rec.end), ...onVenus(l) });
     this.hooks.mine(id);
   }
 

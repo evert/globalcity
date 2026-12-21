@@ -484,7 +484,7 @@ async function boot(): Promise<void> {
     // the Missions dialog's Active tab: a flight followed in space, the globe opened for it (with an observatory)
     ui.flightFollower = {
       locked: () => spaceLocked(false),
-      follow: (id) => journey.follow(id),
+      follow: (id, tell) => journey.follow(id, tell),
     };
     renderer.onUserZoom = (zoom, glide) => {
       if (globe.isShown || !lastViewGlobe() || !ui.globeUnlocked || zoom >= globe.handoverZoom()) return;
@@ -530,9 +530,16 @@ async function boot(): Promise<void> {
     if (!state.pads.size) return null;
     const owner = state.here.claims.get(chunkKey(Math.floor((bx + 1) / CHUNK), Math.floor((by + 1) / CHUNK)))?.ownerId;
     const p = owner ? state.pads.get(owner) : undefined;
-    // (what it launched: its own rocket for a mission that has one)
-    const kind = p && state.flights.find((f) => f.ownerId === owner && f.launchAt === p.launchAt)?.kind;
-    return p ? { launchAt: p.launchAt - state.serverOffset, readyAt: p.readyAt - state.serverOffset, kind } : null;
+    if (!p) return null;
+    const off = state.serverOffset;
+    // (what it launched, for its own rocket: as the server says, else from its flight, for a wait from before it did)
+    const kind = p.kind ?? state.flights.find((f) => f.ownerId === owner && f.launchAt === p.launchAt)?.kind;
+    return {
+      launchAt: p.launchAt - off,
+      readyAt: p.readyAt - off,
+      ...(p.orderAt !== undefined ? { orderAt: p.orderAt - off } : {}),
+      ...(kind ? { kind } : {}),
+    };
   });
   /** Those coming down on the world on the screen: capsules to the Earth's sea, landers to the Moon or to
    *  Venus. */

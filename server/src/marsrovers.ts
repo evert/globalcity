@@ -932,10 +932,12 @@ export class MarsRovers {
     let rewards = false;
     for (const e of r.log) {
       if (!fresh(e.seen)) continue;
-      const own = (msg: string, kind: 'success' | 'error' | 'info' = 'success'): void => this.hooks.toast({ playerId: r.ownerId, kind, msg });
+      // (a click on its news goes to where the rover was then)
+      const at = { at: { world: 'mars', x: e.x, y: e.y } } as const;
+      const own = (msg: string, kind: 'success' | 'error' | 'info' = 'success'): void => this.hooks.toast({ playerId: r.ownerId, kind, msg, ...at });
       if (e.op === 'LAND') {
         own(copy.marsRover.news.landed);
-        this.hooks.toast({ playerId: '*', except: r.ownerId, kind: 'info', msg: copy.marsRover.news.sLanded(r.cityName) });
+        this.hooks.toast({ playerId: '*', except: r.ownerId, kind: 'info', msg: copy.marsRover.news.sLanded(r.cityName), ...at });
       }
       for (const k of e.goals ?? [])
         own(
@@ -950,7 +952,7 @@ export class MarsRovers {
       const claim = this.cities.get(r.ownerId)?.claim;
       if (e.goals?.includes('site') && claim?.id === r.id && claim.at === e.at) {
         own(copy.marsRover.news.claimed);
-        this.hooks.toast({ playerId: '*', except: r.ownerId, kind: 'info', msg: copy.marsRover.news.sClaimed(r.cityName) });
+        this.hooks.toast({ playerId: '*', except: r.ownerId, kind: 'info', msg: copy.marsRover.news.sClaimed(r.cityName), ...at });
       }
       if (e.op === 'LOST') own(copy.marsRover.news.lost, 'error');
       if (e.op === 'PARK')
@@ -959,6 +961,7 @@ export class MarsRovers {
           kind: 'success',
           msg: copy.marsRover.news.surveyDone,
           open: 'marsReport',
+          ...at,
           push: { title: copy.marsRover.news.surveyTitle, flight: r.id, url: '/?world=mars' },
         });
     }

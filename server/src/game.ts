@@ -248,8 +248,10 @@ export class Game {
     this.players.dirty = true;
     log(`${p.name} (${p.cityName}) reached the Mars base milestone`);
     const M = copy.marsBase.milestone;
-    this.net.deliverToast({ playerId: p.id, kind: 'success', big: true, msg: M.news });
-    this.net.deliverToast({ playerId: '*', except: p.id, kind: 'info', msg: M.sNews(cityOf(p.cityName, p.name), p.name), space: true });
+    // (its news goes to the base)
+    const at = this.mars?.base.newsAt(p.id) ?? {};
+    this.net.deliverToast({ playerId: p.id, kind: 'success', big: true, msg: M.news, ...at });
+    this.net.deliverToast({ playerId: '*', except: p.id, kind: 'info', msg: M.sNews(cityOf(p.cityName, p.name), p.name), space: true, ...at });
     this.net.moonBaseChangedFor(p.id); // (its crew rocket unlocks: the Launch panel)
   }
 

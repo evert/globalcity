@@ -105,6 +105,7 @@ export interface TestConfig {
   routeCheckEvery: number;
   unpoweredWarnSteps: number;
   newMayorLimit: boolean;
+  countdownMs: number;
 }
 
 /** Send one dev message on a socket of its own (no 'hello') and wait for its reply. */
@@ -186,6 +187,7 @@ export interface Toast {
   msg: string;
   at?: { x: number; y: number };
   big?: boolean;
+  open?: unknown;
 }
 
 export class TestClient {
@@ -298,7 +300,7 @@ export class TestClient {
         this.statsCount++;
         break;
       case 'toast':
-        this.toasts.push({ kind: m.kind, msg: m.msg, at: m.at, big: m.big });
+        this.toasts.push({ kind: m.kind, msg: m.msg, at: m.at, big: m.big, ...(m.open ? { open: m.open } : {}) });
         break;
       case 'freeSpot':
         this.freeSpot = m;

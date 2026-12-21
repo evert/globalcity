@@ -85,6 +85,7 @@ export class CustomLayer {
       ...Object.values(MARS_ART),
       ...Object.values(MARS_DUSTY_SOLAR),
       TOUCHDOWN_DUST,
+      // (the missions' own rockets: rockets.ts)
       ...Object.values(ROCKETS).map((r) => r.image),
     ];
     for (const name of [...sprites, ...Object.values(DUSTY_SOLAR), SOLAR_CLEANER, CREW_WALK]) {

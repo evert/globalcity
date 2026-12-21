@@ -38,6 +38,7 @@ import {
   type Heights,
   type ModuleId,
   type ToolId,
+  type NewsAt,
 } from '@globalcity/shared';
 import { MarsRovers } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
@@ -68,7 +69,7 @@ interface Flight {
   arriveAt: number;
   arrived: boolean;
 }
-type W = { r: MarsRovers; world: World; file: string; flights: Map<string, Flight[]>; news: { playerId: string; msg: string }[] };
+type W = { r: MarsRovers; world: World; file: string; flights: Map<string, Flight[]>; news: { playerId: string; msg: string; at?: NewsAt }[] };
 function setup(file?: string, world = new World(1024, 4096)): W {
   if (!file) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'marsbase-'));
@@ -78,7 +79,7 @@ function setup(file?: string, world = new World(1024, 4096)): W {
   const r = new MarsRovers(file, flat, [], { world });
   const orbiting = new Set<string>(['a', 'b']);
   const flights = new Map<string, Flight[]>();
-  const news: { playerId: string; msg: string }[] = [];
+  const news: { playerId: string; msg: string; at?: NewsAt }[] = [];
   r.hooks.flight = (id) => (orbiting.has(id) ? { arriveAt: 0, arrived: true } : null);
   r.hooks.landed = (id) => orbiting.delete(id);
   r.hooks.toast = (t) => news.push(t);
@@ -214,6 +215,11 @@ describe('the Mars base', () => {
     expect(b.clean).toBe(true);
     expect(w.flights.get('a')).toHaveLength(0);
     expect(w.news.some((n) => n.playerId === 'a' && n.msg === copy.marsBase.news.down(3, 3))).toBe(true);
+    // (its news, and everyone's, goes to where it came down; the clean site's to the base)
+    const landed = w.news.filter((n) => n.msg === copy.marsBase.news.down(3, 3) || n.msg === copy.marsBase.news.sDown(w.r.base.baseOf('a')!.cityName));
+    expect(landed).toHaveLength(2);
+    for (const n of landed) expect(n.at).toEqual({ world: 'mars', x: mid.x, y: mid.y });
+    expect(w.news.find((n) => n.msg === copy.marsBase.news.clean)?.at).toMatchObject({ world: 'mars' });
     // (the next has no pad to land on)
     inOrbit(w, a, 'f2', { robot: 1 }, t);
     expect(w.r.base.land(a, 'f2', mid.x, mid.y, t)).not.toBeNull();
@@ -614,7 +620,7 @@ describe('the crew', () => {
     expect(b.crew).toBe(0);
     expect(b.home).toHaveLength(1);
     expect(b.stocks.methane).toBeCloseTo(2000, 0);
-    expect(w.news.some((n) => n.msg === copy.marsBase.news.evac(4))).toBe(true);
+    expect(w.news.find((n) => n.msg === copy.marsBase.news.evac(4))?.at, 'at the base').toMatchObject({ world: 'mars' });
     // (home a flight later)
     w.r.tick(down + 20 * MIN + 30 * DAY + MIN);
     expect(b.home).toHaveLength(0);

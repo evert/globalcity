@@ -214,6 +214,7 @@ import type { AppState } from './state.ts';
 import { addShortcuts, setCockpitKeys } from './keys.ts';
 import { draggableDialogs } from './draggable.ts';
 import { Inbox } from './inbox.ts';
+import { goToNews } from './newsgo.ts';
 import { AlertTray, type Alert } from './alerts.ts';
 
 /** Megatonnes of CO2 as a short label: "-3 Mt", "286 Mt", "1.2 Gt". */
@@ -846,8 +847,7 @@ export class UI {
     this.inbox = new Inbox(
       this.panels,
       (m) => this.net.send(m),
-      (x, y, msg) => this.goToNews(msg, { world: 'earth', x, y }), // (the news is the Earth's)
-      (what) => this.openNews(what),
+      (msg, what, at) => this.openNews(msg, what, at),
     );
     const aboutBtn = el('button', { class: 'btn ghost round', id: 'aboutBtn', title: copy.topbar.topBar.aboutAttribution }, 'ⓘ');
     aboutBtn.onclick = () => this.panels.toggle(this.about);
@@ -1931,22 +1931,26 @@ export class UI {
   private goToEarthTile(x: number, y: number, zoom = 2): void {
     this.goToPlace({ world: 'earth', x, y }, zoom);
   }
-  /** What news opens: the Mars rover's survey report (its panel, on Mars). */
-  openNews(what: ToastOpen): void {
-    if (what === 'marsReport') this.openSurvey();
-    else this.flightFollower?.follow(what.flight);
+  /** Where a click on news takes us: what it opens (the Mars rover's survey report, its panel; a craft, followed while
+   *  it flies), else where it happened (`at`). */
+  openNews(msg: string, what: ToastOpen | undefined, at: Place | undefined): void {
+    goToNews(what, at, {
+      report: () => this.openSurvey(),
+      follow: (id, tell) => this.flightFollower?.follow(id, tell) ?? false,
+      goTo: (p) => this.goToNewsPlace(msg, p),
+    });
   }
-  /** A toast that opens something (its news') when clicked. */
-  toastOpens(t: HTMLElement, what: ToastOpen): void {
+  /** A toast that opens something (its news') when clicked, or goes where it happened. */
+  toastOpens(t: HTMLElement, what: ToastOpen, at?: Place): void {
     t.classList.add('clickable');
     t.setAttribute('role', 'button');
     t.onclick = () => {
-      this.openNews(what);
+      this.openNews(t.textContent ?? '', what, at);
       this.dismissToast(t);
     };
   }
   /** Where news happened; a fire's, to the fire burning now (firespot.ts). */
-  private goToNews(msg: string, at: Place): void {
+  private goToNewsPlace(msg: string, at: Place): void {
     if (at.world !== 'earth' || !isFireNews(msg)) return this.goToPlace(at);
     const seen = !!this.renderer.map.getChunk(Math.floor(at.x / CHUNK), Math.floor(at.y / CHUNK));
     const f = fireSpot(at, this.burningTiles(), seen);
@@ -2672,7 +2676,7 @@ export class UI {
   /** switch between the globe and the flat map (set by main.ts); returns whether the globe is now showing */
   onGlobeToggle: (() => boolean) | null = null;
   /** follow a flight in the space view, as a double-click on it there does (set by main.ts where there is one) */
-  flightFollower: { follow(id: string): void; locked(): boolean } | null = null;
+  flightFollower: { follow(id: string, tell?: boolean): boolean; locked(): boolean } | null = null;
   private overlayTileMode: boolean | null = null;
   private buildOverlayBar(): void {
     const btns = OVERLAY_MODES.map((m) => {
@@ -4413,7 +4417,7 @@ export class UI {
     t.setAttribute('role', 'button');
     t.title = copy.common.toast.clickGoTile(at.x, at.y);
     t.onclick = () => {
-      this.goToNews(msg, at);
+      this.goToNewsPlace(msg, at);
       this.dismissToast(t);
     };
   }
