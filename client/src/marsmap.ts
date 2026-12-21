@@ -9,6 +9,8 @@
 // ground, but for the goals' flags, pegs and board, which stand up off it: over the shade (drawMarsMarks), so that they
 // read at night, unless a rover is in front of one. Where to land (drawMarsPick) over it too.
 import {
+  DX,
+  DY,
   MARS_W,
   sunAt,
   type Dir,
@@ -340,18 +342,15 @@ function goals(g: CanvasRenderingContext2D, v: RoverView, mine: MarsMine, u: num
     if (goal.kind === 'air') continue;
     const gx = near(goal.x, v);
     const done = mine.done[goal.kind] !== undefined;
-    // (the photo's hill a few tiles off, and the way to look at it from its place: in view on their own)
+    // (the photo's hill a few tiles off, in view on its own)
     if (goal.hill && !done) {
       const hx = near(goal.hill.x, v);
-      if (under && (inView(gx, goal.y, v, 8) || inView(hx, goal.hill.y, v, 8))) sight(g, v, gx, goal.y, hx, goal.hill.y, u);
       if (inView(hx, goal.hill.y, v, 2)) board(g, v, hx, goal.hill.y, u, pass);
     }
-    // (the crater's rim: the way in towards the crater's middle, a few tiles of it)
-    if (under && goal.kind === 'rim' && goal.centre && !done) {
-      const cx = near(goal.centre.x, v),
-        k = Math.min(1, 4 / Math.max(1, Math.hypot(cx - gx, goal.centre.y - goal.y)));
-      if (inView(gx, goal.y, v, 6)) sight(g, v, gx, goal.y, gx + (cx - gx) * k, goal.y + (goal.centre.y - goal.y) * k, u, true);
-    }
+    // (the photo's and the rim's: the way the rover must face from its place, straight, SIGHT_TILES long)
+    if (under && goal.facing !== undefined && !done && inView(gx, goal.y, v, SIGHT_TILES + 2))
+      sight(g, v, gx, goal.y, gx + DX[goal.facing] * SIGHT_TILES, goal.y + DY[goal.facing] * SIGHT_TILES, u);
+
     if (!inView(gx, goal.y, v, goal.w + 1)) continue;
     if (goal.kind === 'far') flag(g, v, gx, goal.y, 6, u, done ? 'done' : 'drive', pass);
     else if (goal.kind === 'photo' || goal.kind === 'rim') flag(g, v, gx, goal.y, 6, u, done ? 'done' : 'photo', pass);
@@ -575,9 +574,11 @@ function hole(g: CanvasRenderingContext2D, v: RoverView, tx: number, ty: number,
   px(g, v, tx, ty, 7, 9, 2, 1, u, SPOIL_DARK);
   px(g, v, tx, ty, 7, 7, 2, 2, u, PIT);
 }
-/** The way to look at the photo's hill from its place: white dots between them, each with its shadow (`open`: to the
- *  very end). */
-function sight(g: CanvasRenderingContext2D, v: RoverView, ax: number, ay: number, bx: number, by: number, u: number, open = false): void {
+/** How long the arrow the way to face is (tiles). */
+const SIGHT_TILES = 3;
+/** The way to face from a photo's place (tile a to tile b): white dots and an arrowhead, each with its shadow (`open`:
+ *  to the very end, else stopping short of b's middle). */
+function sight(g: CanvasRenderingContext2D, v: RoverView, ax: number, ay: number, bx: number, by: number, u: number, open = true): void {
   const x0 = v.dx(ax + 0.5),
     y0 = v.dy(ay + 0.5),
     x1 = v.dx(bx + 0.5),
@@ -592,6 +593,18 @@ function sight(g: CanvasRenderingContext2D, v: RoverView, ax: number, ay: number
     g.fillStyle = c;
     for (let k = 8 * u; k < len - (open ? 0 : 6 * u); k += step)
       g.fillRect(Math.round(x0 + ((x1 - x0) * k) / len) + o, Math.round(y0 + ((y1 - y0) * k) / len) + o, s, s);
+    // its head: a solid chevron at its end (the board's edge, when it ends at one), pointing the way to look
+    if (len < 14 * u) continue;
+    const ux = (x1 - x0) / len,
+      uy = (y1 - y0) / len,
+      tip = len - (open ? 0 : 6 * u),
+      tx = x0 + ux * tip,
+      ty = y0 + uy * tip;
+    for (let i = 0; i <= 5; i++)
+      for (const side of [-1, 1]) {
+        const b = i * u * 0.75;
+        g.fillRect(Math.round(tx - ux * b - side * uy * b) + o, Math.round(ty - uy * b + side * ux * b) + o, s, s);
+      }
   }
 }
 /** The photo's hill: the yard's target, a black and white board on a post (roverpaint.ts target). */
