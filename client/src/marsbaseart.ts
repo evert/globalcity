@@ -1,25 +1,50 @@
 // The cities' Mars bases on Mars' map (shared/src/marsbase.ts): what each has built, packed and landed on its claimed
 // site, as everyone sees it. The game's own sprites where they fit, as the play test had them (the Moon's solar
-// arrays, ice mine and tank, its lander till the cargo lander's own art is in: CARGO_LANDER), and the few drawn here
+// arrays, ice mine and tank), the cargo and crew landers' own (CARGO_LANDER), and the few drawn here
 // in the same pixel style: the fuel plant and the battery (oblique, skew 1), packed crates (upright), the tanks with a
 // band of colour for what they hold, the cable on the ground. Drawn by the renderer under the machines (marsmap.ts),
-// only what is in view; the sprites made once. A cargo lander on its way down comes down over its spot with its flame
-// and dust; Land on its way there, the spot's dashes.
-import { CARGO_LANDING_MS, DX, DY, MARS_CARGO, MARS_W, dropRect, type BaseModId, type Dir, type MarsBaseInfo, type MarsCargoId } from '@globalcity/shared';
+// only what is in view; the sprites made once. A cargo lander on its way down comes down over its spot, firing, over the
+// dust it blows up; Land on its way there, the spot's dashes.
+import {
+  CARGO_LANDING_MS,
+  DX,
+  DY,
+  LANDER_W,
+  MARS_CARGO,
+  MARS_W,
+  dropRect,
+  type BaseModId,
+  type Dir,
+  type MarsBaseInfo,
+  type MarsCargoId,
+} from '@globalcity/shared';
 import type { RoverView } from './rovers.ts';
 
-/** The images the customs layer loads (custom.ts): the Moon's modules, its lander, the cargo and crew landers' own art
- *  (art/... on branch mars-base-art; the Moon's lander till then) and the repair crews' robots. */
+/** The images the customs layer loads (custom.ts): the Moon's modules; the landers' own (CARGO_LANDER) and the repair
+ *  crews' robots load besides. */
 export const MARS_BASE_IMAGES = {
   solar: 'moon_solar',
   icemine: 'moon_icemine',
   tank: 'moon_tank',
-  lander: 'moon_lander',
-  landerNight: 'moon_lander-night',
 } as const;
-/** the cargo and crew rockets' landers: their own art once it is in (client/public/assets/buildings/<name>.png) */
+/** the cargo and crew rockets' landers (client/public/assets/buildings/<name>.png, art/prototype/mars/rockets), and the
+ *  dust their engines blow up as they touch down */
 export const CARGO_LANDER = 'marscargo-lander',
-  CREW_LANDER = 'marscrew-lander';
+  CREW_LANDER = 'marscrew-lander',
+  TOUCHDOWN_DUST = 'mars-touchdown-dust';
+/** Their frames, side by side, each w x h art px, standing on the ground at (gx, gy); upright, the plume of the firing
+ *  ones hanging below the feet. The cargo lander: standing, firing, firing, unloaded; the crew's: standing, firing,
+ *  firing. */
+type LanderKind = 'cargo' | 'crew';
+export type LanderFrame = 'standing' | 'firing' | 'unloaded';
+const LANDER_ART: Record<LanderKind, { image: string; w: number; h: number; gx: number; gy: number }> = {
+  cargo: { image: CARGO_LANDER, w: 48, h: 44, gx: 24, gy: 33 },
+  crew: { image: CREW_LANDER, w: 32, h: 60, gx: 16, gy: 46 },
+};
+/** mars-touchdown-dust.png: growing x3, thinning; its ground under the engines at (gx, gy) */
+const DUST = { w: 56, h: 16, gx: 28, gy: 13 };
+/** How long the dust takes to thin after touchdown (ms). */
+const DUST_AFTER_MS = 1_500;
 /** the robots: the repair depots' crew sprite (crews.ts), 11 x 9 art px a frame: east, west, working east, working west */
 export const ROBOT_IMAGE = 'crew';
 const ROBOT_W = 11,
@@ -260,16 +285,21 @@ export function drawMarsBases(
           v.hits?.add('marsBase', { ownerId: b.ownerId, what: 'crate', id: c.id }, v.dx(c.x + dxw), v.dy(c.y), v.dx(c.x + dxw + 1), v.dy(c.y + 1));
         },
       });
-    const lander = img(CARGO_LANDER) ?? img(MARS_BASE_IMAGES.lander);
-    b.landers.forEach((l, k) =>
+    b.landers.forEach((l, k) => {
+      // (a cargo lander unloaded, a crew lander standing; the dust still settling just after touchdown)
+      const crew = !!(l as { crew?: boolean }).crew,
+        settling = now - l.at < DUST_AFTER_MS;
+      if (settling) next = 0;
       list.push({
         y: l.y + 2,
         f: () => {
-          if (lander) put(g, v, lander, l.x + dxw, l.y, 2, 2);
+          if (crew) drawCrewLander(g, v, img, l.x + dxw, l.y, 'standing');
+          else drawLander(g, v, img, 'cargo', l.x + dxw, l.y, 'unloaded');
+          if (settling) dust(g, v, img, l.x + dxw, l.y, 3, 1 - (now - l.at) / DUST_AFTER_MS);
           v.hits?.add('marsBase', { ownerId: b.ownerId, what: 'lander', id: k }, v.dx(l.x + dxw), v.dy(l.y), v.dx(l.x + dxw + 2), v.dy(l.y + 2));
         },
-      }),
-    );
+      });
+    });
     // cargo landers on their way down: the last CARGO_LANDING_MS over their spot; before, Land on its way, its dashes
     for (const c of b.coming ?? []) {
       const left = c.down - now;
@@ -280,7 +310,8 @@ export function drawMarsBases(
         continue;
       }
       next = 0;
-      list.push({ y: c.y + 2, f: () => descent(g, v, lander, c.x + dxw, c.y, left / CARGO_LANDING_MS, u) });
+      const kind = (c as { crew?: boolean }).crew ? 'crew' : 'cargo';
+      list.push({ y: c.y + 2, f: () => drawDescent(g, v, img, kind, c.x + dxw, c.y, left / CARGO_LANDING_MS, now) });
     }
     list.sort((a, q) => a.y - q.y);
     for (const d of list) d.f();
@@ -298,10 +329,11 @@ export function drawMarsBases(
   if (ghosts?.land) {
     const l = ghosts.land;
     const x = near(l.x, v);
-    const lander = img(CARGO_LANDER) ?? img(MARS_BASE_IMAGES.lander);
-    if (close && lander) {
+    if (close) {
       if (!l.ok) g.filter = 'grayscale(1) brightness(0.6)';
-      put(g, v, lander, x, l.y, 2, 2, 0.6);
+      g.globalAlpha = 0.6;
+      drawLander(g, v, img, 'cargo', x, l.y, 'standing', 0, false);
+      g.globalAlpha = 1;
       g.filter = 'none';
     }
     corners(g, v, x, l.y, 2, 2, close ? u : Math.max(u, 1));
@@ -309,23 +341,76 @@ export function drawMarsBases(
   return next;
 }
 
-/** A lander coming down over (x, y), `left` of its way still to go (1 .. 0): high up, then its flame and the dust it
- *  raises as it nears the ground. */
-function descent(g: CanvasRenderingContext2D, v: RoverView, im: CanvasImageSource | null, x: number, y: number, left: number, u: number): void {
-  const dy = Math.round(left * left * 200);
-  const ox = v.dx(x),
-    oy = v.dy(y);
-  g.fillStyle = `rgba(200,140,90,${0.6 * (1 - left)})`;
+/** Lander `kind` standing on the 2x2 tiles from (x, y) (their top-left), its ground point on their middle, `lift` art px
+ *  up off the ground, in `frame` (firing: one of its two by `now`); its shadow on the ground east of it (`shade`). */
+export function drawLander(
+  g: CanvasRenderingContext2D,
+  v: RoverView,
+  img: Img,
+  kind: LanderKind,
+  x: number,
+  y: number,
+  frame: LanderFrame,
+  lift = 0,
+  shade = true,
+  now = 0,
+): void {
+  const a = LANDER_ART[kind],
+    im = img(a.image);
+  if (!im) return;
+  const u = v.tile / 16,
+    ox = Math.round(v.dx(x + LANDER_W / 2)),
+    oy = Math.round(v.dy(y + LANDER_W / 2));
+  if (shade) shadow(g, ox + Math.round((2 + lift * 0.5) * u), oy, (a.w / 2 - 4) * u, 3 * u, lift > 60 ? 0.08 : 0.3 - lift / 300);
+  const f = frame === 'standing' ? 0 : frame === 'unloaded' && kind === 'cargo' ? 3 : frame === 'firing' ? 1 + (Math.floor(now / 90) % 2) : 0;
+  const left = Math.round(ox - a.gx * u),
+    top = Math.round(oy - (a.gy + lift) * u);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(im, f * a.w, 0, a.w, a.h, left, top, Math.round(ox + (a.w - a.gx) * u) - left, Math.round(oy + (a.h - a.gy - lift) * u) - top);
+}
+/** A crew lander on the 2x2 tiles from (x, y) (drawLander). */
+export const drawCrewLander = (
+  g: CanvasRenderingContext2D,
+  v: RoverView,
+  img: Img,
+  x: number,
+  y: number,
+  frame: 'standing' | 'firing',
+  lift = 0,
+  now = 0,
+): void => drawLander(g, v, img, 'crew', x, y, frame, lift, true, now);
+/** A dark oval on the ground round (cx, cy) (device px), rx x ry. */
+function shadow(g: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, alpha: number): void {
+  if (alpha <= 0.02) return;
+  g.globalAlpha *= alpha;
+  g.fillStyle = '#000000';
   g.beginPath();
-  g.ellipse(ox + 16 * u, oy + 28 * u, (18 * (1 - left) + 4) * u, 6 * u, 0, 0, Math.PI * 2);
+  g.ellipse(cx, cy, Math.max(1, rx), Math.max(1, ry), 0, 0, Math.PI * 2);
   g.fill();
-  g.fillStyle = YELLOW;
-  g.fillRect(Math.round(ox + 15 * u), Math.round(oy + (28 - dy) * u), Math.max(1, Math.round(2 * u)), Math.max(1, Math.round(4 * u)));
-  if (im) {
-    const iw = (im as { width: number }).width,
-      ih = (im as { height: number }).height;
-    g.drawImage(im, Math.round(ox), Math.round(oy + (32 - dy) * u - ih * u), Math.round(iw * u), Math.round(ih * u));
-  }
+  g.globalAlpha /= alpha;
+}
+/** The dust under a lander on the 2x2 from (x, y): frame `f` (growing 0..2, thinning 3), `alpha` of it. */
+function dust(g: CanvasRenderingContext2D, v: RoverView, img: Img, x: number, y: number, f: number, alpha = 1): void {
+  const im = img(TOUCHDOWN_DUST);
+  if (!im || alpha <= 0) return;
+  const u = v.tile / 16,
+    ox = Math.round(v.dx(x + LANDER_W / 2)),
+    oy = Math.round(v.dy(y + LANDER_W / 2));
+  const left = Math.round(ox - DUST.gx * u),
+    top = Math.round(oy - DUST.gy * u);
+  g.globalAlpha = alpha;
+  g.drawImage(im, f * DUST.w, 0, DUST.w, DUST.h, left, top, Math.round(ox + (DUST.w - DUST.gx) * u) - left, Math.round(oy + (DUST.h - DUST.gy) * u) - top);
+  g.globalAlpha = 1;
+}
+/** How high a lander coming down is (art px), `left` of its way still to go (1 .. 0). */
+export const descentLift = (left: number): number => Math.round(left * left * 200);
+/** Lander `kind` coming down over the 2x2 from (x, y), `left` of its way still to go (1 .. 0): high up, its engines
+ *  firing all the way, slowing; its shadow closing in from the east, and the dust it blows up as it nears the ground. */
+export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number, left: number, now: number): void {
+  const lift = descentLift(left);
+  drawLander(g, v, img, kind, x, y, 'firing', lift, true, now);
+  // (the dust: blown up as the plume reaches the ground, growing as it comes down)
+  if (lift < 36) dust(g, v, img, x, y, lift > 22 ? 0 : lift > 8 ? 1 : 2, Math.min(1, (36 - lift) / 8));
 }
 /** Land on its way: white dashes round the 2x2 it lands on. */
 function dashes(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number): void {

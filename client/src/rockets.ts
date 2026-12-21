@@ -1,7 +1,17 @@
 // Rockets at spaceports: one stands on each pad. When its city launches (missions.ts) it lifts off and flies out of
 // sight, and the pad stands empty till the next one is rolled out from the assembly building, there in time for the
 // next launch (PadWait). Everyone sees the same at the same moment: the times are the server's.
-import { LIFTOFF_MS, PAD_ASCENT_MS, PAD_IGNITE_MS, liftoffShare, TILE_PX, TOOLS, type CustomBuilding, type PadWait } from '@globalcity/shared';
+import {
+  LIFTOFF_MS,
+  PAD_ASCENT_MS,
+  PAD_IGNITE_MS,
+  liftoffShare,
+  TILE_PX,
+  TOOLS,
+  type CustomBuilding,
+  type MissionKind,
+  type PadWait,
+} from '@globalcity/shared';
 
 /** On the pad with its engines lit before it rises, then rising until out of sight. */
 const IGNITE_MS = PAD_IGNITE_MS,
@@ -11,7 +21,21 @@ const ROLL_MS = 30_000;
 /** Where the rocket stands in spaceport.png (its base, art px), and its sprite: rocket.png, frames side by side
  *  (standing, firing, firing), each anchored at its base. */
 export const PAD = { x: 92, y: 112 };
-export const ROCKET = { frames: 3, baseX: 19, baseY: 44 };
+export interface RocketSprite {
+  /** its image's key in the customs layer (custom.ts loads /assets/buildings/<image>.png) */
+  image: string;
+  frames: number;
+  baseX: number;
+  baseY: number;
+}
+export const ROCKET: RocketSprite = { image: 'rocket', frames: 3, baseX: 19, baseY: 44 };
+/** The missions that fly a rocket of their own, laid out as rocket.png (art/prototype/mars/rockets/README.md). */
+export const ROCKETS: Partial<Record<MissionKind, RocketSprite>> = {
+  marscargo: { image: 'marscargo-rocket', frames: 3, baseX: 23, baseY: 60 },
+  marscrew: { image: 'marscrew-rocket', frames: 3, baseX: 26, baseY: 65 },
+};
+/** The rocket a mission flies. */
+export const rocketOf = (kind: MissionKind | undefined): RocketSprite => (kind && ROCKETS[kind]) || ROCKET;
 /** The crawlerway in spaceport.png, from the assembly building's door to the pad (art px, under the rocket's base). */
 const CRAWL: readonly (readonly [number, number])[] = [
   [19, 48],
@@ -39,9 +63,9 @@ export type RocketPhase =
   | { kind: 'rising'; climb: number; t: number }
   | { kind: 'gone'; t: number };
 
-/** Pad (bx, by)'s last launch and when its next rocket is there (PadWait; ms, this page's clock); null: none to wait
- *  for. From main.ts: by the city that owns the pad. */
-type Wait = Pick<PadWait, 'launchAt' | 'readyAt'>;
+/** Pad (bx, by)'s last launch and when its next rocket is there (PadWait; ms, this page's clock), and what that launch
+ *  was (absent: not known); null: none to wait for. From main.ts: by the city that owns the pad. */
+type Wait = Pick<PadWait, 'launchAt' | 'readyAt'> & { kind?: MissionKind };
 let padWait: (bx: number, by: number) => Wait | null = () => null;
 export function setPadWaits(of: (bx: number, by: number) => Wait | null): void {
   padWait = of;
@@ -79,6 +103,20 @@ export function climbNose(at: readonly number[], way: readonly number[], pole: r
     lean = Math.max(0.5, over) * (Math.PI / 2);
   return up.map((v, i) => v * Math.cos(lean) + (east[i] * Math.cos(a) + north[i] * Math.sin(a)) * Math.sin(lean));
 }
+
+/** The rocket pad (bx, by) shows at `now`: its last launch's from ignition till it is out of sight, else the one rolled
+ *  out for the next. */
+export function padRocket(bx: number, by: number, now: number): RocketSprite {
+  const w = padWait(bx, by),
+    p = rocketPhase(bx, by, now);
+  return w && (p.kind === 'firing' || p.kind === 'rising' || p.kind === 'gone') ? rocketOf(w.kind) : ROCKET;
+}
+
+/** ...by the spaceport's middle tile (FlightInfo.pad). */
+export const padRocketAt = (pad: { x: number; y: number }, now: number): RocketSprite => {
+  const half = Math.floor(TOOLS.spaceport.w! / 2);
+  return padRocket(pad.x - half, pad.y - half, now);
+};
 
 /** How long the roll-out to a pad waiting as `w` takes: none is under way before the last rocket is out of sight. */
 const rollMs = (w: Wait): number => Math.max(0, Math.min(ROLL_MS, w.readyAt - w.launchAt - LIFTOFF_MS));
@@ -232,7 +270,7 @@ function smokeOf(t: number, climb: number, apart: number): Puff[] {
  */
 export function drawRocket(
   g: CanvasRenderingContext2D,
-  img: HTMLImageElement,
+  images: (name: string) => HTMLImageElement | null,
   b: CustomBuilding,
   x0: number,
   y0: number,
@@ -265,14 +303,19 @@ export function drawRocket(
     for (const [sp, px, py] of shown) g.drawImage(sp.fill, px, py, sp.fill.width * s, sp.fill.height * s);
     if (p.kind === 'gone' || apart) return;
   }
-  const fw = img.naturalWidth / ROCKET.frames,
+  // (its own rocket's sprite once in, else rocket.png)
+  let r = padRocket(b.x, b.y, now),
+    img = images(r.image);
+  if (!img) [r, img] = [ROCKET, images(ROCKET.image)];
+  if (!img) return;
+  const fw = img.naturalWidth / r.frames,
     fh = img.naturalHeight;
   const climb = p.kind === 'rising' ? p.climb : 0;
   const at = p.kind === 'rolling' ? p : PAD;
   const bx = x0 + (at.x + climb * DRIFT) * s,
     by = y0 + (at.y - climb) * s;
   const frame = standing ? 0 : 1 + (Math.floor(now / 80) % 2);
-  g.drawImage(img, frame * fw, 0, fw, fh, bx - ROCKET.baseX * s, by - ROCKET.baseY * s, fw * s, fh * s);
+  g.drawImage(img, frame * fw, 0, fw, fh, bx - r.baseX * s, by - r.baseY * s, fw * s, fh * s);
 }
 
 /** The trail in the space view (drawTail), `t` ms after ignition on a climb of `climb` ms: whole till the rocket has left
@@ -285,9 +328,21 @@ export const climbSmoke = (t: number, climb: number): { t: number; thin: number 
 /** Its trail behind a rocket that is drawn apart from its pad, `t` ms after ignition: on the zoomed-out map and in the
  *  space view (globe.ts). The puffs the map has there, the last TAIL_PX of the climb, tapering off; `thin` (0..1): how far
  *  it has got out of the air. From (x, y), the rocket's middle (device px), back along `angle` (its nose: radians,
- *  counter-clockwise from the right), `s` device px to an art pixel; `seen`: how much of its length shows. */
+ *  counter-clockwise from the right), `s` device px to an art pixel; `seen`: how much of its length shows; `half`: how far
+ *  its base is below its middle (art px, as the pad draws it). */
 export const TAIL_PX = 85;
-export function drawTail(g: CanvasRenderingContext2D, x: number, y: number, angle: number, s: number, t: number, night: boolean, thin = 0, seen = 1): void {
+export function drawTail(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  s: number,
+  t: number,
+  night: boolean,
+  thin = 0,
+  seen = 1,
+  half = ROCKET.baseY / 2,
+): void {
   // (past the map's sight it goes on as fast as it left it)
   const climb = climbAt(t) + Math.max(0, t - LIFTOFF_MS) * ((2 * CLIMB_PX) / ASCENT_MS),
     long = Math.min(climb, TAIL_PX * (1 - thin));
@@ -298,7 +353,7 @@ export function drawTail(g: CanvasRenderingContext2D, x: number, y: number, angl
     if (r < 1) continue;
     const sp = puffSprite(r, (k * 3) % SHAPES, night),
       off = (hash(k, 8) - 0.5) * 2.5,
-      along = (ROCKET.baseY / 2 + back) * Math.SQRT2 * seen;
+      along = (half + back) * Math.SQRT2 * seen;
     const px = -Math.cos(angle) * along - Math.sin(angle) * off,
       py = Math.sin(angle) * along - Math.cos(angle) * off;
     shown.push([sp, Math.round(x + (Math.round(px) - sp.half) * s), Math.round(y + (Math.round(py) - sp.half) * s)]);
@@ -308,12 +363,12 @@ export function drawTail(g: CanvasRenderingContext2D, x: number, y: number, angl
   for (const [sp, px, py] of shown) g.drawImage(sp.fill, px, py, sp.fill.width * s, sp.fill.height * s);
 }
 
-/** The rocket alone, flying, its middle at (x, y) (device px), `s` device px to an art pixel: followed on the zoomed-out
- *  map. */
-export function drawRocketFar(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, s: number, now: number): void {
-  const fw = img.naturalWidth / ROCKET.frames,
+/** The rocket alone (sprite `r`), flying, its middle at (x, y) (device px), `s` device px to an art pixel: followed on
+ *  the zoomed-out map. */
+export function drawRocketFar(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, s: number, now: number, r = ROCKET): void {
+  const fw = img.naturalWidth / r.frames,
     fh = img.naturalHeight;
   g.imageSmoothingEnabled = false;
   const frame = 1 + (Math.floor(now / 80) % 2);
-  g.drawImage(img, frame * fw, 0, fw, fh, Math.round(x - (ROCKET.baseX + ROCKET.baseY / 2) * s), Math.round(y - (ROCKET.baseY / 2) * s), fw * s, fh * s);
+  g.drawImage(img, frame * fw, 0, fw, fh, Math.round(x - (r.baseX + r.baseY / 2) * s), Math.round(y - (r.baseY / 2) * s), fw * s, fh * s);
 }

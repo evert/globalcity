@@ -530,7 +530,9 @@ async function boot(): Promise<void> {
     if (!state.pads.size) return null;
     const owner = state.here.claims.get(chunkKey(Math.floor((bx + 1) / CHUNK), Math.floor((by + 1) / CHUNK)))?.ownerId;
     const p = owner ? state.pads.get(owner) : undefined;
-    return p ? { launchAt: p.launchAt - state.serverOffset, readyAt: p.readyAt - state.serverOffset } : null;
+    // (what it launched: its own rocket for a mission that has one)
+    const kind = p && state.flights.find((f) => f.ownerId === owner && f.launchAt === p.launchAt)?.kind;
+    return p ? { launchAt: p.launchAt - state.serverOffset, readyAt: p.readyAt - state.serverOffset, kind } : null;
   });
   /** Those coming down on the world on the screen: capsules to the Earth's sea, landers to the Moon or to
    *  Venus. */
