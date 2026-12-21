@@ -31,6 +31,10 @@ export interface ShelfHost {
   text(): string | null;
   /** load a stored program */
   load(text: string, name: string): void;
+  /** close the shelf (its × button) */
+  close(): void;
+  /** whether it can be closed now (the sandbox's is always there) */
+  closable(): boolean;
 }
 
 export class ProgramShelf {
@@ -40,6 +44,7 @@ export class ProgramShelf {
   private readonly cancelBtn: HTMLButtonElement;
   private readonly count = el('span', 'muted rp-count');
   private readonly list = el('div', 'rp-list');
+  private readonly closeBtn: HTMLButtonElement;
   /** Save clicked with a name taken: the next click replaces it */
   private replacing = false;
   /** a row being renamed or deleted (a second click to delete) */
@@ -74,8 +79,9 @@ export class ProgramShelf {
       this.replacing = false;
       this.refresh();
     });
+    this.closeBtn = button('rp-icon rp-close', '×', () => this.host.close(), T.close);
     this.root.append(
-      el('div', 'rp-head', el('strong', '', T.title), el('span', 'rp-spacer'), this.count),
+      el('div', 'rp-head', el('strong', '', T.title), el('span', 'rp-spacer'), this.count, this.closeBtn),
       el('div', 'rp-save', this.name, this.saveBtn, this.cancelBtn),
       this.list,
     );
@@ -94,6 +100,7 @@ export class ProgramShelf {
     const ps = [...this.programs].sort(byName);
     this.count.textContent = T.countOf(ps.length, MAX_PROGRAMS);
     this.list.replaceChildren(...ps.map((p) => this.row(p)));
+    this.closeBtn.classList.toggle('hidden', !this.host.closable());
     this.refresh();
   }
   /** The save box as the name and the program are now: Save (Replace once clicked with a name taken), Cancel. */

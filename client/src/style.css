@@ -4935,6 +4935,10 @@ body.on-venus #toasts {
 .rp-count {
   font-size: 12px;
 }
+.rp-icon.rp-close {
+  font-size: 16px;
+  line-height: 1;
+}
 .rp-name {
   flex: 1;
   min-width: 0;

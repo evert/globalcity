@@ -235,7 +235,15 @@ export class MarsPanel {
     } catch {
       /* (closed) */
     }
-    this.shelf = new ProgramShelf(gameYard(state, actions), { text: () => this.keepText(), load: (text) => this.load(text) });
+    this.shelf = new ProgramShelf(gameYard(state, actions), {
+      text: () => this.keepText(),
+      load: (text) => this.load(text),
+      close: () => {
+        this.shelfOpen = false;
+        this.render();
+      },
+      closable: () => true,
+    });
     this.text.spellcheck = false;
     this.text.oninput = () => this.readText(false);
     this.text.onblur = () => this.readText(false);
