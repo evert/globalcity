@@ -413,9 +413,14 @@ export class AppState extends Emitter<StateEvents> {
     this.venusRecords.set(r.n, r);
     this.emit('venus', undefined);
   }
-  /** My base, while its world is on the screen. */
+  /** My base, while its world is on the screen: the Moon's, or Mars' (the same engine: docs/base-engine.md). */
   get baseHere(): MyMoonBase | null {
+    if (this.here.world === 'mars') return this.myBase ?? null;
     return (this.here.def.home === 'base' && this.myMoonBase) || null;
+  }
+  /** My base its panels show: the one on the screen, else the Moon's. */
+  get baseShown(): MyMoonBase | null | undefined {
+    return this.here.world === 'mars' ? this.myBase : this.myMoonBase;
   }
   /** Space beyond the world on the screen: from the Earth, with an observatory in my city. */
   get spaceOpen(): boolean {

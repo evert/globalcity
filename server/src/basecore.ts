@@ -49,7 +49,7 @@ import {
   dustTrouble,
   lifeCaps,
   isFuelCellMode,
-  isTankHolds,
+  isAnyTankHolds,
   tankVent,
   moduleMinWorkers,
   moduleOfKind,
@@ -177,6 +177,9 @@ export interface CoreRec {
   stormOnTold?: number;
 }
 
+/** A lander on its way to a base, as the engine counts it (spaceflights.ts FlightRec). */
+export type OutLander = Pick<FlightRec, 'manifest' | 'crew' | 'landPad' | 'bare'>;
+
 /** A mission's news as a push notification: its title (the text is the toast's), its flight, what it opens. */
 export interface MissionPush {
   title: string;
@@ -291,7 +294,7 @@ export abstract class BaseCore<B extends CoreRec> {
   /** the world's page (a push's link) */
   protected abstract readonly page: string;
   /** Base `b`'s landers on their way to it, in the order they flew. */
-  protected abstract out(b: B): FlightRec[];
+  protected abstract out(b: B): readonly OutLander[];
   /** The bases to the save file. */
   protected abstract write(): void;
   /** Parked lander `l`, gone from the base, lifts off with `crew` aboard from `liftoff` (its top-left tile). */
@@ -329,6 +332,10 @@ export abstract class BaseCore<B extends CoreRec> {
   protected iceLocked(b: B): boolean {
     return !b.ice;
   }
+  /** A module `id` went into the base's cargo, taken up or scrapped where `at` was (Mars: a crate there). */
+  protected stocked(_b: B, _id: ModuleId, _at: Rect): void {}
+  /** A module `id` of the base's cargo was set up (Mars: a crate of it gone). */
+  protected unstocked(_b: B, _id: ModuleId): void {}
   /** Module `mod` was placed by p (the Moon base milestone). */
   protected built(_b: B, _p: PlayerRecord): void {}
   /** Something there moves with no crew (the Moon: its rover drives out). */
@@ -438,8 +445,19 @@ export abstract class BaseCore<B extends CoreRec> {
    *  cable links them (side by side, not corner to corner, as on the Earth). A supply canister links nothing (it comes
    *  and goes by itself: it mustn't cut power when it goes), and is a grid of its own. */
   protected grids(b: B, placed: readonly Placed[]): number[] {
+    const g = this.plotGrids(b, placed);
+    if (!g) return placed.map(() => 0);
+    return placed.map((p, i) => {
+      const tx = p.x - g.x0,
+        ty = p.y - g.y0;
+      return p.id !== 'canister' && tx >= 0 && ty >= 0 && tx < CHUNK && ty < CHUNK ? g.root(ty * CHUNK + tx) : -1 - i;
+    });
+  }
+  /** The plot's tiles as power grids (grids): each tile's root (by its index on the plot, dy * CHUNK + dx), or -1 for
+   *  one that conducts nothing. */
+  protected plotGrids(b: B, placed: readonly Placed[]): { x0: number; y0: number; root: (i: number) => number; conducts: (i: number) => boolean } | null {
     const w = this.surface?.world;
-    if (!w || b.cx === null || b.cy === null) return placed.map(() => 0);
+    if (!w || b.cx === null || b.cy === null) return null;
     const x0 = b.cx * CHUNK,
       y0 = b.cy * CHUNK;
     // the plot's tiles: -1 nothing, else a union-find parent (cable and module tiles conduct)
@@ -467,11 +485,7 @@ export abstract class BaseCore<B extends CoreRec> {
       if (i % CHUNK < CHUNK - 1 && up[i + 1] >= 0) up[root(i + 1)] = root(i);
       if (i + CHUNK < up.length && up[i + CHUNK] >= 0) up[root(i + CHUNK)] = root(i);
     }
-    return placed.map((p, i) => {
-      const tx = p.x - x0,
-        ty = p.y - y0;
-      return p.id !== 'canister' && tx >= 0 && ty >= 0 && tx < CHUNK && ty < CHUNK ? root(ty * CHUNK + tx) : -1 - i;
-    });
+    return { x0, y0, root, conducts: (i) => up[i] >= 0 };
   }
 
   /** The placed modules that need power but are on a grid with nothing that makes power (switched off ones aside):
@@ -586,7 +600,7 @@ export abstract class BaseCore<B extends CoreRec> {
   }
 
   /** A module `id` placed, waiting on the Moon, or on its way (for the ones a base gets one of: MODULES unique). */
-  protected has(b: B, id: ModuleId): boolean {
+  protected hasModule(b: B, id: ModuleId): boolean {
     return this.placed(b).some((p) => p.id === id) || (b.stock[id] ?? 0) > 0 || this.out(b).some((m) => (m.manifest?.[id] ?? 0) > 0);
   }
 
@@ -1082,7 +1096,8 @@ export abstract class BaseCore<B extends CoreRec> {
     const mod = b && this.placed(b).find((m) => m.x === x && m.y === y);
     if (!b || !mod) return `no module of the base at ${x}, ${y}`; // (only a stale or hand-made request: not player copy)
     if (mod.id !== 'tank') return copy.moonEvents.tank.isntStorageTank(this.def(mod.id).name.toLowerCase());
-    if (!isTankHolds(holds)) return copy.moonEvents.tank.storageTankHolds(this.world.tankHolds.join(', ').replace(/, (?=[^,]*$)/, ' or '));
+    if (!isAnyTankHolds(holds) || !this.world.tankHolds.includes(holds))
+      return copy.moonEvents.tank.storageTankHolds(this.world.tankHolds.join(', ').replace(/, (?=[^,]*$)/, ' or '));
     this.live(b, now);
     const sw = b.switches[mod.key],
       was = sw?.holds ?? 'water';
@@ -1162,21 +1177,26 @@ export abstract class BaseCore<B extends CoreRec> {
     if (b.crew === 0) return copy.moonEvents.scrapLander.noCrew;
     const { inLander, must } = this.livingIn(b, now, l);
     if (must > 0) return copy.moonEvents.scrapLander.crewLiveInIt(inLander);
+    this.scrap(b, l, { x, y }, now);
+    return null;
+  }
+  /** Parked lander `l` (at `where`) is scrapped, freeing its pad: LANDER_SCRAP goes into the base's cargo. */
+  protected scrap(b: B, l: LanderRec, where: { x: number; y: number }, now: number): void {
     const dark = this.darkModules(b);
     b.landers = b.landers.filter((q) => q !== l);
-    const at = this.bareLander(b, l, { x, y });
+    const at = this.bareLander(b, l, where);
     if (at) this.clearLander(at);
     b.stock = addManifest(b.stock, LANDER_SCRAP);
+    for (const id of Object.keys(LANDER_SCRAP) as ModuleId[]) this.stocked(b, id, at ?? { ...where, w: 1, h: 1 });
     // (one on the bare ground links the modules it touches: what it cuts off has no power, as when a module is taken up)
     this.fitHoused(b, now);
     this.changedNow(b, now);
     const cut = [...this.darkModules(b)].filter((k) => !dark.has(k)).length;
-    if (cut) this.hooks.toast({ playerId: p.id, kind: 'info', msg: copy.moonEvents.moonBases.moduleHasModulesHaveNo(cut, LINK_IT(cut)) });
+    if (cut && b.ownerId) this.hooks.toast({ playerId: b.ownerId, kind: 'info', msg: copy.moonEvents.moonBases.moduleHasModulesHaveNo(cut, LINK_IT(cut)) });
     log(`${this.name} base ${b.cityName}: a lander was scrapped`);
     this.save();
-    this.hooks.changedFor(p.id);
+    if (b.ownerId) this.hooks.changedFor(b.ownerId);
     this.hooks.changed();
-    return null;
   }
 
   /** The lander module of parked lander `l`, if it stands on the bare ground: the one at `where`, else any. */
@@ -1210,7 +1230,30 @@ export abstract class BaseCore<B extends CoreRec> {
     if (!b || !this.surface) return { ok: false, msg: this.says.noBase, kind: 'info' };
     const world = this.surface.world;
     this.live(b, now); // (what was, worked out before the change)
-    if (tool === 'bulldozer') {
+    if (tool === 'bulldozer') return this.takeUp(b, x, y, now);
+    if (tool === 'wire') {
+      if (!(b.stock.cable ?? 0)) return { ok: false, msg: copy.moonEvents.moonBases.noPowerLineLeftAt, kind: 'info' };
+      const r = applyBuildRules(world, this.builder(b), 'wire', x, y, this.rules);
+      if (!r.ok) return r;
+      b.stock = addManifest(b.stock, { cable: 1 }, -1);
+      this.fitHoused(b, now); // (grids joined: one short of power can take a habitat's)
+      this.save();
+      this.hooks.changedFor(p.id);
+      return r;
+    }
+    const mod = moduleOfKind(TOOLS[tool]?.custom ?? '');
+    if (mod === 'lander') return this.parkLander(b, p, x, y, now);
+    if (!mod) return { ok: false, msg: this.says.onlyModules, kind: 'info' };
+    if (mod === 'canister') return { ok: false, msg: copy.moonEvents.moonBases.supplyCanistersArentPlaced, kind: 'info' };
+    if (!(b.stock[mod] ?? 0)) return { ok: false, msg: copy.moonEvents.moonBases.noAtBase(this.def(mod).name.toLowerCase()), kind: 'info' };
+    return this.setUp(b, p, mod, tool, x, y, now);
+  }
+
+  /** What stands at (x, y) on the base's plot is taken up (Pick up): a module into the base's cargo (`keep` false: it
+   *  goes nowhere, a machine holds it), a power line's cable back too. */
+  protected takeUp(b: B, x: number, y: number, now: number, keep = true): BuildResult {
+    const world = this.surface!.world;
+    {
       const at = Number.isInteger(x) && Number.isInteger(y) ? world.buildings.at(x, y) : undefined;
       const mod = at ? moduleOfKind(at.kind) : null;
       if (at && mod === 'pad' && b.landers.some((l) => l.pad === key(at.x, at.y)))
@@ -1234,7 +1277,10 @@ export abstract class BaseCore<B extends CoreRec> {
         if (cable) b.stock = addManifest(b.stock, { cable: 1 });
         if (mod && at) {
           // (a canister isn't cargo, and a control centre is disabled (lunar.ts): they're gone)
-          if (mod !== 'canister' && mod !== 'control') b.stock = addManifest(b.stock, { [mod]: 1 });
+          if (mod !== 'canister' && mod !== 'control' && keep) {
+            b.stock = addManifest(b.stock, { [mod]: 1 });
+            this.stocked(b, mod, at);
+          }
           // (its dust goes with it)
           if (mod === 'solar') b.stockDust = (b.stockDust ?? 0) + (b.switches[key(at.x, at.y)]?.dust ?? 0);
           delete b.switches[key(at.x, at.y)];
@@ -1246,7 +1292,7 @@ export abstract class BaseCore<B extends CoreRec> {
         this.fitHoused(b, now);
         if (this.changedNow(b, now) || mod === 'garage' || this.bareComing(b)) this.hooks.changed(); // (a garage, and its rover, gone)
         this.save();
-        this.hooks.changedFor(p.id);
+        if (b.ownerId) this.hooks.changedFor(b.ownerId);
         const cut = [...this.darkModules(b)].filter((k) => !dark.has(k)).length;
         const spilt = ventedText(stowed.vented);
         const msg = [
@@ -1261,21 +1307,12 @@ export abstract class BaseCore<B extends CoreRec> {
       }
       return r;
     }
-    if (tool === 'wire') {
-      if (!(b.stock.cable ?? 0)) return { ok: false, msg: copy.moonEvents.moonBases.noPowerLineLeftAt, kind: 'info' };
-      const r = applyBuildRules(world, this.builder(b), 'wire', x, y, this.rules);
-      if (!r.ok) return r;
-      b.stock = addManifest(b.stock, { cable: 1 }, -1);
-      this.fitHoused(b, now); // (grids joined: one short of power can take a habitat's)
-      this.save();
-      this.hooks.changedFor(p.id);
-      return r;
-    }
-    const mod = moduleOfKind(TOOLS[tool]?.custom ?? '');
-    if (mod === 'lander') return this.parkLander(b, p, x, y, now);
-    if (!mod) return { ok: false, msg: this.says.onlyModules, kind: 'info' };
-    if (mod === 'canister') return { ok: false, msg: copy.moonEvents.moonBases.supplyCanistersArentPlaced, kind: 'info' };
-    if (!(b.stock[mod] ?? 0)) return { ok: false, msg: copy.moonEvents.moonBases.noAtBase(this.def(mod).name.toLowerCase()), kind: 'info' };
+  }
+
+  /** Module `mod` set up with its tool at (x, y), from the base's cargo (`p`: its mayor, by click), or (`p` null) from a
+   *  machine's arm. */
+  protected setUp(b: B, p: PlayerRecord | null, mod: ModuleId, tool: ToolId, x: number, y: number, now: number): BuildResult {
+    const world = this.surface!.world;
     if (mod === 'icemine' && this.iceLocked(b)) return { ok: false, msg: ICE_LOCK, kind: 'info' };
     if (this.def(mod).unique && this.placed(b).some((q) => q.id === mod))
       return { ok: false, msg: copy.moonEvents.moonBases.baseOnlyGetsOne(this.def(mod).name.toLowerCase()), kind: 'info' };
@@ -1288,13 +1325,16 @@ export abstract class BaseCore<B extends CoreRec> {
       this.setDust(b, key(at.x, at.y), dust);
       b.stockDust -= dust;
     }
-    b.stock = addManifest(b.stock, { [mod]: 1 }, -1);
+    if (p) {
+      b.stock = addManifest(b.stock, { [mod]: 1 }, -1);
+      this.unstocked(b, mod);
+    }
     if (!b.stock.solar) delete b.stockDust;
     this.stow(b); // (a new store: supply canisters it has room for go)
-    this.built(b, p);
+    if (p) this.built(b, p);
     if (this.changedNow(b, now) || mod === 'garage' || this.bareComing(b)) this.hooks.changed(); // (a rover to draw)
     this.save();
-    this.hooks.changedFor(p.id);
+    if (b.ownerId) this.hooks.changedFor(b.ownerId);
     // (as on the Earth, it can go anywhere: with no power where it stands it just doesn't work yet)
     if (at && this.darkModules(b).has(key(at.x, at.y))) return { ...r, msg: copy.moonEvents.moonBases.notPoweredYet(LINK_IT(1)) };
     if (mod === 'solar' && !this.flowsNow(b, now).f.sunUp) return { ...r, msg: SOLAR_NIGHT };

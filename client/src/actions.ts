@@ -1,6 +1,6 @@
 // Game-level actions shared by the UI and the input handler.
-import type { ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode, TankHolds, SandboxMap, MarsManifest } from '@globalcity/shared';
-import { CHUNK, CHUNKS_X, CHUNKS_Y, clamp, inWorld } from '@globalcity/shared';
+import type { ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode, TankHolds, SandboxMap } from '@globalcity/shared';
+import { AHEAD, CHUNK, CHUNKS_X, CHUNKS_Y, clamp, groundAt, inWorld } from '@globalcity/shared';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
@@ -15,7 +15,12 @@ export class Actions {
     readonly renderer: Renderer,
   ) {
     this.predictor = new Predictor(renderer.map, renderer.customs, state);
-    const rules = (): boolean => (this.predictor.moonBase = state.here.world === 'moon');
+    // (a base's rules: the Moon's, and Mars' with its crew there)
+    const rules = (): void => {
+      const mars = state.here.world === 'mars';
+      this.predictor.moonBase = state.here.world === 'moon' || mars;
+      this.predictor.blocked = mars ? (x, y) => groundAt(renderer.marsHeights, x, y) !== AHEAD.clear : undefined;
+    };
     rules();
     state.on('world', rules);
     renderer.canPlace = (tool, x, y) => this.predictor.canPlace(tool, x, y);
@@ -118,18 +123,22 @@ export class Actions {
     y: number,
     sw: { on?: boolean; night?: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds; storm?: 'work' | 'shelter' },
   ): boolean {
-    return this.net.send({ t: 'moonSwitch', x, y, ...sw });
+    return this.net.send({ t: 'moonSwitch', x, y, ...sw, ...this.onMars() });
   }
 
   /** Send one of my Moon base's parked landers home with `crew` aboard: the one at `at` (its pad's, or the lander
    *  module's, top-left tile), else any. */
   moonSendHome(crew: number, at?: { x: number; y: number }): boolean {
-    return this.net.send({ t: 'moonSendHome', crew, ...at });
+    return this.net.send({ t: 'moonSendHome', crew, ...at, ...this.onMars() });
   }
 
   /** Scrap my Moon base's parked lander at (x, y) (its pad's, or the lander module's, top-left tile). */
   moonScrap(x: number, y: number): boolean {
-    return this.net.send({ t: 'moonScrap', x, y });
+    return this.net.send({ t: 'moonScrap', x, y, ...this.onMars() });
+  }
+  /** A base message's world: my Mars base's while Mars is on the screen (else the Moon's). */
+  private onMars(): { world?: 'mars' } {
+    return this.state.here.world === 'mars' ? { world: 'mars' } : {};
   }
 
   /** Launch a Moon base lander with `manifest` and `crew` aboard. */
@@ -138,7 +147,7 @@ export class Actions {
   }
 
   /** Launch mission `kind` (missions.ts), not a lander. */
-  launchMission(kind: Exclude<MissionKind, 'lander'>, cargo?: MarsManifest, crew?: number): boolean {
+  launchMission(kind: Exclude<MissionKind, 'lander'>, cargo?: Manifest, crew?: number): boolean {
     return this.net.send(cargo ? { t: 'launch', kind, cargo } : crew ? { t: 'launch', kind, crew } : { t: 'launch', kind });
   }
   /** Watch my Mars base's machine `id` in the Mars panel ('': none); answered with 'marsMachine' as it changes. */

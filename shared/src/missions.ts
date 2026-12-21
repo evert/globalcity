@@ -208,7 +208,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     needs: 'marsrover', // (no row till the city's survey is complete: launches.ts knows)
     tech: null,
     science: 0,
-    price: 4_000_000, // (the rocket; what it carries on top: marsbase.ts marsManifestPrice)
+    price: 4_000_000, // (the rocket; what it carries on top: lunar.ts manifestPrice, baseworld.ts MARS_BASE)
     legs: ['climb'],
     flightMs: 30 * DAY,
     stayMs: null, // (in orbit till its mayor picks where it lands: server marsbase.ts)

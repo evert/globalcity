@@ -582,7 +582,6 @@ async function boot(): Promise<void> {
       else if (hit.kind === 'marsRover') ui.mars.showRover(hit.ref, x, y);
       else if (hit.kind === 'marsSite') ui.mars.showSite(hit.ref, x, y);
       else if (hit.kind === 'marsGoal') ui.mars.showGoal(hit.ref, x, y);
-      else if (hit.kind === 'marsBase') ui.mars.showBase(hit.ref, x, y);
       else ui.showVehicle(hit, x, y);
     },
     onFollow: (id) => journey.follow(id),

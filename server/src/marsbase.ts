@@ -1,96 +1,99 @@
-// The cities' Mars bases (docs/mars-colony.md, stage 3; the rules: shared/src/marsbase.ts). Once a city's rover survey
-// is complete and its base site claimed (marsrovers.ts), its cargo rockets (launches.ts `marscargo`) wait in orbit till
-// the mayor picks where each lands near the site: Land reaches Mars a light time later, as every command does, and the
-// lander is down CARGO_LANDING_MS after. What it brought comes off round it: robots and rovers drive off, modules stay
-// packed as crates, cable goes to the stock. Each machine runs its own program on the rover's machine (rovervm.ts), sent
-// with the light delay, as the survey rover does: robots pick crates up, set modules down and lay cable; once the
-// first cargo is down, every machine can break rocks and fill sand. Every ten minutes the base's grids power what they
-// can: ice mines dig water, fuel plants make methane and oxygen of it, tanks hold them, machines by a live grid charge.
-// Kept in marsbase.json with every time it goes by, so a restart catches up. Bounded (marsbase.ts): machines, modules,
-// cable, cleared tiles, landers and wrecks a city; logs, tracks and programs a machine.
+// The cities' Mars bases (docs/mars-colony.md, stage 3; docs/base-engine.md): the Moon's base engine (basecore.ts) on
+// Mars (baseworld.ts MARS_BASE). A base stands in the Mars world's tiles as a Moon base stands in the Moon's: its modules
+// are custom buildings, its power lines wire tiles, its plot the CHUNK x CHUNK plot its claimed site is in. Once a city's
+// rover survey is complete (marsrovers.ts), its cargo rockets (launches.ts `marscargo`) wait in orbit till the mayor sends
+// Land, which reaches Mars a light time later: the first comes down on the bare ground, the rest on a free landing pad.
+// What a lander brings comes off round it: robots and rovers drive off, modules stay packed as crates (moon_crate_<id>,
+// the base's cargo), cable and supplies go to the stock. Each machine runs its own program on the rover's machine
+// (rovervm.ts), sent with the light delay: robots pick crates up and set the modules up (GRAB, DROP, by the same rules as
+// a click) and lay cable (CABLE); a robot that grabs an empty cargo lander scraps it into a storage tank, freeing its
+// pad; once the first cargo is down every machine can break rocks and fill sand anywhere (SMASH, FILL: everyone's
+// ground). With no crew the base runs on (no standby on Mars): the ice mine digs, the fuel plant fills the tanks with
+// methane and oxygen. Once they hold the fuel to fly a crew home and a powered habitat has room, the crew rocket
+// (`marscrew`) unlocks. With crew there the mayor builds by click as on the Moon, and commands go with no delay; down to
+// MARS_BASE.evac days of a supply, the crew flies home a lander at a time, as far as the fuel goes. Kept in
+// marsbase.json; bounded: machines, cargo rockets, cleared tiles, wrecks a city; logs, tracks and programs a machine.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
   AHEAD,
-  BASE_MOD_IDS,
+  CARGO_FLYING_MAX,
   CARGO_LANDING_MS,
   BASE_WRECKS_MAX,
-  CABLE_PER_DRUM,
-  CABLES_MAX,
-  CARGO_FLYING_MAX,
+  CHUNK,
   CLEARED_MAX,
   CLEARED_ALL_MAX,
+  CONDBIT,
+  DIRT,
   DX,
   DY,
   GRID_CHARGE_WH,
   HEAT_PER_H,
-  LANDERS_MAX,
+  LANDER_SEATS,
   MACHINES_MAX,
-  MARS_CARGO,
+  MARS_BASE,
+  MARS_CREW_LANDER_KIND,
   MINE,
-  MODS_MAX,
   ROBOT_CAP,
   ROVER_CAP,
   ROVER_WORN,
   SENSORS,
   SPEC,
+  SUPPLY_IDS,
   WEAR,
-  aheadOf,
-  aroundLander,
-  baseStep,
+  addManifest,
+  applyBuildRules,
   boot,
-  canDrop,
+  checkManifest,
+  clearFootprint,
   copy,
-  crateAt,
+  crateKind,
+  crateOfKind,
   dropRect,
   fromSite,
   groundAt,
-  groundOf,
   halt,
   iceAt,
   inBase,
   keyX,
   keyY,
-  landWhy,
+  lifeFlows,
   lightMs,
   machineKit,
-  marsManifestCount,
-  marsManifestPrice,
-  marsManifestT,
-  modAt,
-  nearestLanding,
+  manifestPrice,
+  moduleOfKind,
+  moduleTool,
   noProgress,
-  objectAt,
+  noStocks,
   offMap,
+  onPad,
   parse,
+  plotOf,
   programText,
   roverMemory,
   siteMid,
   size,
   steep,
   step,
+  stockOf,
   sunAt,
   sunPower,
-  tankCaps,
+  supplyKg,
   tileKey,
   wrapX,
-  type BaseCrate,
-  type BaseGround,
-  type BaseLander,
-  type BaseMod,
-  type BaseModId,
-  type BasePower,
-  type BaseStock,
+  type BuildOpts,
+  type BuildWorld,
   type Dir,
   type Ground,
   type Heights,
   type Machine,
   type MachineKind,
   type MachineSummary,
+  type Manifest,
   type MarsBaseInfo,
-  type MarsManifest,
   type MarsRoverInfo,
   type MarsWreck,
+  type ModuleId,
   type MyCargo,
   type MyMarsBase,
   type MyMarsRover,
@@ -99,35 +102,19 @@ import {
   type RoverLogEntry,
   type RoverStep,
   type SiteBox,
+  type ToolId,
   type Why,
-  CREW_BRINGS_DAYS,
-  CREW_SEATS,
-  CREW_USE,
-  EVAC_DAYS,
-  LAB_SCIENCE_HOUR,
-  LAB_WORKERS,
-  LIFE_MAX_KG,
-  MARS_SUPPLY_IDS,
-  SUPPLY_KG,
-  canFlyHome,
-  plotOf,
-  daysLeft,
-  fuelFor,
-  lifeStep,
-  lifeUse,
-  noLife,
-  returnFuel,
-  roomOf,
-  staffing,
-  type MarsLife,
+  forecastLife,
 } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
 import type { PlayerRecord } from './players.ts';
+import type { World } from './world.ts';
 import { log, warn } from './util.ts';
+import { BaseCore, gridFloor, key, type BaseSays, type CoreRec, type LanderRec, type OutLander, type Rect } from './basecore.ts';
 
 const MIN = 60_000,
   H = 3_600_000;
-/** The base and the machines' batteries go by steps this long. */
+/** The machines' batteries go by steps this long. */
 export const BASE_STEP_MS = 10 * MIN;
 /** Pages hear of a landing this long before it starts (the tick is a few seconds). */
 const LANDING_LEAD_MS = 10_000;
@@ -141,9 +128,16 @@ const PATH_MS = 4_000,
 /** The battery empty at night hurts at most once a night. */
 const NIGHT_GAP_MS = 12 * H;
 const SAVE_MS = 30_000;
-/** At most this many instructions a machine runs in one go; base steps caught up a tick. */
-const STEPS_A_TICK = 5_000,
-  BASE_STEPS_A_TICK = 2_000;
+/** At most this many instructions a machine runs in one go. */
+const STEPS_A_TICK = 5_000;
+/** A crew brings this many days of food, water and oxygen (into the base's stores; what they can't hold, canisters). */
+export const CREW_BRINGS_DAYS = 30;
+/** A crew rocket's flight, when its own isn't known (a dev crew). */
+const TRIP_MS = 30 * 24 * H;
+/** Crews on their way home kept (the oldest let go). */
+const HOME_MAX = 20;
+/** How far from the spot picked a bare lander may come down (tiles). */
+const LAND_NEAR = 4;
 
 interface Mach {
   id: string;
@@ -168,97 +162,80 @@ interface Mach {
   programs: { seen: number; text: string }[];
   /** tiles driven over: x, y, at */
   tracks: number[];
-  /** what its arm holds: the module's kind, and its battery's charge (lost: it is packed) */
-  carry?: BaseModId;
+  /** what its arm holds: a module, packed */
+  carry?: ModuleId;
   /** on the ground since (it came off its lander) */
   landedAt: number;
 }
-/** A cargo rocket of the city's: what it carries, and its landing once sent. */
+/** A rocket of the city's to Mars: what it carries, and its landing once sent (onto the pad `pad`, or bare). */
 interface Cargo {
-  manifest: MarsManifest;
+  manifest: Manifest;
   /** a crew rocket's: the crew aboard, and its flight's length (the way home takes as long) */
   crew?: number;
   trip?: number;
-  land?: { x: number; y: number; at: number; arrives: number; down: number };
+  land?: { x: number; y: number; at: number; arrives: number; down: number; pad?: string };
 }
-interface Base {
-  ownerId: string;
-  cityName: string;
-  color: string;
+/** A Mars base: the Moon's record (basecore.ts) and Mars's own. */
+interface MarsRec extends CoreRec {
   site: SiteBox;
   machines: Mach[];
-  mods: BaseMod[];
-  crates: BaseCrate[];
-  landers: BaseLander[];
-  cables: number[];
   wrecks: { kind: MachineKind; x: number; y: number; dir: Dir; at: number }[];
-  stock: BaseStock;
-  nextId: number;
-  /** the base is stepped up to here */
-  clock: number;
-  power: BasePower;
-  rate: { h2o: number; ch4: number; o2: number };
-  /** how hard each module worked last step (by id) */
-  work: Record<number, number>;
-  /** the modules on a grid with no power last step (ids) */
-  dead?: number[];
   /** the first cargo is down: SMASH and FILL open */
   clean: boolean;
-  /** cargo rockets of its, by flight id */
+  /** rockets of its, by flight id */
   cargo: Record<string, Cargo>;
-  /** what its mayor and the map were last told of (times seen) */
+  /** when the map was last told of its landings */
   told: number;
-  /** the crew on Mars, their supplies, those on their way home (marscrew.ts); the last crew rocket's flight (ms) */
-  crew: number;
-  life: MarsLife;
+  /** crews on their way home; the last crew rocket's flight (ms: the way home takes as long) */
   home: { n: number; at: number }[];
   trip: number;
-  /** what the crew use a day (less what grows), and the greenhouses' work, at the last step */
-  grow: number;
-  /** what stands on its ground changed since the pages were told */
-  dirtyGround?: boolean;
 }
 interface SaveFile {
-  bases: Base[];
+  v: 2;
+  bases: MarsRec[];
   /** the tiles cleared, and by whom (tile key, mayor id) */
-  cleared?: [number, string][];
+  cleared: [number, string][];
 }
 
 const poseKey = (m: Machine): string => `${m.pose.x},${m.pose.y},${m.pose.dir}`;
-const emptyStock = (): BaseStock => ({ h2o: 0, ch4: 0, o2: 0, cable: 0 });
 const capOf = (kind: MachineKind): number => (kind === 'robot' ? ROBOT_CAP : ROVER_CAP);
+/** The click that puts a tool's footprint's top-left on (x, y) (tools.ts footprintOrigin, the other way). */
+const clickFor = (w: number, h: number, x: number, y: number): { x: number; y: number } => (w === 1 && h === 1 ? { x, y } : { x: x + 1, y: y + 1 });
 
-export class MarsBases {
-  private readonly bases = new Map<string, Base>();
-  /** each base's ground (rebuilt when what stands on it changes) and the tiles its live grids charge machines on */
-  private readonly grounds = new Map<string, BaseGround & { charge: Set<number> }>();
+export interface MarsBaseHooks {
+  toast(t: { playerId: string; except?: string; kind: 'success' | 'error' | 'info'; msg: string; big?: boolean }): void;
+  /** mayor `id`'s base changed (its panel) */
+  mine(id: string): void;
+  /** machine `mid` of mayor `id` changed (its panel, for the pages watching it) */
+  machine(id: string, mid: string): void;
+  /** what everyone sees of the bases changed */
+  bases(): void;
+  /** the machines on the map moved or changed */
+  map(): void;
+  /** mayor `id`'s rockets to Mars: on their way (arrival) or in orbit */
+  flights(id: string): { id: string; arriveAt: number; arrived: boolean }[];
+  /** flight `fid` touched down: its flight is over */
+  landed(fid: string): void;
+  /** flight `fid` was sent Land: its flight has its landing now */
+  landing(fid: string): void;
+  /** mayor `id`'s claimed base site (marsrovers.ts siteOf), once their survey is complete */
+  site(id: string): SiteBox | null;
+  /** mayor `id`'s survey rover, parked, joins the base (its first cargo down; Dec 20): where it is and how it is, and it
+   *  is the base's from now (null: none to join) */
+  adopt(id: string, t: number): { x: number; y: number; dir: Dir; P: number; wear: number; tracks: number[] } | null;
+  /** mayor `id`'s labs on Mars did this much science */
+  science(id: string, amount: number): void;
+}
+
+export class MarsBases extends BaseCore<MarsRec> {
   private readonly programs = new Map<string, Program>();
   private dirty = false;
   private savedAt = 0;
-  hooks: {
-    toast(t: { playerId: string; except?: string; kind: 'success' | 'error' | 'info'; msg: string; big?: boolean }): void;
-    /** mayor `id`'s base changed (its panel) */
-    mine(id: string): void;
-    /** machine `mid` of mayor `id` changed (its panel, for the pages watching it) */
-    machine(id: string, mid: string): void;
-    /** what everyone sees of the bases changed (modules, crates, cable, landers) */
-    bases(): void;
-    /** the machines on the map moved or changed */
-    map(): void;
-    /** mayor `id`'s cargo rockets: on their way (arrival) or in orbit */
-    flights(id: string): { id: string; arriveAt: number; arrived: boolean }[];
-    /** cargo flight `fid` touched down: its flight is over */
-    landed(fid: string): void;
-    /** cargo flight `fid` was sent Land: its flight has its landing now */
-    landing(fid: string): void;
-    /** mayor `id`'s claimed base site (marsrovers.ts siteOf) and whether their survey is complete */
-    site(id: string): SiteBox | null;
-    /** mayor `id`'s survey rover, parked, joins the base (its first cargo down; Dec 20): where it is and how it is, and
-     *  it is the base's from now (null: none to join) */
-    adopt(id: string, t: number): { x: number; y: number; dir: Dir; P: number; wear: number; tracks: number[] } | null;
-    /** mayor `id`'s labs on Mars did this much science */
-    science(id: string, amount: number): void;
-  } = {
+  /** the tiles each base's machines charge on (by a powered grid), as of the base's life (`at`) */
+  private readonly charging = new Map<string, { at: string; tiles: Set<number> }>();
+  /** a crew lander lifting off now is an evacuation (flyHome's news) */
+  private evacuating = false;
+  marsHooks: MarsBaseHooks = {
     toast: () => {},
     mine: () => {},
     machine: () => {},
@@ -271,334 +248,388 @@ export class MarsBases {
     adopt: () => null,
     science: () => {},
   };
-  /** every tile cleared at the bases, and by whom (key: tileKey): everyone's ground, clear now (the heights' `cleared`,
-   *  read by groundAt) */
+  /** every tile cleared, and by whom (key: tileKey): everyone's ground, clear now (the heights' `cleared`, read by
+   *  groundAt) */
   private readonly clearedBy = new Map<number, string>();
 
-  /** heights: the Mars map's, its `cleared` the tiles cleared here (filled from the save, kept up to date) */
+  /** file: where they are saved; mars: the Mars world (null: none here); heights: the Mars map's, its `cleared` the
+   *  tiles cleared here (filled from the save, kept up to date) */
   constructor(
-    private readonly file: string,
+    file: string,
+    mars: { world: World } | null,
     readonly heights: Heights | null,
     private readonly cleared: Set<number> = new Set(),
+    rand: () => number = Math.random,
   ) {
+    super(file, mars, MARS_BASE, rand);
+    // (the engine's hooks: the Earth's toasts, the base's owner's panel, everyone's map; science)
+    this.hooks = {
+      changed: () => this.marsHooks.bases(),
+      changedFor: (id) => this.marsHooks.mine(id),
+      toast: (t) => this.marsHooks.toast(t),
+      science: (id, amount) => this.marsHooks.science(id, amount),
+    };
     try {
       if (fs.existsSync(file)) {
-        const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile;
-        for (const b of f.bases ?? []) {
-          // (cleared tiles kept a base before they were everyone's)
-          const old = (b as Base & { cleared?: number[] }).cleared;
-          if (old) for (const k of old) this.clearedBy.set(k, b.ownerId);
-          delete (b as Base & { cleared?: number[] }).cleared;
-          // (bases from before the crew stage)
-          b.crew ??= 0;
-          b.life ??= noLife();
-          b.home ??= [];
-          b.trip ??= 30 * 24 * H;
-          b.grow ??= 0;
-          this.bases.set(b.ownerId, b);
-        }
+        const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile | { bases?: { ownerId: string }[]; cleared?: [number, string][] };
         for (const [k, id] of f.cleared ?? []) this.clearedBy.set(k, id);
         for (const k of this.clearedBy.keys()) this.cleared.add(k);
+        if ('v' in f && f.v === 2) for (const b of f.bases) this.bases.set(b.id, b);
+        // (bases from before the base engine, Dec 21, kept their own modules: dropped, their cleared ground kept)
+        else if (f.bases?.length) log(`Mars bases: ${f.bases.length} from before the base engine dropped (${f.bases.map((b) => b.ownerId).join(', ')})`);
       }
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
     }
   }
 
-  private save(): void {
-    atomicWrite(this.file, JSON.stringify({ bases: [...this.bases.values()], cleared: [...this.clearedBy] } satisfies SaveFile));
+  // ---- Mars in the base engine (basecore.ts) ----
+
+  protected readonly says: BaseSays = {
+    crewMoved: copy.marsBase.events.crewMoved,
+    stormTitle: copy.marsBase.events.title,
+    overLimit: copy.marsBase.events.overLimit,
+    stormFor: copy.marsBase.events.stormFor,
+    stormIn: copy.marsBase.events.stormIn,
+    dustTitle: copy.marsBase.events.title,
+    powerRunsShort: copy.marsBase.events.powerRunsShort,
+    ranOutCrewLeft: copy.marsBase.events.ranOutCrewLeft,
+    ranOutCrewStranded: copy.marsBase.events.ranOutCrewStranded,
+    crewStrandedAt: copy.marsBase.events.crewStrandedAt,
+    runningAgain: copy.marsBase.events.runningAgain,
+    rescuedLast: copy.marsBase.events.rescuedLast,
+    crewWasLost: copy.marsBase.news.crewLost,
+    lostCrewOn: copy.marsBase.news.sCrewLost,
+    noBase: copy.marsBase.events.noBase,
+    onlyModules: copy.marsBase.events.onlyModules,
+  };
+  protected readonly name = 'Mars';
+  protected readonly page = '/?world=mars';
+  protected override readonly rules: BuildOpts = { moonBase: true, blocked: (x: number, y: number) => this.blockedAt(x, y) };
+  /** (a power line goes under a machine: the one laying it stands there) */
+  private readonly cableRules: BuildOpts = { moonBase: true, blocked: (x: number, y: number) => this.blockedAt(x, y, false) };
+  /** Its rockets on their way or in orbit, as the engine counts landers on their way. */
+  protected out(b: MarsRec): OutLander[] {
+    return Object.values(b.cargo).map((c) => ({ manifest: c.manifest, ...(c.crew ? { crew: c.crew } : {}), ...(c.land?.pad ? { landPad: c.land.pad } : {}) }));
+  }
+  protected write(): void {
+    this.dirty = true;
+  }
+  private saveNow(): void {
+    atomicWrite(this.file, JSON.stringify({ v: 2, bases: [...this.bases.values()], cleared: [...this.clearedBy] } satisfies SaveFile));
     this.dirty = false;
     this.savedAt = Date.now();
   }
   flush(): void {
-    if (this.dirty) this.save();
+    if (this.dirty) this.saveNow();
+  }
+  protected unlocked(id: string): boolean {
+    return !!this.baseOf(id);
+  }
+  protected override iceLocked(): boolean {
+    return false;
+  }
+  protected override toolOf(id: ModuleId): ToolId {
+    return id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleTool(id);
+  }
+  /** Crew the tanks hold the fuel to fly home. */
+  protected override fuelFor(b: MarsRec): number {
+    const f = MARS_BASE.returnFuel!;
+    return Math.floor(Math.min(stockOf(b.stocks, 'methane') / f.methane, b.stocks.oxygen / f.oxygen) + 1e-9);
+  }
+  protected override cantFlyHome(b: MarsRec, l: LanderRec, crew: number): string | null {
+    if (!this.seatsIn(l)) return copy.moonEvents.sendHome.thatIsntLander;
+    return crew > this.fuelFor(b) ? copy.marsBase.cant.crewFuel : null;
+  }
+  /** A crew lander lifts off for home with `crew`, burning their fuel. */
+  protected flyHome(b: MarsRec, _l: LanderRec, crew: number, now: number): void {
+    const f = MARS_BASE.returnFuel!;
+    b.stocks.methane = Math.max(0, stockOf(b.stocks, 'methane') - f.methane * crew);
+    b.stocks.oxygen = Math.max(0, b.stocks.oxygen - f.oxygen * crew);
+    b.home.push({ n: crew, at: now + b.trip });
+    if (b.home.length > HOME_MAX) b.home.splice(0, b.home.length - HOME_MAX);
+    log(`${b.cityName}'s Mars crew: ${crew} lifted off for home${this.evacuating ? ' (evacuated)' : ''}`);
+    if (b.ownerId) {
+      const N = copy.marsBase.news;
+      this.marsHooks.toast({
+        playerId: b.ownerId,
+        kind: this.evacuating ? 'error' : 'success',
+        big: true,
+        msg: this.evacuating ? N.evac(crew) : N.leave(crew),
+      });
+    }
+  }
+  /** A module went into the cargo: a crate of it on open ground by where it was. */
+  protected override stocked(b: MarsRec, id: ModuleId, at: Rect): void {
+    const [t] = this.openGround(b, at, 1);
+    if (!t || !applyBuildRules(this.surface!.world, this.builder(b), crateKind(id), t.x, t.y, this.rules).ok)
+      warn(`Mars base ${b.cityName}: no room for a crate`);
+  }
+  /** A module of the cargo was set up: a crate of it goes (the one furthest out). */
+  protected override unstocked(b: MarsRec, id: ModuleId): void {
+    const c = this.crates(b)
+      .filter((q) => q.id === id)
+      .pop();
+    if (c) clearFootprint(this.surface!.world, { cx: c.x + 1, cy: c.y + 1, w: 1, h: 1 }, () => DIRT);
   }
 
-  /** Has mayor `id` a base (a cargo rocket sent)? Its site can't be moved then. */
+  // ---- the ground ----
+
+  /** The crates on the base's plot, the nearest its middle first. */
+  private crates(b: MarsRec): { id: ModuleId; x: number; y: number }[] {
+    const w = this.surface?.world;
+    if (!w || b.cx === null || b.cy === null) return [];
+    const mx = b.cx * CHUNK + CHUNK / 2,
+      my = b.cy * CHUNK + CHUNK / 2;
+    return w.buildings
+      .list()
+      .flatMap((q) => {
+        const id = crateOfKind(q.kind);
+        return id && Math.floor(q.x / CHUNK) === b.cx && Math.floor(q.y / CHUNK) === b.cy ? [{ id, x: q.x, y: q.y }] : [];
+      })
+      .sort((p, q) => Math.hypot(p.x - mx, p.y - my) - Math.hypot(q.x - mx, q.y - my));
+  }
+  /** Ground nothing can go on: rock or sand no one has cleared, the map's edge, or (`machines`) a machine there. */
+  private blockedAt(x: number, y: number, machines = true): boolean {
+    if (offMap(y)) return true;
+    const h = this.heights;
+    if (h && groundAt(h, x, y) !== AHEAD.clear) return true;
+    return machines && this.machineAt(x, y);
+  }
+  /** A machine of any base (or a wreck) on (x, y), but `not`. */
+  private machineAt(x: number, y: number, not?: string): boolean {
+    for (const b of this.bases.values()) {
+      for (const r of b.machines) if (!r.lost && r.id !== not && r.m.pose.x === wrapX(x) && r.m.pose.y === y) return true;
+      for (const w of b.wrecks) if (w.x === wrapX(x) && w.y === y) return true;
+    }
+    return false;
+  }
+  /** What a machine sees ahead at (x, y): a building (but a landing pad and power line, flat) or a machine is in its
+   *  way as a rock is; else the ground. */
+  private aheadAt(x: number, y: number, not?: string): (typeof AHEAD)[keyof typeof AHEAD] {
+    if (offMap(y)) return AHEAD.edge;
+    const at = this.surface?.world.buildings.at(wrapX(x), y);
+    if ((at && moduleOfKind(at.kind) !== 'pad') || this.machineAt(x, y, not)) return AHEAD.rock;
+    return this.heights ? groundAt(this.heights, x, y) : AHEAD.clear;
+  }
+  /** The tiles base b's machines charge on: by a power line or module on a grid with power now (sun on its arrays, or
+   *  charge in its batteries). */
+  private chargeTiles(b: MarsRec): Set<number> {
+    const at = `${this.saves}|${b.lifeAt}`;
+    const was = this.charging.get(b.id);
+    if (was?.at === at) return was.tiles;
+    const tiles = new Set<number>();
+    const placed = this.placed(b);
+    const g = this.plotGrids(b, placed);
+    if (g) {
+      const { lb, f } = this.flowsNow(b, b.lifeAt);
+      const live = new Set<number>();
+      lb.modules.forEach((m) => {
+        if ((m.id === 'solar' && f.sunUp) || (m.id === 'battery' && stockOf(b.stocks, 'kwh') > 0)) live.add(m.grid!);
+      });
+      for (let i = 0; i < CHUNK * CHUNK; i++) {
+        if (!g.conducts(i) || !live.has(g.root(i))) continue;
+        const x = g.x0 + (i % CHUNK),
+          y = g.y0 + Math.floor(i / CHUNK);
+        tiles.add(tileKey(x, y));
+        for (let d = 0; d < 4; d++) tiles.add(tileKey(x + DX[d], y + DY[d]));
+      }
+    }
+    this.charging.set(b.id, { at, tiles });
+    return tiles;
+  }
+
+  // ---- what the mayor does ----
+
+  /** Has mayor `id` a base (a rocket sent)? Its site can't be moved then. */
   has(id: string): boolean {
-    return this.bases.has(id);
+    return !!this.baseOf(id);
   }
   /** Mayor id's base's plot moved (marsrovers.ts movePlots). */
   setPlot(id: string, plot: [number, number]): void {
-    const b = this.bases.get(id);
+    const b = this.baseOf(id);
     if (!b) return;
     b.site = { ...b.site, plot };
-    this.moved(b);
+    [b.cx, b.cy] = plot;
     this.dirty = true;
   }
   /** Mayor id's base for the Mars stats: its machines at work, its crew on Mars; null: none. */
   statOf(id: string): { machines: number; crew: number } | null {
-    const b = this.bases.get(id);
+    const b = this.baseOf(id);
     return b ? { machines: b.machines.filter((r) => !r.lost).length, crew: b.crew } : null;
   }
-  /** Mayor id's base's stock (for the crew rocket's lock), or null. */
-  stockOf(id: string): BaseStock | null {
-    const b = this.bases.get(id);
-    return b ? { ...b.stock } : null;
-  }
-
-  // --- the ground ----------------------------------------------------------------------------------------------------
-
-  private ground(b: Base): BaseGround & { charge: Set<number> } {
-    let g = this.grounds.get(b.ownerId);
-    if (g) return g;
-    const h = this.heights;
-    const at = new Map<number, string>();
-    for (const r of b.machines) if (!r.lost) at.set(tileKey(r.m.pose.x, r.m.pose.y), r.id);
-    for (const w of b.wrecks) at.set(tileKey(w.x, w.y), '');
-    g = {
-      site: b.site,
-      mods: b.mods,
-      crates: b.crates,
-      landers: b.landers,
-      cables: new Set(b.cables),
-      cleared: this.cleared,
-      machineAt: (x, y, not) => {
-        const who = at.get(tileKey(x, y));
-        return who !== undefined && who !== not;
-      },
-      natural: (x, y) => (offMap(y) ? AHEAD.edge : h ? groundAt(h, x, y) : AHEAD.clear),
-      charge: new Set(),
-    };
-    this.grounds.set(b.ownerId, g);
-    return g;
-  }
-  /** What stands on b's ground changed. */
-  private moved(b: Base): void {
-    const charge = this.grounds.get(b.ownerId)?.charge;
-    this.grounds.delete(b.ownerId);
-    if (charge) this.ground(b).charge = charge;
-  }
-
-  // --- what the mayor does -------------------------------------------------------------------------------------------
 
   /** Why p can't send a cargo rocket with `manifest` now (the launch's own checks are launches.ts'), or null. */
-  cantCargo(p: PlayerRecord, manifest: MarsManifest): string | null {
+  cantCargo(p: PlayerRecord, manifest: Manifest): string | null {
     const C = copy.marsBase.cant;
-    if (!this.hooks.site(p.id)) return C.noSite;
-    const t = marsManifestT(manifest);
-    if (t <= 0) return C.empty;
-    if (t > 20 + 1e-9) return C.tooHeavy;
-    const b = this.bases.get(p.id);
-    const flying = Object.keys(b?.cargo ?? {}).length;
-    if (flying >= CARGO_FLYING_MAX) return C.tooMany;
+    if (!this.marsHooks.site(p.id)) return C.noSite;
+    const b = this.baseOf(p.id);
+    const why = checkManifest(manifest, 0, (id) => !!b && this.hasModule(b, id), MARS_BASE);
+    if (why) return why;
     const coming = Object.values(b?.cargo ?? {});
-    const machines = (b?.machines.filter((r) => !r.lost).length ?? 0) + coming.reduce((a, c) => a + marsManifestCount(c.manifest, ['robot', 'rover']), 0);
-    if (machines + marsManifestCount(manifest, ['robot', 'rover']) > MACHINES_MAX) return C.machines(MACHINES_MAX);
-    const mods =
-      (b ? b.mods.length + b.crates.length + b.machines.filter((r) => r.carry && !r.lost).length : 0) +
-      coming.reduce((a, c) => a + marsManifestCount(c.manifest, BASE_MOD_IDS), 0);
-    if (mods + marsManifestCount(manifest, BASE_MOD_IDS) > MODS_MAX) return C.modules(MODS_MAX);
-    if (p.funds < marsManifestPrice(manifest)) return copy.launchEvents.cantLaunch.thisLaunchCosts(marsManifestPrice(manifest));
+    if (coming.length >= CARGO_FLYING_MAX) return C.tooMany;
+    const machines = (b?.machines.filter((r) => !r.lost).length ?? 0) + coming.reduce((a, c) => a + (c.manifest.robot ?? 0) + (c.manifest.rover ?? 0), 0);
+    if (machines + (manifest.robot ?? 0) + (manifest.rover ?? 0) > MACHINES_MAX) return C.machines(MACHINES_MAX);
+    const price = manifestPrice(manifest, MARS_BASE);
+    if (p.funds < price) return copy.launchEvents.cantLaunch.thisLaunchCosts(price);
     return null;
   }
-  /** p's cargo rocket `fid` lifted off with `manifest` (launches.ts): their base starts with it. */
-  launched(p: PlayerRecord, fid: string, manifest: MarsManifest, now = Date.now(), crew?: { n: number; trip: number }): void {
-    const site = this.hooks.site(p.id);
+  /** p's rocket `fid` lifted off with `manifest` (and a crew rocket's crew) (launches.ts): their base starts with it. */
+  launched(p: PlayerRecord, fid: string, manifest: Manifest, now = this.now(), crew?: { n: number; trip: number }): void {
+    const site = this.marsHooks.site(p.id);
     if (!site) return;
-    let b = this.bases.get(p.id);
+    let b = this.baseOf(p.id);
     if (!b) {
+      const plot = plotOf(site);
       b = {
+        id: crypto.randomUUID(),
         ownerId: p.id,
         cityName: p.cityName,
+        mayor: p.name,
         color: p.color,
+        cx: plot.cx,
+        cy: plot.cy,
+        launches: 0,
+        stock: {},
+        crew: 0,
+        stocks: noStocks(MARS_BASE),
+        lifeAt: gridFloor(now),
+        landers: [],
+        switches: {},
+        emergency: null,
+        lost: 0,
         site: { ...site },
         machines: [],
-        mods: [],
-        crates: [],
-        landers: [],
-        cables: [],
         wrecks: [],
-        stock: emptyStock(),
-        nextId: 1,
-        clock: Math.floor(now / BASE_STEP_MS) * BASE_STEP_MS,
-        power: { gen: 0, use: 0, kwh: 0, cap: 0 },
-        rate: { h2o: 0, ch4: 0, o2: 0 },
-        work: {},
         clean: false,
         cargo: {},
         told: now,
-        crew: 0,
-        life: noLife(),
         home: [],
-        trip: 30 * 24 * H,
-        grow: 0,
+        trip: TRIP_MS,
       };
-      this.bases.set(p.id, b);
+      this.bases.set(b.id, b);
       log(`${p.name} (${p.cityName}) started a Mars base at ${site.x},${site.y}`);
     }
-    b.cityName = p.cityName;
-    b.color = p.color;
+    Object.assign(b, { cityName: p.cityName, mayor: p.name, color: p.color });
+    b.launches++;
     b.cargo[fid] = { manifest: { ...manifest }, ...(crew ? { crew: crew.n, trip: crew.trip } : {}) };
-    this.save();
-    this.hooks.mine(p.id);
+    this.saveNow();
+    this.marsHooks.mine(p.id);
   }
   /** The crew on Mars and on the way there (the crew rocket's lock counts them all). */
-  private crewOf(b: Base): { here: number; coming: number } {
+  private crewOf(b: MarsRec): { here: number; coming: number } {
     return { here: b.crew, coming: Object.values(b.cargo).reduce((a, c) => a + (c.crew ?? 0), 0) };
   }
-  /** Why p can't send a crew rocket with `n` aboard now, or null: a powered habitat with room for everyone, and the tanks
-   *  holding the fuel to fly everyone home (on Mars, on the way, aboard). */
-  cantCrew(p: PlayerRecord, n: number): string | null {
+  /** Why p can't send a crew rocket with `n` aboard now, or null: the tanks hold the fuel to fly everyone home (on Mars,
+   *  on the way, aboard), and the habitats with power have room for them all. */
+  cantCrew(p: PlayerRecord, n: number, now = this.now()): string | null {
     const C = copy.marsBase.cant;
-    const b = this.bases.get(p.id);
-    if (!b) return C.crewFuel;
-    if (!Number.isInteger(n) || n < 1 || n > CREW_SEATS) return C.seats;
+    const b = this.baseOf(p.id);
+    if (!b || b.cx === null) return C.crewFuel;
+    if (!Number.isInteger(n) || n < 1 || n > LANDER_SEATS) return C.seats;
     const { here, coming } = this.crewOf(b);
-    if (!fuelFor(b.stock, here + coming + n)) return C.crewFuel;
-    const room = roomOf(b.mods, b.work);
+    const all = here + coming + n;
+    if (this.fuelFor(b) < all) return C.crewFuel;
+    const { lb } = this.flowsNow(b, now);
+    // (the room as the habitats run with power, by day: a crew rocket flies for weeks)
+    const room = lifeFlows({ ...lb, crew: Math.max(1, b.crew) }, b.stocks, 1).room;
     if (!room) return C.habitat;
-    if (here + coming + n > room) return C.room(room);
+    if (all > room) return C.room(room);
     if (Object.keys(b.cargo).length >= CARGO_FLYING_MAX) return C.tooMany;
     return null;
   }
-  /** Cargo flight `fid` of mayor `id` is gone before it landed (it failed on its climb). */
+  /** Rocket `fid` of mayor `id` is gone before it landed (it failed on its climb). */
   cargoGone(id: string, fid: string): void {
-    const b = this.bases.get(id);
+    const b = this.baseOf(id);
     if (!b?.cargo[fid]) return;
     delete b.cargo[fid];
     this.dirty = true;
-    this.hooks.mine(id);
+    this.marsHooks.mine(id);
   }
 
-  /** Mayor p's cargo rocket `fid`, in orbit, lands with its 2x2's top-left on (x, y): Land reaches it a light time
-   *  later. Why not, or null. */
-  land(p: PlayerRecord, fid: string, x: number, y: number, now = Date.now()): string | null {
+  /** Mayor p's rocket `fid`, in orbit, lands near (x, y) (its lander's top-left): on the free landing pad nearest it, or
+   *  (the base's first, with no pad) on the bare ground there. Land reaches it a light time later. Why not, or null. */
+  land(p: PlayerRecord, fid: string, x: number, y: number, now = this.now()): string | null {
     const C = copy.marsBase.cant;
-    const b = this.bases.get(p.id),
+    const b = this.baseOf(p.id),
       c = b?.cargo[fid],
-      f = this.hooks.flights(p.id).find((q) => q.id === fid);
+      f = this.marsHooks.flights(p.id).find((q) => q.id === fid);
     if (!b || !c || !f?.arrived || c.land) return C.notInOrbit;
-    x = wrapX(Math.round(x));
-    y = Math.round(y);
-    const why = landWhy(this.ground(b), x, y);
-    if (why) return C.land[why];
+    const spot = this.landingSpot(b, wrapX(Math.round(x)), Math.round(y), !!c.crew);
+    if (typeof spot === 'string') return spot;
     const arrives = now + this.delay(b, now);
-    c.land = { x, y, at: now, arrives, down: arrives + CARGO_LANDING_MS };
-    log(`${p.name} (${p.cityName}) sent a cargo lander down at ${x},${y}`);
-    this.save();
-    this.hooks.landing(fid);
-    this.hooks.mine(p.id);
-    this.hooks.bases();
+    c.land = { ...spot, at: now, arrives, down: arrives + CARGO_LANDING_MS };
+    log(`${p.name} (${p.cityName}) sent a lander down at ${spot.x},${spot.y}${spot.pad ? ' (a pad)' : ''}`);
+    this.saveNow();
+    this.marsHooks.landing(fid);
+    this.marsHooks.mine(p.id);
+    this.marsHooks.bases();
     return null;
   }
-  /** Cargo flight fid's landing, while it is on its way (for the space view: launches.ts describe). */
-  landingOf(id: string, fid: string, now = Date.now()): { x: number; y: number; at: number; down: number } | null {
-    const l = this.bases.get(id)?.cargo[fid]?.land;
+  /** Where a lander sent down near (x, y) comes down: on the free pad nearest it; with no pad, the base's first (a cargo
+   *  lander, none parked or coming) on the bare ground there or near it. Or why not. */
+  private landingSpot(b: MarsRec, x: number, y: number, crew: boolean): { x: number; y: number; pad?: string } | string {
+    const pads = this.freePads(b).map((k) => {
+      const [px, py] = k.split(',').map(Number);
+      return { k, x: px, y: py };
+    });
+    if (pads.length) {
+      const near = pads.sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y))[0];
+      return { ...onPad(near), pad: near.k };
+    }
+    const first = !crew && !b.landers.length && !Object.values(b.cargo).some((q) => q.land);
+    if (!first) return this.noPad(b) ?? copy.moonEvents.noPad.yourBaseHasNoLanding;
+    for (let r = 0; r <= LAND_NEAR; r++)
+      for (let j = -r; j <= r; j++)
+        for (let i = -r; i <= r; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r && this.bareFits(b, x + i, y + j)) return { x: x + i, y: y + j };
+    return copy.marsBase.cant.land.blocked;
+  }
+  /** Can a lander come down on the bare ground with its top-left on (x, y)? (Tried on the world as it is.) */
+  private bareFits(b: MarsRec, x: number, y: number): boolean {
+    const w = this.surface?.world;
+    if (!w) return false;
+    const dry: BuildWorld = {
+      W: w.W,
+      H: w.H,
+      get: (tx, ty) => w.get(tx, ty),
+      set: () => {},
+      frozen: (tx, ty) => w.frozen(tx, ty),
+      buildings: { at: (tx, ty) => w.buildings.at(tx, ty), add: () => {}, remove: () => {} },
+    };
+    const c = clickFor(3, 3, x, y);
+    return applyBuildRules(dry, this.builder(b), 'mars_lander', c.x, c.y, this.rules).ok;
+  }
+  /** A rocket's landing, while it is on its way down (for the space view: launches.ts describe). */
+  landingOf(id: string, fid: string, now = this.now()): { x: number; y: number; at: number; down: number } | null {
+    const l = this.baseOf(id)?.cargo[fid]?.land;
     return l && now < l.down ? { x: l.x, y: l.y, at: l.down - CARGO_LANDING_MS, down: l.down } : null;
   }
 
   /** How long a command takes to reach b: the light time, none while its crew are there to pass it on (Dec 20). */
-  private delay(b: Base, now: number): number {
+  private delay(b: MarsRec, now: number): number {
     return b.crew > 0 ? 0 : lightMs(now);
   }
 
-  // --- the crew's hands: building by click while they are there -------------------------------------------------------
-
-  /** p's crew set crate `id` down with its top-left on (x, y). Why not, or null. */
-  build(p: PlayerRecord, id: number, x: number, y: number): string | null {
-    const C = copy.marsBase.cant;
-    const b = this.bases.get(p.id);
-    if (!b?.crew) return C.noCrew;
-    const c = b.crates.find((q) => q.id === id);
-    if (!c) return C.noCrate;
-    const d = MARS_CARGO[c.kind];
-    const r = { x: wrapX(Math.round(x)), y: Math.round(y), w: d.w!, h: d.h! };
-    const g = this.ground(b);
-    for (let j = 0; j < r.h; j++) for (let i = 0; i < r.w; i++) if (!inBase(b.site, r.x + i, r.y + j)) return C.land.far;
-    // (the crate itself is no obstacle to its own module)
-    const without = { ...g, crates: g.crates.filter((q) => q !== c) };
-    if (!canDrop(without, r)) return C.land.blocked;
-    b.crates = b.crates.filter((q) => q !== c);
-    b.mods.push({ id: c.id, kind: c.kind, ...r });
-    this.builtChanged(b);
-    return null;
-  }
-  /** p's crew pack module `id` up: a crate where it stood. Why not, or null. */
-  unbuild(p: PlayerRecord, id: number): string | null {
-    const C = copy.marsBase.cant;
-    const b = this.bases.get(p.id);
-    if (!b?.crew) return C.noCrew;
-    const m = b.mods.find((q) => q.id === id);
-    if (!m) return C.noCrate;
-    if (
-      m.kind === 'habitat' &&
-      roomOf(
-        b.mods.filter((q) => q !== m),
-        b.work,
-      ) < b.crew
-    )
-      return C.room(roomOf(b.mods, b.work));
-    b.mods = b.mods.filter((q) => q !== m);
-    b.crates.push({ id: m.id, kind: m.kind, x: m.x, y: m.y });
-    this.builtChanged(b);
-    return null;
-  }
-  /** p's crew lay cable on (x, y) from the stock, or take it up (back in the stock). Why not, or null. */
-  cable(p: PlayerRecord, x: number, y: number): string | null {
-    const C = copy.marsBase.cant;
-    const b = this.bases.get(p.id);
-    if (!b?.crew) return C.noCrew;
-    x = wrapX(Math.round(x));
-    y = Math.round(y);
-    const k = tileKey(x, y);
-    const i = b.cables.indexOf(k);
-    if (i >= 0) {
-      b.cables.splice(i, 1);
-      b.stock.cable++;
-    } else {
-      if (!inBase(b.site, x, y)) return C.land.far;
-      if (b.stock.cable <= 0) return C.noCable;
-      const g = this.ground(b);
-      if (objectAt(g, x, y) || groundOf(g, x, y) === AHEAD.rock || groundOf(g, x, y) === AHEAD.edge) return C.land.blocked;
-      b.cables.push(k);
-      b.stock.cable--;
-    }
-    this.builtChanged(b);
-    return null;
-  }
-  private builtChanged(b: Base): void {
-    this.moved(b);
-    this.dirty = true;
-    this.save();
-    this.hooks.mine(b.ownerId);
-    this.hooks.bases();
+  /** p's crew build by click (the Moon's toolbar: basecore.ts build): only with crew there. */
+  override build(p: PlayerRecord, tool: ToolId, x: number, y: number, now = this.now()) {
+    const b = this.baseOf(p.id);
+    if (b && b.crew <= 0) return { ok: false as const, msg: copy.marsBase.cant.noCrew, kind: 'info' as const };
+    return super.build(p, tool, x, y, now);
   }
   /** p sends a lander of crew home (up to four, as the tanks' fuel goes). Why not, or null. */
-  sendHome(p: PlayerRecord, now = Date.now()): string | null {
-    const b = this.bases.get(p.id);
+  marsSendHome(p: PlayerRecord, now = this.now()): string | null {
+    const b = this.baseOf(p.id);
     if (!b?.crew) return copy.marsBase.cant.noCrew;
-    return this.flyHome(b, now, false) ? null : copy.marsBase.cant.crewFuel;
-  }
-  /** A lander of b's crew lifts off for home, burning their fuel; false: no lander, or no fuel for one of them. */
-  private flyHome(b: Base, t: number, evac: boolean): boolean {
-    const n = canFlyHome(b.stock, b.crew);
-    const i = b.landers.findIndex((l) => l.crew);
-    if (n <= 0 || i < 0) return false;
-    const f = returnFuel(n);
-    b.stock.ch4 -= f.ch4;
-    b.stock.o2 -= f.o2;
-    b.crew -= n;
-    b.landers.splice(i, 1);
-    b.home.push({ n, at: t + b.trip });
-    if (b.home.length > HOME_MAX) b.home.splice(0, b.home.length - HOME_MAX);
-    this.moved(b);
-    b.dirtyGround = true;
-    this.dirty = true;
-    log(`${b.cityName}'s Mars crew: ${n} lifted off for home${evac ? ' (evacuated)' : ''}`);
-    const N = copy.marsBase.news;
-    this.hooks.toast({ playerId: b.ownerId, kind: evac ? 'error' : 'success', big: true, msg: evac ? N.evac(n) : N.leave(n) });
-    this.hooks.mine(b.ownerId);
-    return true;
+    return this.sendHome(p, Math.min(LANDER_SEATS, b.crew, Math.max(1, this.fuelFor(b))), undefined, now);
   }
 
-  private machineOf(p: PlayerRecord, mid: string): { b: Base; r: Mach } | null {
-    const b = this.bases.get(p.id),
+  private machineOf(p: PlayerRecord, mid: string): { b: MarsRec; r: Mach } | null {
+    const b = this.baseOf(p.id),
       r = b?.machines.find((q) => q.id === mid);
     return b && r && !r.lost ? { b, r } : null;
   }
   /** Mayor p sends machine `mid` a program. Why not, or null. */
-  uplink(p: PlayerRecord, mid: string, text: string, now = Date.now()): string | null {
+  uplink(p: PlayerRecord, mid: string, text: string, now = this.now()): string | null {
     const o = this.machineOf(p, mid);
     if (!o) return copy.marsRover.cant.noRover;
     const { b, r } = o;
@@ -610,23 +641,23 @@ export class MarsBases {
     const memory = roverMemory(solved);
     if (size(program) > memory) return copy.marsRover.cant.memory(memory);
     r.uplink = { program: programText(program), at: now, arrives: Math.max(r.landedAt, now + this.delay(b, now)) };
-    this.save();
-    this.hooks.machine(p.id, r.id);
-    this.hooks.mine(p.id);
+    this.saveNow();
+    this.marsHooks.machine(p.id, r.id);
+    this.marsHooks.mine(p.id);
     return null;
   }
   /** Mayor p sends machine `mid` Stop. */
-  stop(p: PlayerRecord, mid: string, now = Date.now()): string | null {
+  stop(p: PlayerRecord, mid: string, now = this.now()): string | null {
     const o = this.machineOf(p, mid);
     if (!o) return copy.marsRover.cant.noRover;
     o.r.stop ??= { at: now, arrives: Math.max(o.r.landedAt, now + this.delay(o.b, now)) };
-    this.save();
-    this.hooks.machine(p.id, o.r.id);
-    this.hooks.mine(p.id);
+    this.saveNow();
+    this.marsHooks.machine(p.id, o.r.id);
+    this.marsHooks.mine(p.id);
     return null;
   }
 
-  // --- time going by -------------------------------------------------------------------------------------------------
+  // ---- time going by ----
 
   /** Is a machine running, or a command or a landing on its way? (Mars ticks each second then.) */
   busy(): boolean {
@@ -637,31 +668,35 @@ export class MarsBases {
     return false;
   }
 
-  tick(now = Date.now()): void {
-    let map = false,
-      bases = false;
+  tick(now = this.now()): void {
+    let map = false;
     for (const b of this.bases.values()) {
-      // (cargo rockets whose flights are gone: failed on the climb)
-      const flights = new Set(this.hooks.flights(b.ownerId).map((f) => f.id));
+      const id = b.ownerId ?? '';
+      // (rockets whose flights are gone: failed on the climb)
+      const flights = new Set(this.marsHooks.flights(id).map((f) => f.id));
       for (const fid of Object.keys(b.cargo))
         if (!flights.has(fid) && !b.cargo[fid].land) {
           delete b.cargo[fid];
           this.dirty = true;
-          this.hooks.mine(b.ownerId);
+          this.marsHooks.mine(id);
         }
       // the landings as their times come, each before the machines go on
       for (const [fid, c] of Object.entries(b.cargo))
         if (c.land && now >= c.land.down) {
           this.touchdown(b, fid, c, c.land.down);
-          bases = map = true;
+          map = true;
         }
-      const stepped = this.stepBase(b, now);
+      // the base's life (basecore.ts): power, the ice mine and fuel plant, the crew; then the crew's way out
+      const was = b.lifeAt;
+      this.live(b, now);
+      this.evac(b, now);
+      if (b.lifeAt !== was) this.dirty = true;
       // (crews home on Earth)
       while (b.home.length && b.home[0].at <= now) {
         const h = b.home.shift()!;
         this.dirty = true;
-        this.hooks.toast({ playerId: b.ownerId, kind: 'success', big: true, msg: copy.marsBase.news.home(h.n) });
-        this.hooks.mine(b.ownerId);
+        this.marsHooks.toast({ playerId: id, kind: 'success', big: true, msg: copy.marsBase.news.home(h.n) });
+        this.marsHooks.mine(id);
       }
       let changed = false;
       for (const r of b.machines) {
@@ -671,120 +706,69 @@ export class MarsBases {
         const after = r.log.length ? r.log[r.log.length - 1] : null;
         if (after !== before) {
           changed = map = true;
-          this.hooks.machine(b.ownerId, r.id);
+          this.marsHooks.machine(id, r.id);
         }
       }
-      if (b.dirtyGround) {
-        delete b.dirtyGround;
-        bases = true;
-      }
-      if (changed || stepped) this.hooks.mine(b.ownerId);
+      if (changed) this.marsHooks.mine(id);
       // (pages hear of a landing early enough to show it from its start)
       for (const c of Object.values(b.cargo)) if (c.land && now >= c.land.down - CARGO_LANDING_MS - LANDING_LEAD_MS && c.land.at > b.told) map = true;
       b.told = now;
     }
-    if (bases) this.hooks.bases();
-    if (map) this.hooks.map();
-    if (this.dirty && now - this.savedAt >= SAVE_MS) this.save();
+    if (map) this.marsHooks.map();
+    if (this.dirty && Date.now() - this.savedAt >= SAVE_MS) this.saveNow();
   }
 
-  /** b's base steps up to `now`: its grids, its ice mines and fuel plants, and where machines charge. */
-  private stepBase(b: Base, now: number): boolean {
-    let n = 0;
-    const g = this.ground(b);
-    const mid = siteMid(b.site);
-    while (b.clock + BASE_STEP_MS <= now && n++ < BASE_STEPS_A_TICK) {
-      const t = b.clock + BASE_STEP_MS / 2;
-      const e = sunAt(mid.x, mid.y, t);
-      const sun = e > 0 ? Math.sin((e * Math.PI) / 180) : 0;
-      const before = { ...b.stock };
-      const hours = BASE_STEP_MS / H;
-      const staffed = staffing(b.mods, b.crew);
-      const r = baseStep(b.mods, g.cables, b.stock, sun, hours, staffed);
-      // the crew: their supplies, the greenhouses' food, the labs' science; home when a supply runs low
-      let grow = 0,
-        lab = 0;
-      for (const m of b.mods) {
-        const k = r.work.get(m.id) ?? 0;
-        if (m.kind === 'greenhouse') grow += k;
-        else if (m.kind === 'lab') lab += k;
-      }
-      b.grow = grow;
-      if (b.crew > 0) {
-        lifeStep(b.life, b.crew, grow, hours);
-        if (lab > 0) this.hooks.science(b.ownerId, lab * LAB_WORKERS * LAB_SCIENCE_HOUR * hours);
-        this.crewCheck(b, r.work, b.clock + BASE_STEP_MS);
-      }
-      const perSol = 88_775_244 / BASE_STEP_MS;
-      b.rate = {
-        h2o: Math.round((b.stock.h2o - before.h2o) * perSol),
-        ch4: Math.round((b.stock.ch4 - before.ch4) * perSol),
-        o2: Math.round((b.stock.o2 - before.o2) * perSol),
-      };
-      b.power = r.power;
-      b.work = Object.fromEntries(r.work);
-      b.dead = b.mods.filter((m) => !r.live.has(r.grids.mod.get(m.id)!)).map((m) => m.id);
-      // (the tiles a machine charges on: a live grid's cable, and next to its modules and cable)
-      const charge = new Set<number>();
-      const live = (c: number | undefined): boolean => c !== undefined && r.live.has(c);
-      for (const [k, c] of r.grids.cable) if (live(c)) charge.add(k);
-      for (const m of b.mods)
-        if (live(r.grids.mod.get(m.id)))
-          for (let j = -1; j <= m.h; j++)
-            for (let i = -1; i <= m.w; i++) if ((i < 0 || i >= m.w) !== (j < 0 || j >= m.h)) charge.add(tileKey(m.x + i, m.y + j));
-      for (const [k, c] of r.grids.cable) if (live(c)) for (let d = 0; d < 4; d++) charge.add(tileKey(keyX(k) + DX[d], keyY(k) + DY[d]));
-      g.charge = charge;
-      b.clock += BASE_STEP_MS;
-      this.dirty = true;
+  /** b's crew, down to MARS_BASE.evac days of a supply: a lander of them flies home, as far as the fuel goes (the next
+   *  when it is so again: Dec 20). */
+  private evac(b: MarsRec, now: number): void {
+    const e = MARS_BASE.evac!;
+    if (b.crew <= 0 || b.emergency || b.cx === null) return;
+    const fc = forecastLife(this.lifeBase(b), b.stocks, Math.max(now, b.lifeAt));
+    if (!fc.runsOut || fc.runsOut.at - Math.max(now, b.lifeAt) > e.days * 24 * H) return;
+    const l = b.landers.find((q) => this.seatsIn(q) > 0);
+    const n = Math.min(e.batch, b.crew, this.fuelFor(b), l ? this.seatsIn(l) : 0);
+    if (!l || n <= 0) return;
+    this.evacuating = true;
+    try {
+      this.leave(b, l, n, now);
+    } finally {
+      this.evacuating = false;
     }
-    if (b.clock + BASE_STEP_MS <= now) b.clock = Math.floor(now / BASE_STEP_MS) * BASE_STEP_MS; // (too far behind: let go)
-    return n > 0;
+    b.crew -= n;
+    this.crewChanged(b);
+    this.fitWorkers(b);
+    this.changedNow(b, now);
+    this.save();
+    if (b.ownerId) this.marsHooks.mine(b.ownerId);
+    this.marsHooks.bases();
   }
-  /** b's crew, a step done: a lander of them flies home once a supply is down to EVAC_DAYS (the next, a step later,
-   *  if still so); with a supply out, those left are lost. */
-  private crewCheck(b: Base, work: ReadonlyMap<number, number>, t: number): void {
-    const d = daysLeft(b.life, b.crew, b.grow, roomOf(b.mods, work));
-    if (d === null || d > EVAC_DAYS) return;
-    if (this.flyHome(b, t, true)) return;
-    if (d > 0) return;
-    const n = b.crew;
-    b.crew = 0;
-    this.dirty = true;
-    log(`${b.cityName}'s Mars crew: ${n} lost`);
-    this.hooks.toast({ playerId: b.ownerId, kind: 'error', big: true, msg: copy.marsBase.news.crewLost(n) });
-    this.hooks.toast({ playerId: '*', except: b.ownerId, kind: 'info', msg: copy.marsBase.news.sCrewLost(b.cityName, n) });
-    this.hooks.mine(b.ownerId);
-  }
-  /** Cargo c of b touches down: its lander on the ground (at the spot picked, or the nearest free one), what it brought
-   *  round it. */
-  private touchdown(b: Base, fid: string, c: Cargo, t: number): void {
+
+  /** Rocket c of b touches down: on its pad, or (the first) on the bare ground; what it brought round it. */
+  private touchdown(b: MarsRec, fid: string, c: Cargo, t: number): void {
     const l = c.land!;
+    const id = b.ownerId ?? '';
     delete b.cargo[fid];
-    this.hooks.landed(fid);
-    const g = this.ground(b);
-    const spot = nearestLanding(g, l.x, l.y);
-    if (!spot) {
-      // (nowhere free near it: it stays in orbit for another try)
-      b.cargo[fid] = { manifest: c.manifest };
-      this.hooks.toast({ playerId: b.ownerId, kind: 'error', msg: copy.marsBase.news.aborted });
-      this.dirty = true;
-      return;
+    this.marsHooks.landed(fid);
+    this.live(b, t);
+    const world = this.surface?.world;
+    let at: Rect = { x: l.x, y: l.y, w: 3, h: 3 };
+    if (l.pad) {
+      const [px, py] = l.pad.split(',').map(Number);
+      at = { x: px, y: py, w: 5, h: 5 };
+      b.landers.push({ pad: l.pad, ...(c.crew ? {} : { cargo: true as const }) });
+    } else {
+      // (its own building on the bare ground: a crew lander only from the dev hooks)
+      const kind = c.crew ? MARS_CREW_LANDER_KIND : 'mars_lander';
+      const click = clickFor(3, 3, l.x, l.y);
+      if (!world || !applyBuildRules(world, this.builder(b), kind as ToolId, click.x, click.y, { moonBase: true }).ok)
+        warn(`Mars base ${b.cityName}: no room for the lander at ${l.x},${l.y}`);
+      b.landers.push({ pad: null, ...(c.crew ? {} : { cargo: true as const }) });
     }
-    b.landers.push({ x: spot.x, y: spot.y, at: t, ...(c.crew ? { crew: true as const } : {}) });
-    // (cargo landers past the most are taken apart, the oldest first; crew landers wait to fly their crew home)
-    while (b.landers.filter((q) => !q.crew).length > LANDERS_MAX)
-      b.landers.splice(
-        b.landers.findIndex((q) => !q.crew),
-        1,
-      );
-    if (c.crew) {
-      b.crew += c.crew;
-      b.trip = c.trip ?? b.trip;
-      for (const k of MARS_SUPPLY_IDS) b.life[k] = Math.min(LIFE_MAX_KG, b.life[k] + c.crew * CREW_USE[k] * CREW_BRINGS_DAYS);
-    }
+    this.blast(b, l.pad ?? null, l);
     // (the first cargo down: the survey rover, parked, joins the base as its first rover, Dec 20)
-    if (!b.clean) {
-      const a = this.hooks.adopt(b.ownerId, t);
+    const first = !b.clean;
+    if (first) {
+      const a = this.marsHooks.adopt(id, t);
       if (a) {
         const r = this.addMachine(b, 'rover', a.x, a.y, a.dir, t);
         r.m.regs.P = Math.min(ROVER_CAP, a.P);
@@ -792,50 +776,71 @@ export class MarsBases {
         for (let i = 0; i + 1 < a.tracks.length && r.tracks.length < MACHINE_TRACKS_MAX * 3; i += 2) r.tracks.push(a.tracks[i], a.tracks[i + 1], t);
       }
     }
-    this.moved(b);
-    const spots = aroundLander(this.ground(b), spot.x, spot.y, 8);
+    // the crew, with their days of supplies
+    if (c.crew) {
+      b.crew += c.crew;
+      b.trip = c.trip ?? b.trip;
+      this.crewChanged(b);
+      const days = c.crew * CREW_BRINGS_DAYS;
+      b.stocks.food += days * 1.2;
+      b.stocks.water += days * 3;
+      b.stocks.oxygen += days * 0.84;
+    }
+    // what it brought: machines drive off; modules stay packed, crates round it; cable and supplies to the stock
+    const m = c.manifest;
+    const spots = this.aroundLander(b, at);
     let machines = 0,
       crates = 0;
-    for (const k of ['robot', 'rover', ...BASE_MOD_IDS, 'cable', ...MARS_SUPPLY_IDS] as const) {
-      const n = c.manifest[k] ?? 0;
-      for (let i = 0; i < n; i++) {
-        if (k === 'cable') {
-          b.stock.cable = Math.min(CABLES_MAX - b.cables.length, b.stock.cable + CABLE_PER_DRUM);
-          continue;
-        }
-        if (k === 'water' || k === 'oxygen' || k === 'food') {
-          b.life[k] = Math.min(LIFE_MAX_KG, b.life[k] + SUPPLY_KG);
-          continue;
-        }
+    for (const k of ['robot', 'rover'] as const)
+      for (let i = 0; i < (m[k] ?? 0); i++) {
         const s = spots.shift();
         if (!s) break;
-        if (k === 'robot' || k === 'rover') {
-          this.addMachine(b, k, s.x, s.y, s.dir, t);
-          machines++;
-        } else {
-          b.crates.push({ id: b.nextId++, kind: k, x: s.x, y: s.y });
-          crates++;
-        }
+        this.addMachine(b, k, s.x, s.y, s.dir, t);
+        machines++;
       }
-    }
-    const first = !b.clean;
+    for (const s of SUPPLY_IDS) if (m[s]) b.stocks[s] += supplyKg(s, m[s]!, MARS_BASE);
+    if (SUPPLY_IDS.some((s) => (m[s] ?? 0) > 0)) b.suppliedAt = t;
+    const modules: Manifest = { ...m };
+    for (const k of [...SUPPLY_IDS, 'robot', 'rover'] as const) delete modules[k];
+    b.stock = addManifest(b.stock, modules);
+    for (const k of MARS_BASE.modules)
+      for (let i = 0; i < (m[k] ?? 0); i++) {
+        this.stocked(b, k, at);
+        crates++;
+      }
+    this.stow(b, at);
     b.clean = true;
-    this.moved(b);
-    b.dirtyGround = true;
-    this.dirty = true;
-    log(`${b.cityName}'s cargo lander touched down on Mars at ${spot.x},${spot.y}`);
-    if (c.crew) {
-      this.hooks.toast({ playerId: b.ownerId, kind: 'success', big: true, msg: copy.marsBase.news.crewDown(c.crew) });
-      this.hooks.toast({ playerId: '*', except: b.ownerId, kind: 'info', msg: copy.marsBase.news.sCrewDown(b.cityName) });
-    } else {
-      this.hooks.toast({ playerId: b.ownerId, kind: 'success', big: true, msg: copy.marsBase.news.down(machines, crates) });
-      this.hooks.toast({ playerId: '*', except: b.ownerId, kind: 'info', msg: copy.marsBase.news.sDown(b.cityName) });
-    }
-    if (first) this.hooks.toast({ playerId: b.ownerId, kind: 'success', msg: copy.marsBase.news.clean });
-    this.hooks.mine(b.ownerId);
+    if (b.emergency) this.relieve(b, t);
+    this.changedNow(b, t);
     this.save();
+    log(`${b.cityName}'s lander touched down on Mars at ${l.x},${l.y}${c.crew ? ` with ${c.crew} crew` : ''}`);
+    if (c.crew) {
+      this.marsHooks.toast({ playerId: id, kind: 'success', big: true, msg: copy.marsBase.news.crewDown(c.crew) });
+      this.marsHooks.toast({ playerId: '*', except: id, kind: 'info', msg: copy.marsBase.news.sCrewDown(b.cityName) });
+    } else {
+      this.marsHooks.toast({ playerId: id, kind: 'success', big: true, msg: copy.marsBase.news.down(machines, crates) });
+      this.marsHooks.toast({ playerId: '*', except: id, kind: 'info', msg: copy.marsBase.news.sDown(b.cityName) });
+    }
+    if (first) this.marsHooks.toast({ playerId: id, kind: 'success', msg: copy.marsBase.news.clean });
+    this.marsHooks.mine(id);
+    this.marsHooks.bases();
+    this.saveNow();
   }
-  private addMachine(b: Base, kind: MachineKind, x: number, y: number, dir: Dir, t: number): Mach {
+  /** Open ground round a lander (its footprint `at`) for its machines to drive off to, nearest first, each facing out. */
+  private aroundLander(b: MarsRec, at: Rect): { x: number; y: number; dir: Dir }[] {
+    const out: { x: number; y: number; dir: Dir; d: number }[] = [];
+    const w = this.surface?.world;
+    for (let r = 1; r <= 6; r++)
+      for (let y = at.y - r; y < at.y + at.h + r; y++)
+        for (let x = at.x - r; x < at.x + at.w + r; x++) {
+          const ring = Math.max(at.x - x, x - (at.x + at.w - 1), at.y - y, y - (at.y + at.h - 1));
+          if (ring !== r || this.blockedAt(x, y) || w?.buildings.at(wrapX(x), y) || out.some((q) => q.x === x && q.y === y)) continue;
+          const dir = (y < at.y ? 0 : x >= at.x + at.w ? 1 : y >= at.y + at.h ? 2 : 3) as Dir;
+          out.push({ x: wrapX(x), y, dir, d: r });
+        }
+    return out.sort((p, q) => p.d - q.d);
+  }
+  private addMachine(b: MarsRec, kind: MachineKind, x: number, y: number, dir: Dir, t: number): Mach {
     const cap = capOf(kind);
     const m = boot({ x, y, dir }, {}, cap);
     m.end = 'pass';
@@ -866,7 +871,7 @@ export class MarsBases {
   }
 
   /** Machine r up to `now`: its battery, what arrives, its instructions. */
-  private advance(b: Base, r: Mach, now: number): void {
+  private advance(b: MarsRec, r: Mach, now: number): void {
     for (let n = 0; n < STEPS_A_TICK && !r.lost; n++) {
       const tStep = r.running ? r.busyUntil : Infinity,
         tUp = r.uplink?.arrives ?? Infinity,
@@ -905,12 +910,12 @@ export class MarsBases {
     }
   }
 
-  /** The battery from r.clock to `to`: by a live grid it charges; else the sun charges one with no program and the
+  /** The battery from r.clock to `to`: by a powered grid it charges; else the sun charges one with no program and the
    *  heaters drain it at night, and empty at night it is hurt. */
-  private charge(b: Base, r: Mach, to: number): void {
+  private charge(b: MarsRec, r: Mach, to: number): void {
     const { x, y } = r.m.pose;
     const cap = capOf(r.kind);
-    const grid = this.ground(b).charge.has(tileKey(x, y));
+    const grid = this.chargeTiles(b).has(tileKey(x, y));
     while (r.clock < to) {
       const end = Math.min(to, r.clock + BASE_STEP_MS),
         mid = (r.clock + end) / 2,
@@ -937,81 +942,99 @@ export class MarsBases {
   }
 
   /** The ground machine r drives over and works on, at `t`. */
-  private groundFor(b: Base, r: Mach, t: number): Ground {
+  private groundFor(b: MarsRec, r: Mach, t: number): Ground {
     const h = this.heights!;
     return {
       at: (x, y) => {
         if (offMap(y)) return AHEAD.edge;
         const p = r.m.pose;
         if (steep(h, p.x, p.y, x, y)) return AHEAD.edge;
-        return aheadOf(this.ground(b), x, y, r.id);
+        return this.aheadAt(x, y, r.id);
       },
       ice: (x, y) => iceAt(h, x, y),
       sun: (mm) => sunPower(mm.pose.x, mm.pose.y, t),
-      act: (op, m) => this.act(b, r, op, m),
+      act: (op, m) => this.act(b, r, op, m, t),
     };
   }
 
   /** An arm's or clean-up instruction: why it couldn't, or null. */
-  private act(b: Base, r: Mach, op: Op, m: Machine): Why | null {
-    const g = this.ground(b);
+  private act(b: MarsRec, r: Mach, op: Op, m: Machine, t: number): Why | null {
+    const w = this.surface?.world;
     const { x, y, dir } = m.pose;
     const ax = wrapX(x + DX[dir]),
       ay = y + DY[dir];
+    if ((op === 'GRAB' || op === 'DROP' || op === 'CABLE') && (r.kind !== 'robot' || !w)) return 'act';
     if (op === 'GRAB') {
-      if (r.kind !== 'robot') return 'act';
       if (r.carry) return 'full';
-      const c = crateAt(g, ax, ay);
-      if (c) {
-        b.crates.splice(b.crates.indexOf(c), 1);
-        r.carry = c.kind;
-      } else {
-        const md = modAt(g, ax, ay);
-        if (!md) return 'nothing';
-        // (taken up again, packed: what its tank held stays in the stock as far as the others hold it)
-        b.mods.splice(b.mods.indexOf(md), 1);
-        r.carry = md.kind;
-        const caps = tankCaps(b.mods);
-        for (const k of ['h2o', 'ch4', 'o2'] as const) b.stock[k] = Math.min(b.stock[k], caps[k]);
+      const at = offMap(ay) ? undefined : w!.buildings.at(ax, ay);
+      if (!at || !inBase(b.site, ax, ay)) return 'nothing';
+      const crate = crateOfKind(at.kind);
+      if (crate) {
+        // (a crate: off the ground into its arm, out of the base's cargo)
+        clearFootprint(w!, { cx: at.x + 1, cy: at.y + 1, w: 1, h: 1 }, () => DIRT);
+        b.stock = addManifest(b.stock, { [crate]: 1 }, -1);
+        r.carry = crate;
+        return this.acted(b);
       }
-      this.groundChanged(b);
-      return null;
+      const id = moduleOfKind(at.kind);
+      if (!id || id === 'canister') return 'nothing';
+      // (a cargo lander, empty: scrapped into a storage tank, freeing its pad; a crew lander waits for its crew)
+      const k = key(at.x, at.y);
+      const l = id === 'lander' ? b.landers.find((q) => q.pad === null && q.cargo) : id === 'pad' ? b.landers.find((q) => q.pad === k) : undefined;
+      if (l) {
+        if (!l.cargo) return 'nothing';
+        this.scrap(b, l, { x: at.x, y: at.y }, t);
+        return this.acted(b);
+      }
+      if (id === 'lander') return 'nothing';
+      const done = this.takeUp(b, ax, ay, t, false);
+      if (!done.ok) return 'blocked';
+      r.carry = id;
+      return this.acted(b);
     }
     if (op === 'DROP') {
-      if (r.kind !== 'robot') return 'act';
       if (!r.carry) return 'empty';
-      const d = MARS_CARGO[r.carry];
-      const rect = dropRect(x, y, dir, d.w!, d.h!);
-      if (!canDrop(g, rect, r.id)) return 'blocked';
-      b.mods.push({ id: b.nextId++, kind: r.carry, x: wrapX(rect.x), y: rect.y, w: rect.w, h: rect.h, ...(r.carry === 'battery' ? { kwh: 0 } : {}) });
+      const d = this.def(r.carry);
+      const rect = dropRect(x, y, dir, d.w, d.h);
+      for (let j = 0; j < rect.h; j++) for (let i = 0; i < rect.w; i++) if (!inBase(b.site, rect.x + i, rect.y + j)) return 'far';
+      const c = clickFor(d.w, d.h, wrapX(rect.x), rect.y);
+      const done = this.setUp(b, null, r.carry, this.toolOf(r.carry), c.x, c.y, t);
+      if (!done.ok) return 'blocked';
       delete r.carry;
-      this.groundChanged(b);
-      return null;
+      return this.acted(b);
     }
     if (op === 'CABLE') {
-      if (r.kind !== 'robot') return 'act';
-      const k = tileKey(x, y);
       if (!inBase(b.site, x, y)) return 'far';
-      if (g.cables.has(k)) return 'laid';
-      if (b.stock.cable < 1 || b.cables.length >= CABLES_MAX) return 'noCable';
-      b.stock.cable--;
-      b.cables.push(k);
-      this.groundChanged(b);
-      return null;
+      if (w!.get(x, y) & CONDBIT) return 'laid';
+      if ((b.stock.cable ?? 0) < 1) return 'noCable';
+      if (!applyBuildRules(w!, this.builder(b), 'wire', x, y, this.cableRules).ok) return 'blocked';
+      b.stock = addManifest(b.stock, { cable: 1 }, -1);
+      this.fitHoused(b, t);
+      return this.acted(b);
     }
     if (op === 'SMASH' || op === 'FILL') {
       // (anywhere it can reach, in its base or out of it: the ground is everyone's, Dec 20)
       if (!b.clean) return 'act';
       const want = op === 'SMASH' ? AHEAD.rock : AHEAD.sand;
-      if (offMap(ay) || objectAt(g, ax, ay, r.id) || groundOf(g, ax, ay) !== want) return op === 'SMASH' ? 'noRock' : 'noSand';
-      if (this.clearedBy.size >= CLEARED_ALL_MAX || this.clearedOf(b.ownerId) >= CLEARED_MAX) return 'clearedMax';
+      const h = this.heights;
+      const ground = h ? groundAt(h, ax, ay) : AHEAD.clear;
+      if (offMap(ay) || w?.buildings.at(ax, ay) || this.machineAt(ax, ay, r.id) || ground !== want) return op === 'SMASH' ? 'noRock' : 'noSand';
+      if (this.clearedBy.size >= CLEARED_ALL_MAX || this.clearedOf(b.ownerId ?? '') >= CLEARED_MAX) return 'clearedMax';
       const k = tileKey(ax, ay);
-      this.clearedBy.set(k, b.ownerId);
+      this.clearedBy.set(k, b.ownerId ?? '');
       this.cleared.add(k);
-      this.groundChanged(b);
+      this.dirty = true;
+      this.marsHooks.bases();
       return null;
     }
     return 'act';
+  }
+  /** What a robot's arm did changed the base: everyone's map, its owner's panel. */
+  private acted(b: MarsRec): null {
+    this.save();
+    if (b.ownerId) this.marsHooks.mine(b.ownerId);
+    this.marsHooks.bases();
+    return null;
   }
   /** How many tiles mayor id has cleared. */
   private clearedOf(id: string): number {
@@ -1023,14 +1046,9 @@ export class MarsBases {
   clearedTiles(): number[] {
     return [...this.clearedBy.keys()].flatMap((k) => [keyX(k), keyY(k)]);
   }
-  private groundChanged(b: Base): void {
-    this.moved(b);
-    b.dirtyGround = true;
-    this.dirty = true;
-  }
 
   /** Machine r's next instruction, starting at `t`. */
-  private run(b: Base, r: Mach, t: number): void {
+  private run(b: MarsRec, r: Mach, t: number): void {
     let p = this.programs.get(r.id);
     if (!p) this.programs.set(r.id, (p = parse(r.program).program));
     if (r.need) {
@@ -1069,9 +1087,7 @@ export class MarsBases {
     if (m.why === 'rock' && !looked) hurt = WEAR.rock;
     else if (m.why === 'sand') hurt = WEAR.sand;
     else if (m.why === 'edge' && !offMap(m.pose.y + DY[ev.op === 'BCK' ? (m.pose.dir + 2) % 4 : m.pose.dir])) m.why = 'steep';
-    const moved = from.x !== m.pose.x || from.y !== m.pose.y;
-    if (moved) {
-      this.moved(b);
+    if (from.x !== m.pose.x || from.y !== m.pose.y) {
       r.tracks.push(m.pose.x, m.pose.y, t);
       if (r.tracks.length > MACHINE_TRACKS_MAX * 3) r.tracks.splice(0, r.tracks.length - MACHINE_TRACKS_MAX * 3);
     }
@@ -1088,8 +1104,8 @@ export class MarsBases {
     this.checkLost(b, r, t);
   }
 
-  /** Worn out: it stops for good where it is, a wreck; what it held stays there, packed. */
-  private checkLost(b: Base, r: Mach, t: number): void {
+  /** Worn out: it stops for good where it is, a wreck; what it held goes back into the base's cargo, a crate. */
+  private checkLost(b: MarsRec, r: Mach, t: number): void {
     if (r.wear < ROVER_WORN || r.lost) return;
     r.lost = true;
     r.running = false;
@@ -1098,13 +1114,14 @@ export class MarsBases {
     b.wrecks.push({ kind: r.kind, x: r.m.pose.x, y: r.m.pose.y, dir: r.m.pose.dir, at: t });
     if (b.wrecks.length > BASE_WRECKS_MAX) b.wrecks.splice(0, b.wrecks.length - BASE_WRECKS_MAX);
     if (r.carry) {
-      const s = aroundLander(this.ground(b), r.m.pose.x, r.m.pose.y, 3)[0];
-      if (s) b.crates.push({ id: b.nextId++, kind: r.carry, x: s.x, y: s.y });
+      b.stock = addManifest(b.stock, { [r.carry]: 1 });
+      this.stocked(b, r.carry, { x: r.m.pose.x, y: r.m.pose.y, w: 1, h: 1 });
       delete r.carry;
     }
     b.machines.splice(b.machines.indexOf(r), 1);
-    this.groundChanged(b);
-    this.hooks.toast({ playerId: b.ownerId, kind: 'error', msg: copy.marsBase.news.lost(machineName(r.kind, r.n)) });
+    this.save();
+    if (b.ownerId) this.marsHooks.toast({ playerId: b.ownerId, kind: 'error', msg: copy.marsBase.news.lost(machineName(r.kind, r.n)) });
+    this.marsHooks.bases();
     log(`${b.cityName}'s Mars ${r.kind} ${r.n} is lost at ${r.m.pose.x},${r.m.pose.y}`);
   }
 
@@ -1115,13 +1132,54 @@ export class MarsBases {
     this.dirty = true;
   }
 
-  // --- what the pages are told -----------------------------------------------------------------------------------------
+  // ---- what the pages are told ----
 
-  /** Mayor p's base, as the Earth sees it (null: none). */
-  mine(p: PlayerRecord, _now = Date.now()): MyMarsBase | null {
-    const b = this.bases.get(p.id);
+  /** A base as everyone sees it (the Moon's info, and Mars's own). */
+  private info(b: MarsRec, now = this.now()): MarsBaseInfo {
+    const parked = (cargo: boolean) =>
+      b.landers.flatMap((l) => {
+        if (!l.pad || !!l.cargo !== cargo) return [];
+        const [x, y] = l.pad.split(',').map(Number);
+        return [onPad({ x, y })];
+      });
+    const coming = Object.values(b.cargo).flatMap((c) =>
+      c.land ? [{ x: c.land.x, y: c.land.y, down: c.land.down, ...(c.crew ? { crew: true as const } : {}) }] : [],
+    );
+    const cargo = parked(true);
+    return {
+      id: b.id,
+      ownerId: b.ownerId,
+      cityName: b.cityName,
+      mayor: b.mayor,
+      color: b.color,
+      cx: b.cx,
+      cy: b.cy,
+      launches: b.launches,
+      complete: false,
+      crew: b.crew,
+      stranded: b.emergency ? { resource: b.emergency.resource, until: b.emergency.until } : null,
+      lost: b.lost,
+      modules: this.placed(b).filter((p) => p.id !== 'lander' && p.id !== 'canister').length,
+      landers: b.landers.length,
+      parked: [...parked(false), ...cargo],
+      science: Math.round(b.science ?? 0),
+      site: { ...b.site },
+      ...(cargo.length ? { parkedCargo: cargo } : {}),
+      ...(coming.length ? { coming } : {}),
+      ...(b.suppliedAt !== undefined ? { suppliedAt: b.suppliedAt } : {}),
+      ...(b.cx === null ? {} : this.dustSeen(b)),
+      ...this.stoppedSeen(b, now),
+    };
+  }
+  /** Every base, for everyone's Mars map. */
+  infos(): MarsBaseInfo[] {
+    return [...this.bases.values()].map((b) => this.info(b));
+  }
+  /** Mayor p's base, for them (null: none). */
+  mine(p: PlayerRecord, now = this.now()): MyMarsBase | null {
+    const b = this.baseOf(p.id);
     if (!b) return null;
-    const flights = this.hooks.flights(p.id);
+    const flights = this.marsHooks.flights(p.id);
     const cargo: MyCargo[] = Object.entries(b.cargo).flatMap(([id, c]) => {
       const f = flights.find((q) => q.id === id);
       if (!f) return [];
@@ -1137,24 +1195,19 @@ export class MarsBases {
       ];
     });
     return {
-      site: { ...b.site },
+      ...this.info(b, now),
       stock: { ...b.stock },
-      caps: tankCaps(b.mods),
-      power: { ...b.power },
-      rate: { ...b.rate },
+      inFlight: [],
+      homeward: [],
+      uniques: [],
+      tracking: false,
+      life: this.life(b, now),
       clean: b.clean,
       cargo,
       machines: b.machines.map((r) => this.summary(r)),
-      crew: {
-        ...this.crewOf(b),
-        home: b.home.map((h) => ({ ...h })),
-        room: roomOf(b.mods, b.work),
-        life: { ...b.life },
-        use: lifeUse(b.crew, b.grow),
-        days: daysLeft(b.life, b.crew, b.grow, roomOf(b.mods, b.work)),
-        landers: b.landers.filter((l) => l.crew).length,
-        workers: staffing(b.mods, b.crew).size,
-      },
+      home: b.home.map((h) => ({ ...h })),
+      crewComing: this.crewOf(b).coming,
+      delay: this.delay(b, now),
     };
   }
   private summary(r: Mach): MachineSummary {
@@ -1173,8 +1226,8 @@ export class MarsBases {
     };
   }
   /** Mayor p's machine `mid`, as its panel shows it (the rover panel's shape: MyMarsRover), or null. */
-  machine(p: PlayerRecord, mid: string, now = Date.now()): MyMarsRover | null {
-    const b = this.bases.get(p.id),
+  machine(p: PlayerRecord, mid: string, now = this.now()): MyMarsRover | null {
+    const b = this.baseOf(p.id),
       r = b?.machines.find((q) => q.id === mid);
     if (!b || !r) return null;
     const solved = Object.keys(p.roverYard ?? {}).map(Number);
@@ -1199,52 +1252,23 @@ export class MarsBases {
       done: {},
       reports: [],
       landedAt: r.landedAt,
-      light: lightMs(now),
+      light: this.delay(b, now),
       machine: { id: r.id, kind: r.kind, n: r.n, cap: capOf(r.kind), ...(r.carry ? { carry: r.carry } : {}) },
     };
   }
-
-  /** Every base, for everyone's Mars map. */
-  infos(): MarsBaseInfo[] {
-    return [...this.bases.values()].map((b) => ({
-      ownerId: b.ownerId,
-      cityName: b.cityName,
-      color: b.color,
-      site: { ...b.site },
-      mods: b.mods.map((m) => ({
-        id: m.id,
-        kind: m.kind,
-        x: m.x,
-        y: m.y,
-        w: m.w,
-        h: m.h,
-        ...((b.work[m.id] ?? 0) > 0.01 ? { on: true } : {}),
-        ...(b.dead?.includes(m.id) ? { off: true } : {}),
-      })),
-      crates: b.crates.map((c) => ({ ...c })),
-      landers: b.landers.map((l) => ({ ...l })),
-      cables: b.cables.flatMap((k) => [keyX(k), keyY(k)]),
-      ...(Object.values(b.cargo).some((c) => c.land)
-        ? {
-            coming: Object.values(b.cargo).flatMap((c) =>
-              c.land ? [{ x: c.land.x, y: c.land.y, down: c.land.down, ...(c.crew ? { crew: true as const } : {}) }] : [],
-            ),
-          }
-        : {}),
-    }));
-  }
   /** The machines on the map (as rovers, each with its id and kind), and the wrecks; landers coming down. */
-  map(now = Date.now()): { rovers: MarsRoverInfo[]; wrecks: MarsWreck[]; landing: { ownerId: string; x: number; y: number; down: number }[] } {
+  map(now = this.now()): { rovers: MarsRoverInfo[]; wrecks: MarsWreck[]; landing: { ownerId: string; x: number; y: number; down: number; crew?: true }[] } {
     const rovers: MarsRoverInfo[] = [],
       wrecks: MarsWreck[] = [],
-      landing: { ownerId: string; x: number; y: number; down: number }[] = [];
+      landing: { ownerId: string; x: number; y: number; down: number; crew?: true }[] = [];
     for (const b of this.bases.values()) {
+      const ownerId = b.ownerId ?? '';
       for (const r of b.machines) {
         if (r.landedAt > now) continue;
         const tracks: number[] = [];
         for (let i = 0; i < r.tracks.length; i += 3) tracks.push(r.tracks[i], r.tracks[i + 1]);
         const info: MarsRoverInfo = {
-          ownerId: b.ownerId,
+          ownerId,
           cityName: b.cityName,
           color: b.color,
           x: r.m.pose.x,
@@ -1262,27 +1286,44 @@ export class MarsBases {
       for (const w of b.wrecks) wrecks.push({ cityName: b.cityName, color: b.color, x: w.x, y: w.y, dir: w.dir, at: w.at, kind: w.kind });
       for (const c of Object.values(b.cargo))
         if (c.land && now >= c.land.down - CARGO_LANDING_MS - LANDING_LEAD_MS)
-          landing.push({ ownerId: b.ownerId, x: c.land.x, y: c.land.y, down: c.land.down });
+          landing.push({ ownerId, x: c.land.x, y: c.land.y, down: c.land.down, ...(c.crew ? { crew: true as const } : {}) });
     }
     return { rovers, wrecks, landing };
   }
 
-  // --- the rest ------------------------------------------------------------------------------------------------------
+  // ---- the rest ----
 
-  /** p's city is gone: its base with it. */
+  /** p's city is gone: its base with it, all it built taken off the ground. */
   cityEnded(id: string): void {
-    if (!this.bases.delete(id)) return;
-    this.grounds.delete(id);
-    this.save();
-    this.hooks.bases();
-    this.hooks.map();
+    const b = this.baseOf(id);
+    if (!b) return;
+    this.clearPlot(b);
+    this.bases.delete(b.id);
+    this.saveNow();
+    this.marsHooks.bases();
+    this.marsHooks.map();
+  }
+  /** Everything base b built on its plot gone: its modules, crates, landers, power lines. */
+  private clearPlot(b: MarsRec): void {
+    const w = this.surface?.world;
+    if (!w || b.cx === null || b.cy === null) return;
+    const x0 = b.cx * CHUNK,
+      y0 = b.cy * CHUNK;
+    for (const q of w.buildings.list()) {
+      const at = w.buildings.at(q.x, q.y);
+      if (at && Math.floor(q.x / CHUNK) === b.cx && Math.floor(q.y / CHUNK) === b.cy && (moduleOfKind(q.kind) || crateOfKind(q.kind)))
+        clearFootprint(w, { cx: q.x + 1, cy: q.y + 1, w: at.w, h: at.h }, () => DIRT);
+    }
+    for (let y = y0; y < y0 + CHUNK; y++) for (let x = x0; x < x0 + CHUNK; x++) if (w.get(x, y) & CONDBIT) w.set(x, y, DIRT);
   }
   /** devBase: mayor id's base lives `ms` on at once (its times moved back). */
-  devSkip(id: string, ms: number, now = Date.now()): boolean {
-    const b = this.bases.get(id);
+  devSkip(id: string, ms: number, now = this.now()): boolean {
+    const b = this.baseOf(id);
     if (!b) return false;
     const back = (t: number): number => t - ms;
-    b.clock = back(b.clock);
+    b.lifeAt = gridFloor(back(b.lifeAt));
+    if (b.emergency) b.emergency = { ...b.emergency, since: back(b.emergency.since), until: back(b.emergency.until) };
+    for (const h of b.home) h.at = back(h.at);
     for (const c of Object.values(b.cargo)) if (c.land) c.land = { ...c.land, at: back(c.land.at), arrives: back(c.land.arrives), down: back(c.land.down) };
     for (const r of b.machines) {
       r.busyUntil = back(r.busyUntil);
@@ -1296,74 +1337,104 @@ export class MarsBases {
       for (let i = 2; i < r.tracks.length; i += 3) r.tracks[i] = back(r.tracks[i]);
     }
     this.tick(now);
-    this.save();
+    this.saveNow();
     return true;
   }
-  /** devBase: a cargo lander with `manifest` down at once by mayor id's site (a base made for it), as if flown. */
-  devCargo(p: PlayerRecord, manifest: MarsManifest, now = Date.now()): boolean {
-    const site = this.hooks.site(p.id);
-    if (!site) return false;
+  /** devBase: a lander with `manifest` (and `crew`) down at once by mayor id's site, as if flown (a base made for it; the
+   *  locks not checked; with no free pad, on the bare ground). */
+  devLand(p: PlayerRecord, manifest: Manifest, crew = 0, now = this.now()): boolean {
+    if (!this.marsHooks.site(p.id)) return false;
     const fid = `dev-${crypto.randomUUID()}`;
-    this.launched(p, fid, manifest, now);
-    const b = this.bases.get(p.id)!;
+    this.launched(p, fid, manifest, now, crew ? { n: crew, trip: TRIP_MS } : undefined);
+    const b = this.baseOf(p.id)!;
     const mid = homeOf(b.site);
-    const spot = nearestLanding(this.ground(b), mid.x + 4, mid.y - 1, BASE_R_DEV);
-    if (!spot) return false;
-    b.cargo[fid].land = { x: spot.x, y: spot.y, at: now - 1, arrives: now - 1, down: now - 1 };
-    this.touchdown(b, fid, b.cargo[fid], now);
-    return true;
-  }
-  /** devBase: a crew of `n` down at once by mayor id's site, as if flown (the lock not checked). */
-  devCrew(p: PlayerRecord, n: number, now = Date.now()): boolean {
-    const b = this.bases.get(p.id);
-    if (!b) return false;
-    const fid = `dev-${crypto.randomUUID()}`;
-    b.cargo[fid] = { manifest: {}, crew: n, trip: 30 * 24 * H };
-    const mid = homeOf(b.site);
-    const spot = nearestLanding(this.ground(b), mid.x - 4, mid.y + 3, BASE_R_DEV);
-    if (!spot) {
-      delete b.cargo[fid];
-      return false;
+    let spot = this.landingSpot(b, mid.x + (crew ? -6 : 3), mid.y - 1, false);
+    if (typeof spot === 'string') {
+      // (no pad free: the bare ground nearest, as a first lander)
+      spot = { x: 0, y: 0 };
+      let found = false;
+      for (let r = 0; r <= 12 && !found; r++)
+        for (let j = -r; j <= r && !found; j++)
+          for (let i = -r; i <= r && !found; i++)
+            if (Math.max(Math.abs(i), Math.abs(j)) === r && this.bareFits(b, mid.x + i, mid.y + j)) {
+              spot = { x: mid.x + i, y: mid.y + j };
+              found = true;
+            }
+      if (!found) {
+        delete b.cargo[fid];
+        return false;
+      }
     }
-    b.cargo[fid].land = { x: spot.x, y: spot.y, at: now - 1, arrives: now - 1, down: now - 1 };
+    b.cargo[fid].land = { ...spot, at: now - 1, arrives: now - 1, down: now - 1 };
     this.touchdown(b, fid, b.cargo[fid], now);
     return true;
   }
-  /** devBase: put the base's stock at these numbers (kg). */
-  devStock(id: string, s: Partial<BaseStock>): void {
-    const b = this.bases.get(id);
+  /** devBase: every crate of mayor id's base set up at once, as its robots would (a row from its plot's top-left, each
+   *  where it first fits, touching: one grid). How many. */
+  devSetUp(id: string, now = this.now()): number {
+    const b = this.baseOf(id);
+    if (!b || !this.surface || b.cx === null || b.cy === null) return 0;
+    const x0 = b.cx * CHUNK,
+      y0 = b.cy * CHUNK;
+    let n = 0;
+    for (const c of this.crates(b)) {
+      const d = this.def(c.id);
+      clearFootprint(this.surface.world, { cx: c.x + 1, cy: c.y + 1, w: 1, h: 1 }, () => DIRT);
+      let done = false;
+      for (let y = y0 + 1; y + d.h < y0 + CHUNK && !done; y++)
+        for (let x = x0 + 1; x + d.w < x0 + CHUNK && !done; x++) {
+          const k = clickFor(d.w, d.h, x, y);
+          done = this.setUp(b, null, c.id, this.toolOf(c.id), k.x, k.y, now).ok;
+        }
+      if (done) {
+        b.stock = addManifest(b.stock, { [c.id]: 1 }, -1);
+        n++;
+      } else this.stocked(b, c.id, { x: c.x, y: c.y, w: 1, h: 1 });
+    }
+    this.saveNow();
+    this.marsHooks.mine(id);
+    this.marsHooks.bases();
+    return n;
+  }
+  /** devBase: the base's stocks at these numbers (kg; kwh: the batteries' charge). */
+  devStock(id: string, s: Partial<Record<'water' | 'oxygen' | 'food' | 'methane' | 'kwh', number>>): void {
+    const b = this.baseOf(id);
     if (!b) return;
-    Object.assign(b.stock, s);
-    this.save();
-    this.hooks.mine(id);
+    Object.assign(b.stocks, s);
+    this.saveNow();
+    this.marsHooks.mine(id);
   }
   /** devBase: mayor id's base gone. */
   devClear(id: string): void {
     this.cityEnded(id);
   }
   reset(): void {
+    for (const b of this.bases.values()) this.clearPlot(b);
     this.bases.clear();
     this.clearedBy.clear();
     this.cleared.clear();
-    this.grounds.clear();
+    this.charging.clear();
     fs.rmSync(this.file, { force: true });
   }
   /** (tests) how far a tile is from mayor id's site */
   fromSite(id: string, x: number, y: number): number {
-    const b = this.bases.get(id);
+    const b = this.baseOf(id);
     return b ? fromSite(b.site, x, y) : Infinity;
+  }
+  /** (tests) mayor id's base's stocks, cargo and crew */
+  stateOf(id: string): { stocks: MarsRec['stocks']; stock: Manifest; crew: number; landers: LanderRec[] } | null {
+    const b = this.baseOf(id);
+    return b ? { stocks: { ...b.stocks }, stock: { ...b.stock }, crew: b.crew, landers: b.landers.map((l) => ({ ...l })) } : null;
   }
 }
 const BASE_R_DEV = 10;
 /** Where a base's dev landings go: by its site, or its plot's middle when its plot was moved off the site. */
 function homeOf(s: SiteBox): { x: number; y: number } {
   const m = siteMid(s);
-  if (inBase(s, m.x, m.y)) return m;
+  if (inBase(s, m.x, m.y) && inBase(s, m.x - BASE_R_DEV, m.y) && inBase(s, m.x + BASE_R_DEV, m.y)) return m;
   const p = plotOf(s);
   return { x: p.x + p.w / 2, y: p.y + p.h / 2 };
 }
-/** Crews on their way home kept (the oldest let go). */
-const HOME_MAX = 20;
 
 /** "Robot 1", "Rover 2". */
 export const machineName = (kind: MachineKind, n: number): string => copy.marsBase.machine[kind](n);

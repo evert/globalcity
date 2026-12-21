@@ -34,11 +34,12 @@ import {
   YARD_AFTER_LAUNCH_MS,
   type FlightInfo,
   type LaunchKind,
+  type Manifest,
   type MissionKind,
   type SatelliteKind,
-  type MarsManifest,
   copy,
-  marsManifestPrice,
+  manifestPrice,
+  MARS_BASE,
 } from '@globalcity/shared';
 import { settings } from './settings.ts';
 import { refreshMilestoneStats, spend, type Players, type PlayerRecord } from './players.ts';
@@ -288,7 +289,7 @@ export class Launches {
 
   /** Why p can't launch mission `kind` now, or null when they can. `at`: as cantFly's; `cargo`: a Mars cargo rocket's
    *  manifest (without one, its row's state: can one go at all). */
-  cantLaunch(p: PlayerRecord, kind: LaunchKind, at?: number, cargo?: MarsManifest, crew?: number): string | null {
+  cantLaunch(p: PlayerRecord, kind: LaunchKind, at?: number, cargo?: Manifest, crew?: number): string | null {
     if (!this.knows(p, kind)) return copy.launchEvents.cantLaunch.noSuchMission;
     const common = this.site?.cantFly(p, at);
     if (common) return common;
@@ -322,13 +323,13 @@ export class Launches {
 
   /** Launch mission `kind` for p: paid for, its failure rolled now. Returns why not, or null. `cargo`: a Mars cargo
    *  rocket's manifest, its price on top of the rocket's. */
-  launch(p: PlayerRecord, kind: LaunchKind, now = this.now(), cargo?: MarsManifest, crew?: number): string | null {
+  launch(p: PlayerRecord, kind: LaunchKind, now = this.now(), cargo?: Manifest, crew?: number): string | null {
     if (kind === 'marscargo' && !cargo) return copy.marsBase.cant.empty;
     if (kind === 'marscrew' && !crew) return copy.marsBase.cant.seats;
     const why = this.cantLaunch(p, kind, now, cargo, crew);
     if (why) return why;
     const m = MISSIONS[kind];
-    spend(p, 'construction', kind === 'marscargo' ? marsManifestPrice(cargo!) : m.price);
+    spend(p, 'construction', kind === 'marscargo' ? manifestPrice(cargo!, MARS_BASE) : m.price);
     this.players.dirty = true;
     const pace = (ms: number): number => Math.round(ms / Math.max(1e-6, config.missionSpeed));
     // (no sooner than its rocket is seen to leave the pad, however fast missions fly)
@@ -683,7 +684,7 @@ export class Launches {
 
   /** devBase: a cargo rocket with `cargo`, or a crew rocket with `crew` aboard, in Mars orbit now as if flown (no
    *  spaceport, nothing paid, no lock checked), waiting for its landing spot. Whether it is. */
-  devMarsOrbit(p: PlayerRecord, kind: 'marscargo' | 'marscrew', cargo: MarsManifest, crew = 0): boolean {
+  devMarsOrbit(p: PlayerRecord, kind: 'marscargo' | 'marscrew', cargo: Manifest, crew = 0): boolean {
     if (!this.mars?.baseSite(p.id)) return false;
     const at = this.now() - 60_000;
     const f: FlightRec = {

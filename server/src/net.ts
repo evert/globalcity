@@ -22,7 +22,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
-  cleanMarsManifest,
+  cleanManifest,
+  MARS_BASE,
   levelById,
   isWorldId,
   type MarsMapState,
@@ -81,6 +82,7 @@ import {
   type MoneyLine,
   type Manifest,
   isFuelCellMode,
+  isAnyTankHolds,
   isTankHolds,
   isStormSwitch,
   type MissionKind,
@@ -123,6 +125,7 @@ import { applyBuild, countCustom, queryTile, type BuildCtx } from './tools.ts';
 import { boardOf, changePrograms, keepSandbox, programsOf, ranksOf, solveLevel, yardOf } from './roveryard.ts';
 import { Leaderboard } from './leaderboard.ts';
 import type { MoonBases } from './moonbases.ts';
+import type { MarsBases } from './marsbase.ts';
 import { log, warn } from './util.ts';
 import { Admin, type Announcement, type GrantResult, type ResetCityResult, type ScienceResult, type TellResult, type Who } from './admin.ts';
 import type { Notify } from './notify.ts';
@@ -1024,19 +1027,20 @@ export class Net {
       // {t:'devBase', cargo?, fuel?, crew?, orbitCargo?, orbitCrew?, skip?}: this player's Mars base: a cargo lander
       // with `cargo` down by its site at once (cargo), its tanks full of a crew's fuel (fuel), a crew of `crew` down at
       // once, a cargo rocket with `orbitCargo` or a crew rocket with `orbitCrew` aboard in Mars orbit (free, no
-      // spaceport), `skip` minutes on at once; answered {t:'devBase', ok}
+      // spaceport), every crate set up as its robots would (setUp), `skip` minutes on at once; answered {t:'devBase', ok}
       const p = client.player;
       const ok = !!this.mars && !!p && !!this.mars.baseSite(p.id);
       if (ok) {
         const b = this.mars!.base;
-        const cargo = cleanMarsManifest(m.cargo);
-        if (cargo) b.devCargo(p!, cargo);
-        if (m.fuel === true) b.devStock(p!.id, { ch4: 2000, o2: 7000 });
-        if (isInt(m.crew) && m.crew >= 1 && m.crew <= 4) b.devCrew(p!, m.crew);
+        const cargo = cleanManifest(m.cargo, MARS_BASE);
+        if (cargo) b.devLand(p!, cargo);
+        if (m.fuel === true) b.devStock(p!.id, { methane: 2000, oxygen: 7500 });
+        if (isInt(m.crew) && m.crew >= 1 && m.crew <= 4) b.devLand(p!, {}, m.crew);
         // (a rocket in orbit, as if flown: orbitCargo a manifest, orbitCrew 1..4 aboard; landed from the Mars panel)
-        const orbit = cleanMarsManifest(m.orbitCargo);
+        const orbit = cleanManifest(m.orbitCargo, MARS_BASE);
         if (orbit) this.moonBases?.launches?.devMarsOrbit(p!, 'marscargo', orbit);
         if (isInt(m.orbitCrew) && m.orbitCrew >= 1 && m.orbitCrew <= 4) this.moonBases?.launches?.devMarsOrbit(p!, 'marscrew', {}, m.orbitCrew);
+        if (m.setUp === true) b.devSetUp(p!.id);
         if (isNum(m.skip) && m.skip > 0 && m.skip <= 60 * 24 * 30) b.devSkip(p!.id, m.skip * 60_000);
         this.myMarsBaseChanged(p!.id);
         this.marsBasesChanged();
@@ -1276,7 +1280,10 @@ export class Net {
       case 'moonSwitch':
       case 'moonSendHome':
       case 'moonScrap':
-        if (this.moonBases) this.onMoonMessage(client, p, this.moonBases, msg);
+        // (a Mars base's, by the same engine: basecore.ts)
+        if ((msg.t === 'moonSwitch' || msg.t === 'moonSendHome' || msg.t === 'moonScrap') && msg.world === 'mars') {
+          if (this.mars) this.onBaseMessage(client, p, this.mars.base, msg);
+        } else if (this.moonBases) this.onMoonMessage(client, p, this.moonBases, msg);
         break;
       case 'myVenus':
       case 'venusSpot':
@@ -1305,10 +1312,6 @@ export class Net {
       case 'baseUplink':
       case 'baseStop':
       case 'cargoLand':
-      case 'marsBuild':
-      case 'marsUnbuild':
-      case 'marsCable':
-      case 'marsSendHome':
         if (this.mars) this.onMarsMessage(client, p, this.mars, msg);
         break;
       case 'inboxSeen': {
@@ -1694,10 +1697,7 @@ export class Net {
   private hearsSpace(p: PlayerRecord): boolean {
     const bases = this.moonBases;
     return (
-      (p.stats.built?.observatory ?? 0) > 0 ||
-      (p.stats.built?.spaceport ?? 0) > 0 ||
-      !!bases?.baseOf(p.id) ||
-      (bases?.launches?.doneBy(p.id).length ?? 0) > 0
+      (p.stats.built?.observatory ?? 0) > 0 || (p.stats.built?.spaceport ?? 0) > 0 || !!bases?.baseOf(p.id) || (bases?.launches?.doneBy(p.id).length ?? 0) > 0
     );
   }
 
@@ -2015,7 +2015,11 @@ export class Net {
       // (the touchdown's own toasts say it landed)
       const why = mb.landHere(p, msg.cx, msg.cy);
       if (why) this.toast(client, why, 'error');
-    } else if (msg.t === 'moonSwitch') {
+    } else this.onBaseMessage(client, p, mb, msg);
+  }
+  /** A base's switches, flights home and scrapping (the Moon's or a Mars base's: basecore.ts). */
+  private onBaseMessage(client: Client, p: PlayerRecord, mb: MoonBases | MarsBases, msg: ClientMsg): void {
+    if (msg.t === 'moonSwitch') {
       const why =
         msg.holds !== undefined
           ? mb.setTank(p, msg.x, msg.y, msg.holds)
@@ -2155,7 +2159,7 @@ export class Net {
   private marsBasesMsg(): ServerMsg {
     const bases = this.mars!.base.infos();
     for (const b of bases) {
-      const p = this.players.players.get(b.ownerId);
+      const p = b.ownerId ? this.players.players.get(b.ownerId) : undefined;
       if (p) Object.assign(b, { cityName: p.cityName || p.name, color: p.color });
     }
     return { t: 'marsBases', bases, now: Date.now(), cleared: this.mars!.base.clearedTiles() };
@@ -2173,10 +2177,6 @@ export class Net {
     if (msg.t === 'baseUplink') why = mars.base.uplink(p, msg.id, msg.program);
     else if (msg.t === 'baseStop') why = mars.base.stop(p, msg.id);
     else if (msg.t === 'cargoLand') why = mars.base.land(p, msg.id, msg.x, msg.y);
-    else if (msg.t === 'marsBuild') why = mars.base.build(p, msg.id, msg.x, msg.y);
-    else if (msg.t === 'marsUnbuild') why = mars.base.unbuild(p, msg.id);
-    else if (msg.t === 'marsCable') why = mars.base.cable(p, msg.x, msg.y);
-    else if (msg.t === 'marsSendHome') why = mars.base.sendHome(p);
     if (msg.t === 'roverLand') why = mars.land(p, msg.x, msg.y);
     else if (msg.t === 'roverUplink') why = mars.uplink(p, msg.program);
     else if (msg.t === 'roverStop') why = mars.stop(p);
@@ -2239,7 +2239,8 @@ export class Net {
 
   /** Build on the watched world, by its rules: the city on the Earth, its base on the Moon, nothing elsewhere. */
   private onBuild(client: Client, p: PlayerRecord, tool: ToolId, x: number, y: number, seq?: number, opts: BuildOpts = {}): void {
-    const moon = client.world === 'moon' ? this.moonBases : null;
+    // (a base's by the base engine: the Moon's, or a Mars base's with its crew there)
+    const moon = client.world === 'moon' ? this.moonBases : client.world === 'mars' ? (this.mars?.base ?? null) : null;
     if (!moon && client.world !== 'earth') return;
     // Token-bucket rate limit per socket.
     const now = Date.now();
@@ -2263,7 +2264,7 @@ export class Net {
       return;
     }
     const msg = r.msg ?? (!moon && tool === 'solar' && this.sim.sunAt(x, y) <= 0 ? SOLAR_NIGHT : undefined);
-    if (msg) this.toast(client, msg, 'info', { world: moon ? 'moon' : 'earth', x, y });
+    if (msg) this.toast(client, msg, 'info', { world: client.world === 'mars' ? 'mars' : moon ? 'moon' : 'earth', x, y });
     this.sendStatsIfChanged(client);
     // acknowledged after the tiles flush that carries the change, so the client has the real tiles by then
     if (seq !== undefined) client.acks.push({ seq, ok: true });
@@ -2586,7 +2587,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       const kind = m.kind === undefined ? 'lander' : isMissionKind(m.kind) ? m.kind : null;
       if (kind === null) return null;
       if (kind === 'marscargo') {
-        const cargo = cleanMarsManifest(m.cargo);
+        const cargo = cleanManifest(m.cargo, MARS_BASE);
         return cargo ? { t: 'launch', kind, cargo } : null;
       }
       if (kind === 'marscrew') return isInt(m.crew) ? { t: 'launch', kind, crew: m.crew } : null;
@@ -2608,15 +2609,21 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
             ...(typeof m.night === 'boolean' ? { night: m.night } : {}),
             ...(isInt(m.workers) ? { workers: m.workers } : {}),
             ...(isFuelCellMode(m.mode) ? { mode: m.mode } : {}),
-            ...(isTankHolds(m.holds) ? { holds: m.holds } : {}),
+            ...((m.world === 'mars' ? isAnyTankHolds : isTankHolds)(m.holds) ? { holds: m.holds } : {}),
             ...(isStormSwitch(m.storm) ? { storm: m.storm } : {}),
+            ...(m.world === 'mars' ? { world: 'mars' as const } : {}),
           }
         : null;
     case 'moonSendHome':
       if (!isInt(m.crew)) return null;
-      return isInt(m.x) && isInt(m.y) ? { t: 'moonSendHome', crew: m.crew, x: m.x, y: m.y } : { t: 'moonSendHome', crew: m.crew };
+      return {
+        t: 'moonSendHome',
+        crew: m.crew,
+        ...(isInt(m.x) && isInt(m.y) ? { x: m.x, y: m.y } : {}),
+        ...(m.world === 'mars' ? { world: 'mars' as const } : {}),
+      };
     case 'moonScrap':
-      return isInt(m.x) && isInt(m.y) ? { t: 'moonScrap', x: m.x, y: m.y } : null;
+      return isInt(m.x) && isInt(m.y) ? { t: 'moonScrap', x: m.x, y: m.y, ...(m.world === 'mars' ? { world: 'mars' as const } : {}) } : null;
     case 'myVenus':
       return { t: 'myVenus' };
     case 'venusSpot':
@@ -2650,14 +2657,6 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
         : null;
     case 'cargoLand':
       return typeof m.id === 'string' && m.id.length <= 64 && isInt(m.x) && isInt(m.y) ? { t: 'cargoLand', id: m.id, x: m.x, y: m.y } : null;
-    case 'marsBuild':
-      return isInt(m.id) && isInt(m.x) && isInt(m.y) ? { t: 'marsBuild', id: m.id, x: m.x, y: m.y } : null;
-    case 'marsUnbuild':
-      return isInt(m.id) ? { t: 'marsUnbuild', id: m.id } : null;
-    case 'marsCable':
-      return isInt(m.x) && isInt(m.y) ? { t: 'marsCable', x: m.x, y: m.y } : null;
-    case 'marsSendHome':
-      return { t: 'marsSendHome' };
     case 'roverLand':
       return isInt(m.x) && isInt(m.y) ? { t: 'roverLand', x: m.x, y: m.y } : null;
     case 'roverUplink':

@@ -16,8 +16,6 @@ export interface HitRefs {
   marsRover: string;
   /** a city's claimed base site on Mars (marsmap.ts drawMarsSites): its mayor's id */
   marsSite: string;
-  /** something at a city's Mars base (marsbaseart.ts): a module, a crate or a lander, by its id (a lander's: its index) */
-  marsBase: { ownerId: string; what: 'mod' | 'crate' | 'lander'; id: number };
   /** one of my rover's goals on Mars, its flag, drill area or the photo's hill (marsmap.ts goals) */
   marsGoal: MarsGoalKind;
   /** something whose card is a tile's: the click goes to that tile (the hit's tx, ty), as if it landed there */

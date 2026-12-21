@@ -533,7 +533,7 @@ export class MoonBases extends BaseCore<BaseRec> {
     const why = this.cantLaunch(p, now);
     if (why) return why;
     let b = this.baseOf(p.id);
-    const bad = checkManifest(manifest, crew, (id) => !!b && this.has(b, id));
+    const bad = checkManifest(manifest, crew, (id) => !!b && this.hasModule(b, id));
     if (bad) return bad;
     const man = manifest as Manifest;
     // a module that waits on research (the helium 3 mine) can't be packed yet
@@ -1086,7 +1086,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       stock: { ...b.stock },
       inFlight: this.out(b).map((m) => this.flights.info(m)),
       homeward: this.homeward(b).map((h) => this.flights.info(h)),
-      uniques: MODULE_IDS.filter((id) => MODULES[id].unique && this.has(b, id)),
+      uniques: MODULE_IDS.filter((id) => MODULES[id].unique && this.hasModule(b, id)),
       tracking: this.tracking(b, now),
       life: this.life(b, now),
     };

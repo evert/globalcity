@@ -3,24 +3,10 @@
 import { n } from './format.ts';
 
 export const marsBase = {
-  // what each thing a cargo rocket carries is called (the manifest, the cards on the map)
+  // the machines a cargo rocket carries (the modules, cable and supplies: the Moon's names, moonBuildings)
   items: {
     robot: 'Robot',
     rover: 'Rover',
-    solar: 'Solar array',
-    battery: 'Battery',
-    icemine: 'Ice mine',
-    fuelplant: 'Fuel plant',
-    tankch4: 'Methane tank',
-    tanko2: 'Oxygen tank',
-    tankh2o: 'Water tank',
-    cable: 'Cable',
-    habitat: 'Habitat',
-    lab: 'Lab',
-    greenhouse: 'Greenhouse',
-    water: 'Water',
-    oxygen: 'Oxygen',
-    food: 'Food',
   },
   // a machine's name: its kind and its number
   machine: {
@@ -31,14 +17,11 @@ export const marsBase = {
   cant: {
     noSite: 'No base site claimed',
     empty: 'Nothing packed',
-    tooHeavy: 'Too heavy',
     tooMany: 'Too many rockets on their way',
     machines: (max: number) => `At most ${max} machines`,
-    modules: (max: number) => `At most ${max} modules`,
     notInOrbit: 'No cargo waiting in orbit',
-    // why a lander can't land there (marsbase.ts landWhy)
+    // a lander or module can't go there: uncleared rock or sand (build.ts blocked)
     land: {
-      far: 'Outside your plot',
       blocked: 'Not clear there',
     },
     // the crew rocket: not enough fuel in the tanks to fly everyone home
@@ -49,8 +32,6 @@ export const marsBase = {
     room: (n: number) => `Room for ${n}`,
     // building by click: only with crew there
     noCrew: 'No crew on Mars',
-    noCrate: 'Not there any more',
-    noCable: 'No cable left',
     // the base site can't be moved once a base is on it
     baseThere: 'Your base is there',
   },
@@ -58,7 +39,6 @@ export const marsBase = {
     down: (machines: number, crates: number) =>
       `Cargo down on Mars: ${n(machines)} machine${machines === 1 ? '' : 's'}, ${n(crates)} crate${crates === 1 ? '' : 's'}.`,
     sDown: (city: string) => `${city}'s cargo has landed on Mars.`,
-    aborted: 'No clear ground there: your cargo is back in orbit.',
     clean: 'New instructions: Break rock, Fill sand.',
     lost: (name: string) => `${name} is lost.`,
     // the crew
@@ -76,12 +56,28 @@ export const marsBase = {
     orbit: (emoji: string) => `${emoji} Your cargo is in orbit round Mars. Choose where it lands.`,
     sOrbit: (emoji: string, city: string) => `${emoji} ${city}'s cargo has reached Mars.`,
   },
+  // the base engine's news that names the world (server basecore.ts BaseSays; the Moon's: moonEvents)
+  events: {
+    crewMoved: (freed: number) =>
+      `🚀 Some of your Mars crew moved into the lander: no habitat with power has room. Crew in a lander can’t work: ${freed === 1 ? 'one job is' : `${freed} jobs are`} open`,
+    title: 'Mars base',
+    stormIn: (h: number, min: number) => `☀ Solar storm at your Mars base in ${h ? `${h} h` : `${min} min`}`,
+    stormFor: (h: number) => `☀ Solar storm at your Mars base for ${h} h`,
+    overLimit: (count: number, mSv: number) => `☀ ${count} crew at your Mars base ${count === 1 ? 'is' : 'are'} over ${mSv} mSv`,
+    powerRunsShort: (days: number) => `⚠ Dust on your Mars base’s solar arrays: power runs short in ${days} day${days === 1 ? '' : 's'}`,
+    ranOutCrewLeft: (what: string) => `🚨 Your Mars base ran out of ${what}. The crew flew home.`,
+    ranOutCrewStranded: (what: string, crew: number) => `🚨 Your Mars base ran out of ${what}, and ${crew} crew can’t fly home. They have 48 hours.`,
+    crewStrandedAt: (crew: number, cityName: string, what: string) => `🚨 ${crew} crew are stranded at ${cityName}'s Mars base, out of ${what}.`,
+    runningAgain: '✅ Your Mars base is running again. The crew is safe.',
+    rescuedLast: '✅ The last of your Mars crew is on the way home.',
+    noBase: 'Your city has no Mars base yet',
+    onlyModules: 'Only the base’s modules can be built on Mars',
+  },
   // the base in the Mars panel
   panel: {
     // the Mars panel's title once the city has a base
     title: 'Mars base',
     base: 'Base',
-    machines: 'Machines',
     cargo: 'Cargo',
     water: 'Water',
     methane: 'Methane',
@@ -95,8 +91,6 @@ export const marsBase = {
     kg: (v: number, cap: number) => `${n(v)} / ${n(cap)} kg`,
     // the same in tonnes (kg given), one decimal
     t: (kg: number, cap: number) => `${(kg / 1000).toFixed(1)} / ${(cap / 1000).toFixed(1)} t`,
-    // a sol's change at the last step's rate
-    perSol: (v: number) => `${v >= 0 ? '+' : ''}${n(v)} kg a sol`,
     tiles: (v: number) => `${n(v)} tiles`,
     // the crew rocket's fuel: held / needed
     crewFuel: 'Crew rocket fuel',
@@ -104,28 +98,13 @@ export const marsBase = {
     flying: (t: string) => `Reaches Mars in ${t}`,
     orbit: 'In orbit',
     landing: 'Landing',
-    // its Land: the 2x2 picked (Land at X · Y)
+    // its Land: the spot picked on the map
     pickLanding: 'Choose where it lands',
     cancel: 'Cancel',
     // what its arm holds
     holds: (what: string) => `Holds: ${what}`,
-    // a crate or module card
-    packed: 'Packed',
-    working: 'Working',
-    idle: 'Idle',
-    // a cargo lander on the ground
-    lander: 'Cargo lander',
-    landed: 'Landed',
-    // a log line of GRAB or DROP, with what
-    grabbed: (what: string) => `Picked up ${what}`,
-    dropped: (what: string) => `Set down ${what}`,
-    // a base's card on the map, another city's
-    sBase: (city: string) => `${city}'s Mars base`,
     // crew on Mars / room in powered habitats
     of: (k: number, room: number) => `${n(k)} / ${n(room)}`,
-    // a supply's use a day (less what grows)
-    perDay: (v: number) => `${v >= 0 ? '+' : ''}${n(v)} kg a day`,
-    crewLander: 'Crew lander',
   },
   // the crew on Mars (the base block)
   crew: {
@@ -133,15 +112,6 @@ export const marsBase = {
     here: 'Crew',
     coming: 'On the way',
     homeIn: 'On the way home',
-    workers: 'At work',
-    days: 'Days left',
-    room: 'Room',
-    pack: 'Pack up',
-    cable: 'Lay cable',
-    place: 'Placing',
-    sendHome: 'Send 4 home',
-    // a crate's card, my own, crew there
-    placeIt: 'Place',
   },
   // the cargo rocket's manifest (the Launch panel)
   manifest: {
@@ -150,7 +120,6 @@ export const marsBase = {
     // a module's footprint, its power
     size: (w: number, h: number) => `${w}×${h}`,
     kw: (kw: number) => `${n(kw)} kW`,
-    drum: (tiles: number) => `${n(tiles)} tiles`,
     payload: 'Payload',
     // the crew rocket's fuel: needed and held
     fuel: 'Fuel in your tanks',

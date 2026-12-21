@@ -93,6 +93,9 @@ export interface ModuleDef {
 export type TankHolds = 'water' | 'oxygen' | 'hydrogen' | 'methane';
 export const TANK_HOLDS: readonly TankHolds[] = ['water', 'oxygen', 'hydrogen'];
 export const isTankHolds = (v: unknown): v is TankHolds => TANK_HOLDS.includes(v as TankHolds);
+/** Every world's (baseworld.ts tankHolds: a world's). */
+export const ALL_TANK_HOLDS: readonly TankHolds[] = [...TANK_HOLDS, 'methane'];
+export const isAnyTankHolds = (v: unknown): v is TankHolds => ALL_TANK_HOLDS.includes(v as TankHolds);
 /** A storage tank's size, kg of what it holds (lunarlife.ts lifeCaps): one vessel, a tonne of water or of oxygen, or
  *  the hydrogen for about 2,000 kWh in the fuel cells (docs/moon-survival.md, Storage tanks). */
 export const TANK_KG: Record<Exclude<TankHolds, 'methane'>, number> = { water: 1000, oxygen: 1000, hydrogen: 120 };
@@ -373,6 +376,16 @@ export const cargoIdsOf = (world: CargoWorld): CargoId[] => [
   'cable',
   ...world.machines,
 ];
+/** A manifest for `world` from a message: its cargo's counts (whole, 1..1000), the rest dropped; null: nothing aboard. */
+export function cleanManifest(v: unknown, world: CargoWorld): Manifest | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  const m: Manifest = {};
+  for (const id of cargoIdsOf(world)) {
+    const n = (v as Record<string, unknown>)[id];
+    if (Number.isInteger(n) && (n as number) > 0 && (n as number) <= 1000) m[id] = n as number;
+  }
+  return Object.keys(m).length ? m : null;
+}
 /** A launch to `world` with `m` aboard: the rocket and what it carries. */
 export const manifestPrice = (m: Manifest, world: CargoWorld): number =>
   world.launchPrice + ALL_CARGO_IDS.reduce((t, id) => t + (m[id] ?? 0) * (world.prices[id] ?? 0), 0);

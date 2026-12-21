@@ -39,7 +39,6 @@ export * from './roveryard.ts';
 export * from './marsground.ts';
 export * from './marsrover.ts';
 export * from './marsbase.ts';
-export * from './marscrew.ts';
 export * from './roversandbox.ts';
 export * from './marsdelta.ts';
 export * from './depot.ts';

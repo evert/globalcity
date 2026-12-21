@@ -85,6 +85,8 @@ import { GROUND_STEPS, VenusViews, isGroundMode, venusGroundLoader, venusViews }
 import {
   CustomLayer,
   DUSTY_SOLAR,
+  MARS_DUSTY_SOLAR,
+  artOf,
   HELI_PARKED,
   OFFSHORE_ROTOR,
   OFFSHORE_ROTOR_FRAMES,
@@ -1776,9 +1778,11 @@ export class Renderer extends Emitter<RendererEvents> {
     const rovers = this.state.here.def.home === 'base' ? this.moonRoverBases() : null;
     if (rovers) this.rovers.drawIce(g, rovers, this.roverView());
     const landings = this.landingLayer.now(this.wall);
-    // (on the Moon: the dust on every base's solar arrays, and the modules standing still)
-    const dusty = new Map(rovers?.flatMap((b) => (b.dust ?? []).map(([x, y, look]) => [`${x},${y}`, look] as const)));
-    const stopped = rovers ? this.stoppedModules() : null;
+    // (on the Moon and Mars: the dust on every base's solar arrays, and the modules standing still)
+    const onMars = this.state.here.world === 'mars';
+    const bases = rovers ?? (onMars ? this.marsBasesHere() : null);
+    const dusty = new Map(bases?.flatMap((b) => (b.dust ?? []).map(([x, y, look]) => [`${x},${y}`, look] as const)));
+    const stopped = bases ? this.stoppedModules(bases) : null;
     {
       const v = this.viewRect();
       g.imageSmoothingEnabled = false;
@@ -1787,7 +1791,10 @@ export class Renderer extends Emitter<RendererEvents> {
       for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
         const at = stopped && (`${b.x},${b.y}` as const);
         const look = at && b.kind === 'moon_solar' ? dusty.get(at) : undefined;
-        const img = (look && this.customs.ready(DUSTY_SOLAR[look])) || this.customs.ready(b.kind);
+        const img =
+          (look && this.customs.ready((onMars ? MARS_DUSTY_SOLAR : DUSTY_SOLAR)[look])) ||
+          (onMars && this.customs.ready(artOf(b.kind, 'mars'))) ||
+          this.customs.ready(b.kind);
         const x0 = this.dx(b.x),
           y0 = this.dy(b.y),
           x1 = this.dx(b.x + b.w),
@@ -1841,7 +1848,7 @@ export class Renderer extends Emitter<RendererEvents> {
         if (mod && !(mod.lander === 'coming' && landings.some((l) => l.x === b.x + 1 && l.y === b.y + 1)))
           this.drawModuleState(g, mod, img, x0, y0, x1, y1, life!);
         // (another base's module standing still: greyed as mine are, without the chip that says why)
-        else if (!mod && still && img) g.drawImage(this.dimmedImage(b.kind, img), x0, y0, x1 - x0, y1 - y0);
+        else if (!mod && still && img) g.drawImage(this.dimmedImage(artOf(b.kind, this.state.here.world), img), x0, y0, x1 - x0, y1 - y0);
         const cv = this.map.get(b.x + 1, b.y + 1);
         if (
           !def?.noPower &&
@@ -1937,7 +1944,8 @@ export class Renderer extends Emitter<RendererEvents> {
           if (!def || !this.lightsOnAt(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK))) continue;
           if (!def.noPower && !((this.map.get(b.x + 1, b.y + 1) ?? 0) & PWRBIT)) continue; // no power, no lights
           if (stopped?.has(`${b.x},${b.y}`)) continue;
-          const frames = lights.forCustom(def.image, def.nightFrames ?? 1);
+          const art = this.state.here.world === 'mars' ? artOf(b.kind, 'mars') : b.kind;
+          const frames = lights.forCustom(art === b.kind ? def.image : `/assets/buildings/${art}.png`, def.nightFrames ?? 1);
           if (!frames) continue;
           // blinking lights: every player sees the same frame (wall clock); draw again when the next one is due
           let f = 0;
@@ -2677,6 +2685,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const w = x1 - x0,
       h = y1 - y0;
     if (m.id === 'pad' && m.lander) {
+      if (this.state.here.world === 'mars') return;
       const lander = this.customs.ready('moon_lander');
       if (lander) {
         g.globalAlpha = m.lander === 'coming' ? 0.4 : 1;
@@ -2687,7 +2696,7 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     const def = MODULES[m.id];
     if (m.state === 'running' || !(def.kw || def.workers)) return;
-    if (img) g.drawImage(this.dimmedImage(`moon_${m.id}`, img), x0, y0, w, h);
+    if (img) g.drawImage(this.dimmedImage(artOf(`moon_${m.id}`, this.state.here.world), img), x0, y0, w, h);
     if (m.state === 'dark') {
       // nothing that makes power is linked to it: the Earth's own sign for that, the bolt, on its middle tile
       const t = this.tilePx() * this.dpr;
@@ -2896,15 +2905,24 @@ export class Renderer extends Emitter<RendererEvents> {
   }
   /** The Moon's modules standing still (MoonBaseInfo.stopped), "x,y": every base's, mine from its own message. Kept
    *  till either news changes. */
-  private stoppedModules(): ReadonlySet<string> {
-    const { moonBases, myMoonBase } = this.state,
+  private stoppedModules(list: readonly MoonBaseInfo[] = this.moonRoverBases()): ReadonlySet<string> {
+    const onMars = this.state.here.world === 'mars';
+    const bases = onMars ? this.state.marsBases : this.state.moonBases,
+      mine = onMars ? this.state.myBase : this.state.myMoonBase,
       was = this.stoppedFrom;
-    if (was?.bases === moonBases && was.mine === myMoonBase) return was.set;
-    const set = new Set(this.moonRoverBases().flatMap((b) => (b.stopped ?? []).map(([x, y]) => `${x},${y}`)));
-    this.stoppedFrom = { bases: moonBases, mine: myMoonBase, set };
+    if (was?.bases === bases && was.mine === mine) return was.set;
+    const set = new Set(list.flatMap((b) => (b.stopped ?? []).map(([x, y]) => `${x},${y}`)));
+    this.stoppedFrom = { bases, mine, set };
     return set;
   }
   private stoppedFrom: { bases: readonly MoonBaseInfo[]; mine: MyMoonBase | null | undefined; set: ReadonlySet<string> } | null = null;
+  /** The Mars bases as this page knows them: my own from its fresher message. */
+  private marsBasesHere(): MoonBaseInfo[] {
+    const mine = this.state.myBase;
+    const all = this.state.marsBases;
+    if (!mine) return all;
+    return all.some((b) => b.id === mine.id) ? all.map((b) => (b.id === mine.id ? mine : b)) : [...all, mine];
+  }
   private roverView(): RoverView {
     const v = this.viewRect();
     return { ...v, dx: (tx) => this.dx(tx), dy: (ty) => this.dy(ty), tile: this.tilePx() * this.dpr, hits: this.hits };

@@ -1,47 +1,32 @@
-// The cities' Mars bases on Mars' map (shared/src/marsbase.ts): what each has built, packed and landed on its claimed
-// site, as everyone sees it. The game's own sprites where they fit, as the play test had them (the Moon's solar
-// arrays, ice mine and tank), the cargo and crew landers' own (CARGO_LANDER), and the few drawn here
-// in the same pixel style: the fuel plant and the battery (oblique, skew 1), packed crates (upright), the tanks with a
-// band of colour for what they hold, the cable on the ground. Drawn by the renderer under the machines (marsmap.ts),
-// only what is in view; the sprites made once. A cargo lander on its way down comes down over its spot, firing, over the
-// dust it blows up; Land on its way there, the spot's dashes.
+// The cities' Mars bases on Mars' map, besides what stands in its tiles (their modules, crates, power lines and bare
+// landers are the world's custom buildings and wires, drawn as the Moon's: renderer.ts, Mars' own art by custom.ts
+// MARS_ART): the landers parked on the landing pads (cargo and crew), those coming down over their spot (Land on its
+// way: its dashes), the robots (marsmap.ts), my own ghosts (where my robot would set down what it holds, where my lander
+// is to land), the bases' plots. The Rover Test Yard's modules are drawn here too, in the same pixel style.
 import {
   CARGO_LANDING_MS,
   DX,
   DY,
-  LANDER_W,
-  MARS_CARGO,
+  MARS_BASE,
+  MARS_CREW_LANDER_KIND,
+  MARS_LANDER_KIND,
   MARS_W,
+  defOf,
   dropRect,
-  type BaseModId,
+  plotOf,
   type Dir,
   type MarsBaseInfo,
-  type MarsCargoId,
-  plotOf,
+  type ModuleId,
 } from '@globalcity/shared';
 import type { RoverView } from './rovers.ts';
 
-/** The images the customs layer loads (custom.ts): the Moon's modules; the landers' own (CARGO_LANDER) and the repair
- *  crews' robots load besides. */
-export const MARS_BASE_IMAGES = {
-  solar: 'moon_solar',
-  icemine: 'moon_icemine',
-  tank: 'moon_tank',
-} as const;
-/** the cargo and crew rockets' landers (client/public/assets/buildings/<name>.png, art/prototype/mars/rockets), and the
- *  dust their engines blow up as they touch down */
-export const CARGO_LANDER = 'marscargo-lander',
-  CREW_LANDER = 'marscrew-lander',
-  TOUCHDOWN_DUST = 'mars-touchdown-dust';
-/** Their frames, side by side, each w x h art px, standing on the ground at (gx, gy); upright, the plume of the firing
- *  ones hanging below the feet. The cargo lander: standing, firing, firing, unloaded; the crew's: standing, firing,
- *  firing. */
+/** A lander's footprint (tiles a side): on its pad's middle, or on the bare ground. */
+const LANDER = 3;
+/** the dust the landers' engines blow up as they touch down (art/prototype/mars/rockets) */
+export const TOUCHDOWN_DUST = 'mars-touchdown-dust';
 type LanderKind = 'cargo' | 'crew';
-export type LanderFrame = 'standing' | 'firing' | 'unloaded';
-const LANDER_ART: Record<LanderKind, { image: string; w: number; h: number; gx: number; gy: number }> = {
-  cargo: { image: CARGO_LANDER, w: 48, h: 44, gx: 24, gy: 33 },
-  crew: { image: CREW_LANDER, w: 32, h: 60, gx: 16, gy: 46 },
-};
+/** A lander's sprite (the parked landers' own, upright, 48 x 48 art px over its 3x3), by kind. */
+const LANDER_IMAGE: Record<LanderKind, string> = { cargo: MARS_LANDER_KIND, crew: MARS_CREW_LANDER_KIND };
 /** mars-touchdown-dust.png: growing x3, thinning; its ground under the engines at (gx, gy) */
 const DUST = { w: 56, h: 16, gx: 28, gy: 13 };
 /** How long the dust takes to thin after touchdown (ms). */
@@ -65,8 +50,6 @@ const WHITE = '#ffffff',
   GREEN = '#38c038',
   RED = '#e02020',
   SHADOW = 'rgba(0,0,0,0.31)';
-/** what each tank's band says it holds */
-const BAND: Record<'tankch4' | 'tanko2' | 'tankh2o', string> = { tankch4: ORANGE, tanko2: BLUE, tankh2o: SKY };
 
 const canvas = (w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] => {
   const c = document.createElement('canvas');
@@ -155,47 +138,10 @@ function crate(): HTMLCanvasElement {
   px(g, DARK, 6, 8, 4, 2);
   return c;
 }
-/** The Moon's tank with a band of colour round its middle: what it holds. */
-function bandedTank(tank: CanvasImageSource, color: string): HTMLCanvasElement {
-  const [c, g] = canvas(32, 32);
-  g.drawImage(tank, 0, 0);
-  const d = g.getImageData(0, 0, 32, 32);
-  const [r, gg, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-  for (let y = 0; y < 32; y++)
-    for (let x = 0; x < 32; x++) {
-      const k = (y * 32 + x) * 4;
-      if (d.data[k + 3] < 250) continue;
-      const v = d.data[k];
-      if (Math.abs(x - y + 3) > 1 || v < 120 || d.data[k] !== d.data[k + 1]) continue;
-      const l = v / 255;
-      d.data[k] = r * l;
-      d.data[k + 1] = gg * l;
-      d.data[k + 2] = b * l;
-    }
-  g.putImageData(d, 0, 0);
-  return c;
-}
-
-/** the sprites drawn here, made once (the tanks once the Moon's tank has loaded) */
+/** the sprites drawn here, made once (the Rover Test Yard's modules) */
 let made: { plant: [HTMLCanvasElement, HTMLCanvasElement]; battery: [HTMLCanvasElement, HTMLCanvasElement]; crate: HTMLCanvasElement } | null = null;
-const tanks = new Map<string, HTMLCanvasElement>();
 function own(): NonNullable<typeof made> {
   return (made ??= { plant: [fuelPlant(false), fuelPlant(true)], battery: [battery(false), battery(true)], crate: crate() });
-}
-/** The crew stage's modules: the Moon's pictures (custom.ts loads them). */
-export const MARS_CREW_IMAGES = { habitat: 'moon_habitat', lab: 'moon_lab', greenhouse: 'moon_hydroponics' } as const;
-/** Module `kind`'s picture (on: working), or null while its image loads. */
-export function modImage(kind: BaseModId, on: boolean, img: Img): CanvasImageSource | null {
-  if (kind === 'fuelplant') return own().plant[on ? 1 : 0];
-  if (kind === 'battery') return own().battery[on ? 1 : 0];
-  if (kind === 'solar') return img(MARS_BASE_IMAGES.solar);
-  if (kind === 'icemine') return img(MARS_BASE_IMAGES.icemine);
-  if (kind === 'habitat' || kind === 'lab' || kind === 'greenhouse') return img(MARS_CREW_IMAGES[kind]);
-  const tank = img(MARS_BASE_IMAGES.tank);
-  if (!tank) return null;
-  let t = tanks.get(kind);
-  if (!t) tanks.set(kind, (t = bandedTank(tank, BAND[kind])));
-  return t;
 }
 export const crateImage = (): HTMLCanvasElement => own().crate;
 
@@ -215,15 +161,15 @@ function put(g: CanvasRenderingContext2D, v: RoverView, im: CanvasImageSource, x
   void w;
 }
 
-/** What of my own base is drawn besides: where my robot picked would set down what it holds (its ghost), and where my
- *  cargo lander picked is to land (ok: it can). */
+/** What of my own base is drawn besides: where my robot picked would set down what it holds (its ghost, as the sprite
+ *  `image`), and where my lander picked is to land. */
 export interface BaseGhosts {
-  drop: { kind: BaseModId; x: number; y: number; dir: Dir } | null;
-  land: { x: number; y: number; ok: boolean } | null;
+  drop: { kind: ModuleId; image: string; x: number; y: number; dir: Dir } | null;
+  land: { x: number; y: number } | null;
 }
 
-/** The bases in view (close: the map's tiles drawn; else a dot of the city's colour a module). Returns ms till a lander
- *  coming down needs drawing again (Infinity: none). */
+/** The landers in view: parked on the bases' pads, and coming down. Returns ms till one coming down needs drawing again
+ *  (Infinity: none). */
 export function drawMarsBases(
   g: CanvasRenderingContext2D,
   v: RoverView,
@@ -237,100 +183,43 @@ export function drawMarsBases(
   let next = Infinity;
   const u = v.tile / 16;
   for (const b of bases) {
-    // (what stands anywhere in its plot, and the tall art over its edge: a few tiles round it)
     const p = plotOf(b.site);
     const px = near(p.x, v);
     if (!inView(px - 4, p.y - 4, p.w + 8, p.h + 8, v)) continue;
     const dxw = px - p.x;
-    if (!close) {
-      for (const m of b.mods) {
-        const x0 = Math.round(v.dx(m.x + dxw)),
-          y0 = Math.round(v.dy(m.y));
-        g.fillStyle = b.color;
-        g.fillRect(x0, y0, Math.max(2, Math.round(m.w * v.tile)), Math.max(2, Math.round(m.h * v.tile)));
-      }
-      continue;
-    }
-    // the cable on the ground, joined to its neighbours and to the modules it touches
-    const cables = new Set<number>();
-    for (let i = 0; i < b.cables.length; i += 2) cables.add(b.cables[i + 1] * MARS_W + b.cables[i]);
-    const modAt = (x: number, y: number): boolean => b.mods.some((m) => x >= m.x && y >= m.y && x < m.x + m.w && y < m.y + m.h);
-    for (let i = 0; i < b.cables.length; i += 2) {
-      const x = b.cables[i],
-        y = b.cables[i + 1];
-      const link = (dx: number, dy: number): boolean => cables.has((y + dy) * MARS_W + ((x + dx + MARS_W) % MARS_W)) || modAt(x + dx, y + dy);
-      const ox = v.dx(x + dxw),
-        oy = v.dy(y);
-      const r = (ax: number, ay: number, w: number, h: number, c: string): void => {
-        g.fillStyle = c;
-        g.fillRect(Math.round(ox + ax * u), Math.round(oy + ay * u), Math.max(1, Math.round(w * u)), Math.max(1, Math.round(h * u)));
-      };
-      if (link(0, -1)) r(7, 0, 2, 9, '#1c1c1c');
-      if (link(0, 1)) r(7, 8, 2, 8, '#1c1c1c');
-      if (link(-1, 0)) r(0, 8, 9, 2, '#1c1c1c');
-      if (link(1, 0)) r(7, 8, 9, 2, '#1c1c1c');
-      r(6, 7, 4, 4, '#1c1c1c');
-      r(7, 8, 2, 1, YELLOW);
-    }
-    // what stands, by its bottom row: modules, crates, landers
     const list: { y: number; f: () => void }[] = [];
-    for (const m of b.mods)
-      list.push({
-        y: m.y + m.h,
-        f: () => {
-          const im = modImage(m.kind, !!m.on, img);
-          // (one on a grid with no power: greyed, as the Moon's standing still)
-          if (m.off) g.filter = 'grayscale(1) brightness(0.75)';
-          if (im) put(g, v, im, m.x + dxw, m.y, m.w, m.h);
-          g.filter = 'none';
-          v.hits?.add('marsBase', { ownerId: b.ownerId, what: 'mod', id: m.id }, v.dx(m.x + dxw), v.dy(m.y), v.dx(m.x + dxw + m.w), v.dy(m.y + m.h));
-        },
-      });
-    for (const c of b.crates)
-      list.push({
-        y: c.y + 1,
-        f: () => {
-          put(g, v, crateImage(), c.x + dxw, c.y, 1, 1);
-          v.hits?.add('marsBase', { ownerId: b.ownerId, what: 'crate', id: c.id }, v.dx(c.x + dxw), v.dy(c.y), v.dx(c.x + dxw + 1), v.dy(c.y + 1));
-        },
-      });
-    b.landers.forEach((l, k) => {
-      // (a cargo lander unloaded, a crew lander standing; the dust still settling just after touchdown)
-      const crew = !!l.crew,
-        settling = now - l.at < DUST_AFTER_MS;
-      if (settling) next = 0;
-      list.push({
-        y: l.y + 2,
-        f: () => {
-          if (crew) drawCrewLander(g, v, img, l.x + dxw, l.y, 'standing');
-          else drawLander(g, v, img, 'cargo', l.x + dxw, l.y, 'unloaded');
-          if (settling) dust(g, v, img, l.x + dxw, l.y, 3, 1 - (now - l.at) / DUST_AFTER_MS);
-          v.hits?.add('marsBase', { ownerId: b.ownerId, what: 'lander', id: k }, v.dx(l.x + dxw), v.dy(l.y), v.dx(l.x + dxw + 2), v.dy(l.y + 2));
-        },
-      });
-    });
-    // cargo landers on their way down: the last CARGO_LANDING_MS over their spot; before, Land on its way, its dashes
+    if (close) {
+      const cargo = new Set((b.parkedCargo ?? []).map((q) => `${q.x},${q.y}`));
+      for (const l of b.parked ?? [])
+        list.push({ y: l.y + LANDER, f: () => drawLander(g, v, img, cargo.has(`${l.x},${l.y}`) ? 'cargo' : 'crew', l.x + dxw, l.y) });
+    }
+    // landers on their way down: the last CARGO_LANDING_MS over their spot; before, Land on its way, its dashes
     for (const c of b.coming ?? []) {
       const left = c.down - now;
-      if (left <= 0) continue;
+      if (left <= -DUST_AFTER_MS) continue;
+      if (left <= 0) {
+        // (down: its dust settling)
+        next = 0;
+        list.push({ y: c.y + LANDER, f: () => dust(g, v, img, c.x + dxw, c.y, 3, 1 + left / DUST_AFTER_MS) });
+        continue;
+      }
       if (left > CARGO_LANDING_MS) {
         if (b.ownerId === mineId) dashes(g, v, c.x + dxw, c.y);
         next = Math.min(next, left - CARGO_LANDING_MS);
         continue;
       }
       next = 0;
-      const kind = c.crew ? 'crew' : 'cargo';
-      list.push({ y: c.y + 2, f: () => drawDescent(g, v, img, kind, c.x + dxw, c.y, left / CARGO_LANDING_MS, now) });
+      list.push({ y: c.y + LANDER, f: () => drawDescent(g, v, img, c.crew ? 'crew' : 'cargo', c.x + dxw, c.y, left / CARGO_LANDING_MS) });
     }
     list.sort((a, q) => a.y - q.y);
     for (const d of list) d.f();
   }
-  // my own: the module my robot would set down, where my cargo lander is to land
+  // my own: the module my robot would set down, where my lander is to land
   if (close && ghosts?.drop) {
     const d = ghosts.drop,
-      def = MARS_CARGO[d.kind];
-    const r = dropRect(d.x, d.y, d.dir, def.w!, def.h!);
-    const im = modImage(d.kind, false, img);
+      def = defOf(d.kind, MARS_BASE);
+    const r = dropRect(d.x, d.y, d.dir, def.w, def.h);
+    const im = img(d.image);
     const x = near(r.x, v);
     if (im) put(g, v, im, x, r.y, r.w, r.h, 0.45);
     corners(g, v, x, r.y, r.w, r.h, u);
@@ -339,64 +228,31 @@ export function drawMarsBases(
     const l = ghosts.land;
     const x = near(l.x, v);
     if (close) {
-      if (!l.ok) g.filter = 'grayscale(1) brightness(0.6)';
       g.globalAlpha = 0.6;
-      drawLander(g, v, img, 'cargo', x, l.y, 'standing', 0, false);
+      drawLander(g, v, img, 'cargo', x, l.y);
       g.globalAlpha = 1;
-      g.filter = 'none';
     }
-    corners(g, v, x, l.y, 2, 2, close ? u : Math.max(u, 1));
+    corners(g, v, x, l.y, LANDER, LANDER, close ? u : Math.max(u, 1));
   }
   return next;
 }
 
-/** Lander `kind` standing on the 2x2 tiles from (x, y) (their top-left), its ground point on their middle, `lift` art px
- *  up off the ground, in `frame` (firing: one of its two by `now`); its shadow on the ground east of it (`shade`). */
-export function drawLander(
-  g: CanvasRenderingContext2D,
-  v: RoverView,
-  img: Img,
-  kind: LanderKind,
-  x: number,
-  y: number,
-  frame: LanderFrame,
-  lift = 0,
-  shade = true,
-  now = 0,
-): void {
-  const a = LANDER_ART[kind],
-    im = img(a.image);
+/** Lander `kind` on the 3x3 tiles from (x, y) (their top-left), `lift` art px up off the ground, its shadow on the
+ *  ground east of it. */
+export function drawLander(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number, lift = 0): void {
+  const im = img(LANDER_IMAGE[kind]);
   if (!im) return;
   const u = v.tile / 16,
-    ox = Math.round(v.dx(x + LANDER_W / 2)),
-    oy = Math.round(v.dy(y + LANDER_W / 2));
-  if (shade) shadow(g, ox + Math.round((2 + lift * 0.5) * u), oy, (a.w / 2 - 4) * u, 3 * u, lift > 60 ? 0.08 : 0.3 - lift / 300);
-  const f = frame === 'standing' ? 0 : frame === 'unloaded' && kind === 'cargo' ? 3 : frame === 'firing' ? 1 + (Math.floor(now / 90) % 2) : 0;
-  const left = Math.round(ox - a.gx * u),
-    top = Math.round(oy - (a.gy + lift) * u);
+    ox = Math.round(v.dx(x + LANDER / 2)),
+    oy = Math.round(v.dy(y + LANDER / 2));
+  if (lift > 0) shadow(g, ox + Math.round((2 + lift * 0.5) * u), oy + Math.round(8 * u), 18 * u, 4 * u, lift > 60 ? 0.08 : 0.3 - lift / 300);
+  const iw = (im as { width: number }).width,
+    ih = (im as { height: number }).height;
   g.imageSmoothingEnabled = false;
-  // (a plume never below the ground it fires at: cut off at the feet's line)
-  const cut = frame === 'firing';
-  if (cut) {
-    g.save();
-    g.beginPath();
-    g.rect(left, top, Math.round(a.w * u) + 2, oy + Math.round(u) - top);
-    g.clip();
-  }
-  g.drawImage(im, f * a.w, 0, a.w, a.h, left, top, Math.round(ox + (a.w - a.gx) * u) - left, Math.round(oy + (a.h - a.gy - lift) * u) - top);
-  if (cut) g.restore();
+  const left = Math.round(v.dx(x)),
+    bottom = Math.round(v.dy(y + LANDER) - lift * u);
+  g.drawImage(im, 0, 0, iw, ih, left, bottom - Math.round(ih * u), Math.round(iw * u), Math.round(ih * u));
 }
-/** A crew lander on the 2x2 tiles from (x, y) (drawLander). */
-export const drawCrewLander = (
-  g: CanvasRenderingContext2D,
-  v: RoverView,
-  img: Img,
-  x: number,
-  y: number,
-  frame: 'standing' | 'firing',
-  lift = 0,
-  now = 0,
-): void => drawLander(g, v, img, 'crew', x, y, frame, lift, true, now);
 /** A dark oval on the ground round (cx, cy) (device px), rx x ry. */
 function shadow(g: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, alpha: number): void {
   if (alpha <= 0.02) return;
@@ -407,13 +263,13 @@ function shadow(g: CanvasRenderingContext2D, cx: number, cy: number, rx: number,
   g.fill();
   g.globalAlpha /= alpha;
 }
-/** The dust under a lander on the 2x2 from (x, y): frame `f` (growing 0..2, thinning 3), `alpha` of it. */
+/** The dust under a lander on the 3x3 from (x, y): frame `f` (growing 0..2, thinning 3), `alpha` of it. */
 function dust(g: CanvasRenderingContext2D, v: RoverView, img: Img, x: number, y: number, f: number, alpha = 1): void {
   const im = img(TOUCHDOWN_DUST);
   if (!im || alpha <= 0) return;
   const u = v.tile / 16,
-    ox = Math.round(v.dx(x + LANDER_W / 2)),
-    oy = Math.round(v.dy(y + LANDER_W / 2));
+    ox = Math.round(v.dx(x + LANDER / 2)),
+    oy = Math.round(v.dy(y + LANDER / 2));
   const left = Math.round(ox - DUST.gx * u),
     top = Math.round(oy - DUST.gy * u);
   g.globalAlpha = alpha;
@@ -422,20 +278,19 @@ function dust(g: CanvasRenderingContext2D, v: RoverView, img: Img, x: number, y:
 }
 /** How high a lander coming down is (art px), `left` of its way still to go (1 .. 0). */
 export const descentLift = (left: number): number => Math.round(left * left * 200);
-/** Lander `kind` coming down over the 2x2 from (x, y), `left` of its way still to go (1 .. 0): high up, its engines
- *  firing all the way, slowing; its shadow closing in from the east, and the dust it blows up as it nears the ground. */
-export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number, left: number, now: number): void {
+/** Lander `kind` coming down over the 3x3 from (x, y), `left` of its way still to go (1 .. 0): high up, slowing; its
+ *  shadow closing in from the east, and the dust it blows up as it nears the ground. */
+export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number, left: number): void {
   const lift = descentLift(left);
-  drawLander(g, v, img, kind, x, y, 'firing', lift, true, now);
-  // (the dust: blown up as the plume reaches the ground, growing as it comes down)
+  drawLander(g, v, img, kind, x, y, lift);
   if (lift < 36) dust(g, v, img, x, y, lift > 22 ? 0 : lift > 8 ? 1 : 2, Math.min(1, (36 - lift) / 8));
 }
-/** Land on its way: white dashes round the 2x2 it lands on. */
+/** Land on its way: white dashes round the 3x3 it lands on. */
 function dashes(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number): void {
   g.strokeStyle = 'rgba(255,255,255,0.8)';
   g.setLineDash([2, 2]);
   g.lineWidth = 1;
-  g.strokeRect(Math.round(v.dx(x)) + 0.5, Math.round(v.dy(y)) + 0.5, Math.round(2 * v.tile) - 1, Math.round(2 * v.tile) - 1);
+  g.strokeRect(Math.round(v.dx(x)) + 0.5, Math.round(v.dy(y)) + 0.5, Math.round(LANDER * v.tile) - 1, Math.round(LANDER * v.tile) - 1);
   g.setLineDash([]);
 }
 /** White corners round tiles (x, y) w x h, with their shadow. */
@@ -496,9 +351,9 @@ export function drawRobot(
 /** the tile ahead of (x, y) facing dir */
 export const aheadTile = (x: number, y: number, dir: Dir): { x: number; y: number } => ({ x: x + DX[dir], y: y + DY[dir] });
 
-/** A thumbnail of what a cargo rocket carries, for its manifest (moonui.ts): 32 x 32 art px, the module's own picture
- *  (the Moon's from its file, as it loads), a robot or rover sprite's first frame, a coil of cable. */
-export function cargoThumb(id: MarsCargoId): HTMLCanvasElement {
+/** A thumbnail of a machine, the cable or a supply a cargo rocket carries, for its manifest (moonui.ts; a module's
+ *  own: moonui.ts thumb): 32 x 32 art px, a robot or rover sprite's first frame, a coil of cable, a crate. */
+export function cargoThumb(id: string): HTMLCanvasElement {
   const [c, g] = canvas(32, 32);
   c.className = 'mb-thumb';
   c.setAttribute('aria-hidden', 'true');
@@ -507,24 +362,14 @@ export function cargoThumb(id: MarsCargoId): HTMLCanvasElement {
     g.imageSmoothingEnabled = false;
     g.drawImage(im, sx, sy, sw, sh, Math.round((32 - sw * k) / 2), Math.round((32 - sh * k) / 2), Math.round(sw * k), Math.round(sh * k));
   };
-  const file = (name: string, sx: number, sy: number, sw: number, sh: number, then?: (im: HTMLImageElement) => CanvasImageSource): void => {
+  const file = (name: string, sw: number, sh: number): void => {
     const im = new Image();
-    im.onload = () => {
-      const src = then ? then(im) : im;
-      fit(src, sx, sy, sw || (src as HTMLImageElement).width, sh || (src as HTMLImageElement).height);
-    };
+    im.onload = () => fit(im, 0, 0, sw, sh);
     im.src = `/assets/buildings/${name}.png`;
   };
-  if (id === 'fuelplant') fit(own().plant[0], 0, 0, 48, 48);
-  else if (id === 'battery') fit(own().battery[1], 0, 0, 48, 32);
-  else if (id === 'solar') file(MARS_BASE_IMAGES.solar, 0, 0, 32, 32);
-  else if (id === 'icemine') file(MARS_BASE_IMAGES.icemine, 0, 0, 80, 80);
-  else if (id === 'habitat' || id === 'lab' || id === 'greenhouse') file(MARS_CREW_IMAGES[id], 0, 0, 0, 0);
-  else if (id === 'water' || id === 'oxygen' || id === 'food') fit(own().crate, 0, 0, 16, 16);
-  else if (id === 'tankch4' || id === 'tanko2' || id === 'tankh2o') file(MARS_BASE_IMAGES.tank, 0, 0, 32, 32, (im) => bandedTank(im, BAND[id]));
-  else if (id === 'robot') file(ROBOT_IMAGE, 0, 0, ROBOT_W, ROBOT_H);
-  else if (id === 'rover') file('mars-rover', 0, 0, 16, 11);
-  else {
+  if (id === 'robot') file(ROBOT_IMAGE, ROBOT_W, ROBOT_H);
+  else if (id === 'rover') file('mars-rover', 16, 11);
+  else if (id === 'cable') {
     // a drum of cable: black with a yellow stripe, on its side
     px(g, SHADOW, 10, 24, 16, 3);
     px(g, '#1c1c1c', 8, 10, 16, 14);
@@ -532,7 +377,7 @@ export function cargoThumb(id: MarsCargoId): HTMLCanvasElement {
     px(g, YELLOW, 8, 16, 16, 2);
     px(g, GREY, 6, 9, 2, 16);
     px(g, GREY, 24, 9, 2, 16);
-  }
+  } else fit(own().crate, 0, 0, 16, 16);
   return c;
 }
 
@@ -595,7 +440,7 @@ export function yardModImage(w: number, h: number): CanvasImageSource | null {
   if (w === 3 && h === 3) return own().plant[1];
   if (!yardSolar) {
     yardSolar = new Image();
-    yardSolar.src = `/assets/buildings/${MARS_BASE_IMAGES.solar}.png`;
+    yardSolar.src = '/assets/buildings/moon_solar.png';
   }
   return yardSolar.complete && yardSolar.naturalWidth ? yardSolar : null;
 }

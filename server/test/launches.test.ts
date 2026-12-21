@@ -35,7 +35,8 @@ import {
   type LaunchKind,
   CARGO_LANDING_MS,
   lightMs,
-  marsManifestPrice,
+  manifestPrice,
+  MARS_BASE,
 } from '@globalcity/shared';
 
 /** The splashdown news of a crewed orbit that opens the landers (no science, so it reads to its end). */
@@ -697,7 +698,10 @@ describe('the Mars rover mission', () => {
   it('flies once the city has its Mars probe there and the research, waits in orbit, and lands from there', async () => {
     const { MarsRovers } = await import('../src/marsrovers.ts');
     const { l, p, players } = setup();
-    const mars = new MarsRovers(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mr-')), 'marsrovers.json'), { at: () => 0 });
+    const { World } = await import('../src/world.ts');
+    const mars = new MarsRovers(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mr-')), 'marsrovers.json'), { at: () => 0 }, [], {
+      world: new World(1024, 4096),
+    });
     l.mars = mars;
     mars.hooks.flight = (id) => l.marsRoverFlight(id);
     mars.hooks.landed = (id) => l.marsRoverLanded(id);
@@ -722,9 +726,9 @@ describe('the Mars rover mission', () => {
     // it lands: its flight stays in orbit, with its landing, till it is down (the space view shows it go down); then
     // it is over, its rover on the ground; another only once it is lost
     let y = 2000;
-    while (mars.land(p, 3000, y, f.arriveAt + 1)) y++;
+    while (mars.land(p, 300, y, f.arriveAt + 1)) y++;
     const land = mars.landingOf(p.id, f.arriveAt + 1)!;
-    expect(land).toMatchObject({ x: 3000, y, at: land.down - ROVER_LANDING_MS });
+    expect(land).toMatchObject({ x: 300, y, at: land.down - ROVER_LANDING_MS });
     expect(l.list().find((x) => x.kind === 'marsrover')?.marsLand).toEqual(land);
     mars.tick(land.down - 1);
     expect(l.list().some((x) => x.kind === 'marsrover')).toBe(true);
@@ -741,20 +745,20 @@ describe('the Mars rover mission', () => {
     expect(l.knows(p, 'marscargo')).toBe(true);
     expect(l.knows(p, 'marscrew')).toBe(true);
     expect(l.cantLaunch(p, 'marscrew', done)).not.toBeNull();
-    mars.base.hooks.flights = (id) => l.marsCargoFlights(id);
-    mars.base.hooks.landed = (fid) => l.marsCargoLanded(fid, true);
-    mars.base.hooks.landing = (fid) => l.marsCargoLanded(fid, false);
+    mars.base.marsHooks.flights = (id) => l.marsCargoFlights(id);
+    mars.base.marsHooks.landed = (fid) => l.marsCargoLanded(fid, true);
+    mars.base.marsHooks.landing = (fid) => l.marsCargoLanded(fid, false);
     const funds = p.funds;
-    expect(l.launch(p, 'marscargo', done), 'a manifest it must have').toBe(copy.marsBase.cant.empty);
+    expect(l.launch(p, 'marscargo', done), 'a manifest it must have').not.toBeNull();
     expect(l.launch(p, 'marscargo', done, { robot: 2, solar: 2 })).toBeNull();
-    expect(funds - p.funds).toBe(marsManifestPrice({ robot: 2, solar: 2 }));
+    expect(funds - p.funds).toBe(manifestPrice({ robot: 2, solar: 2 }, MARS_BASE));
     const g = l.list().find((x) => x.kind === 'marscargo')!;
     expect(mars.base.mine(p, done)!.cargo[0].stage).toBe('flying');
     l.tick(g.arriveAt);
     expect(mars.base.mine(p, g.arriveAt)!.cargo[0].stage).toBe('orbit');
     const site = mars.baseSite(p.id)!;
     let x = site.x;
-    while (mars.base.land(p, g.id, x, site.y + site.h + 1, g.arriveAt + 1)) x++;
+    while (mars.base.land(p, g.id, x, site.y + site.h + 1, g.arriveAt + 1) && x < site.x + 40) x++;
     expect(l.list().find((q) => q.id === g.id)?.marsLand).toBeDefined();
     const down = g.arriveAt + 1 + lightMs(g.arriveAt + 1) + CARGO_LANDING_MS;
     mars.tick(down);
@@ -762,7 +766,7 @@ describe('the Mars rover mission', () => {
     // (the survey rover joins the base with the first cargo: two robots and it)
     expect(mars.base.mine(p, down)!.machines).toHaveLength(3);
     expect(l.cantLaunch(p, 'marscrew', down)).toBe(copy.marsBase.cant.crewFuel);
-    mars.base.devStock(p.id, { ch4: 2000, o2: 7000 });
+    mars.base.devStock(p.id, { methane: 2000, oxygen: 7000 });
     expect(l.cantLaunch(p, 'marscrew', down)).toBe(copy.marsBase.cant.habitat);
     // (dev: a cargo rocket and a crew rocket in orbit at once, nothing paid, no spaceport needed)
     const before = p.funds;

@@ -193,6 +193,7 @@ export class Game {
           path.join(saveDir, 'marsrovers.json'),
           marsMap?.elevation.available ? { at: (x, y) => marsMap.elevation.at(x, y) } : null,
           marsMap ? readMarsPlaces(path.join(marsMap.dir, 'places.json')) : [],
+          marsMap ?? null,
         ));
     mars.hooks = {
       toast: hooks.toast,
@@ -204,7 +205,7 @@ export class Game {
       sites: () => net.marsSitesChanged(),
       goals: (id) => this.marsRewards(id, true),
     };
-    Object.assign(mars.base.hooks, {
+    Object.assign(mars.base.marsHooks, {
       toast: hooks.toast,
       mine: (id: string) => net.myMarsBaseChanged(id),
       machine: (id: string, mid: string) => net.marsMachineChanged(id, mid),

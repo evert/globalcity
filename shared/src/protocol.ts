@@ -19,7 +19,7 @@ import type { YardBoard, YardInfo } from './roveryard.ts';
 import type { MarsCityInfo, MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMarsRover } from './marsrover.ts';
 import type { RoverProgram, SandboxMap } from './roversandbox.ts';
 import type { MarsMapDelta, MyMarsDelta } from './marsdelta.ts';
-import type { MarsBaseInfo, MarsManifest, MyMarsBase } from './marsbase.ts';
+import type { MarsBaseInfo, MyMarsBase } from './marsbase.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -224,7 +224,19 @@ export type CityEnergy = Pick<PlayerStats, 'powerSupply' | 'powerDemand' | 'powe
 
 export const INCOME_LINES = ['taxes', 'powerSold', 'lifeline', 'gifts'] as const;
 // heliports, depots: their own lines (Dec 21), absent from years before them
-export const EXPENSE_LINES = ['roads', 'rail', 'power', 'services', 'heliports', 'depots', 'research', 'powerBought', 'repaid', 'construction', 'plots'] as const;
+export const EXPENSE_LINES = [
+  'roads',
+  'rail',
+  'power',
+  'services',
+  'heliports',
+  'depots',
+  'research',
+  'powerBought',
+  'repaid',
+  'construction',
+  'plots',
+] as const;
 export type IncomeLine = (typeof INCOME_LINES)[number];
 export type ExpenseLine = (typeof EXPENSE_LINES)[number];
 export type MoneyLine = IncomeLine | ExpenseLine;
@@ -419,7 +431,7 @@ export type ClientMsg =
   /** launch mission `kind` (missions.ts; a Moon base lander unless said): a lander carries `manifest` and `crew`
    *  (lunar.ts: the first goes into lunar orbit and waits for its mayor to pick a plot, 'moonSite'; later ones land at
    *  the base) */
-  | { t: 'launch'; kind?: MissionKind; manifest?: Manifest; crew?: number; cargo?: MarsManifest }
+  | { t: 'launch'; kind?: MissionKind; manifest?: Manifest; crew?: number; cargo?: Manifest }
   /** my first lander, waiting in lunar orbit: land it on plot (cx, cy), my base's (Moon page) */
   | { t: 'moonSite'; cx: number; cy: number }
   /** switch my base's module at (x, y) (its top-left tile) on or off, and whether it runs at night */
@@ -433,12 +445,14 @@ export type ClientMsg =
       mode?: FuelCellMode;
       holds?: TankHolds;
       storm?: 'work' | 'shelter';
+      /** a Mars base's (else the Moon's) */
+      world?: 'mars';
     }
   /** send one of my base's parked landers home (freeing its pad), with `crew` of the crew aboard (0..LANDER_SEATS):
    *  the one on the pad, or the lander module, whose top-left tile is (x, y); without them, any */
-  | { t: 'moonSendHome'; crew: number; x?: number; y?: number }
+  | { t: 'moonSendHome'; crew: number; x?: number; y?: number; world?: 'mars' }
   /** scrap the parked lander on the pad, or the lander module, whose top-left tile is (x, y), for LANDER_SCRAP */
-  | { t: 'moonScrap'; x: number; y: number }
+  | { t: 'moonScrap'; x: number; y: number; world?: 'mars' }
   /** my work on Venus (answered with 'myVenus'; venuslander.ts) */
   | { t: 'myVenus' }
   /** when my ship is overhead at a tile of Venus, for a plan (answered with 'venusSpot') */
@@ -483,14 +497,9 @@ export type ClientMsg =
   /** send my base's machine `id` a program; Stop it (each reaches it a light time later) */
   | { t: 'baseUplink'; id: string; program: string }
   | { t: 'baseStop'; id: string }
-  /** land my cargo rocket `id`, in orbit round Mars, its 2x2's top-left on tile (x, y) */
+  /** land my rocket `id`, in orbit round Mars, by tile (x, y) (its lander's top-left): on the free pad nearest it, or
+   *  (the first) on the bare ground there */
   | { t: 'cargoLand'; id: string; x: number; y: number }
-  /** (my crew on Mars) set crate `id` down with its top-left on (x, y); pack module `id` up; lay or take up cable on
-   *  (x, y); send a lander of crew home */
-  | { t: 'marsBuild'; id: number; x: number; y: number }
-  | { t: 'marsUnbuild'; id: number }
-  | { t: 'marsCable'; x: number; y: number }
-  | { t: 'marsSendHome' }
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   /** I opened the inbox: everything up to `time` (the newest item's) is read */

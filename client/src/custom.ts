@@ -8,7 +8,7 @@ import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { CREW_IMAGE } from './crews.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
 import { DEPOSIT_IMAGES, ICE_IMAGE, ROVER_IMAGE } from './rovers.ts';
-import { CARGO_LANDER, CREW_LANDER, MARS_BASE_IMAGES, MARS_CREW_IMAGES, TOUCHDOWN_DUST } from './marsbaseart.ts';
+import { TOUCHDOWN_DUST } from './marsbaseart.ts';
 import { ROCKETS } from './rockets.ts';
 
 /** The images key of a custom building's frames while it works (CustomDef.workFrames). */
@@ -16,6 +16,16 @@ export const workKey = (kind: string): string => `${kind}:work`;
 /** The Moon's solar arrays with dust on them, by their look (lunardust.ts dustLook: dusty, very dusty;
  *  art/prototype/moon/dust.py). */
 export const DUSTY_SOLAR = { 1: 'moon_solar-dusty', 2: 'moon_solar-verydusty' } as const;
+/** Mars' own look for the Moon's modules standing on Mars (the same kinds: docs/base-engine.md), by kind; the Mars-only
+ *  modules, landers, pad and crates have theirs as their kinds' images (tools.ts). art/prototype/mars/modules. */
+export const MARS_ART: Readonly<Record<string, string>> = Object.fromEntries([
+  ...['control', 'dish', 'garage', 'habitat', 'hydroponics', 'icemine', 'lab', 'solar', 'tank'].map((id) => [`moon_${id}`, `mars_${id}`]),
+  ...['food', 'hydrogen', 'oxygen', 'water'].map((h) => [`moon_canister_${h}`, `mars_canister_${h}`]),
+]);
+/** The images key of custom-building `kind`'s look on world `world` (Mars': MARS_ART; else its own). */
+export const artOf = (kind: string, world: string): string => (world === 'mars' ? (MARS_ART[kind] ?? kind) : kind);
+/** Mars' solar arrays with dust on them, by their look (as DUSTY_SOLAR). */
+export const MARS_DUSTY_SOLAR = { 1: 'mars_solar-dusty', 2: 'mars_solar-verydusty' } as const;
 /** The images key of the spaceports' rocket sprite (rockets.ts; the Mars rockets' own: ROCKETS). */
 export const ROCKET_IMAGE = 'rocket';
 /** The cities' landers on Venus, and their wrecks (venuslanders.ts). */
@@ -72,10 +82,8 @@ export class CustomLayer {
       LANDING_IMAGE,
       SHIELD_IMAGE,
       CREW_IMAGE,
-      ...Object.values(MARS_BASE_IMAGES),
-      ...Object.values(MARS_CREW_IMAGES),
-      CARGO_LANDER,
-      CREW_LANDER,
+      ...Object.values(MARS_ART),
+      ...Object.values(MARS_DUSTY_SOLAR),
       TOUCHDOWN_DUST,
       ...Object.values(ROCKETS).map((r) => r.image),
     ];

@@ -84,6 +84,7 @@ import {
 } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
 import { MarsBases } from './marsbase.ts';
+import type { World } from './world.ts';
 import type { PlayerRecord } from './players.ts';
 import type { MoonBaseHooks } from './moonbases.ts';
 import { log, warn } from './util.ts';
@@ -273,16 +274,18 @@ export class MarsRovers {
    *  lands); places: its craters and valleys (the goals' names) */
   /** the Mars map's heights (null: no Mars here), with the tiles cleared at the bases (everyone's: groundAt reads them) */
   readonly heights: Heights | null;
+  /** mars: the Mars world, where the bases stand (null: none here) */
   constructor(
     private readonly file: string,
     heights: Heights | null,
     private readonly places: readonly MarsPlace[] = [],
+    mars: { world: World } | null = null,
   ) {
     const cleared = new Set<number>();
     this.heights = heights && (Object.assign(Object.create(heights) as Heights, { cleared }) satisfies Heights);
-    this.base = new MarsBases(path.join(path.dirname(file), 'marsbase.json'), this.heights, cleared);
-    this.base.hooks.site = (id) => this.baseSite(id);
-    this.base.hooks.adopt = (id, t) => this.adopt(id, t);
+    this.base = new MarsBases(path.join(path.dirname(file), 'marsbase.json'), mars, this.heights, cleared);
+    this.base.marsHooks.site = (id) => this.baseSite(id);
+    this.base.marsHooks.adopt = (id, t) => this.adopt(id, t);
     try {
       if (fs.existsSync(file)) {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile;
@@ -323,6 +326,23 @@ export class MarsRovers {
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
     }
+    // (rovers that joined a base from before the base engine, Dec 21, dropped: parked again at their sites)
+    for (const r of this.rovers.values())
+      if (r.joined !== undefined && !this.base.has(r.ownerId)) {
+        delete r.joined;
+        this.parked.push({
+          ownerId: r.ownerId,
+          cityName: r.cityName,
+          color: r.color,
+          x: r.m.pose.x,
+          y: r.m.pose.y,
+          dir: r.m.pose.dir,
+          at: r.clock,
+          tracks: [],
+        });
+        bound(this.parked, PARKED_A_CITY, PARKED_MAX);
+        this.dirty = true;
+      }
     this.movePlots();
   }
 

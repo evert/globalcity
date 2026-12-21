@@ -45,8 +45,8 @@ import {
   type AirSample,
   type SurveyReport,
   unlockedBy,
-  MARS_CARGO,
-  under,
+  isModuleId,
+  moduleKind,
 } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import { goToWorld } from './address.ts';
@@ -54,9 +54,10 @@ import { draggableSheet, isSheet } from './draggable.ts';
 import { roverCard, siteCard, type FlightCard } from './flightcard.ts';
 import { LinkStatus, clock, hhmm } from './linkstatus.ts';
 import { linkView, panelModel, shownNext, shownRover, type Link, type PanelModel } from './marsprogram.ts';
-import { baseBlock, baseGround, landText, machineChips, type CrewTool } from './marsbasepanel.ts';
+import { baseBlock, machineChips } from './marsbasepanel.ts';
 import type { BaseGhosts } from './marsbaseart.ts';
-import { fmtDuration } from './moonui.ts';
+import { cargoLabel, fmtDuration } from './moonui.ts';
+import { artOf } from './custom.ts';
 import type { Renderer } from './renderer.ts';
 import { insertLine, nudged, removeLine } from './roveredit.ts';
 import { drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
@@ -242,8 +243,6 @@ export class MarsPanel {
   /** the cargo rocket whose landing spot is being picked on the map, and the spot */
   private cargoPick: string | null = null;
   private titleEl!: HTMLElement;
-  /** what the crew's clicks on the map do (crew on Mars) */
-  private tool: CrewTool = null;
   private cargoSpot: { x: number; y: number } | null = null;
   /** the commands on their way to my cargo landers (linkstatus.ts) */
   private readonly cargoLinks = new LinkStatus(linkView);
@@ -409,39 +408,6 @@ export class MarsPanel {
     const r = this.state.marsRovers.find((o) => o.ownerId === ownerId && o.mid === mid);
     if (r) this.onCard(roverCard(r, this.now), cssX, cssY);
   }
-  /** Something at a Mars base clicked on the map (marsbaseart.ts): its card. */
-  showBase(ref: { ownerId: string; what: 'mod' | 'crate' | 'lander'; id: number }, cssX: number, cssY: number): void {
-    const b = this.state.marsBases.find((q) => q.ownerId === ref.ownerId);
-    if (!b) return;
-    const B = copy.marsBase;
-    // (my crew's hands: a crate clicked is the one to place, a module clicked packed up with Pack up on)
-    if (ref.ownerId === this.state.me?.id && this.state.myBase?.crew.here) {
-      if (ref.what === 'crate' && this.tool?.kind !== 'pack') {
-        this.setTool({ kind: 'place', crate: ref.id });
-        if (this.isOpen) return;
-      } else if (ref.what === 'mod' && this.tool?.kind === 'pack') {
-        this.actions.net.send({ t: 'marsUnbuild', id: ref.id });
-        return;
-      }
-    }
-    const whose = { text: B.panel.sBase(b.cityName), muted: true };
-    if (ref.what === 'mod') {
-      const m = b.mods.find((q) => q.id === ref.id);
-      if (m) this.onCard({ title: B.items[m.kind], color: b.color, rows: [{ text: m.on ? B.panel.working : B.panel.idle }, whose] }, cssX, cssY);
-    } else if (ref.what === 'crate') {
-      const c = b.crates.find((q) => q.id === ref.id);
-      if (c) this.onCard({ title: B.items[c.kind], color: b.color, rows: [{ text: B.panel.packed }, whose] }, cssX, cssY);
-    } else {
-      const l = b.landers[ref.id];
-      if (l)
-        this.onCard(
-          { title: l.crew ? B.panel.crewLander : B.panel.lander, color: b.color, rows: [{ text: `${B.panel.landed} ${when(l.at)}` }, whose] },
-          cssX,
-          cssY,
-        );
-    }
-  }
-
   /** A claimed base site clicked on the map: its card (my own: the report). */
   showSite(ownerId: string, cssX: number, cssY: number): void {
     if (ownerId === this.state.me?.id && this.there && this.mine?.reports.length) return this.openReport();
@@ -451,22 +417,6 @@ export class MarsPanel {
 
   /** The map was tapped at (x, y): in orbit, that's where it is to land. Whether it took it. */
   pick(x: number, y: number): boolean {
-    const t = this.tool;
-    if (t && this.state.myBase?.crew.here) {
-      if (t.kind === 'cable') this.actions.net.send({ t: 'marsCable', x, y });
-      else if (t.kind === 'place') {
-        const c = this.state.marsBases.find((q) => q.ownerId === this.state.me?.id)?.crates.find((q) => q.id === t.crate);
-        if (c) {
-          const d = MARS_CARGO[c.kind];
-          this.actions.net.send({ t: 'marsBuild', id: c.id, x: x - Math.floor((d.w! - 1) / 2), y: y - Math.floor((d.h! - 1) / 2) });
-        }
-        this.setTool(null);
-      } else {
-        const m = this.state.marsBases.find((q) => q.ownerId === this.state.me?.id)?.mods.find((q) => under(q, x, y));
-        if (m) this.actions.net.send({ t: 'marsUnbuild', id: m.id });
-      }
-      return true;
-    }
     if (this.isOpen && !this.folded && this.cargoPick) {
       this.cargoSpot = { x, y };
       this.changed();
@@ -494,7 +444,6 @@ export class MarsPanel {
       return this.changed();
     }
     if (this.cargoPick && !base?.cargo.some((q) => q.id === this.cargoPick && q.stage === 'orbit')) this.cargoPick = this.cargoSpot = null;
-    if (!base?.crew.here) this.tool = null;
     this.renderer.marsGhosts = there ? this.ghosts() : null;
     const m = this.survey;
     if (m?.stage !== 'orbit') this.spot = null;
@@ -515,32 +464,16 @@ export class MarsPanel {
     if (isOpen) this.render();
     else this.stopTimer();
   }
-  private setTool(t: CrewTool): void {
-    this.tool = t;
-    this.changed();
-  }
-  /** What of my base the map shows besides: where my robot picked sets down what it holds, where my cargo lands. */
+  /** What of my base the map shows besides: where my robot picked sets down what it holds, where my lander lands. */
   private ghosts(): BaseGhosts | null {
     const mm = this.subject ? this.mine : null,
       carry = mm?.machine?.carry;
-    const drop = carry && mm?.last && !mm.running ? { kind: carry, x: mm.last.x, y: mm.last.y, dir: mm.last.dir } : null;
-    const s = this.cargoPick ? this.cargoSpot : null;
-    const land = s ? { x: s.x, y: s.y, ok: this.cargoWhy(s.x, s.y) === null } : null;
+    const drop =
+      carry && isModuleId(carry) && mm?.last && !mm.running
+        ? { kind: carry, image: artOf(moduleKind(carry), 'mars'), x: mm.last.x, y: mm.last.y, dir: mm.last.dir }
+        : null;
+    const land = this.cargoPick ? this.cargoSpot : null;
     return drop || land ? { drop, land } : null;
-  }
-  /** Why my cargo lander can't land with its top-left on (x, y) (null: it can, or not known yet). */
-  private cargoWhy(x: number, y: number): string | null {
-    const base = this.state.myBase,
-      h = this.renderer.marsHeights;
-    if (!base || !h.ready(x - 1, y - 1, x + 3, y + 3)) return null;
-    const me = this.state.me?.id;
-    const g = baseGround(
-      base,
-      this.state.marsBases.find((b) => b.ownerId === me),
-      h,
-      this.state.marsRovers.filter((r) => r.ownerId === me && r.mid !== undefined),
-    );
-    return landText(g, x, y);
   }
   /** The base's part of the panel: the machines to pick, then (the survey rover picked) what the base holds. */
   private baseParts(now: number): HTMLElement[] {
@@ -551,7 +484,7 @@ export class MarsPanel {
       survey: this.state.myMars?.joined ? copy.marsBase.panel.base : this.state.myMars ? T.title : null,
       select: (id: string) => this.select(id),
       picking: this.cargoPick,
-      spot: this.cargoSpot && { ...this.cargoSpot, why: this.cargoWhy(this.cargoSpot.x, this.cargoSpot.y) },
+      spot: this.cargoSpot,
       pick: (id: string | null) => {
         this.cargoPick = id;
         this.cargoSpot = null;
@@ -563,9 +496,6 @@ export class MarsPanel {
         this.cargoPick = this.cargoSpot = null;
         this.changed();
       },
-      tool: this.tool,
-      setTool: (t: CrewTool) => this.setTool(t),
-      sendHome: () => this.actions.net.send({ t: 'marsSendHome' }),
       now,
     };
     const chips = machineChips(base, hooks);
@@ -727,7 +657,7 @@ export class MarsPanel {
         parked = m.stage === 'parked';
       if (lost) out.push(el('div', 'vp-hint bad', T.lost));
       if (parked) out.push(el('div', 'vp-hint good', T.parked));
-      if (m.machine?.carry) out.push(el('div', 'vp-hint', copy.marsBase.panel.holds(copy.marsBase.items[m.machine.carry])));
+      if (m.machine?.carry) out.push(el('div', 'vp-hint', copy.marsBase.panel.holds(cargoLabel(m.machine.carry))));
       const stat = (label: string, value: HTMLElement | string, more?: HTMLElement): HTMLElement =>
         el('div', 'mr-stat', el('span', 'small muted', label), typeof value === 'string' ? el('span', '', value) : value, ...(more ? [more] : []));
       const place = button('mr-stat mr-place', '', () => this.actions.flyToTile(l.x + 0.5, l.y + 0.5, Math.max(this.renderer.cam.zoom, 2)));
