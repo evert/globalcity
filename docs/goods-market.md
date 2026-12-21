@@ -20,7 +20,7 @@ Mayors sell goods to each other on the Earth. Helium 3 is the first good; `share
 ## Container terminal
 
 `shared/src/terminal.ts`. A city's first trade, bought or sold, unlocks it once the goods are delivered
-(`PlayerRecord.traded`). One per city, 8x5, $250,000, $12,500 a year.
+(`PlayerRecord.traded`). One per city, 8x5, $250,000, $500 a year.
 
 - **Where**: any clear land. With room for a ship in open water beside it (4 tiles long; the shore may slant) it has a quay and cranes on
   that side; inland it is a rail yard only. The kind (`terminal_n/s/e/w/inland`) is chosen when it is built and stays.
