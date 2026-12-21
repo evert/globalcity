@@ -4,7 +4,7 @@
 // closing it. A Call's arc is dashed, with a head at both ends: there and back. Comments are rows of muted text, never
 // read as words (their text is the player's own, shown as text only). Its edits (roveredit.ts) keep the blocks whole.
 import { MAX_NUMBER, SPEC, blocks, copy, linePower, pieces, type Op, type Parsed, type Program } from '@globalcity/shared';
-import { lineWords, opIcon, regLabel, rich } from './roveryard.ts';
+import { lineWords, opIcon, regLabel, regTip, rich } from './roveryard.ts';
 
 /** a row's height (px; style.css .ry-line) */
 export const ROW = 36;
@@ -28,6 +28,8 @@ export interface ListingLook {
   lit: number;
   /** the row after the last, to add to */
   endRow: boolean;
+  /** a place on the lit row for how long what it does still takes (filled in by the caller, as the clock goes) */
+  countdown?: boolean;
   /** each row once made: its remove button and what a click does */
   row?: (row: HTMLElement, i: number) => void;
   end?: (row: HTMLElement) => void;
@@ -85,6 +87,10 @@ export function drawListing(box: HTMLElement, p: Program, o: ListingLook): HTMLE
     o.row?.(row, i);
     return row;
   });
+  if (o.countdown && rows[o.lit]) {
+    const r = rows[o.lit];
+    r.insertBefore(el('span', 'ry-left'), r.querySelector(':scope > .small.muted'));
+  }
   const ends: HTMLElement[] = [];
   if (o.endRow) {
     const end = el(
@@ -161,6 +167,7 @@ export function valueField(value: string, regs: readonly string[], onChange: (v:
   const f = document.createElement('input');
   f.className = 'ry-pick ry-val';
   f.value = regLabel(value);
+  regTip(f, value);
   f.autocomplete = 'off';
   f.spellcheck = false;
   f.size = 5;
@@ -183,6 +190,7 @@ export function valueField(value: string, regs: readonly string[], onChange: (v:
     b.type = 'button';
     b.className = `ry-valchip${r === value ? ' on' : ''}`;
     b.textContent = regLabel(r);
+    regTip(b, r);
     // (pressed, not clicked: the field keeps the focus till it is taken)
     b.onpointerdown = (e) => {
       e.preventDefault();

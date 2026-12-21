@@ -126,7 +126,8 @@ export const TEXT_ONLY: readonly Op[] = ['JMPIF', 'CALL', 'RET', 'STOP', 'NOTE']
  *  text has. */
 export const KEYS: readonly Op[] = OPS.filter((o) => o !== 'END' && !TEXT_ONLY.includes(o));
 export const MINE = ['a', 'b', 'c'] as const;
-export const SENSORS = ['X', 'Y', 'L', 'D', 'P'] as const;
+/** H: the way it faces (0 north, 1 east, 2 south, 3 west; Dec 20, the user) */
+export const SENSORS = ['X', 'Y', 'H', 'L', 'D', 'P'] as const;
 export type Mine = (typeof MINE)[number];
 export type Sensor = (typeof SENSORS)[number];
 export type Reg = Mine | Sensor;
@@ -145,11 +146,11 @@ export const UNREAD = -1;
 export const AHEAD = { clear: 0, rock: 1, sand: 2, edge: 3 } as const;
 export type Ahead = (typeof AHEAD)[keyof typeof AHEAD];
 
-/** The longest listing, labels counted. */
-export const MAX_LINES = 64;
+/** The longest listing, labels, Ends and comments counted (200 since Dec 20, 64 before: room for 100 instructions). */
+export const MAX_LINES = 200;
 /** The longest program text read: room for any listing as programText() writes it back, indented and its comments
  *  MAX_NOTE long (the server keeps a program so, and reads it again). */
-export const MAX_TEXT = 8192;
+export const MAX_TEXT = 32_768;
 /** Numbers in a program: -9999 to 9999. */
 export const MAX_NUMBER = 9999;
 /** The most Calls not yet returned from: one more halts the run ('stack'). */
@@ -232,13 +233,17 @@ function partner(p: Program, i: number): number {
 const ifEnd = (p: Program, i: number): boolean => p[i].op === 'END' && p[partner(p, i)]?.op === 'IF';
 
 /** An operand as written: "@A" for a label. */
-export const argText = (l: Line, k: number): string => (SPEC[l.op].args[k] === 'label' ? `@${l.args[k]}` : l.args[k]);
+/** An operand as the text writes it: a label with its @, the battery as the panels show it (🔋; parse reads P too). */
+export const argText = (l: Line, k: number): string => {
+  const kind = SPEC[l.op].args[k];
+  return kind === 'label' ? `@${l.args[k]}` : kind === 'val' && l.args[k] === 'P' ? '🔋' : l.args[k];
+};
 /** "JMPIF a < 3 @A", "@A:", "a = 0", "a++", "# a comment" */
 export const lineText = (l: Line): string =>
   l.op === 'LABEL'
     ? `@${l.args[0]}:`
     : l.op === 'SET'
-      ? `${l.args[0]} = ${l.args[1]}`
+      ? `${l.args[0]} = ${argText(l, 1)}`
       : l.op === 'INC' || l.op === 'DEC'
         ? `${l.args[0]}${l.op === 'INC' ? '++' : '--'}`
         : l.op === 'NOTE'
@@ -436,7 +441,7 @@ export interface Event {
 export function boot(start: Pose, regs: Partial<Record<Mine, number>>, cap: number): Machine {
   return {
     pose: { ...start },
-    regs: { a: regs.a ?? 0, b: regs.b ?? 0, c: regs.c ?? 0, X: start.x, Y: start.y, L: UNREAD, D: UNREAD, P: cap },
+    regs: { a: regs.a ?? 0, b: regs.b ?? 0, c: regs.c ?? 0, X: start.x, Y: start.y, H: start.dir, L: UNREAD, D: UNREAD, P: cap },
     pc: 0,
     stack: [],
     cycles: 0,
@@ -510,9 +515,11 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
     }
     case 'LFT':
       m.pose = { ...m.pose, dir: ((m.pose.dir + 3) % 4) as Dir };
+      m.regs.H = m.pose.dir;
       break;
     case 'RGT':
       m.pose = { ...m.pose, dir: ((m.pose.dir + 1) % 4) as Dir };
+      m.regs.H = m.pose.dir;
       break;
     case 'LOOK':
       m.regs.L = ahead(m.pose.dir);

@@ -168,7 +168,6 @@ A probe parked between the Sun and the Earth, as SOHO is at L1 (1.5 million km s
 - In a pure dipole the southern band sits lower: Hobart and Dunedin get about half odds, Patagonia almost none;
   Scandinavia, Canada, St Petersburg full; London, Amsterdam, Toronto, Chicago most; Paris, New York about half.
 
-
 - `shared/src/flares.ts` (new): `FlareInfo`, the spiral (`SPIRAL`, `footOf`), whom a flare hits (`flareHits`), the
   cone's edges for drawing, and the dose constants. Tests in `shared/test/flares.test.ts`.
 - `server/src/flares.ts` (new): the active regions, the next flare (server only, never sent, so clients can't read the

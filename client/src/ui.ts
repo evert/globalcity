@@ -126,6 +126,7 @@ import { fireStationRows } from './firestations.ts';
 import { fireSpot, isFireNews } from './firespot.ts';
 import { VenusPanel, landedRows } from './venuspanel.ts';
 import { MarsPanel } from './marspanel.ts';
+import { gameYard } from './roverhost.ts';
 import { RoverYardPanel } from './roveryard.ts';
 import { venusOn } from './venussurface.ts';
 import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar, stormLine } from './moonui.ts';
@@ -2888,7 +2889,9 @@ export class UI {
     });
     this.venus = new VenusPanel(this.state, this.actions, this.renderer, this.sheet);
     this.mars = new MarsPanel(this.state, this.actions, this.renderer);
-    this.roverYard = new RoverYardPanel(this.state, this.actions, this.panels);
+    this.roverYard = new RoverYardPanel(gameYard(this.state, this.actions), this.panels);
+    // (the Mars panel's program tried in the yard's sandbox first)
+    this.mars.onSandbox = (text) => this.roverYard.openSandbox(text);
     const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
     const mods = (this.modulePanel = new ModulePanel(this.state, this.actions, this.panels, toast));
     const base = new BasePanel(this.state, this.actions, this.panels, (m) => {

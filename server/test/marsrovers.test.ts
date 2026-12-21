@@ -277,8 +277,8 @@ describe('Mars rovers', () => {
     while (sunAt(at.x, at.y, t) <= 0) t += 10 * MIN;
     while (sunAt(at.x, at.y, t) > 0) t += 10 * MIN;
     r.land(p, at.x, at.y, t);
-    // empty the battery: 200 / 10 a WAIT... no: turn it round on the spot (3 a turn)
-    r.uplink(p, '@A; LFT; JMP @A', t);
+    // empty the battery: turn it round on the spot (3 a turn), till it has next to none
+    r.uplink(p, 'WHILE P > 4; LFT; END', t);
     r.tick(t + 2 * 3_600_000);
     let s = r.mine(p, t + 2 * 3_600_000 + 30 * MIN)!;
     expect(s.last!.regs[5]).toBeLessThan(ROVER_CAP);
@@ -292,6 +292,62 @@ describe('Mars rovers', () => {
     r.tick(noon);
     s = r.mine(p, noon + 30 * MIN)!;
     expect(s.last!.regs[5]).toBeGreaterThan(50);
+  });
+
+  it('waits on a line it has too little battery for, charging, and goes on (a Stop ends the wait)', () => {
+    const { r } = rovers();
+    const p = mayor();
+    const at = clearRow(flat, 1);
+    // land in the morning
+    let t = T0;
+    while (sunAt(at.x, at.y, t) > 0) t += 10 * MIN;
+    while (sunAt(at.x, at.y, t) <= 0) t += 10 * MIN;
+    r.land(p, at.x, at.y, t);
+    // turn till it is near empty, then a Drill (15) it has too little for, then one more line
+    r.uplink(p, 'WHILE P > 4; LFT; END; DRL; a = 7', t);
+    const soon = t + lightMs(t) + 40 * MIN;
+    r.tick(soon);
+    let s = r.mine(p, soon)!;
+    expect(s.running).toBe(true);
+    expect(s.log.some((e) => e.op === 'CHARGE' && e.line === 3)).toBe(true);
+    const day = soon + 6 * 3_600_000;
+    r.tick(day);
+    s = r.mine(p, day)!;
+    expect(s.running).toBe(false);
+    expect(s.log.some((e) => e.op === 'DRL')).toBe(true);
+    expect(s.last!.why).toBe('end');
+    expect(s.last!.regs[0]).toBe(7);
+    // (the same at dusk, waiting all night: stopped from the Earth while it waits)
+    const q = mayor('m2');
+    let u = day;
+    while (sunAt(at.x, at.y, u) > 0) u += 10 * MIN;
+    r.land(q, at.x, at.y + 3, u);
+    r.uplink(q, 'WHILE P > 4; LFT; END; DRL', u);
+    const late = u + lightMs(u) + 3_600_000;
+    r.tick(late);
+    expect(r.mine(q, late)).toMatchObject({ running: true });
+    expect(r.mine(q, late)!.log.some((e) => e.op === 'CHARGE')).toBe(true);
+    r.stop(q, late);
+    r.tick(late + 3 * lightMs(late));
+    s = r.mine(q, late + 3 * lightMs(late))!;
+    expect(s.running).toBe(false);
+    expect(s.log.some((e) => e.op === 'DRL')).toBe(false);
+  });
+
+  it("gives its mayor a copy of its progress that stays as it was (the feed's last one sent, compared with the next)", () => {
+    const { r } = rovers();
+    const p = mayor();
+    const at = clearRow(flat, 1);
+    r.land(p, at.x, at.y, T0);
+    const t = T0 + lightMs(T0) + ROVER_LANDING_MS + MIN;
+    r.tick(t);
+    const before = r.mine(p, t)!;
+    const air = before.progress.air.length;
+    r.uplink(p, 'AIR', t);
+    const end = t + 2 * lightMs(t) + 30 * MIN;
+    r.tick(end);
+    expect(r.mine(p, end)!.progress.air.length).toBe(air + 1);
+    expect(before.progress.air.length).toBe(air);
   });
 
   it('is lost when worn out: a wreck for everyone, and its mayor can land another', () => {
@@ -337,8 +393,8 @@ describe('Mars rovers', () => {
     const p = mayor();
     const at = clearRow(flat, 1);
     r.land(p, at.x, at.y, T0);
-    // back and forth for a long while, waiting for power
-    r.uplink(p, '@A; JMPIF P > 30 @B; WAIT; JMP @A; @B; FWD; BCK; JMP @A', T0);
+    // back and forth for a long while, waiting for power (keeping enough for the night's heaters)
+    r.uplink(p, '@A; JMPIF P > 200 @B; WAIT; WAIT; WAIT; JMP @A; @B; FWD; BCK; JMP @A', T0);
     r.tick(T0 + 5 * 86_400_000);
     const end = T0 + 5 * 86_400_000 + lightMs(T0) + 1000;
     expect(r.mine(p, end)!.log.length).toBeLessThanOrEqual(40);

@@ -17,6 +17,7 @@ import type { LanderSpan, MyVenus, VenusCityInfo, VenusLanderInfo, VenusRecord }
 import type { He3Stats } from './helium3.ts';
 import type { YardBoard, YardInfo } from './roveryard.ts';
 import type { MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMarsRover } from './marsrover.ts';
+import type { RoverProgram, SandboxMap } from './roversandbox.ts';
 import type { MarsMapDelta, MyMarsDelta } from './marsdelta.ts';
 import { CHUNK } from './constants.ts';
 
@@ -448,6 +449,14 @@ export type ClientMsg =
   | { t: 'roverBoard'; level: number }
   /** my best rank on each yard level I have solved (answered with 'roverRanks') */
   | { t: 'roverRanks' }
+  /** keep my yard sandbox's map (roversandbox.ts; sent back with 'roverYard') */
+  | { t: 'roverSandbox'; map: SandboxMap }
+  /** my stored programs (answered with 'roverPrograms'); keep one as `name` (a new one, or over the one so named),
+   *  rename one, delete one (each answered with 'roverPrograms' to all my pages, or a toast why not) */
+  | { t: 'roverPrograms' }
+  | { t: 'roverProgramSave'; name: string; program: string }
+  | { t: 'roverProgramRename'; name: string; to: string }
+  | { t: 'roverProgramDelete'; name: string }
   /** my rover on Mars (answered with 'marsRover'; marsrover.ts) */
   | { t: 'marsRover' }
   /** the whole Mars map again (answered with 'marsRovers'): a change came that was not from the version this page has */
@@ -586,6 +595,8 @@ export type ServerMsg =
   | { t: 'roverBoard'; level: number; board?: YardBoard }
   /** by level solved, my best rank on its leaderboard (of its three scores) */
   | { t: 'roverRanks'; ranks: Record<number, number> }
+  /** my stored programs (roversandbox.ts), on asking and when they change */
+  | { t: 'roverPrograms'; programs: RoverProgram[] }
   /** my rover on Mars as the Earth sees it now (null: none) */
   | { t: 'marsRover'; mine: MyMarsRover | null; now: number; v?: number }
   /** what changed of my rover since the 'marsRover' or change of version `base` (marsdelta.ts) */

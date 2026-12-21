@@ -24,6 +24,7 @@ import {
   type VenusRecord,
   type YardBoard,
   type YardInfo,
+  type RoverProgram,
   type MarsRoverInfo,
   type MarsShield,
   type MarsSite,
@@ -63,6 +64,8 @@ export type StateEvents = {
   roverYard: void;
   /** a yard level's leaderboard, or my ranks on them, came */
   roverBoard: void;
+  /** my stored rover programs came (roversandbox.ts) */
+  roverPrograms: void;
   /** the rovers on Mars, or my own, changed (marsrover.ts) */
   mars: void;
 };
@@ -360,6 +363,12 @@ export class AppState extends Emitter<StateEvents> {
   setRoverBoard(level: number, b: YardBoard | null): void {
     this.roverBoards.set(level, b);
     this.emit('roverBoard', undefined);
+  }
+  /** my stored rover programs (null: not heard yet) */
+  roverPrograms: RoverProgram[] | null = null;
+  setRoverPrograms(list: RoverProgram[]): void {
+    this.roverPrograms = list;
+    this.emit('roverPrograms', undefined);
   }
   setRoverRanks(r: Record<number, number>): void {
     this.roverRanks = r;

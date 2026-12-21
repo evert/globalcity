@@ -4,6 +4,7 @@
 // is what its solves are kept by: a level redone gets a new one, never one used before (1 and 2 are gone, Dec 19). The server
 // checks a solution by running it here (server/src/roveryard.ts), the page plays the same runs to watch them.
 import { copy } from './copy/index.ts';
+import type { SandboxMap } from './roversandbox.ts';
 import {
   AHEAD,
   MINE,
@@ -11,6 +12,7 @@ import {
   boot,
   halt,
   parse,
+  programText,
   size,
   step,
   type Ahead,
@@ -48,8 +50,8 @@ export interface YardTest {
   sun: number;
 }
 /** the flag; every marked tile drilled; every marked tile drilled, then ending on the one with the shallowest ice; a
- *  photo from a marked tile, facing the target */
-export type Goal = 'flag' | 'drill' | 'shallow' | 'photo';
+ *  photo from a marked tile, facing the target; none (the sandbox: roversandbox.ts) */
+export type Goal = 'flag' | 'drill' | 'shallow' | 'photo' | 'free';
 export interface Level {
   /** what its solves are kept by (never reused) */
   id: number;
@@ -83,7 +85,8 @@ function rng(seed: number): () => number {
   let k = 0;
   return () => hash(seed, k++, 77);
 }
-function blank(w: number, h: number, start: Pose, seed: number, cap: number): YardTest {
+/** A test's map of w x h clear tiles, its ice from `seed`. */
+export function blank(w: number, h: number, start: Pose, seed: number, cap: number): YardTest {
   const ice = new Int16Array(w * h);
   for (let i = 0; i < w * h; i++) ice[i] = 60 + Math.floor(hash(seed, i, 1) * 500);
   return { w, h, start, rocks: new Set(), sand: new Set(), marks: [], flag: -1, target: -1, ice, regs: {}, cap, sun: 0 };
@@ -178,7 +181,21 @@ function levels(): Level[] {
     }
     return t;
   });
-  // 7: go to (a, b) from anywhere
+  // 7: heading (Dec 20, the user; after Boulders, before Coordinates; id 14, so the ids solved before keep): facing a
+  // different way each test, the flag south of it a different way off: turn till H is 2, then drive
+  add('heading', 14, { goal: 'flag', adds: [], reads: ['H'], max: 5, power: 300, x0: 30, y0: 5 }, 3, (k, r, cap) => {
+    const dirs = [0, 3, 1] as Dir[],
+      d = [3, 5, 4][k];
+    const t = blank(7, 7, { x: 3, y: 0, dir: dirs[k] }, 140 + k, cap);
+    t.flag = tileAt(t, 3, d);
+    for (let i = 0; i < 6; i++) {
+      const x = Math.floor(r() * 7),
+        y = Math.floor(r() * 7);
+      if (x !== 3) t.rocks.add(tileAt(t, x, y));
+    }
+    return t;
+  });
+  // 8: go to (a, b) from anywhere
   add('coordinates', 7, { goal: 'flag', adds: ['BCK'], reads: ['X', 'Y'], max: 40, power: 900, x0: 28, y0: 18 }, 3, (k, r, cap) => {
     const t = blank(10, 8, { x: 0, y: 0, dir: E }, 70 + k, cap);
     const pick = (): [number, number] => [Math.floor(r() * 10), Math.floor(r() * 8)];
@@ -193,7 +210,7 @@ function levels(): Level[] {
     t.regs = { a: fx, b: fy };
     return t;
   });
-  // 8: every tile of a square somewhere
+  // 9: every tile of a square somewhere
   add('baseSite', 8, { goal: 'drill', adds: ['ADD', 'SUB'], max: 40, power: 1200, x0: 18, y0: 2 }, 3, (k, r, cap) => {
     const t = blank(10, 7, { x: 0, y: 0, dir: E }, 80 + k, cap);
     const a = [2, 1, 5][k],
@@ -209,14 +226,14 @@ function levels(): Level[] {
     }
     return t;
   });
-  // 9: the shallowest ice: drill them all, keep the least D and where, go back there
+  // 10: the shallowest ice: drill them all, keep the least D and where, go back there
   add('shallowIce', 9, { goal: 'shallow', adds: [], reads: ['D'], max: 0, power: 900, x0: 6, y0: 22 }, 3, (k, _r, cap) => {
     const t = blank(12, 3, { x: 1, y: 1, dir: E }, 90 + k, cap);
     for (let x = 2; x <= 9; x++) t.marks.push(tileAt(t, x, 1));
     for (const x of [3, 8, 11]) t.rocks.add(tileAt(t, x, k % 2 ? 2 : 0));
     return t;
   });
-  // 10: a long way on a small battery: wait for the sun when it runs low
+  // 11: a long way on a small battery: wait for the sun when it runs low
   add('battery', 10, { goal: 'flag', adds: ['WAIT'], reads: ['P'], max: 8, power: 20, x0: 14, y0: 12 }, 3, (k, r) => {
     // (halved with FWD's cost, Dec 19: a fixed rhythm of drives and waits still runs out on one of them)
     const caps = [20, 30, 10],
@@ -227,7 +244,7 @@ function levels(): Level[] {
     for (let x = 1; x < 22; x += 2 + Math.floor(r() * 3)) t.rocks.add(tileAt(t, x, r() < 0.5 ? 0 : 2));
     return t;
   });
-  // 11: everything at once, as on Mars: a tile a east and b south, rocks and sand on the way, the battery
+  // 12: everything at once, as on Mars: a tile a east and b south, rocks and sand on the way, the battery
   add('longHaul', 11, { goal: 'drill', adds: [], max: 26, power: 90, x0: 8, y0: 19 }, 3, (k, r) => {
     const sy = [1, 2, 1][k],
       a = [17, 21, 19][k],
@@ -292,10 +309,12 @@ export function levelGroups(base: readonly Op[]): { basic: Level[]; advanced: Le
   }
   return { basic, advanced };
 }
-/** Is level `id` open, with these solved? The first always, the rest once the one before is solved. */
+/** Is level `id` open, with these solved? The first always, the rest once the one before is solved; and any the
+ *  mayor is already past, it or one after it solved (a level put in between later, Heading Dec 20, locks nothing
+ *  solved before it). */
 export const levelOpen = (id: number, solved: (id: number) => boolean): boolean => {
   const k = indexOf(id);
-  return k === 0 || (k > 0 && solved(LEVELS[k - 1].id));
+  return k === 0 || (k > 0 && (solved(LEVELS[k - 1].id) || LEVELS.slice(k).some((l) => solved(l.id))));
 };
 
 // --- running -----------------------------------------------------------------------------------------------------------
@@ -403,6 +422,8 @@ export interface YardBest {
 /** What the server keeps of a mayor's yard, and sends them. */
 export interface YardInfo {
   solved: Record<number, YardBest>;
+  /** the sandbox's map (roversandbox.ts; absent: none kept yet) */
+  sandbox?: SandboxMap;
 }
 
 /** The server's check of a solution sent: a program for level `id` that reads with the level's kit, fits its limit and
@@ -426,6 +447,21 @@ export const better = (b: YardBest | undefined, s: Score, program: string, now: 
         ...(b.at !== undefined ? { at: b.at } : {}),
       }
     : { size: s.size, cycles: s.cycles, power: s.power, program, at: now };
+
+/** `solved` after a solution of level `id`: the level's best taken in (the program kept as it reads back, one
+ *  instruction a line), with its scores and that program; null if it doesn't solve it (checkSolution). The server's,
+ *  and the rover levels' own page's (client/src/roverlocal.ts). */
+export function solveInto(
+  solved: Record<number, YardBest>,
+  id: number,
+  text: string,
+  now: number,
+): { solved: Record<number, YardBest>; score: Score; program: string } | null {
+  const score = checkSolution(id, text, (k) => Object.hasOwn(solved, k));
+  if (!score) return null;
+  const program = programText(parse(text, kitOf(id)).program);
+  return { solved: { ...solved, [id]: better(solved[id], score, program, now) }, score, program };
+}
 
 /** One solve, kept for later (leaderboards): the program as it reads back, its scores, when it was sent. */
 export interface YardSolve {

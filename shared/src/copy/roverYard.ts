@@ -33,6 +33,11 @@ export const roverYard = {
       goal: 'Reach the flag. Avoid rocks and sand.',
       tip: 'Look before each Forward. `L` is 0 when the way is clear. Rocks are never next to each other, and the row above the rover is always clear.',
     },
+    heading: {
+      name: 'Heading',
+      goal: 'Reach the flag to the south. `H` is the way you face: 0 north, 1 east, 2 south, 3 west.',
+      tip: 'Turn while `H` is not 2.',
+    },
     coordinates: {
       name: 'Coordinates',
       goal: 'Reach the flag at `X` = `a`, `Y` = `b`.',
@@ -58,6 +63,18 @@ export const roverYard = {
       goal: 'Drill only the marked tile. It is `a` tiles east and `b` tiles south.',
       tip: "Add the rover's `X` to `a` and its `Y` to `b`. Then wait for power, avoid rocks and sand, and turn south at `X` = `a`.",
     },
+  },
+  // what each register holds: a register's tooltip (the program's registers, the Mars panel's, the value chips)
+  regs: {
+    a: 'Yours to set',
+    b: 'Yours to set',
+    c: 'Yours to set',
+    X: 'Where it is: east-west',
+    Y: 'Where it is: north-south, counting from north to south',
+    H: 'Facing: 0 north, 1 east, 2 south, 3 west',
+    L: 'What Look saw ahead: 0 clear, 1 rock, 2 sand, 3 edge',
+    D: 'Ice depth at the last Drill (cm)',
+    P: 'Battery (Wh)',
   },
   // each instruction's name, on its key
   ops: {
@@ -131,9 +148,8 @@ export const roverYard = {
     // the overview's two groups of levels: those with what every rover has, and those that unlock more
     basic: 'Basic Movement',
     advanced: 'Advanced Controls (optional)',
-    // over the instructions beside each level: what solving it unlocks for the rover, or (basic) what it practises
+    // over the instructions beside each advanced level: what solving it unlocks for the rover
     unlocks: 'Unlocks',
-    practises: 'Practises',
     // the arrow back to the overview
     back: 'Back',
     // opens the level's tip
@@ -194,7 +210,40 @@ export const roverYard = {
     you: 'You',
     // a place on a leaderboard; by a solved level in the list, my best place on its board
     rankN: (n: number) => `#${n}`,
+    // the sandbox: a map of the mayor's own, in the level list after the levels, full screen once opened
+    sandbox: 'Sandbox',
+    // its button: at the top right of the yard's levels, and in the Mars rover's panel (with the program written there)
+    openSandbox: 'Open Sandbox Mode',
+    // its map's tools: lay rocks, lay sand, clear a tile, put the rover down (again on it: it turns)
+    tools: { rock: 'Rock', sand: 'Sand', erase: 'Erase', rover: 'Rover' },
+  },
+  // the mayor's stored programs, by name: in the sandbox, the levels and the Mars rover's panel
+  programs: {
+    title: 'Programs',
+    // the name box's placeholder
+    name: 'name',
+    save: 'Save',
+    // Save again, over a stored program of that name
+    replace: 'Replace',
+    load: 'Load',
+    rename: 'Rename',
+    delete: 'Delete',
+    cancel: 'Cancel',
+    // how many are kept, of the most
+    countOf: (n: number, max: number) => `${n}/${max}`,
+    // why the server didn't take a change
+    why: {
+      name: 'Not a valid name',
+      program: 'Program has errors',
+      full: 'No room for more programs',
+      taken: 'Name taken',
+      missing: 'No such program',
+    },
   },
   // the server didn't take a solution
   notSolved: 'Not solved',
+  // the rover levels' own page (/rover), played without the game: its link to the game, at the top
+  page: {
+    game: 'GlobalCity',
+  },
 };

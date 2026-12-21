@@ -17,9 +17,12 @@ const versionFile = (): Plugin => ({
   },
 });
 
-export default defineConfig(({ command }) => ({
+// `vite build --mode rover` builds the rover levels' own page (/rover: rover.html, src/rover.ts) into the same dist, after
+// the game's build and apart from it, so that the game's bundle stays as it is (a build of both together would split
+// out a chunk they share). The dev server serves both.
+export default defineConfig(({ command, mode }) => ({
   define: { __BUILD_VERSION__: JSON.stringify(command === 'build' ? buildVersion : 'dev') },
-  plugins: [versionFile()],
+  plugins: mode === 'rover' ? [] : [versionFile()],
   server: {
     host: true, // listen on 0.0.0.0 so other machines on the LAN can open the dev client
     port: 5173,
@@ -34,5 +37,9 @@ export default defineConfig(({ command }) => ({
     },
     fs: { allow: [repoRoot] },
   },
-  build: { target: 'es2022', sourcemap: true },
+  build: {
+    target: 'es2022',
+    sourcemap: true,
+    ...(mode === 'rover' ? { emptyOutDir: false, copyPublicDir: false, rollupOptions: { input: path.join(here, 'rover.html') } } : {}),
+  },
 }));

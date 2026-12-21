@@ -53,7 +53,9 @@ import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import { insertLine, nudged, removeLine } from './roveredit.ts';
 import { drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
-import { opIcon, opName, regLabel, whyText } from './roveryard.ts';
+import { gameYard } from './roverhost.ts';
+import { ProgramShelf } from './roverprograms.ts';
+import { opIcon, opName, regLabel, regTip, whyText, withSandboxIcon } from './roveryard.ts';
 import type { AppState } from './state.ts';
 
 const T = copy.marsRover.panel,
@@ -127,7 +129,9 @@ const HEADS_UP_MS = 20_000;
 /** The zoom the map flies to, to watch the rover (its landing reads well there). */
 const WATCH_ZOOM = 3;
 /** The rover's registers in the log's order (RoverLogEntry regs). */
-const LOG_REGS = ['a', 'b', 'c', 'L', 'D', 'P'] as const;
+const LOG_REGS = ['a', 'b', 'c', 'H', 'L', 'D', 'P'] as const;
+/** a log entry's register r (H from the way it faced; the rest kept in its regs, LOG_REGS without H) */
+const logReg = (e: RoverLogEntry, r: (typeof LOG_REGS)[number]): number => (r === 'H' ? e.dir : e.regs[LOG_REGS.filter((q) => q !== 'H').indexOf(r as never)]);
 
 export class MarsPanel {
   readonly root: HTMLElement;
@@ -165,6 +169,12 @@ export class MarsPanel {
   private written = false;
   private sel = -1;
   private textMode = false;
+  /** the test yard's sandbox opened with the program written here (ui.ts: only for a city with a yard) */
+  onSandbox: ((text: string) => void) | null = null;
+  private readonly sandboxBtn: HTMLButtonElement;
+  /** the stored programs (roverprograms.ts), under the program's head once opened */
+  private readonly shelf: ProgramShelf;
+  private shelfOpen = false;
   /** where it is to land (in orbit), and whether it can: a rover there would have its goals in reach (landingGoals);
    *  null while the map's heights round it load */
   private spot: { x: number; y: number } | null = null;
@@ -216,6 +226,8 @@ export class MarsPanel {
     this.root.setAttribute('role', 'region');
     this.root.setAttribute('aria-label', T.open);
     this.sendBtn = button('btn primary', T.send, () => this.send());
+    this.sandboxBtn = button('btn', '', () => this.onSandbox?.(this.model().landing ? '' : this.textMode ? this.text.value : programText(this.program)));
+    withSandboxIcon(this.sandboxBtn, Y.openSandbox);
     this.stopBtn = button('btn danger', T.stop, () => this.actions.net.send({ t: 'roverStop' }));
     try {
       this.logOpen = localStorage.getItem(LOG_KEY) === '1';
@@ -223,6 +235,7 @@ export class MarsPanel {
     } catch {
       /* (closed) */
     }
+    this.shelf = new ProgramShelf(gameYard(state, actions), { text: () => this.keepText(), load: (text) => this.load(text) });
     this.text.spellcheck = false;
     this.text.oninput = () => this.readText(false);
     this.text.onblur = () => this.readText(false);
@@ -402,7 +415,9 @@ export class MarsPanel {
     }
     if (this.stateBox.childElementCount) parts.push(this.stateBox);
     if (p.buttons.length) parts.push(this.actionsBox);
-    this.btns.replaceChildren(...p.buttons.flatMap((b, i) => (b === 'stop' ? [this.stopBtn] : i ? [el('span', 'ry-spacer'), this.sendBtn] : [this.sendBtn])));
+    // (Stop on the left; the sandbox, to try the program first, beside Send)
+    const sb = this.onSandbox ? [this.sandboxBtn] : [];
+    this.btns.replaceChildren(...p.buttons.flatMap((k) => (k === 'stop' ? [this.stopBtn] : [el('span', 'ry-spacer'), ...sb, this.sendBtn])));
     if (m.reports.length) parts.push(this.renderReport());
     if (m.log.length) parts.push(this.renderLog());
     if (m.dev)
@@ -483,7 +498,11 @@ export class MarsPanel {
             'div',
             'mr-state',
             el('span', `mr-dot${m.running ? ' good' : why ? ' bad' : ''}`),
-            el('span', m.running ? 'good' : why ? 'bad' : '', m.running ? T.running(l.line + 1) : l.why ? whyOf(l.why, l) : T.idle),
+            el(
+              'span',
+              m.running ? 'good' : why ? 'bad' : '',
+              m.running ? (l.op === 'CHARGE' ? logWords(l) : T.running(l.line + 1)) : l.why ? whyOf(l.why, l) : T.idle,
+            ),
           ),
           ...(regs.length
             ? [
@@ -491,7 +510,7 @@ export class MarsPanel {
                   'div',
                   'ry-row ry-regline',
                   ...regs.map((r) =>
-                    el('span', `ry-reg${(MINE as readonly string[]).includes(r) ? '' : ' ro'}`, el('b', '', regLabel(r)), String(l.regs[LOG_REGS.indexOf(r)])),
+                    regTip(el('span', `ry-reg${(MINE as readonly string[]).includes(r) ? '' : ' ro'}`, el('b', '', regLabel(r)), String(logReg(l, r))), r),
                   ),
                 ),
               ]
@@ -515,6 +534,7 @@ export class MarsPanel {
     const p = this.model(now);
     if (this.keyOf(p, now) !== this.drawnKey) return this.changed();
     this.linkBox.tick(now);
+    this.left(p, now);
     const l = m.last;
     if (l && this.heardEl) this.heardEl.textContent = ago(now - l.at);
     if (l && this.sunEl) this.sunEl.textContent = sunAt(l.x, l.y, now) > 0 ? T.day : T.night;
@@ -528,7 +548,7 @@ export class MarsPanel {
     const wait =
       spot && this.spotOk === null
         ? 300
-        : p.links.length
+        : p.links.length || p.litUntil > now
           ? 1000 - (now % 1000) + 10
           : spot
             ? 30_000
@@ -540,6 +560,11 @@ export class MarsPanel {
     // (and when what is held back for the map's rover is shown)
     const held = this.state.myMars ? shownNext(this.state.myMars, now) - now + 10 : Infinity;
     if (wait || held < Infinity) this.timer = setTimeout(() => this.tick(), Math.min(wait || Infinity, held));
+  }
+  /** Beside the lit line: how long what it does still takes ("2:14"), nothing for what is over in a moment. */
+  private left(p: PanelModel, now: number): void {
+    const e = this.listingBox.querySelector<HTMLElement>('.ry-left');
+    if (e) e.textContent = p.litUntil - now >= 1500 ? clock(p.litUntil - now) : '';
   }
   private stopTimer(): void {
     if (this.timer) clearTimeout(this.timer);
@@ -803,20 +828,28 @@ export class MarsPanel {
     const n = size(p.lines);
     const text = button(`btn small${this.textMode ? ' on' : ''}`, T.text, () => this.toggleText());
     text.setAttribute('aria-pressed', String(this.textMode));
+    const progs = button(`btn small${this.shelfOpen ? ' on' : ''}`, copy.roverYard.programs.title, () => {
+      this.shelfOpen = !this.shelfOpen;
+      this.render();
+    });
+    progs.setAttribute('aria-pressed', String(this.shelfOpen));
     const tabs = el(
       'div',
       'mr-proghead',
       el('h3', '', T.program),
-      ...(p.head ? [el('span', `ry-count${n > this.memory ? ' bad' : ' muted'}`, T.memory(n, this.memory)), el('span', 'ry-spacer'), text] : []),
+      ...(p.head ? [el('span', `ry-count${n > this.memory ? ' bad' : ' muted'}`, T.memory(n, this.memory)), el('span', 'ry-spacer'), progs, text] : []),
     );
+    const shelf = p.head && this.shelfOpen ? [this.shelf.root] : [];
+    if (shelf.length) this.shelf.render();
     if (this.textMode && p.head) {
-      this.progBox.replaceChildren(tabs, this.textBox, this.textErr);
+      this.progBox.replaceChildren(tabs, ...shelf, this.textBox, this.textErr);
       return;
     }
     this.listing(p);
+    this.left(p, this.now);
     this.editor(p);
     this.palette(p);
-    this.progBox.replaceChildren(tabs, this.listingBox, ...this.spotLine(p), this.editorBox, this.paletteBox);
+    this.progBox.replaceChildren(tabs, ...shelf, this.listingBox, ...this.spotLine(p), this.editorBox, this.paletteBox);
   }
   /** In orbit, under the Land line: day or night where it would land, when it lands; or that it can't land there. */
   private spotLine(p: PanelModel): HTMLElement[] {
@@ -832,6 +865,7 @@ export class MarsPanel {
     drawListing(this.listingBox, p, {
       sel: this.sel,
       lit: m.lit,
+      countdown: true,
       // (the line after the last, to add to: not where the program is one Land, nor while it can't be changed)
       endRow: m.editable && !(m.landing && p.length),
       row: (row, i) => {
@@ -883,8 +917,9 @@ export class MarsPanel {
         const have = [...new Set(this.program.filter((p) => p.op === 'LABEL').map((p) => p.args[0]))];
         const opts = kind === 'label' && l.op !== 'LABEL' && have.length ? have : this.options(kind);
         if (!opts.includes(l.args[k])) opts.push(l.args[k]);
-        for (const o of opts) s.append(new Option(kind === 'label' ? `@${o}` : o, o));
+        for (const o of opts) s.append(kind === 'reg' ? regTip(new Option(o, o), o) : new Option(kind === 'label' ? `@${o}` : o, o));
         s.value = l.args[k];
+        if (kind === 'reg') regTip(s, s.value);
         s.onchange = () => {
           l.args[k] = s.value;
           this.edited();
@@ -961,6 +996,7 @@ export class MarsPanel {
   private edited(): void {
     this.saveDraft();
     this.render();
+    this.shelf.refresh();
   }
   private saveDraft(): void {
     this.written = true;
@@ -979,9 +1015,39 @@ export class MarsPanel {
     this.render();
     if (this.textMode) this.text.focus();
   }
+  /** The program to keep as a stored one, as text: null while it has errors or is empty. */
+  private keepText(): string | null {
+    if (!this.textMode) return this.program.length ? programText(this.program) : null;
+    const r = parse(this.text.value);
+    return r.error < 0 && r.program.length ? programText(r.program) : null;
+  }
+  /** A stored program in place of the one written: as text with its error shown, if the rover can't run it. */
+  private load(text: string): void {
+    const r = parse(text, this.kit);
+    if (r.error >= 0) {
+      this.textMode = true;
+      this.text.value = text;
+      showTextError(this.text, this.textErr, r);
+      this.written = true;
+      try {
+        localStorage.setItem(DRAFT_KEY, text);
+      } catch {
+        /* (kept as long as the page is) */
+      }
+      return this.render();
+    }
+    this.program = r.program as Line[];
+    this.sel = this.program.length - 1;
+    if (this.textMode) {
+      this.text.value = programText(this.program);
+      showTextError(this.text, this.textErr, r);
+    }
+    this.edited();
+  }
   private readText(done: boolean): void {
     const r = parse(this.text.value, this.kit);
     showTextError(this.text, this.textErr, r);
+    this.shelf.refresh();
     if (r.error >= 0) return;
     this.program = r.program as Line[];
     this.saveDraft();

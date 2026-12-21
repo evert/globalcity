@@ -15,11 +15,11 @@ export const ROVER_MEMORY = 10;
 export const MARS_GOAL_SCIENCE: Partial<Record<MarsGoalKind, number>> = { photo: 100_000, air: 100_000 };
 /** ...and what it holds once the city has solved each yard level (by level id; the levels open in this order). Dec 19,
  *  the user: "lets make instruction count fully dependent on the level. starting with 10 instructions". */
-export const MEMORY_BY_LEVEL: Readonly<Record<number, number>> = { 12: 12, 13: 14, 3: 16, 4: 20, 5: 24, 6: 28, 7: 32, 8: 38, 9: 42, 10: 46, 11: 50 };
+export const MEMORY_BY_LEVEL: Readonly<Record<number, number>> = { 12: 12, 13: 14, 3: 16, 4: 20, 5: 24, 6: 28, 14: 30, 7: 40, 8: 60, 9: 70, 10: 80, 11: 100 };
 /** The instructions the city's rover holds, from the yard levels it has solved. */
 export const roverMemory = (solved: Iterable<number>): number => Math.max(ROVER_MEMORY, ...[...solved].map((id) => MEMORY_BY_LEVEL[id] ?? 0));
-/** Its battery, full (register P). */
-export const ROVER_CAP = 300;
+/** Its battery, full (register P): 600 Wh since Dec 20 (the user: doubled from 300). */
+export const ROVER_CAP = 600;
 /** What its heaters take at night, an hour. */
 export const HEAT_PER_H = 10;
 /** The wear a bad failure does (a rock not looked for, sand, an empty battery at night); at ROVER_WORN it is lost. */
@@ -62,13 +62,14 @@ export const unlockedBy = (op: Op): number => LEVELS.find((l) => l.adds.includes
 export type RoverWhy = Why | 'stop' | 'steep' | 'lost';
 
 /** Something the rover did, as the Earth sees it: an instruction (only those that do something out there, and the
- *  last one of a run), or what happened to it ('LAND', 'UP' a program arrived, 'STOP' arrived, 'DONE' a run ended without an instruction (an End is the instruction), 'NIGHT' the battery
+ *  last one of a run), or what happened to it ('LAND', 'UP' a program arrived, 'STOP' arrived, 'DONE' a run ended without an instruction (an End is the instruction), 'CHARGE' too little
+ *  battery for its line: it waits there, charging, and goes on, 'NIGHT' the battery
  *  ran out in the dark, 'LOST'). With where it was after it, its battery, wear and registers. */
 export interface RoverLogEntry {
   /** when it happened on Mars (ms epoch); `seen` is the same (seen as it happens; kept for saves and pages) */
   at: number;
   seen: number;
-  op: Op | 'LAND' | 'UP' | 'STOP' | 'DONE' | 'NIGHT' | 'LOST' | 'PARK';
+  op: Op | 'LAND' | 'UP' | 'STOP' | 'DONE' | 'CHARGE' | 'NIGHT' | 'LOST' | 'PARK';
   /** the program's line (-1: none) */
   line: number;
   x: number;

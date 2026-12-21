@@ -74,7 +74,7 @@ to drill) is checked by whoever runs it, after each step.
 - `boot(start, regs, cap)` and `step(program, machine, ground)`: runs one instruction (labels and comments are skipped) and says
   what it did (`Event`: the line, the instruction, where from and to, the tile it read). Why a run stopped is an id
   (`end`, `power`, `edge`, `rock`, `sand`, `label`, `time`, `stack`, and the level's own), never a sentence: the words are copy.
-- **Costs** (`SPEC`): power for each instruction as in the prototype (FWD and BCK 5 (10 before Dec 19), turns 3, LOOK 2, the rest 1; the battery 300 Wh),
+- **Costs** (`SPEC`): power for each instruction as in the prototype (FWD and BCK 5 (10 before Dec 19), turns 3, LOOK 2, the rest 1; the battery 600 Wh since Dec 20, 300 before),
   DRL 15, and how long it takes on Mars (FWD 1.2 s, a turn 0.2 s (100x faster from Dec 19; Mars ticks each second while a rover is busy), LOOK 10 s, DRL 3 min, WAIT 10 min, the sums and jumps
   0.1 s, LABEL nothing). The yard goes by power alone.
 - **A battery** (`P`, chosen now so Mars can use the same machine). Every run starts with the battery full; an
@@ -179,6 +179,41 @@ lit, and their own row under a gap if they are not in the top 10. It is asked fo
 rank shows. In the overview each solved level has a chip with the mayor's best rank of its three scores. A click
 on it shows that leaderboard in place of the list, on the score of that rank. Levels not solved have none.
 
+### The sandbox and stored programs (Dec 20)
+
+The user: "i want to add a sandbox mode to the rover yard. Fixed larger size and the user can place rocks and mud.
+Users can store programs and give them names. Programs should be typical programming identifiers and not have spaces
+in case we want to do something more with these later". Then: "rover sandbox might be a full-screen experience".
+
+**The sandbox** (`shared/src/roversandbox.ts`, `client/src/roveryard.ts`): an entry after the levels in the yard's list,
+open to every city with a yard. It fills the window: the map as large as whole pixels allow, the program beside it
+(under it on a phone), the stored programs under the map. Escape or ← goes back to the list.
+
+- The map is 24 × 16, on a fixed piece of the yard's ground (the crop at 16, 12). "Mud" is the yard's sand. Ice under
+  it comes from a hash, the same under every map, so Drill and `D` work.
+- Tools: Rock, Sand, Erase, Rover; a click or a drag paints. Rover puts the start down; a click on it again turns it.
+  The map can't change while a program runs or is on its way; a change puts the rover back at its start.
+- The kit and memory are the city's Mars rover's (`roverKit`, `roverMemory`): a program that runs here fits on Mars.
+- The battery is `ROVER_CAP` (600 Wh), no sun: Wait does nothing. Send, Step, Stop and the speed are the levels'. No
+  goal, no score, no leaderboard.
+- One map a mayor, `PlayerRecord.roverSandbox`: `{ tiles, x, y, dir }`, the tiles a character each (`.` clear, `r`
+  rock, `s` sand). Sent to the server 1.5 s after the last change and on leaving (`{ t: 'roverSandbox', map }`, no
+  answer), checked in full (`sandboxMap`: every tile known, the rover on the map on clear ground); it comes back with
+  `roverYard` as `yard.sandbox`.
+
+**Stored programs** (`client/src/roverprograms.ts`): in the sandbox, in each level (Programs, by Text) and in the Mars
+rover's panel (Programs, on the ground). Save under a name (again with a name taken: Replace, a second click), Load,
+Rename, Delete (a second click). Loading one the kit there can't run shows it as text with its error.
+
+- `PlayerRecord.roverPrograms`: at most `MAX_PROGRAMS` (50), each `{ name, text, at }`. The text is kept as it reads
+  back (`programText`), at most `MAX_TEXT`; one that doesn't read (with any instruction) is refused.
+- A name is an identifier, `^[A-Za-z_][A-Za-z0-9_]{0,31}$` (`PROGRAM_NAME`), checked by the page and by the server.
+  Names are told apart case aside: saving `findIce` over `FindIce` replaces it.
+- `{ t: 'roverPrograms' }` asks for them; `roverProgramSave { name, program }`, `roverProgramRename { name, to }` and
+  `roverProgramDelete { name }` change them. Each is answered `{ t: 'roverPrograms', programs }` to every page of the
+  mayor, or a toast why not (`roverYard.programs.why`). A token bucket per socket for these and the sandbox map.
+- Both are the mayor's: kept through a fresh start, not handed to a monument.
+
 ### The building
 
 `roveryard`, 5x3, $25,000, one per city, no power needed. It can be built once the world has the Mars rovers research
@@ -201,9 +236,9 @@ that there is no such tool. In the toolbar's Education group, by the observatory
   tick.
 - The Research panel still names the Mars rover as what the research unlocks: the research's own name says as much, so
   it is no secret (missions.ts `techUnlocksFor`). The art (`art/prototype/mars/roveryard.py`): a field of red sand
-with a few rocks, a dune, a marked tile, a flag, cones at its corners and tracks, a small control shed with a dish in the
-oblique view, and the twin rover (the Mars rover's sprite, `art/prototype/mars/rover.py`: solar deck wings, six wheels, upright) on the field,
-driving a course (`client/src/yardrover.ts`) and stopping to drill on the marked tile and by the flag. No fence: it read as a footprint box.
+  with a few rocks, a dune, a marked tile, a flag, cones at its corners and tracks, a small control shed with a dish in the
+  oblique view, and the twin rover (the Mars rover's sprite, `art/prototype/mars/rover.py`: solar deck wings, six wheels, upright) on the field,
+  driving a course (`client/src/yardrover.ts`) and stopping to drill on the marked tile and by the flag. No fence: it read as a footprint box.
 
 Clicking the city's own yard with the query tool opens the **Rover Test Yard** panel (`client/src/roveryard.ts`), always
 on the **overview** of the levels (Dec 19): the two groups, a row a level with its number, name, state (solved with its
@@ -245,8 +280,9 @@ Each level solved keeps the time it was first solved (`YardBest.at`).
 
 The user hasn't answered the Phase 2 questions yet. It is built with these:
 
-- **Memory**: 10 instructions with no yard level solved, more with each (MEMORY_BY_LEVEL): 12, 14, 16, 20, 24, 28, 32,
-  38, 42, 46 and 50 after the last. Labels, Ends and comments are free. (Dec 19, the user: "lets make instruction count
+- **Memory**: 10 instructions with no yard level solved, more with each (MEMORY_BY_LEVEL): 12, 14, 16, 20, 24, 28, 30
+  (Heading), then 40, 60, 70, 80 and 100 after the last (Dec 20, the user: room for a go-to routine and a whole
+  survey; 32 to 50 before). Labels, Ends and comments are free; a listing has at most 200 lines with them (64 before). (Dec 19, the user: "lets make instruction count
   fully dependent on the level. starting with 10 instructions".)
 - **One rover a city** at a time: on its way, waiting in orbit, or on the ground. A lost one can be followed by another.
 - **No repair**. Worn out, a rover stops for good and its wreck stays on the map for everyone. Kept: the last 3 wrecks
@@ -256,6 +292,10 @@ The user hasn't answered the Phase 2 questions yet. It is built with these:
 - **Damage adds up** (wear, 0 to 100; at 100 the rover is lost): driving into a rock it didn't LOOK at first 30, into
   sand 20, the battery empty at night 25 (once a night). Safe stops cost nothing: a rock LOOK saw, a slope, the poles,
   out of power, the end of the program.
+- **Out of power, it goes on after a charge** (Dec 20, the user: "i feel this might be more fun"): too little battery
+  for its line, the rover waits on that line (logged `CHARGE`, the panel says Charging), charges in the sun and runs
+  it once it has enough. At night it can only wait, and an empty battery in the dark still costs 25 wear. The yard
+  stays strict: there, out of power ends the run.
 - **Time**: FWD and BCK 2 real minutes a tile; the other instructions as `SPEC`. Real time, not the server's mission pace.
 - **Light time, commands only** (Dec 18, the user: "i only want there to be a command delay, not a result-viewing
   delay"): Land, a program and Stop reach the rover `planetKm('mars', now) / c` later (4 to 24 minutes). What it does
@@ -313,15 +353,15 @@ rover; the city keeps when (`done`), for Phase 3 to hook in. Distances are tiles
 each a different way; except the base site none is in reach of 24 FWDs, and every one past a battery's worth (20 FWDs),
 so each takes a loop that waits for power.
 
-| Goal         | What                                                  | Where        | Reward (Phase 3, to confirm)      |
-| ------------ | ----------------------------------------------------- | ------------ | --------------------------------- |
-| Ice          | drill the shallowest tile of a marked 3x3 patch       | 25–30 tiles  | depot crews rebuild zones (built) |
-| Base site    | drill all 16 tiles of a marked 4x4 site, all clear    | the landing  | the Mars base site, claimed (built) |
-| Crater rim   | PIC on a marked rim tile, facing the crater's middle  | 20–90 tiles  | the repair depot (built)          |
-| Old riverbed | DRL on a marked tile where a dry channel ends         | 20–90 tiles  | the repair depot (built)          |
-| Heat shield  | PIC from a tile beside it, facing it                  | 40–80 tiles  | the repair depot (built)          |
-| Photo        | PIC on a marked tile, facing the marked hill          | 20–30 tiles  | a picture in the city (to decide) |
-| Air          | air samples from 3 places, each 15 tiles apart        | anywhere     | (to decide)                       |
+| Goal         | What                                                 | Where       | Reward (Phase 3, to confirm)        |
+| ------------ | ---------------------------------------------------- | ----------- | ----------------------------------- |
+| Ice          | drill the shallowest tile of a marked 3x3 patch      | 25–30 tiles | depot crews rebuild zones (built)   |
+| Base site    | drill all 16 tiles of a marked 4x4 site, all clear   | the landing | the Mars base site, claimed (built) |
+| Crater rim   | PIC on a marked rim tile, facing the crater's middle | 20–90 tiles | the repair depot (built)            |
+| Old riverbed | DRL on a marked tile where a dry channel ends        | 20–90 tiles | the repair depot (built)            |
+| Heat shield  | PIC from a tile beside it, facing it                 | 40–80 tiles | the repair depot (built)            |
+| Photo        | PIC on a marked tile, facing the marked hill         | 20–30 tiles | a picture in the city (to decide)   |
+| Air          | air samples from 3 places, each 15 tiles apart       | anywhere    | (to decide)                         |
 
 - **The base site is chosen at landing** (Dec 19, the user: "the base site should probably be in the plot that the user
   clicked on for landing because it's kind of like picking the first plot"): the 4x4 site is the clear 4x4 within reach
@@ -480,7 +520,6 @@ Built with these defaults, to confirm:
   aren't (they are home after a restart).
 - **Drawing**: zoomed in only (12 device px a tile or more), only those in view, one sprite a crew plus a few spark
   pixels while it works; nothing is made per frame. It redraws every frame only while a crew is driving in view.
-
 
 1. Should solving yard levels give science, as the prototype did (20,000 to 120,000 a level)? Left out for now.
 2. The yard's progress is the mayor's and survives a fresh start. Or should it go with the city, as the fire level does?

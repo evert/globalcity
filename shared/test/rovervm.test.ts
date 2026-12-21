@@ -47,6 +47,7 @@ export const GOOD: Record<number, string> = {
   4: 'WHILE a > 0; FWD; DEC a; END; DRL',
   5: '@A; SET b 0; WHILE b < a; FWD; INC b; END; DRL; JMP @A',
   6: '@A; LOOK; IF L ≠ 0; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A; END; FWD; JMP @A',
+  14: 'WHILE H ≠ 2; RGT; END; @A; FWD; JMP @A',
   7: 'WHILE X < a; FWD; END; WHILE X > a; BCK; END; LFT; WHILE Y > b; FWD; END; WHILE Y < b; BCK; END',
   8: 'SET c a; ADD c 3; FWD; @A; DRL; WHILE X < c; FWD; DRL; END; RGT; FWD; LFT; WHILE X > a; BCK; END; JMP @A',
   9: 'FWD; DRL; SET b D; SET c X; WHILE X < 9; FWD; DRL; IF D < b; SET b D; SET c X; END; END; WHILE X > c; BCK; END',
@@ -368,7 +369,8 @@ describe('calls and comments', () => {
     expect(long.length).toBe(MAX_NOTE);
     expect(parse('# a\u0007b\u202ec\r').program[0].args[0]).toBe('a b c');
     // (the longest listing, deep in blocks and full of long comments, reads back as it is written)
-    const deep = [...Array(21).fill('WHILE -9999 ≠ -9999'), ...Array(22).fill(`# ${'x'.repeat(MAX_NOTE)}`), ...Array(21).fill('END')];
+    const half = (MAX_LINES - 2) / 3;
+    const deep = [...Array(half).fill('WHILE -9999 ≠ -9999'), ...Array(MAX_LINES - 2 * half).fill(`# ${'x'.repeat(MAX_NOTE)}`), ...Array(half).fill('END')];
     const full = parse(deep.join('\n'));
     expect([full.error, full.program.length]).toEqual([-1, MAX_LINES]);
     expect(parse(programText(full.program)).program).toEqual(full.program);
@@ -422,6 +424,25 @@ describe('calls and comments', () => {
     expect(parse('IF a!=-3\nFWD\nEND').program[0]).toEqual({ op: 'IF', args: ['a', '≠', '-3'] });
     expect(parse('@A; JMPIF X>a @A').program[1]).toEqual({ op: 'JMPIF', args: ['X', '>', 'a', 'A'] });
     expect(parse('IF b=c\nEND').error).toBe(-1);
+  });
+
+  it('reads the way it faces from H, kept up to date as it turns', () => {
+    const clear: Ground = { at: () => AHEAD.clear, ice: () => 100, sun: () => 0 };
+    const { program } = parse('WHILE H != 2; RGT; END; a = H');
+    const m = boot({ x: 0, y: 0, dir: 0 }, {}, 1000);
+    expect(m.regs.H).toBe(0);
+    while (step(program, m, clear));
+    expect(m.pose.dir).toBe(2);
+    expect(m.regs.a).toBe(2);
+    expect(kitOf(7).regs.has('H')).toBe(true);
+  });
+
+  it('writes the battery as 🔋, and reads it back', () => {
+    const { program } = parse('WHILE P<7; WAIT; END; a = 🔋');
+    expect(program[0].args).toEqual(['P', '<', '7']);
+    const text = programText(program);
+    expect(text).toBe('WHILE 🔋 < 7\n  WAIT\nEND\na = 🔋');
+    expect(parse(text).program).toEqual(program);
   });
 
   it('says why a line does not read, and what about', () => {
@@ -557,7 +578,7 @@ describe('rover test yard', () => {
     expect(better(b, { pass: [true], size: 7, cycles: 50, power: 200 }, 'y', 2000)).toEqual({ size: 7, cycles: 40, power: 200, program: 'y', at: 1000 });
     expect(better({ size: 9, cycles: 40, power: 300, program: 'x' }, { pass: [true], size: 9, cycles: 9, power: 9 }, 'y', 2000).at).toBeUndefined();
     expect(topLevel(undefined)).toBe(0);
-    expect(topLevel({ 12: b, 13: b, 10: b })).toBe(10);
+    expect(topLevel({ 12: b, 13: b, 10: b })).toBe(11);
     expect(topLevel({ 12: b })).toBe(1);
   });
 
@@ -565,9 +586,11 @@ describe('rover test yard', () => {
     const kit = firmware([12, 13, 6]);
     expect([...kit.ops].sort()).toEqual(['DRL', 'FWD', 'IF', 'LFT', 'LOOK', 'PIC', 'RGT']);
     expect([...kit.regs].sort()).toEqual(['L']);
-    expect(readable(7)).toEqual(['a', 'b', 'c', 'X', 'Y', 'L']);
+    // (H comes with Heading, just before Coordinates)
+    expect(readable(14)).toEqual(['a', 'b', 'c', 'H', 'L']);
+    expect(readable(7)).toEqual(['a', 'b', 'c', 'X', 'Y', 'H', 'L']);
     // (reading D comes with Shallow ice)
-    expect(readable(9)).toEqual(['a', 'b', 'c', 'X', 'Y', 'L', 'D']);
+    expect(readable(9)).toEqual(['a', 'b', 'c', 'X', 'Y', 'H', 'L', 'D']);
     expect(firmware(LEVELS.map((l) => l.id)).ops.size).toBe(17);
   });
 
@@ -599,9 +622,23 @@ describe('rover test yard', () => {
     const has = (id: number): boolean => Object.hasOwn(old, id);
     expect(LEVELS.filter((l) => levelOpen(l.id, has)).map((l) => l.n)).toEqual([1]);
     expect(checkSolution(1, 'FWD', has)).toBeNull();
-    // (with level 3 kept from before, it's still solved, and 4 opens; 2 is still to do)
+    // (with level 3 kept from before, it's still solved, and 4 opens; 2 is still to do, open as one it's past)
     const later = (id: number): boolean => has(id) || id === 3;
-    expect(LEVELS.filter((l) => levelOpen(l.id, later)).map((l) => l.n)).toEqual([1, 4]);
+    expect(LEVELS.filter((l) => levelOpen(l.id, later)).map((l) => l.n)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('puts Heading in before Coordinates without locking what was solved after it (Dec 20)', () => {
+    const before = [12, 13, 3, 4, 5, 6, 7, 8, 9];
+    const has = (id: number): boolean => before.includes(id);
+    const open = LEVELS.filter((l) => levelOpen(l.id, has)).map((l) => l.id);
+    // (every level solved before is still open, Heading is open to play, and the next unsolved one too)
+    expect(open).toEqual([12, 13, 3, 4, 5, 6, 14, 7, 8, 9, 10]);
+    expect(levelById(14)!.n).toBe(levelById(7)!.n - 1);
+    // (a solve kept is still a solve: its scores replayed against the same tests)
+    expect(checkSolution(7, GOOD[7], has)).not.toBeNull();
+    // (H only from Heading)
+    expect(roverKit(before).regs.has('H')).toBe(false);
+    expect(roverKit([...before, 14]).regs.has('H')).toBe(true);
   });
 
   it('numbers the levels in order, and never reuses an id', () => {
