@@ -14,6 +14,7 @@ import {
   LANDER_SCRAP,
   MACHINES_MAX,
   MARS_BASE,
+  PLANS_MAX,
   ROVER_LANDING_MS,
   applyBuildRules,
   clearFootprint,
@@ -234,7 +235,9 @@ describe('the Mars base', () => {
     const base = w.r.base as unknown as { rules: BuildOpts; builder(b: Rec): BuildPlayer };
     expect(applyBuildRules(w.world, base.builder(b), crateKind('solar'), mid.x + 1, y, base.rules).ok).toBe(true);
     place(w, 'a', robot.id, mid.x, y, 1);
-    expect(w.r.base.uplink(a, robot.id, 'GRAB\nCABLE\nDROP\nBCK\nCABLE', t)).toBeNull();
+    // (a blueprint of it a row south of the crate: set down facing it from the west)
+    expect(w.r.base.build(a, 'moon_solar', mid.x + 2, y + 2, t).ok).toBe(true);
+    expect(w.r.base.uplink(a, robot.id, 'GRAB\nCABLE\nRGT\nFWD\nLFT\nDROP\nCABLE', t)).toBeNull();
     expect(w.r.base.machine(a, robot.id, t)!.ops).toContain('GRAB');
     const arrives = t + lightMs(t);
     w.r.tick(arrives - 1);
@@ -243,7 +246,8 @@ describe('the Mars base', () => {
     w.r.tick(t);
     expect(kinds(w, (k) => !!crateOfKind(k))).toHaveLength(0);
     expect(robot.carry).toBeUndefined();
-    expect(kinds(w, (k) => moduleOfKind(k) === 'solar')).toHaveLength(1);
+    expect(kinds(w, (k) => moduleOfKind(k) === 'solar').map((q) => [q.x, q.y])).toEqual([[mid.x + 1, y + 1]]);
+    expect(w.r.base.mine(a, t)!.plans).toBeUndefined();
     expect(b.stock.solar ?? 0).toBe(0);
     expect(b.stock.cable).toBe(3);
     expect(w.r.base.machine(a, robot.id, t)!.log.map((e) => e.op)).toEqual(expect.arrayContaining(['UP', 'GRAB', 'CABLE', 'DROP']));
@@ -379,6 +383,127 @@ describe('the Mars base', () => {
   });
 });
 
+describe('blueprints', () => {
+  /** a base with a robot and `manifest`'s crates, its plot clear; a crate of `mod` moved to (x, y) */
+  function blueprintBase(manifest: Record<string, number>) {
+    const w = setup();
+    const a = mayor('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    inOrbit(w, a, 'f1', { robot: 1, ...manifest }, t);
+    clearPlot(w, 'a');
+    const plot = plotOf(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f1', plot.x + 50, plot.y + 50, t);
+    const b = rec(w, 'a');
+    const robot = b.machines.find((m) => m.kind === 'robot')!;
+    const base = w.r.base as unknown as { rules: BuildOpts; builder(b: Rec): BuildPlayer };
+    const crateAt = (mod: ModuleId, x: number, y: number): void => {
+      const c = kinds(w, (k) => crateOfKind(k) === mod)[0];
+      clearFootprint(w.world, { cx: c.x + 1, cy: c.y + 1, w: 1, h: 1 }, () => 0);
+      expect(applyBuildRules(w.world, base.builder(b), crateKind(mod), x, y, base.rules).ok).toBe(true);
+    };
+    /** robot runs `text` from (x, y) facing dir: the time after */
+    const run = (text: string, x: number, y: number, dir: Dir, at: number): number => {
+      place(w, 'a', robot.id, x, y, dir);
+      expect(w.r.base.uplink(a, robot.id, text, at)).toBeNull();
+      at += lightMs(at) + 30 * MIN;
+      w.r.tick(at);
+      return at;
+    };
+    const last = (at: number) => w.r.base.machine(a, robot.id, at)!.last!;
+    return { w, a, t, plot, b, robot, crateAt, run, last };
+  }
+  /** the click that places module mod's footprint with its top-left on (x, y) */
+  const click = (mod: ModuleId, x: number, y: number) => {
+    const d = defOf(mod, MARS_BASE);
+    return d.w === 1 && d.h === 1 ? { x, y } : { x: x + 1, y: y + 1 };
+  };
+  const plan = (w: W, a: PlayerRecord, mod: ModuleId, x: number, y: number, t: number) => {
+    const c = click(mod, x, y);
+    return w.r.base.build(a, toolOf(mod), c.x, c.y, t);
+  };
+
+  it('are placed only for crates on the ground, one each, where a module could go; Pick up takes one away', () => {
+    const { w, a, t, plot, b } = blueprintBase({ solar: 2 });
+    const x = plot.x + 10,
+      y = plot.y + 10;
+    // (no crate of it: no)
+    expect(plan(w, a, 'battery', x, y, t).ok).toBe(false);
+    expect(plan(w, a, 'solar', x, y, t).ok).toBe(true);
+    // (on another blueprint: no)
+    expect(plan(w, a, 'solar', x + 1, y + 1, t).ok).toBe(false);
+    expect(plan(w, a, 'solar', x + 2, y, t).ok).toBe(true);
+    // (two crates, two blueprints)
+    expect(plan(w, a, 'solar', x + 4, y, t).ok).toBe(false);
+    // (off the plot, on a module: no)
+    expect(plan(w, a, 'solar', plot.x + CHUNK - 1, y, t).ok).toBe(false);
+    expect(w.r.base.mine(a, t)!.plans).toHaveLength(2);
+    expect(w.r.base.build(a, 'bulldozer', x + 3, y + 1, t).ok).toBe(true);
+    expect(w.r.base.mine(a, t)!.plans).toEqual([{ id: 'solar', x, y }]);
+    // (a crate gone, used or scrapped: a blueprint it backed goes too)
+    expect(plan(w, a, 'solar', x + 2, y, t).ok).toBe(true);
+    b.stock.solar = 1;
+    w.r.tick(t + 1000);
+    expect(w.r.base.mine(a, t)!.plans).toEqual([{ id: 'solar', x, y }]);
+    // (at most PLANS_MAX)
+    b.stock.solar = PLANS_MAX + 5;
+    for (let i = 1; i < PLANS_MAX; i++) expect(plan(w, a, 'solar', plot.x + 2 + (i % 20) * 2, plot.y + 20 + Math.floor(i / 20) * 2, t).ok).toBe(true);
+    expect(plan(w, a, 'solar', plot.x + 2, plot.y + 40, t)).toMatchObject({ ok: false, msg: copy.marsBase.cant.plans(PLANS_MAX) });
+  });
+
+  it('are seen only by their own mayor, and kept across a restart', () => {
+    const { w, a, t, plot } = blueprintBase({ solar: 1 });
+    expect(plan(w, a, 'solar', plot.x + 10, plot.y + 10, t).ok).toBe(true);
+    expect(w.r.base.mine(a, t)!.plans).toHaveLength(1);
+    expect(JSON.stringify(w.r.base.infos())).not.toContain('plans');
+    expect(w.r.base.mine(mayor('b'), t)).toBeNull();
+    w.r.flush();
+    const w2 = setup(w.file, w.world);
+    expect(w2.r.base.mine(a, t)!.plans).toEqual([{ id: 'solar', x: plot.x + 10, y: plot.y + 10 }]);
+  });
+
+  it('a robot builds one facing any of its tiles; with no blueprint ahead the crate is set down, packed', () => {
+    const o = blueprintBase({ solar: 1 });
+    const { w, a, plot, b, robot, crateAt, run, last } = o;
+    let t = o.t;
+    const x = plot.x + 10,
+      y = plot.y + 10;
+    crateAt('solar', x, y);
+    // (no blueprint: picked up, set down again a tile on, still a crate in the cargo)
+    t = run('GRAB\nRGT\nDROP', x - 1, y, 1, t);
+    expect(robot.carry).toBeUndefined();
+    expect(kinds(w, (k) => crateOfKind(k) === 'solar').map((q) => [q.x, q.y])).toEqual([[x - 1, y + 1]]);
+    expect(b.stock.solar).toBe(1);
+    // (a blueprint south-east: facing its north-east tile from the north)
+    expect(plan(w, a, 'solar', x + 3, y + 4, t).ok).toBe(true);
+    t = run('GRAB\nFWD\nFWD\nFWD\nFWD\nFWD\nFWD\nRGT\nFWD\nFWD\nDROP', x - 2, y + 1, 1, t);
+    expect(last(t).why).toBe('end');
+    expect(robot.carry).toBeUndefined();
+    expect(kinds(w, (k) => moduleOfKind(k) === 'solar').map((q) => [q.x, q.y])).toEqual([[x + 3, y + 4]]);
+    expect(w.r.base.mine(a, t)!.plans).toBeUndefined();
+    expect(b.stock.solar ?? 0).toBe(0);
+  });
+
+  it('a robot stops safely holding the wrong crate, or standing on the blueprint', () => {
+    const o = blueprintBase({ solar: 1, tank: 1 });
+    const { w, a, plot, robot, crateAt, run, last } = o;
+    let t = o.t;
+    const x = plot.x + 10,
+      y = plot.y + 10;
+    crateAt('solar', x, y);
+    expect(plan(w, a, 'tank', x + 2, y, t).ok).toBe(true);
+    expect(plan(w, a, 'solar', x + 2, y + 3, t).ok).toBe(true);
+    // (a solar array facing the tank's blueprint)
+    t = run('GRAB\nFWD\nFWD\nDROP', x - 1, y, 1, t);
+    expect(last(t)).toMatchObject({ op: 'DROP', why: 'wrong' });
+    expect(robot.carry).toBe('solar');
+    // (on the solar array's blueprint, facing another of its tiles)
+    t = run('DROP', x + 2, y + 3, 1, t);
+    expect(last(t)).toMatchObject({ op: 'DROP', why: 'blocked' });
+    expect(robot.carry).toBe('solar');
+    expect(w.r.base.mine(a, t)!.plans).toHaveLength(2);
+  });
+});
+
 describe('the crew', () => {
   /** a powered base with a pad and a habitat, its tanks holding fuel for `fuel` crew (the second lander on the pad) */
   function crewBase(fuel: number) {
@@ -434,10 +559,15 @@ describe('the crew', () => {
     expect((b.machines.find((m) => m.id === robot.id) as unknown as { uplink: { arrives: number } }).uplink.arrives).toBe(down);
   });
 
-  it('builds by click with crew there only, using up a crate', () => {
+  it('builds by click with crew there only, using up a crate (before: a blueprint)', () => {
     const { w, a, t, plot } = crewBase(4);
-    // (the solar array that came is a crate still)
-    expect(w.r.base.build(a, 'moon_solar', plot.x + 31, plot.y + 31, t)).toMatchObject({ ok: false, msg: copy.marsBase.cant.noCrew });
+    // (the solar array that came is a crate still: before crew, a click places a blueprint of it, Pick up takes it away)
+    expect(w.r.base.build(a, 'moon_solar', plot.x + 31, plot.y + 31, t).ok).toBe(true);
+    expect(w.r.base.mine(a, t)!.plans).toEqual([{ id: 'solar', x: plot.x + 30, y: plot.y + 30 }]);
+    expect(w.r.base.build(a, 'bulldozer', plot.x + 30, plot.y + 30, t).ok).toBe(true);
+    expect(w.r.base.mine(a, t)!.plans).toBeUndefined();
+    expect(kinds(w, (k) => moduleOfKind(k) === 'solar')).toHaveLength(8);
+    expect(w.r.base.build(a, 'wire', plot.x + 31, plot.y + 31, t)).toMatchObject({ ok: false, msg: copy.marsBase.cant.noCrew });
     const down = crewDown(w, a, 4, t);
     expect(kinds(w, (k) => crateOfKind(k) === 'solar')).toHaveLength(1);
     expect(w.r.base.build(a, 'moon_solar', plot.x + 31, plot.y + 31, down).ok).toBe(true);

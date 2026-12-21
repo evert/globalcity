@@ -1,8 +1,9 @@
 // The cities' Mars bases on Mars' map, besides what stands in its tiles (their modules, crates, power lines and bare
 // landers are the world's custom buildings and wires, drawn as the Moon's: renderer.ts, Mars' own art by custom.ts
 // MARS_ART): the landers parked on the landing pads (cargo and crew), those coming down over their spot (Land on its
-// way: its dashes), the robots (marsmap.ts), my own ghosts (where my robot would set down what it holds, where my lander
-// is to land), the bases' plots. The Rover Test Yard's modules are drawn here too, in the same pixel style.
+// way: its dashes), the robots (marsmap.ts), my own ghosts (my blueprints, lit while a robot of mine holding a crate
+// for one faces it; where my lander is to land), the bases' plots. The Rover Test Yard's modules and blueprints are
+// drawn here too, in the same pixel style.
 import {
   CARGO_LANDING_MS,
   DX,
@@ -12,7 +13,6 @@ import {
   MARS_LANDER_KIND,
   MARS_W,
   defOf,
-  dropRect,
   plotOf,
   type Dir,
   type MarsBaseInfo,
@@ -148,24 +148,62 @@ export const crateImage = (): HTMLCanvasElement => own().crate;
 /** A tile's x as close to the view as the map's wrap allows. */
 const near = (x: number, v: RoverView): number => x + Math.round((v.x0 + v.x1) / 2 / MARS_W - x / MARS_W) * MARS_W;
 const inView = (x: number, y: number, w: number, h: number, v: RoverView): boolean => x + w > v.x0 - 1 && x < v.x1 + 1 && y + h > v.y0 - 3 && y < v.y1 + 1;
-/** An image over tiles (x, y) w x h, its art 16 px a tile (taller ones reach up past the tile row). */
-function put(g: CanvasRenderingContext2D, v: RoverView, im: CanvasImageSource, x: number, y: number, w: number, h: number, alpha = 1): void {
-  const iw = (im as { width: number }).width,
-    ih = (im as { height: number }).height;
-  const s = v.tile / 16;
-  const left = Math.round(v.dx(x)),
-    bottom = Math.round(v.dy(y + h));
-  if (alpha < 1) g.globalAlpha = alpha;
-  g.drawImage(im, left, bottom - Math.round(ih * s), Math.round(iw * s), Math.round(ih * s));
-  if (alpha < 1) g.globalAlpha = 1;
-  void w;
+/** What of my own base is drawn besides: where my lander picked is to land. */
+export interface BaseGhosts {
+  land: { x: number; y: number } | null;
+}
+/** A blueprint of mine to draw: its module, as the sprite `image`, its footprint's top-left; lit while a robot of mine
+ *  holding a crate of it faces it. */
+export interface PlanGhost {
+  id: ModuleId;
+  image: string;
+  x: number;
+  y: number;
+  lit: boolean;
 }
 
-/** What of my own base is drawn besides: where my robot picked would set down what it holds (its ghost, as the sprite
- *  `image`), and where my lander picked is to land. */
-export interface BaseGhosts {
-  drop: { kind: ModuleId; image: string; x: number; y: number; dir: Dir } | null;
-  land: { x: number; y: number } | null;
+/** The blueprint colour: a pale blue line. */
+const PLAN = '#a8d0ff';
+/** A blueprint on the footprint from device px (x0, y0), w x h, `s` device px an art px: the module's sprite (`im`,
+ *  standing on the footprint's bottom edge), faint; a dashed line round it. Lit (a robot faces it holding a crate for
+ *  it): the sprite plainer, the line solid white. The Mars map's and the Rover Test Yard's. */
+export function drawPlan(
+  g: CanvasRenderingContext2D,
+  im: CanvasImageSource | null,
+  x0: number,
+  y0: number,
+  w: number,
+  h: number,
+  s: number,
+  lit: boolean,
+): void {
+  if (im) {
+    const iw = (im as { width: number }).width,
+      ih = (im as { height: number }).height;
+    g.globalAlpha = lit ? 0.75 : 0.35;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(im, x0, y0 + h - Math.round(ih * s), Math.round(iw * s), Math.round(ih * s));
+    g.globalAlpha = 1;
+  }
+  const t = Math.max(1, Math.round(s)),
+    d = 2 * t;
+  for (const [c, o] of [
+    [SHADOW, t],
+    [lit ? WHITE : PLAN, 0],
+  ] as const) {
+    g.fillStyle = c;
+    const run = (x: number, y: number, len: number, across: boolean): void => {
+      for (let k = 0; k < len; k += lit ? len : 2 * d) {
+        const n = Math.min(lit ? len : d, len - k);
+        if (across) g.fillRect(x + k + o, y + o, n, t);
+        else g.fillRect(x + o, y + k + o, t, n);
+      }
+    };
+    run(x0, y0, w, true);
+    run(x0, y0 + h - t, w, true);
+    run(x0, y0, h, false);
+    run(x0 + w - t, y0, h, false);
+  }
 }
 
 /** The landers in view: parked on the bases' pads, and coming down. Returns ms till one coming down needs drawing again
@@ -179,6 +217,7 @@ export function drawMarsBases(
   img: Img,
   ghosts: BaseGhosts | null,
   mineId: string | undefined,
+  plans: readonly PlanGhost[] = [],
 ): number {
   let next = Infinity;
   const u = v.tile / 16;
@@ -214,15 +253,14 @@ export function drawMarsBases(
     list.sort((a, q) => a.y - q.y);
     for (const d of list) d.f();
   }
-  // my own: the module my robot would set down, where my lander is to land
-  if (close && ghosts?.drop) {
-    const d = ghosts.drop,
-      def = defOf(d.kind, MARS_BASE);
-    const r = dropRect(d.x, d.y, d.dir, def.w, def.h);
-    const im = img(d.image);
-    const x = near(r.x, v);
-    if (im) put(g, v, im, x, r.y, r.w, r.h, 0.45);
-    corners(g, v, x, r.y, r.w, r.h, u);
+  // my own: my blueprints (their sprites only close up), where my lander is to land
+  for (const q of plans) {
+    const d = defOf(q.id, MARS_BASE),
+      x = near(q.x, v);
+    if (!inView(x, q.y, d.w, d.h, v)) continue;
+    const x0 = Math.round(v.dx(x)),
+      y0 = Math.round(v.dy(q.y));
+    drawPlan(g, close ? img(q.image) : null, x0, y0, Math.round(v.dx(x + d.w)) - x0, Math.round(v.dy(q.y + d.h)) - y0, Math.max(u, 0.5), q.lit);
   }
   if (ghosts?.land) {
     const l = ghosts.land;

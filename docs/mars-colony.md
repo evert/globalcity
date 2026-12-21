@@ -76,16 +76,23 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
    (none free: refused, as on the Moon).
 4. Touchdown: machines roll off; modules stay packed as crates round the lander (the base's cargo); cable and
    supplies go to the stock and stores. The first touchdown opens SMASH and FILL, and the parked survey rover joins.
-5. The panel's chips pick which machine to program. Robots GRAB a crate and DROP it as a module by the same rules as a
-   click (with a ghost of where it goes), GRAB a module back into a crate, lay CABLE, and GRAB an empty cargo lander:
-   scrapped into a storage tank crate, freeing its pad (the Moon's scrap). Machines charge on or next to a live grid.
+5. Before crew, the Moon's toolbar places **blueprints** (Dec 21): pick a module with a crate on the plot, click a spot
+   (the click's rules; machines may stand there). Each crate backs one blueprint (a crate used or scrapped takes its
+   blueprint with it); Pick up takes one away; at most 24 a base; only their own mayor sees them. The panel's chips
+   pick which machine to program. A robot carrying a crate that DROPs facing any tile of a blueprint for it builds the
+   module there (its footprint clear, the robot not on it), using the blueprint up; the blueprint lights up while a
+   robot faces it holding its crate. DROP with no blueprint ahead sets the crate down, packed, on the tile ahead; facing
+   a blueprint for another module it stops. Robots GRAB a module back into a crate, lay CABLE, and GRAB an empty cargo
+   lander: scrapped into a storage tank crate, freeing its pad (the Moon's scrap). Machines charge on or next to a live
+   grid.
 6. With no crew the base runs on (no standby): solar arrays and batteries power their grids, the ice mine digs water,
    the fuel plant makes methane and oxygen into the storage tanks (each set to hold water, oxygen or methane in its
    module panel). The Moon's base panel, module panels and HUD show it all.
 7. The crew rocket unlocks once the tanks hold everyone's fuel home (on Mars, on the way, aboard) and a powered
    habitat has room. The mayor picks 1 to 4 seats, launches, and lands it on a pad the same way. The crew bring 30
    days of supplies.
-8. With crew on Mars: no light delay, and the Moon's toolbar: modules from the cargo set up by click, Pick up, power
+8. With crew on Mars: no light delay, and the Moon's toolbar: modules from the cargo set up by click (on a blueprint of
+   it just there: used up), Pick up, power
    lines, Scrap and Fly home in the module panel. Down to 3 days of any supply, a lander of up to 4 flies home on the
    tanks' fuel, and the next when it is so again; out of a supply with no way home, stranded 48 hours as on the Moon.
 

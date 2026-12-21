@@ -11,7 +11,8 @@ import type { Kit, Op } from './rovervm.ts';
 import { MARS_W, marsPlotKey, offMap, wrapX } from './marsground.ts';
 import { CHUNK } from './constants.ts';
 import { roverKit } from './marsrover.ts';
-import type { Manifest, MachineKind, MoonBaseInfo, MyMoonBase } from './lunar.ts';
+import { defOf, type Manifest, type MachineKind, type ModuleId, type MoonBaseInfo, type MyMoonBase } from './lunar.ts';
+import { MARS_BASE } from './baseworld.ts';
 
 export type { MachineKind };
 
@@ -28,6 +29,33 @@ export const CLEARED_MAX = 600;
 export const CLEARED_ALL_MAX = 6_000;
 /** Lost machines kept where they stopped. */
 export const BASE_WRECKS_MAX = 8;
+/** Blueprints a base may have waiting to be built. */
+export const PLANS_MAX = 24;
+
+// --- blueprints (Dec 21, the user: "the user places a shadow building and then use the robot to complete the task") ---
+
+/** A blueprint: a module the mayor has placed as a ghost on the plot, at any time, for a robot to build. A robot
+ *  carrying a crate of it that sets it down (DROP) facing any of its tiles builds it there, and the blueprint is used
+ *  up. Machines drive over it; nothing else may stand on it. */
+export interface MarsPlan {
+  id: ModuleId;
+  /** its footprint's top-left tile */
+  x: number;
+  y: number;
+}
+/** A blueprint's footprint. */
+export function planRect(p: MarsPlan): { x: number; y: number; w: number; h: number } {
+  const d = defOf(p.id, MARS_BASE);
+  return { x: p.x, y: p.y, w: d.w, h: d.h };
+}
+/** The blueprint over tile (x, y), if any (the map wraps east-west). */
+export function planAt<P extends MarsPlan>(plans: readonly P[] | undefined, x: number, y: number): P | undefined {
+  const tx = wrapX(x);
+  return plans?.find((p) => {
+    const r = planRect(p);
+    return y >= r.y && y < r.y + r.h && wrapX(tx - r.x) < r.w;
+  });
+}
 
 export interface SiteBox {
   x: number;
@@ -124,6 +152,8 @@ export interface MyMarsBase extends Omit<MyMoonBase, keyof MarsBaseInfo>, MarsBa
   crewComing: number;
   /** a command's way there now (ms): the light time, none while crew are there */
   delay: number;
+  /** its blueprints, waiting to be built (its own mayor's only: no one else sees them) */
+  plans?: MarsPlan[];
 }
 /** A machine in my base's list: what to pick it by. */
 export interface MachineSummary {

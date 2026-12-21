@@ -32,6 +32,8 @@ export const marsBase = {
     room: (n: number) => `Room for ${n}`,
     // building by click: only with crew there
     noCrew: 'No crew on Mars',
+    // blueprints: at most this many waiting
+    plans: (max: number) => `At most ${max} blueprints`,
     // the base site can't be moved once a base is on it
     baseThere: 'Your base is there',
   },

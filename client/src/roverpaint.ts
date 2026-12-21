@@ -5,8 +5,8 @@
 import { versioned } from './assets.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
 import { CROP } from './rovercrop.ts';
-import type { Dir, Level, YardRun, YardTest } from '@globalcity/shared';
-import { crateImage, yardModImage } from './marsbaseart.ts';
+import { DX, DY, planBuilt, yardPlanAt, type Dir, type Level, type YardRun, type YardTest } from '@globalcity/shared';
+import { crateImage, drawPlan, yardModImage } from './marsbaseart.ts';
 export const CELL = 16;
 /** the margin for the numbers: left, top */
 export const ML = 9,
@@ -417,11 +417,21 @@ export class Painter {
     for (const i of m.cleared) if (!t.rocks.has(i)) this.filled(g, i % t.w, Math.floor(i / t.w));
     for (const i of t.rocks) if (!m.cleared.has(i)) this.rock(g, i % t.w, Math.floor(i / t.w), i);
     for (const i of m.cables) this.cable(g, i % t.w, Math.floor(i / t.w), m);
+    // (blueprints not yet built: lit while the robot faces one holding a crate for it)
+    const ax = Math.floor((a.x - ML) / CELL) + DX[a.dir],
+      ay = Math.floor((a.y - MT) / CELL) + DY[a.dir];
+    const facing = m.carry ? yardPlanAt(t, m, ax, ay) : null;
+    for (const p of t.plans ?? []) {
+      if (planBuilt(m, p)) continue;
+      const lit = p === facing && m.carry![0] === p.w && m.carry![1] === p.h;
+      drawPlan(g, yardModImage(p.w, p.h), ML + p.x * CELL, MT + p.y * CELL, p.w * CELL, p.h * CELL, 1, lit);
+    }
     for (const p of m.placed) {
       const im = yardModImage(p.w, p.h);
       if (im) g.drawImage(im, ML + p.x * CELL, MT + (p.y + p.h) * CELL - (im as HTMLCanvasElement).height);
     }
     for (const [i] of t.crates ?? []) if (!m.taken.has(i)) g.drawImage(crateImage(), ML + (i % t.w) * CELL, MT + Math.floor(i / t.w) * CELL);
+    for (const [i] of m.dropped) g.drawImage(crateImage(), ML + (i % t.w) * CELL, MT + Math.floor(i / t.w) * CELL);
     for (const [i, ice] of m.drilled) this.hole(g, i % t.w, Math.floor(i / t.w), ice);
     if (t.flag >= 0) this.flag(g, t.flag % t.w, Math.floor(t.flag / t.w), now);
     if (t.target >= 0) this.target(g, t.target % t.w, Math.floor(t.target / t.w));

@@ -45,8 +45,6 @@ import {
   type AirSample,
   type SurveyReport,
   unlockedBy,
-  isModuleId,
-  moduleKind,
 } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import { goToWorld } from './address.ts';
@@ -57,7 +55,6 @@ import { linkView, panelModel, shownNext, shownRover, type Link, type PanelModel
 import { baseBlock, machineChips } from './marsbasepanel.ts';
 import type { BaseGhosts } from './marsbaseart.ts';
 import { cargoLabel, fmtDuration } from './moonui.ts';
-import { artOf } from './custom.ts';
 import type { Renderer } from './renderer.ts';
 import { insertLine, nudged, removeLine } from './roveredit.ts';
 import { drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
@@ -464,16 +461,10 @@ export class MarsPanel {
     if (isOpen) this.render();
     else this.stopTimer();
   }
-  /** What of my base the map shows besides: where my robot picked sets down what it holds, where my lander lands. */
+  /** What of my base the map shows besides: where my lander lands (my blueprints: the renderer's, marsPlans). */
   private ghosts(): BaseGhosts | null {
-    const mm = this.subject ? this.mine : null,
-      carry = mm?.machine?.carry;
-    const drop =
-      carry && isModuleId(carry) && mm?.last && !mm.running
-        ? { kind: carry, image: artOf(moduleKind(carry), 'mars'), x: mm.last.x, y: mm.last.y, dir: mm.last.dir }
-        : null;
     const land = this.cargoPick ? this.cargoSpot : null;
-    return drop || land ? { drop, land } : null;
+    return land ? { land } : null;
   }
   /** The base's part of the panel: the machines to pick, then (the survey rover picked) what the base holds. */
   private baseParts(now: number): HTMLElement[] {

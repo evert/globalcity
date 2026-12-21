@@ -1,6 +1,6 @@
 // Game-level actions shared by the UI and the input handler.
 import type { ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode, TankHolds, SandboxMap } from '@globalcity/shared';
-import { AHEAD, CHUNK, CHUNKS_X, CHUNKS_Y, clamp, groundAt, inWorld } from '@globalcity/shared';
+import { AHEAD, CHUNK, CHUNKS_X, CHUNKS_Y, clamp, groundAt, inWorld, planAt } from '@globalcity/shared';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
@@ -19,7 +19,8 @@ export class Actions {
     const rules = (): void => {
       const mars = state.here.world === 'mars';
       this.predictor.moonBase = state.here.world === 'moon' || mars;
-      this.predictor.blocked = mars ? (x, y) => groundAt(renderer.marsHeights, x, y) !== AHEAD.clear : undefined;
+      // (my blueprints too: nothing else goes on them)
+      this.predictor.blocked = mars ? (x, y) => groundAt(renderer.marsHeights, x, y) !== AHEAD.clear || !!planAt(state.myBase?.plans, x, y) : undefined;
     };
     rules();
     state.on('world', rules);
@@ -51,6 +52,9 @@ export class Actions {
     const seq = this.predictor.next();
     const extra = { ...(opts.fill ? { fill: true } : {}), ...(opts.variant !== undefined ? { variant: opts.variant } : {}) };
     if (!this.net.send({ t: 'build', tool, x, y, seq, ...extra })) return false;
+    // (on Mars before crew a click places a blueprint, and Pick up on one takes it away: nothing to show ahead)
+    const base = this.state.here.world === 'mars' ? this.state.myBase : null;
+    if (base && (!base.crew || (tool === 'bulldozer' && planAt(base.plans, x, y)))) return true;
     this.predictor.predict(seq, tool, x, y, opts);
     return true;
   }

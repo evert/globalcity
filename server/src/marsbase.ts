@@ -34,6 +34,8 @@ import {
   MARS_BASE,
   MARS_CREW_LANDER_KIND,
   MINE,
+  PLANS_MAX,
+  TOOLS,
   ROBOT_CAP,
   ROVER_CAP,
   ROVER_WORN,
@@ -49,7 +51,7 @@ import {
   copy,
   crateKind,
   crateOfKind,
-  dropRect,
+  footprintOrigin,
   fromSite,
   groundAt,
   halt,
@@ -68,6 +70,8 @@ import {
   offMap,
   onPad,
   parse,
+  planAt,
+  planRect,
   plotOf,
   programText,
   roverMemory,
@@ -82,6 +86,7 @@ import {
   tileKey,
   wrapX,
   type BuildOpts,
+  type BuildResult,
   type BuildWorld,
   type Dir,
   type Ground,
@@ -91,6 +96,7 @@ import {
   type MachineSummary,
   type Manifest,
   type MarsBaseInfo,
+  type MarsPlan,
   type MarsRoverInfo,
   type MarsWreck,
   type ModuleId,
@@ -191,6 +197,8 @@ interface MarsRec extends CoreRec {
   trip: number;
   /** it could first take a crew: its city has the Mars base milestone (marsmilestone.ts), told once */
   ready?: true;
+  /** its blueprints (Dec 21): modules placed as ghosts by its mayor, for its robots to build (at most PLANS_MAX) */
+  plans?: MarsPlan[];
 }
 interface SaveFile {
   v: 2;
@@ -311,7 +319,7 @@ export class MarsBases extends BaseCore<MarsRec> {
   protected readonly name = 'Mars';
   protected readonly page = '/?world=mars';
   protected override readonly rules: BuildOpts = { moonBase: true, blocked: (x: number, y: number) => this.blockedAt(x, y) };
-  /** (a power line goes under a machine: the one laying it stands there) */
+  /** (a power line goes under a machine: the one laying it stands there; a blueprint too: machines drive over it) */
   private readonly cableRules: BuildOpts = { moonBase: true, blocked: (x: number, y: number) => this.blockedAt(x, y, false) };
   /** Its rockets on their way or in orbit, as the engine counts landers on their way. */
   protected out(b: MarsRec): OutLander[] {
@@ -394,12 +402,18 @@ export class MarsBases extends BaseCore<MarsRec> {
       })
       .sort((p, q) => Math.hypot(p.x - mx, p.y - my) - Math.hypot(q.x - mx, q.y - my));
   }
-  /** Ground nothing can go on: rock or sand no one has cleared, the map's edge, or (`machines`) a machine there. */
+  /** Ground nothing can go on: rock or sand no one has cleared, the map's edge, a blueprint (but the one being built),
+   *  or (`machines`) a machine there. */
   private blockedAt(x: number, y: number, machines = true): boolean {
     if (offMap(y)) return true;
     const h = this.heights;
     if (h && groundAt(h, x, y) !== AHEAD.clear) return true;
+    for (const b of this.bases.values()) if (b.plans?.length && planAt(b.plans, x, y)) return true;
     return machines && this.machineAt(x, y);
+  }
+  /** Ground a machine can't stand on: rock or sand no one has cleared, the map's edge, a machine there. */
+  private groundBlocked(x: number, y: number): boolean {
+    return offMap(y) || (!!this.heights && groundAt(this.heights, x, y) !== AHEAD.clear) || this.machineAt(x, y);
   }
   /** A machine of any base (or a wreck) on (x, y), but `not`. */
   private machineAt(x: number, y: number, not?: string): boolean {
@@ -632,11 +646,97 @@ export class MarsBases extends BaseCore<MarsRec> {
     return b.crew > 0 ? 0 : lightMs(now);
   }
 
-  /** p's crew build by click (the Moon's toolbar: basecore.ts build): only with crew there. */
-  override build(p: PlayerRecord, tool: ToolId, x: number, y: number, now = this.now()) {
+  /** p clicks with the Moon's toolbar (basecore.ts build). Before crew, a module's tool places a blueprint (Dec 21);
+   *  with crew there, they build from the crates landed, as on the Moon (on a blueprint of it just there: used up).
+   *  Pick up takes a blueprint away, any time; else (with crew) what stands there. */
+  override build(p: PlayerRecord, tool: ToolId, x: number, y: number, now = this.now()): BuildResult {
     const b = this.baseOf(p.id);
-    if (b && b.crew <= 0) return { ok: false as const, msg: copy.marsBase.cant.noCrew, kind: 'info' as const };
-    return super.build(p, tool, x, y, now);
+    if (!b) return super.build(p, tool, x, y, now);
+    const k = tool === 'bulldozer' && Number.isInteger(x) && Number.isInteger(y) ? planAt(b.plans, x, y) : undefined;
+    if (k) return this.unplan(b, k);
+    const mod = moduleOfKind(TOOLS[tool]?.custom ?? '');
+    if (b.crew > 0) {
+      const o = mod && TOOLS[tool] ? footprintOrigin(TOOLS[tool], x, y) : null;
+      const on = o ? b.plans?.find((q) => q.id === mod && q.x === wrapX(o.x0) && q.y === o.y0) : undefined;
+      const r = on ? this.onPlan(b, on, () => super.build(p, tool, x, y, now)) : super.build(p, tool, x, y, now);
+      if (r.ok) this.prunePlans(b);
+      return r;
+    }
+    if (!mod || mod === 'lander' || mod === 'canister') return { ok: false, msg: copy.marsBase.cant.noCrew, kind: 'info' };
+    return this.plan(b, mod, tool, x, y);
+  }
+
+  // ---- blueprints ----
+
+  /** A blueprint of module `mod` (its tool `tool`) clicked at (x, y): where the module could go by the rules of a click
+   *  (on the plot, on clear ground, nothing standing there; a machine may), on no other blueprint. */
+  private plan(b: MarsRec, mod: ModuleId, tool: ToolId, x: number, y: number): BuildResult {
+    const w = this.surface?.world;
+    if (!w || !TOOLS[tool]) return { ok: false, msg: this.says.noBase, kind: 'info' };
+    const plans = b.plans ?? [];
+    if (plans.length >= PLANS_MAX) return { ok: false, msg: copy.marsBase.cant.plans(PLANS_MAX), kind: 'info' };
+    // (each crate of it on the plot, or in a robot's arm, backs one blueprint: Dec 21, the user)
+    if (plans.filter((q) => q.id === mod).length >= this.cratesOf(b, mod))
+      return { ok: false, msg: copy.moonEvents.moonBases.noAtBase(this.def(mod).name.toLowerCase()), kind: 'info' };
+    if (this.def(mod).unique && (this.placed(b).some((q) => q.id === mod) || plans.some((q) => q.id === mod)))
+      return { ok: false, msg: copy.moonEvents.moonBases.baseOnlyGetsOne(this.def(mod).name.toLowerCase()), kind: 'info' };
+    const dry: BuildWorld = {
+      W: w.W,
+      H: w.H,
+      get: (tx, ty) => w.get(tx, ty),
+      set: () => {},
+      frozen: (tx, ty) => w.frozen(tx, ty),
+      buildings: { at: (tx, ty) => w.buildings.at(tx, ty), add: () => {}, remove: () => {} },
+    };
+    const r = applyBuildRules(dry, this.builder(b), tool, x, y, this.cableRules);
+    if (!r.ok) return r;
+    const o = footprintOrigin(TOOLS[tool], x, y);
+    b.plans = [...plans, { id: mod, x: wrapX(o.x0), y: o.y0 }];
+    this.planned(b);
+    return { ok: true, cost: 0 };
+  }
+  /** The crates of module `mod` the base has: packed on its plot, or in its robots' arms. */
+  private cratesOf(b: MarsRec, mod: ModuleId): number {
+    return (b.stock[mod] ?? 0) + b.machines.filter((r) => !r.lost && r.carry === mod).length;
+  }
+  /** Blueprints with no crate left to back them (used, scrapped): the latest go. */
+  private prunePlans(b: MarsRec): void {
+    if (!b.plans?.length) return;
+    const left = new Map<ModuleId, number>();
+    const keep = b.plans.filter((q) => {
+      const n = left.get(q.id) ?? this.cratesOf(b, q.id);
+      left.set(q.id, n - 1);
+      return n > 0;
+    });
+    if (keep.length === b.plans.length) return;
+    if (keep.length) b.plans = keep;
+    else delete b.plans;
+    this.planned(b);
+  }
+  /** Blueprint k taken away. */
+  private unplan(b: MarsRec, k: MarsPlan): BuildResult {
+    b.plans = (b.plans ?? []).filter((q) => q !== k);
+    if (!b.plans.length) delete b.plans;
+    this.planned(b);
+    return { ok: true, cost: 0 };
+  }
+  /** b's blueprints changed: saved, everyone's map, its owner's panel. */
+  private planned(b: MarsRec): void {
+    this.save();
+    if (b.ownerId) this.marsHooks.mine(b.ownerId);
+    this.marsHooks.bases();
+  }
+  /** Blueprint k built by `f` (out of the way while it is): used up if it was, kept if not. */
+  private onPlan(b: MarsRec, k: MarsPlan, f: () => BuildResult): BuildResult {
+    const was = b.plans ?? [];
+    b.plans = was.filter((q) => q !== k);
+    const r = f();
+    if (!r.ok) b.plans = was;
+    else {
+      if (!b.plans.length) delete b.plans;
+      this.planned(b);
+    }
+    return r;
   }
   /** p sends a lander of crew home (up to four, as the tanks' fuel goes). Why not, or null. */
   marsSendHome(p: PlayerRecord, now = this.now()): string | null {
@@ -713,6 +813,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       this.live(b, now);
       this.evac(b, now);
       this.checkMilestone(b, now);
+      this.prunePlans(b);
       if (b.lifeAt !== was) this.dirty = true;
       // (crews home on Earth)
       while (b.home.length && b.home[0].at <= now) {
@@ -857,7 +958,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       for (let y = at.y - r; y < at.y + at.h + r; y++)
         for (let x = at.x - r; x < at.x + at.w + r; x++) {
           const ring = Math.max(at.x - x, x - (at.x + at.w - 1), at.y - y, y - (at.y + at.h - 1));
-          if (ring !== r || this.blockedAt(x, y) || w?.buildings.at(wrapX(x), y) || out.some((q) => q.x === x && q.y === y)) continue;
+          if (ring !== r || this.groundBlocked(x, y) || w?.buildings.at(wrapX(x), y) || out.some((q) => q.x === x && q.y === y)) continue;
           const dir = (y < at.y ? 0 : x >= at.x + at.w ? 1 : y >= at.y + at.h ? 2 : 3) as Dir;
           out.push({ x: wrapX(x), y, dir, d: r });
         }
@@ -1016,13 +1117,23 @@ export class MarsBases extends BaseCore<MarsRec> {
       return this.acted(b);
     }
     if (op === 'DROP') {
-      if (!r.carry) return 'empty';
-      const d = this.def(r.carry);
-      const rect = dropRect(x, y, dir, d.w, d.h);
-      for (let j = 0; j < rect.h; j++) for (let i = 0; i < rect.w; i++) if (!inBase(b.site, rect.x + i, rect.y + j)) return 'far';
-      const c = clickFor(d.w, d.h, wrapX(rect.x), rect.y);
-      const done = this.setUp(b, null, r.carry, this.toolOf(r.carry), c.x, c.y, t);
-      if (!done.ok) return 'blocked';
+      // (facing a blueprint: the module built on it, if it is what the arm holds, and the blueprint used up (Dec 21);
+      // else the crate set down on the tile ahead, still packed)
+      const held = r.carry;
+      if (!held) return 'empty';
+      if (offMap(ay)) return 'blocked';
+      const k = planAt(b.plans, ax, ay);
+      if (k) {
+        if (k.id !== held) return 'wrong';
+        const d = planRect(k);
+        const c = clickFor(d.w, d.h, d.x, d.y);
+        if (!this.onPlan(b, k, () => this.setUp(b, null, held, this.toolOf(held), c.x, c.y, t)).ok) return 'blocked';
+        delete r.carry;
+        return this.acted(b);
+      }
+      if (!inBase(b.site, ax, ay)) return 'far';
+      if (!applyBuildRules(w!, this.builder(b), crateKind(held) as ToolId, ax, ay, this.rules).ok) return 'blocked';
+      b.stock = addManifest(b.stock, { [held]: 1 });
       delete r.carry;
       return this.acted(b);
     }
@@ -1230,6 +1341,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       machines: b.machines.map((r) => this.summary(r)),
       home: b.home.map((h) => ({ ...h })),
       crewComing: this.crewOf(b).coming,
+      ...(b.plans?.length ? { plans: b.plans.map((q) => ({ ...q })) } : {}),
       delay: this.delay(b, now),
     };
   }

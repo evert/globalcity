@@ -62,6 +62,7 @@ import {
 } from '@globalcity/shared';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
 import { BURST_MS, dropId, groundLegAt, MODULES, fireStationRange, onPad, type FlightInfo } from '@globalcity/shared';
+import { DX, DY, MARS_BASE, moduleKind, planAt } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
@@ -113,7 +114,7 @@ import { CleanerLayer, ShelterLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
-import { ROBOT_IMAGE, drawMarsBases, drawMarsPlots, type BaseGhosts } from './marsbaseart.ts';
+import { ROBOT_IMAGE, drawMarsBases, drawMarsPlots, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { CREW_IMAGE, CREW_MIN_TILE, CrewLayer, drawParked } from './crews.ts';
 import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
@@ -2886,6 +2887,7 @@ export class Renderer extends Emitter<RendererEvents> {
       (n) => this.customs.ready(n),
       this.marsGhosts,
       this.state.me?.id,
+      this.marsPlans(),
     );
     if (ms <= 0) this.invalidate();
     else if (ms < Infinity && this.animated && !this.marsBaseTimer)
@@ -2893,6 +2895,23 @@ export class Renderer extends Emitter<RendererEvents> {
         this.marsBaseTimer = null;
         this.invalidate();
       }, ms);
+  }
+  /** My blueprints on Mars (only mine: no one else sees them), each lit while a robot of mine holding a crate for it
+   *  faces it. */
+  private marsPlans(): PlanGhost[] {
+    const plans = this.state.myBase?.plans;
+    if (!plans?.length) return [];
+    const me = this.state.me?.id;
+    const ahead = this.state.marsRovers.flatMap((r) =>
+      r.ownerId === me && r.kind === 'robot' && r.carry ? [{ id: r.carry, x: r.x + DX[r.dir], y: r.y + DY[r.dir] }] : [],
+    );
+    return plans.map((q) => ({
+      id: q.id,
+      image: artOf(MARS_BASE.kinds[q.id] ?? moduleKind(q.id), 'mars'),
+      x: q.x,
+      y: q.y,
+      lit: ahead.some((a) => a.id === q.id && planAt([q], a.x, a.y)),
+    }));
   }
   /** the server's clock offset the Mars map's rovers go by (drawMarsRovers), and when it was last eased */
   private marsOffset = 0;

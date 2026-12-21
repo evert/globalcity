@@ -57,6 +57,7 @@ const { AppState } = await import('../src/state.ts');
 const { TileMap } = await import('../src/map.ts');
 const { handleServerMsg } = await import('../src/dispatch.ts');
 const { addressOf, hashFor, readHash } = await import('../src/address.ts');
+const { WorldView } = await import('../src/worldview.ts');
 
 const SIZE: Record<WorldId, { w: number; h: number }> = {
   earth: { w: 16384, h: 8192 },
@@ -232,6 +233,13 @@ describe('the world on the screen', () => {
     expect(state.here.presence).toEqual([]);
     expect([state.me?.name, state.cityName, state.stats?.funds, state.cityPlots]).toEqual(['Ada', 'Homeport', 5, 1]);
     expect(state.here.myCentroid()).toEqual({ cx: 60.5, cy: 30.5 });
+  });
+
+  it('my Mars base’s plot is mine to build on there, though it is no claim', () => {
+    const game = { me: { id: 'me' } as never, myBase: { cx: 20, cy: 31 } };
+    const mars = new WorldView('mars', game);
+    expect([mars.canBuildOn(20, 31), mars.canBuildOn(21, 31), new WorldView('moon', game).canBuildOn(20, 31)]).toEqual([true, false, false]);
+    expect(mars.myChunks()).toEqual([]);
   });
 
   it('the same world again (a connection back) keeps its map up', () => {

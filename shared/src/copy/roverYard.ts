@@ -61,8 +61,8 @@ export const roverYard = {
     // the base levels (a robot's arm, and the clean-up): only for mayors in the game
     setDown: {
       name: 'Set down',
-      goal: 'Set the crate down on the marked tiles.',
-      tip: 'Pick up takes the crate ahead. Set down puts it ahead: the tile ahead is its corner, the rest away from the robot and to its right.',
+      goal: 'Build the solar array on its blueprint.',
+      tip: 'Pick up takes the crate ahead. Set down builds it on the blueprint ahead.',
     },
     layCable: {
       name: 'Cable',
@@ -165,6 +165,8 @@ export const roverYard = {
     full: 'Already holding something',
     empty: 'Holding nothing',
     blocked: 'No room there',
+    // set down facing a blueprint for another module
+    wrong: 'Not for this blueprint',
     noCable: 'No cable left',
     laid: 'Cable already there',
     noRock: 'No rock ahead',

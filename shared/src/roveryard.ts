@@ -12,7 +12,6 @@ import {
   MINE,
   SENSORS,
   boot,
-  dropRect,
   halt,
   parse,
   programText,
@@ -53,11 +52,20 @@ export interface YardTest {
   sun: number;
   /** the base levels': packed modules to pick up (tile: its footprint, w x h), and the cable on the drum (tiles) */
   crates?: Map<number, [number, number]>;
+  /** the base levels': blueprints, modules to build (a crate of the same footprint set down facing any of its tiles) */
+  plans?: YardRect[];
   cable?: number;
 }
+/** A footprint on a test's map. */
+export interface YardRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 /** the flag; every marked tile drilled; every marked tile drilled, then ending on the one with the shallowest ice; a
- *  photo from a marked tile, facing the target; none (the sandbox: roversandbox.ts); the base levels': a module set
- *  down over every marked tile, cable on every marked tile, every marked tile cleared */
+ *  photo from a marked tile, facing the target; none (the sandbox: roversandbox.ts); the base levels': every
+ *  blueprint built, cable on every marked tile, every marked tile cleared */
 export type Goal = 'flag' | 'drill' | 'shallow' | 'photo' | 'free' | 'build' | 'cable' | 'clear';
 export interface Level {
   /** what its solves are kept by (never reused) */
@@ -276,14 +284,9 @@ function levels(): Level[] {
   add('setDown', 21, { goal: 'build', adds: ['GRAB', 'DROP'], max: 0, power: 300, x0: 4, y0: 8, base: true }, 1, (_k, _r, cap) => {
     const t = blank(9, 5, { x: 1, y: 1, dir: E }, 21, cap);
     t.crates = new Map([[tileAt(t, 2, 1), [2, 2]]]);
-    // (the crate taken up, then set down on the 2x2 two rows south of where it lay: turn, drive, turn back)
-    for (const [x, y] of [
-      [5, 3],
-      [6, 3],
-      [5, 4],
-      [6, 4],
-    ])
-      t.marks.push(tileAt(t, x, y));
+    // (the crate taken up, then set down facing the blueprint, a solar array two rows south of where it lay; Dec 21, the
+    // user: the marks are a blueprint, built from any side)
+    t.plans = [{ x: 5, y: 3, w: 2, h: 2 }];
     for (const [x, y] of [
       [8, 0],
       [0, 4],
@@ -374,7 +377,7 @@ export const levelOpen = (id: number, solved: (id: number) => boolean): boolean 
 export function yardGround(t: YardTest, r?: YardRun): Ground {
   const inside = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < t.w && y < t.h;
   const natural = (i: number): Ahead => (t.rocks.has(i) || i === t.target ? AHEAD.rock : t.sand.has(i) ? AHEAD.sand : AHEAD.clear);
-  const crate = (i: number): boolean => !!t.crates?.has(i) && !r?.taken.has(i);
+  const crate = (i: number): boolean => (!!t.crates?.has(i) && !r?.taken.has(i)) || !!r?.dropped.has(i);
   const placedAt = (x: number, y: number): number => r?.placed.findIndex((p) => x >= p.x && y >= p.y && x < p.x + p.w && y < p.y + p.h) ?? -1;
   const at = (x: number, y: number): Ahead => {
     if (!inside(x, y)) return AHEAD.edge;
@@ -396,8 +399,10 @@ export function yardGround(t: YardTest, r?: YardRun): Ground {
             if (op === 'GRAB') {
               if (r.carry) return 'full';
               if (ahead >= 0 && crate(ahead)) {
-                r.taken.add(ahead);
-                r.carry = t.crates!.get(ahead)!;
+                const set = r.dropped.get(ahead);
+                if (set) r.dropped.delete(ahead);
+                else r.taken.add(ahead);
+                r.carry = set ?? t.crates!.get(ahead)!;
                 return null;
               }
               const k = placedAt(ax, ay);
@@ -408,14 +413,22 @@ export function yardGround(t: YardTest, r?: YardRun): Ground {
             }
             if (op === 'DROP') {
               if (!r.carry) return 'empty';
-              const d = dropRect(x, y, dir, r.carry[0], r.carry[1]);
-              for (let j = 0; j < d.h; j++)
-                for (let i = 0; i < d.w; i++) {
-                  const tx = d.x + i,
-                    ty = d.y + j;
-                  if (at(tx, ty) === AHEAD.rock || at(tx, ty) === AHEAD.edge || r.cables.has(tileAt(t, tx, ty)) || (tx === x && ty === y)) return 'blocked';
-                }
-              r.placed.push(d);
+              // (facing a blueprint: its module built on it, if it is what the arm holds; else the crate set down ahead)
+              const d = yardPlanAt(t, r, ax, ay);
+              if (d) {
+                if (d.w !== r.carry[0] || d.h !== r.carry[1]) return 'wrong';
+                for (let j = 0; j < d.h; j++)
+                  for (let i = 0; i < d.w; i++) {
+                    const tx = d.x + i,
+                      ty = d.y + j;
+                    if (at(tx, ty) !== AHEAD.clear || r.cables.has(tileAt(t, tx, ty)) || (tx === x && ty === y)) return 'blocked';
+                  }
+                r.placed.push({ ...d });
+                r.carry = null;
+                return null;
+              }
+              if (ahead < 0 || at(ax, ay) !== AHEAD.clear || r.cables.has(ahead)) return 'blocked';
+              r.dropped.set(ahead, r.carry);
               r.carry = null;
               return null;
             }
@@ -446,11 +459,12 @@ export interface YardRun {
   drilled: Map<number, number>;
   /** each move: from tile, to tile */
   tracks: [number, number][];
-  /** the base levels': what the arm holds (its footprint), the crates taken up, the modules set down, the cable laid
-   *  and the tiles cleared */
+  /** the base levels': what the arm holds (its footprint), the crates taken up, the crates set down (tile: footprint),
+   *  the modules built, the cable laid and the tiles cleared */
   carry: [number, number] | null;
   taken: Set<number>;
-  placed: { x: number; y: number; w: number; h: number }[];
+  dropped: Map<number, [number, number]>;
+  placed: YardRect[];
   cables: Set<number>;
   cleared: Set<number>;
 }
@@ -460,6 +474,7 @@ export const startRun = (t: YardTest): YardRun => ({
   tracks: [],
   carry: null,
   taken: new Set(),
+  dropped: new Map(),
   placed: [],
   cables: new Set(),
   cleared: new Set(),
@@ -502,12 +517,17 @@ export function yardStep(l: Level, t: YardTest, p: Program, r: YardRun, g: Groun
   if (ev.op === 'PIC' && l.goal === 'photo' && !m.end && t.marks.includes(here) && m.pose.dir === facingOf(t, here, t.target)) m.end = 'pass';
   if (!m.end && l.goal === 'flag' && here === t.flag) m.end = 'pass';
   if (!m.end && l.goal === 'drill' && allDrilled(t, r)) m.end = 'pass';
-  if (!m.end && l.goal === 'build' && ev.op === 'DROP' && t.marks.every((i) => r.placed.some((q) => under(q, i % t.w, Math.floor(i / t.w))))) m.end = 'pass';
+  if (!m.end && l.goal === 'build' && ev.op === 'DROP' && (t.plans ?? []).every((q) => planBuilt(r, q))) m.end = 'pass';
   if (!m.end && l.goal === 'cable' && ev.op === 'CABLE' && t.marks.every((i) => r.cables.has(i))) m.end = 'pass';
   if (!m.end && l.goal === 'clear' && (ev.op === 'SMASH' || ev.op === 'FILL') && t.marks.every((i) => r.cleared.has(i))) m.end = 'pass';
   return ev;
 }
-const under = (q: { x: number; y: number; w: number; h: number }, x: number, y: number): boolean => x >= q.x && y >= q.y && x < q.x + q.w && y < q.y + q.h;
+const under = (q: YardRect, x: number, y: number): boolean => x >= q.x && y >= q.y && x < q.x + q.w && y < q.y + q.h;
+/** Is blueprint q built? */
+export const planBuilt = (r: YardRun, q: YardRect): boolean => r.placed.some((p) => p.x === q.x && p.y === q.y && p.w === q.w && p.h === q.h);
+/** The blueprint not yet built over tile (x, y) of a test, or null. */
+export const yardPlanAt = (t: YardTest, r: YardRun, x: number, y: number): YardRect | null =>
+  (t.plans ?? []).find((q) => under(q, x, y) && !planBuilt(r, q)) ?? null;
 /** Runs a test to its end. */
 export function runTest(l: Level, t: YardTest, p: Program): YardRun {
   const r = startRun(t),

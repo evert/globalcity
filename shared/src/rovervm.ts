@@ -638,14 +638,3 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
   ev.to = { ...m.pose };
   return ev;
 }
-
-/** The footprint a machine facing `dir` at (x, y) sets a w x h module on (DROP): the tile ahead its corner nearest the
- *  machine, the rest away from it and to its right. */
-export function dropRect(x: number, y: number, dir: Dir, w: number, h: number): { x: number; y: number; w: number; h: number } {
-  const ax = x + DX[dir],
-    ay = y + DY[dir];
-  if (dir === 0) return { x: ax, y: ay - h + 1, w, h };
-  if (dir === 1) return { x: ax, y: ay, w, h };
-  if (dir === 2) return { x: ax - w + 1, y: ay, w, h };
-  return { x: ax - w + 1, y: ay - h + 1, w, h };
-}

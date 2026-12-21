@@ -37,7 +37,9 @@ import {
   BASE_LEVELS,
   readable,
   runTest,
+  tileAt,
   topLevel,
+  type YardTest,
 } from '../src/roveryard.ts';
 import { ROVER_BASE, roverKit, unlockedBy } from '../src/marsrover.ts';
 import { machineKit } from '../src/marsbase.ts';
@@ -57,7 +59,8 @@ export const GOOD: Record<number, string> = {
   11:
     'ADD a X; ADD b Y; WHILE X < a; LOOK; IF L ≠ 0; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; END; ' + 'IF L = 0; FWD; END; END; RGT; WHILE Y < b; FWD; END; DRL',
   // the base levels
-  21: 'GRAB; RGT; FWD; FWD; LFT; FWD; FWD; FWD; DROP',
+  // (B1: the user's, Dec 21: set down facing the blueprint's top-left from the north)
+  21: 'GRAB; FWD; FWD; FWD; FWD; RGT; FWD; DROP',
   22: '@A; FWD; CABLE; JMP @A',
   23: '@A; LOOK; IF L = 1; SMASH; END; IF L = 2; FILL; END; FWD; JMP @A',
 };
@@ -98,6 +101,8 @@ const BAD: Record<number, string[]> = {
     'FWD; DRL; WHILE X < 9; FWD; DRL; END; WHILE X > 2; BCK; END',
     `${GOOD[9]}; FWD`,
   ],
+  // set down short of the blueprint (a crate on the ground); never picks it up
+  21: ['GRAB; FWD; FWD; DROP', 'GRAB; FWD; FWD; FWD; FWD; RGT; DROP'],
   11: [
     // never looks
     'ADD a X; ADD b Y; WHILE X < a; FWD; END; RGT; WHILE Y < b; FWD; END; DRL',
@@ -516,6 +521,39 @@ describe('rover test yard', () => {
         expect(passes, `level ${id}: ${text}`).toBe(false);
       }
     }
+  });
+
+  it('builds a blueprint from any side facing any of its tiles; elsewhere sets the crate down, packed (B1)', () => {
+    const l = levelById(21)!,
+      t = l.tests[0];
+    const run = (text: string) => runTest(l, t, parse(text, kitOf(21)).program);
+    // (from the west, the north and the east, facing different tiles of it)
+    for (const text of [
+      'GRAB; RGT; FWD; FWD; LFT; FWD; FWD; FWD; DROP',
+      'GRAB; FWD; FWD; FWD; FWD; FWD; RGT; FWD; DROP',
+      'GRAB; FWD; FWD; FWD; FWD; FWD; FWD; RGT; FWD; FWD; FWD; RGT; DROP',
+      'GRAB; RGT; FWD; FWD; FWD; LFT; FWD; FWD; FWD; DROP',
+    ]) {
+      const r = run(text);
+      expect(r.m.end, text).toBe('pass');
+      expect(r.placed, text).toEqual([t.plans![0]]);
+    }
+    // (set down short of it: a crate on the tile ahead, picked up again)
+    const short = run('GRAB; FWD; FWD; DROP');
+    expect(short.m.end).toBe('fail');
+    expect([...short.dropped.keys()]).toEqual([tileAt(t, 4, 1)]);
+    expect(short.placed).toEqual([]);
+    const again = run('GRAB; FWD; FWD; DROP; GRAB; RGT; FWD; FWD; LFT; FWD; DROP');
+    expect(again.m.end).toBe('pass');
+    expect(again.dropped.size).toBe(0);
+    // (standing on the blueprint, facing another of its tiles: no room)
+    const on = run('GRAB; RGT; FWD; FWD; LFT; FWD; FWD; FWD; FWD; DROP');
+    expect(on.m.why).toBe('blocked');
+    // (a crate of another footprint: not for this blueprint, a safe stop)
+    const other: YardTest = { ...t, crates: new Map([[tileAt(t, 2, 1), [3, 2]]]) };
+    const wrong = runTest(l, other, parse(GOOD[21], kitOf(21)).program);
+    expect([wrong.m.end, wrong.m.why]).toEqual(['fail', 'wrong']);
+    expect(wrong.carry).toEqual([3, 2]);
   });
 
   it('has tests that differ within a level', () => {

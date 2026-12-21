@@ -2386,9 +2386,20 @@ export class MoonToolbar {
   landed(): boolean {
     return (this.state.baseHere?.cx ?? null) !== null;
   }
-  /** The tools show: on my base, and on Mars only with its crew there to build. */
+  /** The tools show on my base (on Mars before crew: blueprints, Dec 21). */
   private shown(): boolean {
-    return this.landed() && (this.state.here.world !== 'mars' || (this.state.baseHere?.crew ?? 0) > 0);
+    return this.landed();
+  }
+  /** On Mars before crew: a module's tool places blueprints, one for each crate of it (on the ground or in a robot's
+   *  arm) not yet backing one; Pick up takes a blueprint away. Null: building as on the Moon. */
+  private blueprints(): Map<ModuleId, number> | null {
+    const b = this.state.here.world === 'mars' ? this.state.myBase : null;
+    if (!b || b.crew > 0) return null;
+    const left = new Map<ModuleId, number>();
+    for (const [k, n] of Object.entries(b.stock)) if (isModuleId(k) && n) left.set(k, n);
+    for (const m of b.machines) if (!m.lost && m.carry && isModuleId(m.carry)) left.set(m.carry, (left.get(m.carry) ?? 0) + 1);
+    for (const q of b.plans ?? []) left.set(q.id, (left.get(q.id) ?? 0) - 1);
+    return left;
   }
 
   refresh(): void {
@@ -2402,17 +2413,21 @@ export class MoonToolbar {
     const b = this.state.baseHere;
     if (!b) return;
     // the last of a module placed: back to looking (its tool would only show where it can't go)
+    const plans = this.blueprints();
+    const have = (mod: ModuleId): number => (plans ? Math.max(0, plans.get(mod) ?? 0) : (b.stock[mod] ?? 0));
     const sel = moduleOfKind(TOOLS[this.state.tool]?.custom ?? '');
-    if ((sel && !(b.stock[sel] ?? 0)) || (this.state.tool === 'wire' && !(b.stock.cable ?? 0))) {
+    if ((sel && !have(sel)) || (this.state.tool === 'wire' && (plans || !(b.stock.cable ?? 0)))) {
       this.state.setTool('query'); // (refreshes again)
       return;
     }
     const world = this.state.here.world === 'mars' ? MARS_BASE : null;
     for (const [id, btn] of this.buttons) {
       btn.classList.toggle('selected', this.state.tool === id);
+      if (id === 'bulldozer') btn.querySelector('.cost')!.textContent = plans ? '' : copy.moonPanel.moonToolbar.returnsCargo;
       const mod = moduleOfKind(TOOLS[id].custom ?? '');
       if (!mod && id !== 'wire') continue;
-      const n = (mod ? b.stock[mod] : b.stock.cable) ?? 0;
+      // (blueprints: no power lines, no landers)
+      const n = plans && (!mod || mod === 'lander') ? 0 : ((mod ? have(mod) : b.stock.cable) ?? 0);
       // (each world's own lander and pad tools)
       const other = mod && (mod === 'lander' || mod === 'pad') && id.startsWith('mars_') !== !!world;
       btn.classList.toggle('hidden', n <= 0 || !!other);
