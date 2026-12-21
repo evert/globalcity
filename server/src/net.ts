@@ -1641,11 +1641,16 @@ export class Net {
     client.lastStatsJson = JSON.stringify(p.stats);
   }
 
-  /** Has p's city got to space: built a spaceport, flown a mission or got a base on the Moon? (As the client's dock
-   *  shows the Missions button.) */
-  private inSpace(p: PlayerRecord): boolean {
+  /** Does mayor p hear everyone's news from space: their city has built an observatory (a nudge toward space, before
+   *  their own space age), a spaceport, a mission flown or a base on the Moon? */
+  private hearsSpace(p: PlayerRecord): boolean {
     const bases = this.moonBases;
-    return (p.stats.built?.spaceport ?? 0) > 0 || !!bases?.baseOf(p.id) || (bases?.launches?.doneBy(p.id).length ?? 0) > 0;
+    return (
+      (p.stats.built?.observatory ?? 0) > 0 ||
+      (p.stats.built?.spaceport ?? 0) > 0 ||
+      !!bases?.baseOf(p.id) ||
+      (bases?.launches?.doneBy(p.id).length ?? 0) > 0
+    );
   }
 
   /** A message of the game (the simulation, the Moon bases, the launches) for one player, or (playerId '*') for everyone
@@ -1654,7 +1659,7 @@ export class Net {
     const p = t.playerId === '*' || t.passing ? undefined : this.players.players.get(t.playerId);
     if (p) this.keep(p, t);
     for (const c of this.clients) {
-      if (!c.player || (t.needs && !unlockedOf(c.player).includes(t.needs)) || (t.space && !this.inSpace(c.player))) continue;
+      if (!c.player || (t.needs && !unlockedOf(c.player).includes(t.needs)) || (t.space && !this.hearsSpace(c.player))) continue;
       if (t.moon !== undefined && (this.moonBases?.moonUnlocked(c.player.id) ?? false) !== t.moon) continue;
       if (t.playerId === '*' ? c.player.id !== t.except : c.player.id === t.playerId)
         this.toast(c, t.msg, t.kind, t.at && { world: 'earth', ...t.at }, t.big, t.open);
