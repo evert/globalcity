@@ -144,6 +144,8 @@ const STATIC: [key: string, file: string, find: RegExp, note: string][] = [
   ['static.page.description', 'client/index.html', /name="description" content="([^"]*)"/, 'Search results'],
   ['static.page.share', 'client/index.html', /property="og:description" content="([^"]*)"/, 'Link previews'],
   ['static.page.iconAlt', 'client/index.html', /property="og:image:alt" content="([^"]*)"/, 'Link preview image, for screen readers'],
+  ['static.rover.description', 'client/rover.html', /name="description" content="([^"]*)"/, 'The rover page: search results and link previews'],
+  ['static.rover.imageAlt', 'client/rover.html', /property="og:image:alt" content="([^"]*)"/, 'The rover page: link preview image, for screen readers'],
   ['static.page.noScript', 'client/index.html', /<noscript>([^<]*)</, 'A browser without JavaScript'],
   ['static.app.description', 'client/public/manifest.json', /"description": "([^"]*)"/, 'The installed app'],
   ['static.offline.title', 'client/public/offline.html', /<h1>([^<]*)</, 'The offline page'],
