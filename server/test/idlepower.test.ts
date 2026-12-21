@@ -87,6 +87,11 @@ describe('an idle city’s power', () => {
       S.send({ t: 'ping' });
       await ticksWith(B, 1);
     }
+    // (the power spreads over a tick or two: what B buys settles first)
+    for (let last = -1, k = 0; k < 10 && B.stats!.powerImported !== last; k++) {
+      last = B.stats!.powerImported ?? 0;
+      await ticksWith(B, 1);
+    }
     const s = S.stats!;
     surplus = s.powerSupply - s.powerDemand;
     expect(s.powerDemand, 'S powers its own two homes').toBe(2);
