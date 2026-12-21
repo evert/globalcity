@@ -1875,6 +1875,7 @@ export class UI {
   /** What news opens: the Mars rover's survey report (its panel, on Mars). */
   openNews(what: ToastOpen): void {
     if (what === 'marsReport') this.mars.openReport();
+    else this.flightFollower?.follow(what.flight);
   }
   /** A toast that opens something (its news') when clicked. */
   toastOpens(t: HTMLElement, what: ToastOpen): void {

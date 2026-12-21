@@ -375,8 +375,8 @@ export interface InboxItem {
   /** what a click on it opens, instead of a place */
   open?: ToastOpen;
 }
-/** What news can open: the Mars rover's survey report (its panel). */
-export type ToastOpen = 'marsReport';
+/** What news can open: the Mars rover's survey report (its panel), or a flight to follow (another city's launch). */
+export type ToastOpen = 'marsReport' | { flight: string };
 /** the same news again this soon after (a second fire) moves its inbox item up to now instead of adding another */
 export const INBOX_REPEAT_MS = 10 * 60_000;
 

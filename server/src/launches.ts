@@ -318,7 +318,13 @@ export class Launches {
     this.store.launch(f);
     if (kind === 'marsrover' && p.roverLiftoffAt === undefined) p.roverLiftoffAt = now; // (the rover milestone's clock: roverYards)
     log(`${p.name} (${p.cityName}) launched the ${missionLower(kind)}${f.fails ? ' (fails)' : ''}`);
-    this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: copy.launchEvents.launch.launches(this.cityOf(p.id), a(missionLower(kind))) });
+    this.hooks.toast({
+      playerId: '*',
+      except: p.id,
+      kind: 'info',
+      msg: copy.launchEvents.launch.launches(this.cityOf(p.id), a(missionLower(kind))),
+      open: { flight: f.id },
+    });
     this.hooks.changed();
     this.hooks.changedFor(p.id);
     return null;
