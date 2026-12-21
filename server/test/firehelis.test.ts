@@ -10,6 +10,9 @@ import {
   LOMASK,
   RUBBLE,
   UPKEEP_HELIBASE,
+  HELIPORTS_MAX,
+  TOOLS,
+  copy,
   heliNow,
   helipadAt,
   type HeliLeg,
@@ -264,7 +267,7 @@ describe('the fire helicopters', () => {
 });
 
 describe('the helicopter base', () => {
-  it('can be built from the fourth lander on, as many as they like; before it the server knows of none', () => {
+  it('can be built from the fourth lander on, up to HELIPORTS_MAX; before it the server knows of none', () => {
     const c = city(3, []);
     const build = (x: number) => applyBuild({ world: c.world, players: c.players } as never, c.p, 'helibase', x, 10, {});
     expect(build(20)).toMatchObject({ ok: false, msg: 'Unknown tool' });
@@ -272,7 +275,9 @@ describe('the helicopter base', () => {
     c.p.fireLevel = 4;
     const funds = c.p.funds;
     expect([20, 30, 40].map((x) => build(x).ok)).toEqual([true, true, true]);
-    expect(funds - c.p.funds).toBeGreaterThanOrEqual(3 * 5000);
+    expect(funds - c.p.funds).toBeGreaterThanOrEqual(3 * TOOLS.helibase.cost);
+    expect(HELIPORTS_MAX).toBe(3);
+    expect(build(50), 'a fourth').toMatchObject({ ok: false, msg: copy.buildRules.applyBuildRules.heliportsMax(HELIPORTS_MAX) });
     c.sim.tick();
     delete c.p.fireLevel; // (a fresh start)
     c.sim.tick();

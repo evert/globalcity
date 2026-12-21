@@ -255,7 +255,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   helibase: {
     id: 'helibase',
     name: copy.buildings.tools.helibase.name,
-    cost: 5000,
+    cost: 50_000,
     size: 4,
     w: 4,
     h: 4,
