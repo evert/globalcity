@@ -15,6 +15,7 @@ import type { FlightInfo } from './missions.ts';
 import type { DustLook } from './lunardust.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
 import type { IceFind, RoverInfo, SurveyInfo } from './rover.ts';
+import type { BaseWorld } from './baseworld.ts';
 
 /** What a launch costs. */
 export const LAUNCH_COST = 2_400_000; // (Dec 15: every mission 20% cheaper; was 3,000,000)
@@ -101,10 +102,21 @@ export const CANISTER_KG: Record<CanisterHolds, number> = { water: 250, oxygen: 
 /** The most supply canisters a base has: what more would hold is vented. */
 export const CANISTERS_MAX = 40;
 const mod = (d: Omit<ModuleDef, 'kw' | 'workers' | 'nightOn'> & Partial<ModuleDef>): ModuleDef => ({ kw: 0, workers: 0, nightOn: true, ...d });
+/** Module `id` as it is on `world` (baseworld.ts: its changes there); left out, the Moon's. */
+export const defOf = (id: ModuleId, world?: Pick<BaseWorld, 'defs'>): ModuleDef => {
+  const d = world?.defs[id];
+  return d ? { ...MODULES[id], ...d } : MODULES[id];
+};
 /** The fewest workers a module of `id` runs with (0: it takes none). */
-export const moduleMinWorkers = (id: ModuleId): number => (MODULES[id].workers ? (MODULES[id].minWorkers ?? 1) : 0);
+export const moduleMinWorkers = (id: ModuleId, world?: Pick<BaseWorld, 'defs'>): number => {
+  const d = defOf(id, world);
+  return d.workers ? (d.minWorkers ?? 1) : 0;
+};
 /** A module's draw with `workers` at work there, kW. */
-export const moduleKw = (id: ModuleId, workers: number): number => MODULES[id].kw * (MODULES[id].workers > 1 ? workers : 1);
+export const moduleKw = (id: ModuleId, workers: number, world?: Pick<BaseWorld, 'defs'>): number => {
+  const d = defOf(id, world);
+  return d.kw * (d.workers > 1 ? workers : 1);
+};
 export const MODULES: Record<ModuleId, ModuleDef> = {
   lander: mod({
     id: 'lander',

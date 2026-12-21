@@ -30,6 +30,7 @@ export * from './bikelanes.ts';
 export * from './facilities.ts';
 export * from './crime.ts';
 export * from './lunar.ts';
+export * from './baseworld.ts';
 export * from './lunarlife.ts';
 export * from './lunardust.ts';
 export * from './rover.ts';
