@@ -55,8 +55,7 @@ export const GOOD: Record<number, string> = {
   8: 'SET c a; ADD c 3; FWD; @A; DRL; WHILE X < c; FWD; DRL; END; RGT; FWD; LFT; WHILE X > a; BCK; END; JMP @A',
   9: 'FWD; DRL; SET b D; SET c X; WHILE X < 9; FWD; DRL; IF D < b; SET b D; SET c X; END; END; WHILE X > c; BCK; END',
   11:
-    'ADD a X; ADD b Y; WHILE X < a; LOOK; IF L ≠ 0; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; END; ' +
-    'IF L = 0; FWD; END; END; RGT; WHILE Y < b; FWD; END; DRL',
+    'ADD a X; ADD b Y; WHILE X < a; LOOK; IF L ≠ 0; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; END; ' + 'IF L = 0; FWD; END; END; RGT; WHILE Y < b; FWD; END; DRL',
   // the base levels
   21: 'GRAB; RGT; FWD; FWD; LFT; FWD; FWD; FWD; DROP',
   22: '@A; FWD; CABLE; JMP @A',
@@ -671,6 +670,8 @@ describe('rover test yard', () => {
   it('has the base levels as their own track: its first always open, unlocking nothing, never on the roof', () => {
     const none = (): boolean => false;
     expect(BASE_LEVELS.map((l) => l.id)).toEqual([21, 22, 23]);
+    expect(BASE_LEVELS.map((l) => l.label)).toEqual(['B1', 'B2', 'B3']);
+    expect(LEVELS.filter((l) => !l.base).every((l) => l.label === String(l.n))).toBe(true);
     expect(LEVELS.filter((l) => levelOpen(l.id, none)).map((l) => l.id)).toEqual([LEVELS[0].id, 21]);
     expect(levelOpen(22, (id) => id === 21)).toBe(true);
     expect(firmware([21, 22, 23]).ops.size).toBe(0);

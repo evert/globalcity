@@ -64,6 +64,9 @@ export interface Level {
   id: number;
   /** its number as shown: where it is in the list, from 1 */
   n: number;
+  /** what it's called in the list: its number; a base level's B and its place among them (Dec 21, the user: B1, B2,
+   *  B3, under Basic Movement, never the roof's number) */
+  label: string;
   name: string;
   /** the goal as shown */
   text: string;
@@ -105,7 +108,7 @@ export const tileAt = (t: { w: number }, x: number, y: number): number => y * t.
 const E = 1 as Dir;
 const words = copy.roverYard.levels;
 
-type LevelDef = Omit<Level, 'id' | 'n' | 'tests' | 'name' | 'text' | 'tip' | 'reads'> & { reads?: Sensor[]; power: number };
+type LevelDef = Omit<Level, 'id' | 'n' | 'label' | 'tests' | 'name' | 'text' | 'tip' | 'reads'> & { reads?: Sensor[]; power: number };
 function levels(): Level[] {
   const L: Level[] = [];
   const add = (key: keyof typeof words, id: number, l: LevelDef, n: number, make: (k: number, r: () => number, cap: number) => YardTest): void => {
@@ -115,6 +118,7 @@ function levels(): Level[] {
       reads,
       id,
       n: L.length + 1,
+      label: l.base ? `B${L.filter((q) => q.base).length + 1}` : String(L.length + 1),
       name: words[key].name,
       text: words[key].goal,
       tip: words[key].tip,
