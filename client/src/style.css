@@ -5140,6 +5140,10 @@ body.on-venus #toasts {
   gap: 6px 12px;
   margin: 2px 0 8px;
 }
+/* the base block's numbers: two columns, so each shows whole */
+#marsPanel .mb-base .mr-stats {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
 #marsPanel .mr-stat {
   display: flex;
   flex-direction: column;

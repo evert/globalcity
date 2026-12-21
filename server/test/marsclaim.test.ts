@@ -139,4 +139,30 @@ describe('the claimed Mars base site', () => {
     expect(again.mine(a, t)!.claim).toBe(again.mine(a, t)!.reports[0].id);
     expect(again.sites().length).toBe(1);
   });
+  it('gives two claims from before plots that share one a plot each: the later the free one nearest its site', () => {
+    const w = rovers();
+    const a = mayor('a'),
+      b = mayor('b');
+    let t = survey(w.r, a, 1000, 2000, T0);
+    t = survey(w.r, b, 1400, 2000, t);
+    const aSite = w.r.sites().find((s) => s.ownerId === 'a')!;
+    w.r.flush();
+    // (b's claimed site moved into a's plot, as two claims before plots could be)
+    const f = JSON.parse(fs.readFileSync(w.file, 'utf8'));
+    const bc = f.cities.b;
+    const rep = bc.reports.find((q: { id: string }) => q.id === bc.claim.id);
+    rep.site = { ...rep.site, x: aSite.x + 6, y: aSite.y };
+    bc.claim.at = f.cities.a.claim.at + 1;
+    fs.writeFileSync(w.file, JSON.stringify(f));
+    const w2 = rovers(w.file);
+    const sa = w2.r.sites().find((s) => s.ownerId === 'a')!,
+      sb = w2.r.sites().find((s) => s.ownerId === 'b')!;
+    expect(sa.plot).toBeUndefined();
+    expect(sb.plot).toBeDefined();
+    const [ax, ay] = marsPlotKey(sa).split(',').map(Number);
+    expect(marsPlotKey(sb)).not.toBe(marsPlotKey(sa));
+    expect(Math.max(Math.abs(sb.plot![0] - ax), Math.abs(sb.plot![1] - ay))).toBe(1);
+    // (its base goes there: the plot's tiles are its)
+    expect(w2.r.baseSite('b')!.plot).toEqual(sb.plot);
+  });
 });

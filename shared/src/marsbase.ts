@@ -97,6 +97,8 @@ export interface SiteBox {
   y: number;
   w: number;
   h: number;
+  /** its plot when not the one its middle is in (a claim from before plots that shared one: marsrovers.ts) */
+  plot?: [number, number];
 }
 /** The middle tile of a site. */
 export const siteMid = (s: SiteBox): { x: number; y: number } => ({ x: s.x + Math.floor(s.w / 2), y: s.y + Math.floor(s.h / 2) });
@@ -440,7 +442,8 @@ export interface MarsBaseInfo {
   cityName: string;
   color: string;
   site: SiteBox;
-  mods: { id: number; kind: BaseModId; x: number; y: number; w: number; h: number; on?: boolean }[];
+  /** on: working; off: on a grid with no power (none made, none stored) */
+  mods: { id: number; kind: BaseModId; x: number; y: number; w: number; h: number; on?: boolean; off?: boolean }[];
   crates: BaseCrate[];
   landers: BaseLander[];
   /** cable tiles: x, y pairs */

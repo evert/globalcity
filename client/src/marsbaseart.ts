@@ -237,9 +237,11 @@ export function drawMarsBases(
   let next = Infinity;
   const u = v.tile / 16;
   for (const b of bases) {
-    const sx = near(b.site.x, v);
-    if (!inView(sx - 14, b.site.y - 14, b.site.w + 28, b.site.h + 28, v)) continue;
-    const dxw = sx - b.site.x;
+    // (what stands anywhere in its plot, and the tall art over its edge: a few tiles round it)
+    const p = plotOf(b.site);
+    const px = near(p.x, v);
+    if (!inView(px - 4, p.y - 4, p.w + 8, p.h + 8, v)) continue;
+    const dxw = px - p.x;
     if (!close) {
       for (const m of b.mods) {
         const x0 = Math.round(v.dx(m.x + dxw)),
@@ -277,7 +279,10 @@ export function drawMarsBases(
         y: m.y + m.h,
         f: () => {
           const im = modImage(m.kind, !!m.on, img);
+          // (one on a grid with no power: greyed, as the Moon's standing still)
+          if (m.off) g.filter = 'grayscale(1) brightness(0.75)';
           if (im) put(g, v, im, m.x + dxw, m.y, m.w, m.h);
+          g.filter = 'none';
           v.hits?.add('marsBase', { ownerId: b.ownerId, what: 'mod', id: m.id }, v.dx(m.x + dxw), v.dy(m.y), v.dx(m.x + dxw + m.w), v.dy(m.y + m.h));
         },
       });
@@ -370,7 +375,16 @@ export function drawLander(
   const left = Math.round(ox - a.gx * u),
     top = Math.round(oy - (a.gy + lift) * u);
   g.imageSmoothingEnabled = false;
+  // (a plume never below the ground it fires at: cut off at the feet's line)
+  const cut = frame === 'firing';
+  if (cut) {
+    g.save();
+    g.beginPath();
+    g.rect(left, top, Math.round(a.w * u) + 2, oy + Math.round(u) - top);
+    g.clip();
+  }
   g.drawImage(im, f * a.w, 0, a.w, a.h, left, top, Math.round(ox + (a.w - a.gx) * u) - left, Math.round(oy + (a.h - a.gy - lift) * u) - top);
+  if (cut) g.restore();
 }
 /** A crew lander on the 2x2 tiles from (x, y) (drawLander). */
 export const drawCrewLander = (
@@ -523,19 +537,52 @@ export function cargoThumb(id: MarsCargoId): HTMLCanvasElement {
 }
 
 /** The bases' plots (plotOf: the CHUNK x CHUNK plot each claimed site is in), outlined in their cities' colours. */
-export function drawMarsPlots(g: CanvasRenderingContext2D, v: RoverView, bases: readonly MarsBaseInfo[]): void {
+export function drawMarsPlots(
+  g: CanvasRenderingContext2D,
+  v: RoverView,
+  bases: readonly MarsBaseInfo[],
+  myId: string | null,
+  dpr: number,
+  avoid = { left: 0, top: 0 },
+): void {
   g.save();
-  g.lineWidth = Math.max(1, Math.round(v.tile / 16));
-  g.setLineDash([Math.round(v.tile / 2), Math.round(v.tile / 2)]);
-  g.globalAlpha = 0.7;
+  const font = `${Math.round(12 * dpr)}px ui-monospace, Menlo, Consolas, monospace`;
   for (const b of bases) {
     const p = plotOf(b.site);
     const x = near(p.x, v);
     if (!inView(x, p.y, p.w, p.h, v)) continue;
-    g.strokeStyle = b.color;
-    const x0 = Math.round(v.dx(x)),
-      y0 = Math.round(v.dy(p.y));
-    g.strokeRect(x0 + 0.5, y0 + 0.5, Math.round(v.dx(x + p.w)) - x0 - 1, Math.round(v.dy(p.y + p.h)) - y0 - 1);
+    // (as the Earth's plots: the city's colour over a dark edge, mine thicker, its name in a chip at the top left)
+    const own = b.ownerId === myId;
+    const bw = Math.max(2, Math.round((own ? 3 : 2) * dpr)),
+      inset = bw / 2 + 1;
+    const x0 = Math.round(v.dx(x)) + inset,
+      y0 = Math.round(v.dy(p.y)) + inset,
+      x1 = Math.round(v.dx(x + p.w)) - inset,
+      y1 = Math.round(v.dy(p.y + p.h)) - inset;
+    for (const [style, lw] of [
+      ['rgba(0,0,0,0.45)', bw + Math.max(2, Math.round(2 * dpr))],
+      [b.color, bw],
+    ] as [string, number][]) {
+      g.strokeStyle = style;
+      g.lineWidth = lw;
+      g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    }
+    if (x1 - x0 < 90 * dpr) continue;
+    g.font = font;
+    g.textBaseline = 'top';
+    g.textAlign = 'left';
+    const tw = g.measureText(b.cityName).width,
+      px = Math.round(6 * dpr),
+      py = Math.round(4 * dpr);
+    // (in the plot's part in view, out from under the panels, as the Earth's)
+    const il = Math.round(avoid.left * dpr),
+      it = Math.round(avoid.top * dpr);
+    const lx = x1 - il >= tw + 3 * px ? Math.max(x0, il) : Math.max(x0, 0),
+      ly = y1 - it >= 40 * dpr ? Math.max(y0, it) : Math.max(y0, 0);
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.fillRect(lx + px, ly + py, tw + px, Math.round(16 * dpr));
+    g.fillStyle = b.color;
+    g.fillText(b.cityName, lx + px + px / 2, ly + py + Math.round(2 * dpr));
   }
   g.restore();
 }

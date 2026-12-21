@@ -2866,7 +2866,7 @@ export class Renderer extends Emitter<RendererEvents> {
       for (let i = 0; i < c.length; i += 2) cleared.add(c[i + 1] * MARS_W + c[i]);
       this.marsRocks.setCleared(cleared);
     }
-    if (this.isTileMode()) drawMarsPlots(g, this.roverView(), bases);
+    if (this.isTileMode()) drawMarsPlots(g, this.roverView(), bases, this.state.me?.id ?? null, this.dpr, this.overlayInset);
     const ms = drawMarsBases(
       g,
       this.roverView(),

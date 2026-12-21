@@ -83,7 +83,7 @@ export function baseBlock(base: MyMarsBase, h: BaseBlockHooks): HTMLElement {
     c = base.caps,
     r = base.rate;
   const kg = (v: number, cap: number, rate: number): HTMLElement => {
-    const e = stat('', B.kg(kgOf(v), cap));
+    const e = stat('', B.t(kgOf(v), cap));
     if (rate) e.append(el('span', 'small muted', B.perSol(rate)));
     return e;
   };
@@ -100,7 +100,8 @@ export function baseBlock(base: MyMarsBase, h: BaseBlockHooks): HTMLElement {
       labelled(B.methane, kg(s.ch4, c.ch4, r.ch4)),
       labelled(B.oxygen, kg(s.o2, c.o2, r.o2)),
       stat(B.cable, B.tiles(s.cable)),
-      stat(B.power, B.kw(Math.round(base.power.gen), Math.round(base.power.use))),
+      stat(B.power, B.kw(Math.round(base.power.gen))),
+      stat(B.used, B.kw(Math.round(base.power.use))),
       stat(copy.marsBase.items.battery, B.stored(Math.round(base.power.kwh), base.power.cap)),
     ),
   ];
@@ -112,8 +113,8 @@ export function baseBlock(base: MyMarsBase, h: BaseBlockHooks): HTMLElement {
     el(
       'div',
       'mr-stats',
-      stat(B.methane, B.kg(kgOf(s.ch4), RETURN_KG.ch4 * fly), bar(s.ch4 / (RETURN_KG.ch4 * fly))),
-      stat(B.oxygen, B.kg(kgOf(s.o2), RETURN_KG.o2 * fly), bar(s.o2 / (RETURN_KG.o2 * fly))),
+      stat(B.methane, B.t(kgOf(s.ch4), RETURN_KG.ch4 * fly), bar(s.ch4 / (RETURN_KG.ch4 * fly))),
+      stat(B.oxygen, B.t(kgOf(s.o2), RETURN_KG.o2 * fly), bar(s.o2 / (RETURN_KG.o2 * fly))),
     ),
   );
   if (cr.here || cr.coming || cr.home.length || cr.room) parts.push(...crewPart(base, h));
@@ -156,6 +157,7 @@ export function baseBlock(base: MyMarsBase, h: BaseBlockHooks): HTMLElement {
   return el('div', 'mb-base', ...parts);
 }
 
+const fmtDays = (d: number): string => (d >= 999 ? '999+' : d >= 10 ? String(Math.floor(d)) : d.toFixed(1));
 /** The crew: how many, where, their room and supplies; their tools on the map; Send home. */
 function crewPart(base: MyMarsBase, h: BaseBlockHooks): HTMLElement[] {
   const cr = base.crew,
@@ -165,11 +167,12 @@ function crewPart(base: MyMarsBase, h: BaseBlockHooks): HTMLElement[] {
     el(
       'div',
       'mr-stats',
-      stat(C.here, B.of(cr.here, cr.room)),
+      stat(C.here, String(cr.here)),
+      stat(C.room, String(cr.room)),
       ...(cr.coming ? [stat(C.coming, String(cr.coming))] : []),
       ...cr.home.map((q) => stat(C.homeIn, `${q.n} · ${fmtDuration(Math.max(0, q.at - h.now))}`)),
       stat(C.workers, String(cr.workers)),
-      ...(cr.days !== null ? [stat(C.days, cr.days >= 999 ? '999+' : cr.days.toFixed(1))] : []),
+      ...(cr.days !== null ? [stat(C.days, fmtDays(cr.days))] : []),
       ...MARS_SUPPLY_IDS.map((k) => {
         const e = stat(copy.marsBase.items[k], `${kgOf(cr.life[k])} kg`);
         if (cr.use[k]) e.append(el('span', 'small muted', B.perDay(-Math.round(cr.use[k] * 10) / 10)));

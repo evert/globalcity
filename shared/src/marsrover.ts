@@ -282,6 +282,8 @@ export interface MarsSite {
   y: number;
   w: number;
   h: number;
+  /** its plot when not the one its middle is in (marsground marsPlotKey) */
+  plot?: [number, number];
 }
 /** Another city's claimed site in the plot of a site at (x, y, w, h) (marsground marsPlotKey: a city's first plot is
  *  the one its site is in, Dec 20), if any. */

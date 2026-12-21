@@ -30,6 +30,7 @@ import {
   marsPlaces,
   marsApart,
   marsPlotKey,
+  nearestFreePlot,
   ROVER_WORN,
   SPEC,
   WEAR,
@@ -184,7 +185,7 @@ interface City {
   /** its survey reports, a landing each, the oldest first */
   reports?: SurveyReport[];
   /** its claimed base site (Phase 3): the report whose site it is, since when, and the city as it was then */
-  claim?: { id: string; at: number; cityName: string; color: string };
+  claim?: { id: string; at: number; cityName: string; color: string; plot?: [number, number] };
 }
 interface SaveFile {
   rovers: Rover[];
@@ -282,7 +283,6 @@ export class MarsRovers {
     this.base = new MarsBases(path.join(path.dirname(file), 'marsbase.json'), this.heights, cleared);
     this.base.hooks.site = (id) => this.baseSite(id);
     this.base.hooks.adopt = (id, t) => this.adopt(id, t);
-    this.dropClashes();
     try {
       if (fs.existsSync(file)) {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile;
@@ -323,6 +323,7 @@ export class MarsRovers {
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
     }
+    this.movePlots();
   }
 
   private save(): void {
@@ -364,11 +365,11 @@ export class MarsRovers {
     return { x: r.m.pose.x, y: r.m.pose.y, dir: r.m.pose.dir, P: r.m.regs.P, wear: r.wear, tracks: q?.tracks ?? [] };
   }
   /** Mayor id's base site, once their survey is complete; null before. */
-  baseSite(id: string): { x: number; y: number; w: number; h: number } | null {
+  baseSite(id: string): { x: number; y: number; w: number; h: number; plot?: [number, number] } | null {
     if (!this.surveyDone(id)) return null;
     const c = this.cities.get(id)!;
     const s = c.reports?.find((q) => q.id === c.claim!.id)?.site;
-    return s ? { x: s.x, y: s.y, w: s.w, h: s.h } : null;
+    return s ? { x: s.x, y: s.y, w: s.w, h: s.h, ...(c.claim!.plot ? { plot: c.claim!.plot } : {}) } : null;
   }
 
   /** Has mayor `id` a rover on Mars that is at work (as Mars knows: a lost one not, nor one parked, its survey done)?
@@ -1049,30 +1050,45 @@ export class MarsRovers {
   // --- the claimed base sites (Phase 3) -------------------------------------------------------------------------------
 
   /** Every city's claimed base site, for everyone's Mars map. */
-  /** Claims from before plots (Dec 20) that share a plot: the first claimed keeps it, the others are let go (their
-   *  reports kept, to claim another; a city with a base keeps its claim). */
-  private dropClashes(): void {
-    const taken = new Map<string, string>();
+  /** Claims from before plots (Dec 20) that share a plot: both keep one (the user, Dec 20). A city with a base, else the
+   *  first claimed, keeps the plot its site is in; the others get the free plot nearest their site. */
+  private movePlots(): void {
+    const taken = new Set<string>();
     const claims = [...this.cities]
       .filter(([, c]) => c.claim)
       .sort(([a, x], [b, y]) => Number(this.base.has(b)) - Number(this.base.has(a)) || x.claim!.at - y.claim!.at);
     for (const [id, c] of claims) {
       const s = c.reports?.find((q) => q.id === c.claim!.id)?.site;
       if (!s) continue;
-      const k = marsPlotKey(s);
-      if (!taken.has(k) || this.base.has(id)) taken.set(k, id);
-      else {
-        log(`Mars: ${c.claim!.cityName}'s claim let go (in ${taken.get(k)}'s plot)`);
-        delete c.claim;
-        this.dirty = true;
+      const k = marsPlotKey({ ...s, plot: c.claim!.plot });
+      if (!taken.has(k)) {
+        taken.add(k);
+        continue;
       }
+      const plot = nearestFreePlot(s, taken);
+      if (!plot) continue;
+      c.claim!.plot = plot;
+      taken.add(`${plot[0]},${plot[1]}`);
+      this.base.setPlot(id, plot);
+      this.dirty = true;
+      log(`Mars: ${c.claim!.cityName}'s plot moved to ${plot[0]},${plot[1]} (its site's was ${k})`);
     }
   }
   sites(): MarsSite[] {
     const out: MarsSite[] = [];
     for (const [ownerId, c] of this.cities) {
       const s = c.claim && c.reports?.find((q) => q.id === c.claim!.id)?.site;
-      if (s) out.push({ ownerId, cityName: c.claim!.cityName, color: c.claim!.color, x: s.x, y: s.y, w: s.w, h: s.h });
+      if (s)
+        out.push({
+          ownerId,
+          cityName: c.claim!.cityName,
+          color: c.claim!.color,
+          x: s.x,
+          y: s.y,
+          w: s.w,
+          h: s.h,
+          ...(c.claim!.plot ? { plot: c.claim!.plot } : {}),
+        });
     }
     return out;
   }

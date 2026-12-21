@@ -764,6 +764,13 @@ describe('the Mars rover mission', () => {
     expect(l.cantLaunch(p, 'marscrew', down)).toBe(copy.marsBase.cant.crewFuel);
     mars.base.devStock(p.id, { ch4: 2000, o2: 7000 });
     expect(l.cantLaunch(p, 'marscrew', down)).toBe(copy.marsBase.cant.habitat);
+    // (dev: a cargo rocket and a crew rocket in orbit at once, nothing paid, no spaceport needed)
+    const before = p.funds;
+    expect(l.devMarsOrbit(p, 'marscargo', { robot: 1, habitat: 1 })).toBe(true);
+    expect(l.devMarsOrbit(p, 'marscrew', {}, 4)).toBe(true);
+    expect(p.funds).toBe(before);
+    const orbiting = mars.base.mine(p, Date.now())!.cargo.filter((c) => c.stage === 'orbit');
+    expect(orbiting.map((c) => c.crew ?? 0).sort()).toEqual([0, 4]);
     // its city gone: its base with it, and its machines
     l.cityEnded(p);
     expect(mars.base.has(p.id)).toBe(false);

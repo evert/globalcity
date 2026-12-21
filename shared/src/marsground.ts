@@ -25,8 +25,33 @@ export interface Heights {
 export const wrapX = (x: number): number => ((x % MARS_W) + MARS_W) % MARS_W;
 /** The plot (CHUNK x CHUNK, Earth's and the Moon's grid: constants.ts) a site's middle is in: a city's first Mars
  *  plot, "cx,cy" (Dec 20). */
-export const marsPlotKey = (s: { x: number; y: number; w: number; h: number }): string =>
-  `${Math.floor(wrapX(s.x + Math.floor(s.w / 2)) / MARS_PLOT)},${Math.floor((s.y + Math.floor(s.h / 2)) / MARS_PLOT)}`;
+export const marsPlotKey = (s: { x: number; y: number; w: number; h: number; plot?: readonly [number, number] }): string =>
+  s.plot ? `${s.plot[0]},${s.plot[1]}` : `${Math.floor(wrapX(s.x + Math.floor(s.w / 2)) / MARS_PLOT)},${Math.floor((s.y + Math.floor(s.h / 2)) / MARS_PLOT)}`;
+/** The free plot nearest a site (its middle to the plot's), `taken` the plots held ("cx,cy"): for a claim from before
+ *  plots that shares one (Dec 20: both keep a plot). */
+export function nearestFreePlot(s: { x: number; y: number; w: number; h: number }, taken: ReadonlySet<string>): [number, number] | null {
+  const mx = wrapX(s.x + Math.floor(s.w / 2)),
+    my = s.y + Math.floor(s.h / 2);
+  const pcx = Math.floor(mx / MARS_PLOT),
+    pcy = Math.floor(my / MARS_PLOT),
+    cols = MARS_W / MARS_PLOT,
+    rows = MARS_H / MARS_PLOT;
+  for (let r = 0; r <= 8; r++) {
+    let best: [number, number] | null = null,
+      bd = Infinity;
+    for (let j = -r; j <= r; j++)
+      for (let i = -r; i <= r; i++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        const cy = pcy + j,
+          cx = (((pcx + i) % cols) + cols) % cols;
+        if (cy < 0 || cy >= rows || taken.has(`${cx},${cy}`)) continue;
+        const d = Math.hypot(pcx + i + 0.5 - mx / MARS_PLOT, cy + 0.5 - my / MARS_PLOT);
+        if (d < bd) [best, bd] = [[cx, cy], d];
+      }
+    if (best) return best;
+  }
+  return null;
+}
 /** a Mars plot's side (tiles): the CHUNK of constants.ts */
 export const MARS_PLOT = 64;
 /** Off the drivable band (the poles), or off the map. */

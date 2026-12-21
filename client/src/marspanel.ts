@@ -241,6 +241,7 @@ export class MarsPanel {
   private subject = '';
   /** the cargo rocket whose landing spot is being picked on the map, and the spot */
   private cargoPick: string | null = null;
+  private titleEl!: HTMLElement;
   /** what the crew's clicks on the map do (crew on Mars) */
   private tool: CrewTool = null;
   private cargoSpot: { x: number; y: number } | null = null;
@@ -254,7 +255,8 @@ export class MarsPanel {
   ) {
     this.arrow.type = 'button';
     this.arrow.setAttribute('aria-label', T.title);
-    this.head = el('div', 'vp-head side-head', el('strong', '', T.title), this.count, this.arrow);
+    this.titleEl = el('strong', '', T.title);
+    this.head = el('div', 'vp-head side-head', this.titleEl, this.count, this.arrow);
     this.head.addEventListener('click', () => {
       this.half = false;
       this.fold(!this.folded);
@@ -604,6 +606,8 @@ export class MarsPanel {
   // ---- what shows
   private render(): void {
     const now = this.now;
+    // (once the city has a base: the Mars base)
+    this.titleEl.textContent = this.state.myBase ? copy.marsBase.panel.title : T.title;
     const m = this.mine;
     if (!m) {
       // (a machine picked, its news on its way: the base's part only)
@@ -674,7 +678,25 @@ export class MarsPanel {
   }
   /** (a test server) the base's dev buttons: a cargo down, the tanks full, two hours on */
   private baseDev(): HTMLElement[] {
+    // (a cargo rocket in orbit with a manifest typed in, "robot 2, habitat 1"; a crew rocket in orbit, 4 aboard)
+    const orbitCargo = (): void => {
+      const text = window.prompt(
+        T.devOrbitCargoAsk,
+        Object.entries(DEV_CARGO)
+          .map(([k, n]) => `${k} ${n}`)
+          .join(', '),
+      );
+      if (!text) return;
+      const cargo: Record<string, number> = {};
+      for (const part of text.split(',')) {
+        const [k, n] = part.trim().split(/\s+/);
+        if (k) cargo[k] = Number(n ?? 1);
+      }
+      this.actions.net.send({ t: 'devBase', orbitCargo: cargo } as never);
+    };
     return [
+      button('btn', T.devOrbitCargo, orbitCargo),
+      button('btn', T.devOrbitCrew, () => this.actions.net.send({ t: 'devBase', orbitCrew: 4 } as never)),
       button('btn', T.devCargo, () => this.actions.net.send({ t: 'devBase', cargo: DEV_CARGO } as never)),
       button('btn', T.devFuel, () => this.actions.net.send({ t: 'devBase', fuel: true } as never)),
       button('btn', T.devCrew, () => this.actions.net.send({ t: 'devBase', crew: 4 } as never)),

@@ -148,6 +148,9 @@ export const marsRover = {
     devCargo: 'Dev: cargo down',
     devFuel: 'Dev: tanks full',
     devCrew: 'Dev: crew down',
+    devOrbitCargo: 'Dev: cargo in orbit',
+    devOrbitCrew: 'Dev: crew in orbit',
+    devOrbitCargoAsk: 'Manifest (kind count, ...)',
     // the survey reports, a column a landing site, folded under their head as the log is
     report: {
       title: 'Report',

@@ -681,6 +681,31 @@ export class Launches {
     this.save();
   }
 
+  /** devBase: a cargo rocket with `cargo`, or a crew rocket with `crew` aboard, in Mars orbit now as if flown (no
+   *  spaceport, nothing paid, no lock checked), waiting for its landing spot. Whether it is. */
+  devMarsOrbit(p: PlayerRecord, kind: 'marscargo' | 'marscrew', cargo: MarsManifest, crew = 0): boolean {
+    if (!this.mars?.baseSite(p.id)) return false;
+    const at = this.now() - 60_000;
+    const f: FlightRec = {
+      id: crypto.randomUUID(),
+      kind,
+      ownerId: p.id,
+      launchAt: at - 30 * 86_400_000,
+      arriveAt: at,
+      leaveAt: null,
+      endAt: null,
+      arrived: true,
+    };
+    this.store.add(f);
+    this.mars.base.launched(p, f.id, kind === 'marscrew' ? {} : cargo, at, kind === 'marscrew' ? { n: crew, trip: 30 * 86_400_000 } : undefined);
+    this.markDone(p.id, 'marscargo');
+    if (kind === 'marscrew') this.markDone(p.id, 'marscrew');
+    this.save();
+    this.hooks.changed();
+    this.hooks.changedFor(p.id);
+    return true;
+  }
+
   /** devReset: none. */
   reset(): void {
     this.store.dropWhere((f) => f.kind !== 'lander');

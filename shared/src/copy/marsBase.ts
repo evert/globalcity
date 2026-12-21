@@ -78,6 +78,8 @@ export const marsBase = {
   },
   // the base in the Mars panel
   panel: {
+    // the Mars panel's title once the city has a base
+    title: 'Mars base',
     base: 'Base',
     machines: 'Machines',
     cargo: 'Cargo',
@@ -85,11 +87,14 @@ export const marsBase = {
     methane: 'Methane',
     oxygen: 'Oxygen',
     cable: 'Cable',
-    power: 'Power',
-    // kW made now, kW used now
-    kw: (gen: number, use: number) => `${n(gen)} kW made · ${n(use)} kW used`,
+    // power made now, used now
+    power: 'Power made',
+    used: 'Power used',
+    kw: (kw: number) => `${n(kw)} kW`,
     stored: (kwh: number, cap: number) => `${n(kwh)} / ${n(cap)} kWh`,
     kg: (v: number, cap: number) => `${n(v)} / ${n(cap)} kg`,
+    // the same in tonnes (kg given), one decimal
+    t: (kg: number, cap: number) => `${(kg / 1000).toFixed(1)} / ${(cap / 1000).toFixed(1)} t`,
     // a sol's change at the last step's rate
     perSol: (v: number) => `${v >= 0 ? '+' : ''}${n(v)} kg a sol`,
     tiles: (v: number) => `${n(v)} tiles`,
@@ -125,11 +130,12 @@ export const marsBase = {
   // the crew on Mars (the base block)
   crew: {
     title: 'Crew',
-    here: 'On Mars',
+    here: 'Crew',
     coming: 'On the way',
     homeIn: 'On the way home',
     workers: 'At work',
-    days: 'Days of supplies',
+    days: 'Days left',
+    room: 'Room',
     pack: 'Pack up',
     cable: 'Lay cable',
     place: 'Placing',

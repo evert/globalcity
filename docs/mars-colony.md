@@ -48,8 +48,8 @@ Decided by the user Dec 20 2026:
 14. **Plots.** Mars is tiled like the Earth and the Moon (64x64 plots). The plot holding the claimed site's middle is
     the city's first Mars plot. Landers land, robots DROP and lay CABLE, and the crew build by click only inside it.
     More plots come in later stages. A site in a plot another city holds can't be claimed. Claims from before plots
-    that share one: the earliest keeps it, a city with a base keeps it; the others are let go and claim again from
-    their reports.
+    that share one: both keep a plot (the user, Dec 20). A city with a base, else the earliest, keeps the plot its
+    site is in; the later one's plot moves to the free plot nearest its site, so nobody loses their survey.
 15. **Crew, the Moon's way**: a habitat holds 10; air, water and food are carried supplies, kept apart from the fuel
     tanks; at 3 days of a supply left, a lander of 4 flies home on the tanks' fuel, then the next if still short;
     anyone without fuel to leave is lost when a supply runs out. Once crew are on Mars there is no light delay: the

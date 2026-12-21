@@ -110,6 +110,7 @@ import {
   MARS_SUPPLY_IDS,
   SUPPLY_KG,
   canFlyHome,
+  plotOf,
   daysLeft,
   fuelFor,
   lifeStep,
@@ -199,6 +200,8 @@ interface Base {
   rate: { h2o: number; ch4: number; o2: number };
   /** how hard each module worked last step (by id) */
   work: Record<number, number>;
+  /** the modules on a grid with no power last step (ids) */
+  dead?: number[];
   /** the first cargo is down: SMASH and FILL open */
   clean: boolean;
   /** cargo rockets of its, by flight id */
@@ -314,6 +317,14 @@ export class MarsBases {
   /** Has mayor `id` a base (a cargo rocket sent)? Its site can't be moved then. */
   has(id: string): boolean {
     return this.bases.has(id);
+  }
+  /** Mayor id's base's plot moved (marsrovers.ts movePlots). */
+  setPlot(id: string, plot: [number, number]): void {
+    const b = this.bases.get(id);
+    if (!b) return;
+    b.site = { ...b.site, plot };
+    this.moved(b);
+    this.dirty = true;
   }
   /** Mayor id's base for the Mars stats: its machines at work, its crew on Mars; null: none. */
   statOf(id: string): { machines: number; crew: number } | null {
@@ -712,6 +723,7 @@ export class MarsBases {
       };
       b.power = r.power;
       b.work = Object.fromEntries(r.work);
+      b.dead = b.mods.filter((m) => !r.live.has(r.grids.mod.get(m.id)!)).map((m) => m.id);
       // (the tiles a machine charges on: a live grid's cable, and next to its modules and cable)
       const charge = new Set<number>();
       const live = (c: number | undefined): boolean => c !== undefined && r.live.has(c);
@@ -1199,7 +1211,16 @@ export class MarsBases {
       cityName: b.cityName,
       color: b.color,
       site: { ...b.site },
-      mods: b.mods.map((m) => ({ id: m.id, kind: m.kind, x: m.x, y: m.y, w: m.w, h: m.h, ...((b.work[m.id] ?? 0) > 0.01 ? { on: true } : {}) })),
+      mods: b.mods.map((m) => ({
+        id: m.id,
+        kind: m.kind,
+        x: m.x,
+        y: m.y,
+        w: m.w,
+        h: m.h,
+        ...((b.work[m.id] ?? 0) > 0.01 ? { on: true } : {}),
+        ...(b.dead?.includes(m.id) ? { off: true } : {}),
+      })),
       crates: b.crates.map((c) => ({ ...c })),
       landers: b.landers.map((l) => ({ ...l })),
       cables: b.cables.flatMap((k) => [keyX(k), keyY(k)]),
@@ -1285,7 +1306,7 @@ export class MarsBases {
     const fid = `dev-${crypto.randomUUID()}`;
     this.launched(p, fid, manifest, now);
     const b = this.bases.get(p.id)!;
-    const mid = siteMid(site);
+    const mid = homeOf(b.site);
     const spot = nearestLanding(this.ground(b), mid.x + 4, mid.y - 1, BASE_R_DEV);
     if (!spot) return false;
     b.cargo[fid].land = { x: spot.x, y: spot.y, at: now - 1, arrives: now - 1, down: now - 1 };
@@ -1298,7 +1319,7 @@ export class MarsBases {
     if (!b) return false;
     const fid = `dev-${crypto.randomUUID()}`;
     b.cargo[fid] = { manifest: {}, crew: n, trip: 30 * 24 * H };
-    const mid = siteMid(b.site);
+    const mid = homeOf(b.site);
     const spot = nearestLanding(this.ground(b), mid.x - 4, mid.y + 3, BASE_R_DEV);
     if (!spot) {
       delete b.cargo[fid];
@@ -1334,6 +1355,13 @@ export class MarsBases {
   }
 }
 const BASE_R_DEV = 10;
+/** Where a base's dev landings go: by its site, or its plot's middle when its plot was moved off the site. */
+function homeOf(s: SiteBox): { x: number; y: number } {
+  const m = siteMid(s);
+  if (inBase(s, m.x, m.y)) return m;
+  const p = plotOf(s);
+  return { x: p.x + p.w / 2, y: p.y + p.h / 2 };
+}
 /** Crews on their way home kept (the oldest let go). */
 const HOME_MAX = 20;
 
