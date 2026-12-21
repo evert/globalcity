@@ -9,16 +9,18 @@
 //
 // A look is a small number: the biome (bits 0-4), the other biome at a border (5-9), the corners that are in the
 // other biome or open water (10-13: 1 NE, 2 SE, 4 SW, 8 NW), frozen (14) and which kind of look (15-16).
-// Bits 22-30 of a tile value once held a look baked in by the server; saves from then may still carry them
-// (withoutLook clears them).
+// Bits 22-30 of a tile value once held a look baked in by the server; saves from then (format 1 and 2) may still
+// carry them (withoutOldLook clears them). Since format 3, bit 22 is BURIEDBIT and 23-30 stay clear (withoutLook).
 import * as T from './tiles.ts';
 import { Biome, BASE_BIOME_MASK, BASE_WATER, BASE_FROZEN, BIOME_COUNT } from './terrain.ts';
 import { onWaterId } from './biomeart.ts';
 
-/** Bits 22-30 of a tile value: a look old servers stamped on (always clear now). */
+/** Bits 22-30 of a tile value: a look old servers stamped on (save formats 1 and 2; bit 22 is BURIEDBIT since 3). */
 export const LOOK_BITS = 0x1ff << 22;
-/** A tile value without any old look bits (kind + flags). */
-export const withoutLook = (v: number): number => v & (T.LOMASK | T.ALLBITS);
+/** A tile value with only what a tile has (kind + flags, BURIEDBIT among them). */
+export const withoutLook = (v: number): number => v & T.TILE_BITS;
+/** A tile value from a save of format 1 or 2 without the old look bits it may carry (kind + Micropolis' flags). */
+export const withoutOldLook = (v: number): number => v & (T.LOMASK | T.ALLBITS);
 
 // ---- looks ----
 const SKIN = 0,

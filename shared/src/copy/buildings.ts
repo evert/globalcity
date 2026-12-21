@@ -24,6 +24,9 @@ export const buildings = {
     wire: {
       name: 'Power line',
     },
+    buried: {
+      name: 'Buried power line',
+    },
     park: {
       name: 'Park',
     },
@@ -182,6 +185,15 @@ export const buildings = {
         peopleWhoseTripWorkOr: (bikeTripMax: number) => `Most trips of ${bikeTripMax} tiles or less go by bike (fewer in bad weather)`,
         lotsWithinTilesGainLand: (bikeLandValueRange: number) => `Lots within ${bikeLandValueRange} tiles gain land value`,
         yearTileKeepUp: (upkeepBikeLane: number, upkeepRoad: number) => `$${n(upkeepBikeLane)} a year a tile (a road: $${n(upkeepRoad)})`,
+      },
+    },
+    buried: {
+      name: 'Buried power line',
+      lower: 'buried power line',
+      news: 'You can build buried power lines now.',
+      benefits: {
+        bareGroundOnly: 'Goes on bare ground',
+        buildOnIt: 'Anything can be built on it',
       },
     },
     seaport: {

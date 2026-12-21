@@ -36,6 +36,7 @@ export type ToolId =
   | 'road'
   | 'rail'
   | 'wire'
+  | 'buried'
   | 'park'
   | 'residential'
   | 'commercial'
@@ -134,6 +135,8 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   },
   rail: { id: 'rail', name: copy.buildings.tools.rail.name, cost: 20, size: 1, hotkey: 't', icon: T.LHRAIL },
   wire: { id: 'wire', name: copy.buildings.tools.wire.name, cost: 5, size: 1, hotkey: 'i', icon: T.LHPOWER },
+  // on bare ground only; anything can be built on it after (researched: science.ts)
+  buried: { id: 'buried', name: copy.buildings.tools.buried.name, cost: 15, size: 1, hotkey: '', icon: T.BURIEDBASE + 10 },
   park: { id: 'park', name: copy.buildings.tools.park.name, cost: 10, size: 1, hotkey: 'p', icon: T.WOODS },
   residential: { id: 'residential', name: copy.buildings.tools.residential.name, cost: 100, size: 3, base: T.RESBASE, hotkey: '1', icon: T.FREEZ },
   commercial: { id: 'commercial', name: copy.buildings.tools.commercial.name, cost: 100, size: 3, base: T.COMBASE, hotkey: '2', icon: T.COMCLR },
@@ -331,6 +334,7 @@ export const TOOL_ORDER: ToolId[] = [
   'bikelane',
   'rail',
   'wire',
+  'buried',
   'park',
   'residential',
   'commercial',
@@ -433,7 +437,8 @@ export type MilestoneBuilding =
   | 'university'
   | 'stadium'
   | 'airport'
-  | 'offshore';
+  | 'offshore'
+  | 'buried';
 export interface MilestoneDef {
   name: string;
   tool: ToolId;
@@ -443,6 +448,9 @@ export interface MilestoneDef {
   /** the news when a city reaches it, after "15,000 people!" (whole sentences) */
   news: string;
   centres: number[];
+  /** a secret until the world has researched it: not in the toolbar, the Milestones panel or the count of milestones
+   *  before then, and never the next step while it waits (buried power lines) */
+  afterResearch?: boolean;
   /** the name mid-sentence, when it isn't simply the name in lower case (a proper noun) */
   lower?: string;
   /** seasonal: it can only be built in these months (0 = January, UTC); `seasonName` names them for the UI */
@@ -604,6 +612,16 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
       copy.buildings.milestoneBuildings.offshore.benefits.yearRun(gameYearAmount(UPKEEP_OFFSHORE)),
     ],
   },
+  buried: {
+    name: copy.buildings.milestoneBuildings.buried.name,
+    lower: copy.buildings.milestoneBuildings.buried.lower,
+    tool: 'buried',
+    news: copy.buildings.milestoneBuildings.buried.news,
+    pop: 350_000,
+    centres: [],
+    afterResearch: true,
+    benefits: [copy.buildings.milestoneBuildings.buried.benefits.bareGroundOnly, copy.buildings.milestoneBuildings.buried.benefits.buildOnIt],
+  },
 };
 /** Every building unlocked by population, in order, seasonal ones included (MILESTONE_LADDER: the milestones proper). */
 export const MILESTONE_ORDER: readonly MilestoneBuilding[] = [
@@ -618,6 +636,7 @@ export const MILESTONE_ORDER: readonly MilestoneBuilding[] = [
   'university',
   'stadium',
   'offshore',
+  'buried',
   'airport',
 ];
 /** Seasonal buildings (the Christmas tree) unlock with population like the rest, but they are not milestones: a city
@@ -641,6 +660,9 @@ export const SPECIAL_MILESTONES: readonly string[] = [
 ];
 /** Everything the Milestones panel lists: the population ladder plus the special milestones. */
 export const MILESTONE_TOTAL = MILESTONE_LADDER.length + SPECIAL_MILESTONES.length;
+/** Is milestone building b still a secret (MilestoneDef.afterResearch) with this much science in the world's pool? */
+export const milestoneSecret = (b: MilestoneBuilding, sciencePool: number): boolean =>
+  !!MILESTONE_BUILDINGS[b].afterResearch && !isResearched(MILESTONE_BUILDINGS[b].tool, sciencePool);
 /** Percentage of milestones a city has unlocked, from its unlocked list (ladder, grandfathered and the specials). A
  *  step that also needs research (bike lanes, nuclear, offshore wind: science.ts) only counts once the world's
  *  research pool `sciencePool` has it: until then the city can't build it either. `venus`: how many of its requests on
@@ -654,7 +676,7 @@ export const milestonePercent = (unlocked: readonly string[], sciencePool: numbe
         ),
       ).size +
         Math.min(venus ?? 0, VENUS_LANDERS.length))) /
-      (MILESTONE_TOTAL + (venus === null ? 0 : VENUS_LANDERS.length)),
+      (MILESTONE_TOTAL - MILESTONE_LADDER.filter((b) => milestoneSecret(b, sciencePool)).length + (venus === null ? 0 : VENUS_LANDERS.length)),
   );
 /** Is tool `id` still hidden from a city with these milestones (ToolDef.milestone: the fusion plant)? */
 export const toolHidden = (id: ToolId, unlocked: readonly string[]): boolean => {
@@ -676,9 +698,10 @@ export const seasonalInSeason = (month: number): ToolId[] =>
   MILESTONE_ORDER.filter((b) => MILESTONE_BUILDINGS[b].months?.includes(month)).map((b) => MILESTONE_BUILDINGS[b].tool);
 /** Buildings unlocked by a peak population, seasonal ones included (not counting grandfathered ones). */
 export const milestoneUnlocksFor = (peakPop: number): MilestoneBuilding[] => MILESTONE_ORDER.filter((b) => peakPop >= MILESTONE_BUILDINGS[b].pop);
-/** The next milestone above a peak population, or null when all are reached (seasonal buildings aren't milestones). */
-export function nextMilestone(peakPop: number): { building: MilestoneBuilding; pop: number } | null {
-  const b = MILESTONE_LADDER.find((k) => peakPop < MILESTONE_BUILDINGS[k].pop);
+/** The next milestone above a peak population, or null when all are reached (seasonal buildings aren't milestones, nor
+ *  one still a secret with this much science in the world's pool: milestoneSecret). */
+export function nextMilestone(peakPop: number, sciencePool = Infinity): { building: MilestoneBuilding; pop: number } | null {
+  const b = MILESTONE_LADDER.find((k) => peakPop < MILESTONE_BUILDINGS[k].pop && !milestoneSecret(k, sciencePool));
   return b ? { building: b, pop: MILESTONE_BUILDINGS[b].pop } : null;
 }
 /** Which milestone building has this centre tile id (or null). */

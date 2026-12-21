@@ -2288,7 +2288,7 @@ export class Net {
     this.sendQuery(client, this.earth, x, y);
   }
 
-  /** Is mayor p told of technology `tech`'s breakthrough? Space stays a secret: Space missions and the techs after it
+  /** Is mayor p told of technology `tech`'s breakthrough? Space stays a secret: Space missions and the space techs
    *  only to the mayors of cities that have discovered the Moon (which unlocks the spaceport) or have a spaceport. */
   private toldOf(p: PlayerRecord, tech: TechDef): boolean {
     return !isSpaceTech(tech) || !!p.discovered?.includes('discover_moon') || (p.stats.built?.spaceport ?? 0) > 0;

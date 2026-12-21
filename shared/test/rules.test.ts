@@ -114,11 +114,20 @@ describe('milestones', () => {
       DEPOT_MILESTONE.id,
     ];
     const gated = MILESTONE_LADDER.filter((b) => techFor(b));
-    expect(gated).toEqual(['bikelane', 'nuclear', 'offshore']);
+    expect(gated).toEqual(['bikelane', 'nuclear', 'offshore', 'buried']);
+    // (buried power lines are a secret till researched: not counted at all before then)
     expect(milestonePercent(all, 0), 'no research: 17 of 20').toBe(Math.round((100 * 17) / 20));
     expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 18 of 20').toBe(Math.round((100 * 18) / 20));
     expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 19 of 20').toBe(Math.round((100 * 19) / 20));
     expect(milestonePercent(all, techFor('offshore')!.cost)).toBe(100);
+    expect(
+      milestonePercent(
+        all.filter((b) => b !== 'buried'),
+        techFor('buried')!.cost,
+      ),
+      'buried lines researched: 20 of 21',
+    ).toBe(Math.round((100 * 20) / 21));
+    expect(milestonePercent(all, techFor('buried')!.cost)).toBe(100);
   });
 });
 

@@ -42,6 +42,9 @@ import {
   UWPOWER_SW,
   UWPOWER_NW,
   isUnderwaterWireId,
+  BURIEDBASE,
+  isBuried,
+  isBuriedId,
   LHPOWER,
   LVPOWER,
   LVPOWER10,
@@ -134,6 +137,11 @@ export interface BuildWorld {
   set(x: number, y: number, v: number): void;
   /** is the water at (x,y) frozen (from the landscape; it never changes) */
   frozen(x: number, y: number): boolean;
+  /** Is a buried power line at (x,y), bare or under what was built on it (BURIEDBIT)? (without it, only the bare ones
+   *  are known) */
+  buriedAt?(x: number, y: number): boolean;
+  /** Take the buried power line at (x,y) away (the server's: its tile is set to plain dirt after) */
+  unbury?(x: number, y: number): void;
   /** the custom-building layer */
   readonly buildings: {
     at(x: number, y: number): BuildBuilding | undefined;
@@ -272,8 +280,21 @@ const PIECE_ROADS = 2,
 /** Wires, underwater wires, rail/wire crossings and road/wire crossings at any traffic level. */
 const wireLike = (v: number): boolean => {
   const p = pieceOf(v);
-  return isWire(v) || p === PIECE_HROADPOWER || p === PIECE_VROADPOWER;
+  return isWire(v) || isBuried(v) || p === PIECE_HROADPOWER || p === PIECE_VROADPOWER;
 };
+/** The buried power line piece for (x,y): BURIEDBASE + the sides it links, to the buried lines beside it (under
+ *  whatever stands on them too, when the world knows: buriedAt) and to the power lines. */
+export function buriedPiece(world: Pick<BuildWorld, 'W' | 'H' | 'get' | 'buriedAt'>, x: number, y: number): number {
+  let m = 0;
+  const link = (tx: number, ty: number, bit: number): void => {
+    if (inWorld(tx, ty, world.W, world.H) && (world.buriedAt?.(tx, ty) || wireLike(world.get(tx, ty)))) m |= bit;
+  };
+  link(x, y - 1, 1);
+  link(x + 1, y, 2);
+  link(x, y + 1, 4);
+  link(x - 1, y, 8);
+  return BURIEDBASE + m;
+}
 /** Re-tablable road pieces: the 11 plain shapes ROADS..INTERSECTION, at any traffic level. */
 const isPlainRoadPiece = (p: number): boolean => p >= PIECE_ROADS && p <= PIECE_INTERSECTION;
 /** Traffic level 0/1/2 of a road tile id. */
@@ -321,6 +342,9 @@ export function fixTile(world: BuildWorld, x: number, y: number): void {
   else if (isUnderwaterWireId(id)) {
     const uw = underwaterWire(neighbourMask(world, x, y, wireLike), id);
     if (uw !== id) world.set(x, y, uw | flags);
+  } else if (isBuriedId(id)) {
+    const b = buriedPiece(world, x, y);
+    if (b !== id) world.set(x, y, b | flags);
   }
 }
 
@@ -574,6 +598,8 @@ export function applyBuildRules(
       return layRail(world, p, x, y);
     case 'wire':
       return layWire(world, p, x, y);
+    case 'buried':
+      return layBuried(world, p, x, y);
     case 'park':
       return layPark(world, p, x, y, rng, opts.fill ?? false);
     case 'bigpark': {
@@ -631,6 +657,14 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
         fixZone(world, z.cx - 1 + i, z.cy - 1 + z.size);
       }
     return { ok: true, cost };
+  }
+  if (isBuried(v)) {
+    // a buried power line on bare ground: dug up (one with something on it stays: that goes first)
+    if (p.funds < 1) return fail(copy.buildRules.bulldoze.notEnoughFunds);
+    world.unbury?.(x, y);
+    world.set(x, y, DIRT);
+    fixZone(world, x, y);
+    return { ok: true, cost: 1 };
   }
   if (isDirt(v)) return fail(copy.buildRules.bulldoze.nothingBulldoze, 'info');
   if (id >= FIRE && id <= LASTFIRE) return fail(copy.buildRules.bulldoze.cantBulldozeFire, 'info');
@@ -785,6 +819,19 @@ function layWire(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
   }
   if (p.funds < cost) return fail(copy.buildRules.layWire.notEnoughFunds);
   world.set(x, y, tile);
+  fixZone(world, x, y);
+  return { ok: true, cost };
+}
+
+/** A buried power line: on bare ground only (not on trees or rubble, not across anything); after, anything can be
+ *  built on it, and it carries power under that (BURIEDBIT, kept by the server's World.set). */
+function layBuried(world: BuildWorld, p: BuildPlayer, x: number, y: number): BuildResult {
+  const v = world.get(x, y);
+  if (isBuried(v) || world.buriedAt?.(x, y)) return fail(copy.buildRules.layBuried.alreadyBuried, 'info');
+  if ((v & LOMASK) !== DIRT || world.buildings.at(x, y)) return fail(copy.buildRules.layBuried.onlyOnBareGround, 'info');
+  const cost = TOOLS.buried.cost;
+  if (p.funds < cost) return fail(copy.buildRules.layBuried.notEnoughFunds);
+  world.set(x, y, BURIEDBASE | CONDBIT | BULLBIT);
   fixZone(world, x, y);
   return { ok: true, cost };
 }

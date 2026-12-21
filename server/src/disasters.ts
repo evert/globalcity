@@ -13,6 +13,7 @@ import {
   RUBBLE,
   FLOOD,
   DIRT,
+  isDirt,
   WATER_LOW,
   WATER_HIGH,
   Disaster,
@@ -526,7 +527,7 @@ export class Disasters {
       for (let x = x0 - r; x <= x0 + r; x++) {
         if ((x - x0) ** 2 + (y - y0) ** 2 > r * r || !this.inCity(p, x, y)) continue;
         const v = w.get(x, y);
-        if (v & BULLBIT && !isWater(v) && !isOverWater(v) && (v & LOMASK) !== DIRT && !((v & LOMASK) >= RUBBLE && (v & LOMASK) < RUBBLE + 4))
+        if (v & BULLBIT && !isWater(v) && !isOverWater(v) && !isDirt(v) && !((v & LOMASK) >= RUBBLE && (v & LOMASK) < RUBBLE + 4))
           standing.push(y * this.world.W + x);
       }
     const hits = Math.min(standing.length, 30 + Math.min(120, Math.floor(this.cityTiles(p).length / 150)));
@@ -545,7 +546,7 @@ export class Disasters {
     if (!this.inCity(p, x, y)) return;
     const w = this.world,
       v = w.get(x, y);
-    if (!(v & BULLBIT) || isWater(v) || isOverWater(v) || isOffshoreTile(v) || (v & LOMASK) === DIRT) return;
+    if (!(v & BULLBIT) || isWater(v) || isOverWater(v) || isOffshoreTile(v) || isDirt(v)) return;
     if ((v & LOMASK) >= RUBBLE && (v & LOMASK) < RUBBLE + 4) return;
     if (isBuildingTile(v)) {
       const z = findZoneCenter(w, x, y);

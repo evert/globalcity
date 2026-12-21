@@ -15,10 +15,11 @@ describe('space news is a secret', () => {
     await c.close();
   });
 
-  it('the space techs are Space missions and every one after it', () => {
+  it('the space techs are Space missions and the ones kept secret till it is in', () => {
     const i = TECHS.findIndex((t) => t.id === 'spaceflight');
-    expect(TECHS.filter(isSpaceTech)).toEqual(TECHS.slice(i));
+    expect(TECHS.filter(isSpaceTech)).toEqual(TECHS.slice(i).filter((t) => t.id === 'spaceflight' || t.hiddenUntil === 'spaceflight'));
     expect(isSpaceTech(techById('offshore')!)).toBe(false);
+    expect(isSpaceTech(techById('buried')!)).toBe(false);
   });
 
   it('only the mayor who found the Moon hears of space missions; both hear of the rest', async () => {

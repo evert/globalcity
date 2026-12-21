@@ -348,7 +348,7 @@ export interface DrawnPresence {
 
 /** Tools whose hover box skips the build rules (canPlace): the drag tools, the query and the bulldozer. (Not
  *  input.ts LINE_TOOLS, the drags that lock to one axis.) */
-const NO_PLACE_CHECK_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bulldozer', 'road', 'bikelane', 'rail', 'wire']);
+const NO_PLACE_CHECK_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bulldozer', 'road', 'bikelane', 'rail', 'wire', 'buried']);
 
 /** The status chips on my Moon base's modules that aren't running (drawModuleState): a 9x9 pixel glyph on a coloured
  *  square, in the game's own palette. */
