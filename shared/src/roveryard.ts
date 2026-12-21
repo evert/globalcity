@@ -302,17 +302,24 @@ function levels(): Level[] {
     for (let x = 2; x < 2 + n; x++) t.marks.push(tileAt(t, x, 1));
     return t;
   });
-  add('clearWay', 23, { goal: 'clear', adds: ['SMASH', 'FILL', 'LOOK', 'IF'], reads: ['L'], max: 0, power: 600, x0: 16, y0: 6, base: true }, 3, (k, r, cap) => {
-    const t = blank(12, 3, { x: 0, y: 1, dir: E }, 230 + k, cap);
-    // (rocks and sand on the robot's row, marked: all of them cleared)
-    for (let x = 2; x < 11; x += 2 + Math.floor(r() * 2)) {
-      const i = tileAt(t, x, 1);
-      (r() < 0.5 ? t.sand : t.rocks).add(i);
-      t.marks.push(i);
-    }
-    for (let x = 0; x < 12; x++) if (r() < 0.3) t.rocks.add(tileAt(t, x, r() < 0.5 ? 0 : 2));
-    return t;
-  });
+  add(
+    'clearWay',
+    23,
+    { goal: 'clear', adds: ['SMASH', 'FILL', 'LOOK', 'IF'], reads: ['L'], max: 0, power: 600, x0: 16, y0: 6, base: true },
+    1,
+    (_k, r, cap) => {
+      // (one test with a fixed pattern, Dec 21, the user: a tutorial, solvable by hand)
+      const t = blank(12, 3, { x: 0, y: 1, dir: E }, 230, cap);
+      // (rocks and sand on the robot's row, marked: all of them cleared)
+      for (let x = 2; x < 11; x += 2 + Math.floor(r() * 2)) {
+        const i = tileAt(t, x, 1);
+        (r() < 0.5 ? t.sand : t.rocks).add(i);
+        t.marks.push(i);
+      }
+      for (let x = 0; x < 12; x++) if (r() < 0.3) t.rocks.add(tileAt(t, x, r() < 0.5 ? 0 : 2));
+      return t;
+    },
+  );
   return L;
 }
 export const LEVELS: readonly Level[] = levels();

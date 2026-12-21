@@ -583,6 +583,22 @@ describe('rover test yard', () => {
     expect(l.tests.map((t) => runTest(l, t, r.program).m.why || 'ok')).toEqual(l.tests.map(() => 'ok'));
   });
 
+  it('B3 can be done by hand: one fixed row', () => {
+    const l = levelById(23)!;
+    expect(l.tests.length).toBe(1);
+    const t = l.tests[0],
+      ops: string[] = [];
+    for (let x = 1; x < t.w; x++) {
+      const i = tileAt(t, x, 1);
+      if (t.rocks.has(i)) ops.push('SMASH');
+      else if (t.sand.has(i)) ops.push('FILL');
+      ops.push('FWD');
+    }
+    const r = parse(ops.join('; '), kitOf(23));
+    expect(r.error).toBe(-1);
+    expect(runTest(l, t, r.program).m.why || 'ok').toBe('ok');
+  });
+
   it('cannot be done with a row of FWDs where a loop is meant', () => {
     // Long drive: its limit is well under the drive
     for (const id of [3]) {
