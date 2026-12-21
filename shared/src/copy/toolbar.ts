@@ -67,7 +67,7 @@ export const toolbar = {
     moonRockMuseumBuilt: 'Moon rock museum: already built (one per city)',
     moonRockMuseumHelp: (id: string, benefits: string) => `Moon rock museum: ${id}. ${benefits}.`,
     missionControlBuilt: 'Mars mission control: already built (one per city)',
-    missionControlHelp: (id: string, benefits: string) => `Mars mission control: ${id}. ${benefits}.`,
+    missionControlHelp: (price: string, pct: number) => `Mars mission control: ${price}. Industry pays ${pct}% more tax. One per city. Needs power.`,
     findMoon: '🔒 Find the Moon',
     pop: (pop: string) => `🔒 ${pop} pop`,
     unlocksWhenYourCityDiscovers: (idName: string) => `${idName}: unlocks when you discover the Moon. Open the 🌐 Globe and double-click it.`,

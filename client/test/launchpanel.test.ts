@@ -59,9 +59,12 @@ describe('a locked mission in the Launch panel', () => {
     const lock = missionLock('marscrew', program(['probe', 'mars', 'marsrover', 'marscargo']));
     expect(lock?.text).toBe(`🔒 ${MARSBASE_MILESTONE.name}`);
     expect(lock?.why).toBe(MARSBASE_MILESTONE.unlock);
+    expect(lock?.milestone).toBe(MARSBASE_MILESTONE.id);
     // (before a cargo rocket too: the milestone is what it waits for)
     expect(missionLock('marscrew', program(['probe', 'mars', 'marsrover']))?.text).toBe(`🔒 ${MARSBASE_MILESTONE.name}`);
     expect(missionLock('marscrew', program(['probe', 'mars', 'marsrover', 'marscargo']), [MARSBASE_MILESTONE.id]), 'earned').toBeNull();
+    // (the milestone stands for the cargo rocket before it: no "🔒 Mars cargo rocket" once it is earned)
+    expect(missionLock('marscrew', program(['probe', 'mars', 'marsrover']), [MARSBASE_MILESTONE.id])).toBeNull();
     expect(missionLock('marscrew', program(['probe', 'mars', 'marsrover', 'marscargo', 'marscrew'])), 'flown before').toBeNull();
     // (missions without a milestone don't look at the city's)
     expect(missionLock('weather', program(['probe']), [MARSBASE_MILESTONE.id])).toBeNull();

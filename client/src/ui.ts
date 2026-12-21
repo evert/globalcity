@@ -2189,7 +2189,7 @@ export class UI {
         if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
         btn.title = built
           ? copy.toolbar.tools.missionControlBuilt
-          : copy.toolbar.tools.missionControlHelp(priceLabel(id), MARSBASE_MILESTONE.benefits.join('. '));
+          : copy.toolbar.tools.missionControlHelp(priceLabel(id), Math.round(MISSION_IND_TAX_BOOST * 100));
         continue;
       }
       if (id === 'helibase' || id === 'groundstation' || id === 'depot') {

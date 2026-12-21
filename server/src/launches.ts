@@ -295,8 +295,9 @@ export class Launches {
     if (common) return common;
     const m = MISSIONS[kind];
     // (a milestone first: what earns it; missionLock)
-    if (m.lockedBy && !unlockedOf(p).includes(m.lockedBy.id) && !this.hasDone(p.id, kind)) return m.lockedBy.unlock;
-    if (m.needs && !this.hasDone(p.id, m.needs) && !this.hasDone(p.id, kind)) return copy.launchEvents.cantLaunch.firstFly(missionLower(m.needs));
+    if (m.lockedBy) {
+      if (!unlockedOf(p).includes(m.lockedBy.id) && !this.hasDone(p.id, kind)) return m.lockedBy.unlock;
+    } else if (m.needs && !this.hasDone(p.id, m.needs) && !this.hasDone(p.id, kind)) return copy.launchEvents.cantLaunch.firstFly(missionLower(m.needs));
     const tech = this.waitsFor(kind);
     if (tech) return needsResearch(tech);
     if (kind === 'venus') {

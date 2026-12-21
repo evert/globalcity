@@ -399,11 +399,19 @@ export const missionLower = (k: MissionKind): string =>
 /** What mission k's row in the Launch panel says while it's locked: the milestone its city needs first ("🔒 Mars
  *  base", with what earns it), the mission to fly first ("🔒 Probe"), or that it waits for research ("🔒 Research",
  *  with what it needs, "Needs Weather satellites research"); null when it isn't locked (nor is one its city has done
- *  before: a Venus lander from before there was a probe). `unlocked`: the city's unlocked list (its milestones). */
-export function missionLock(k: MissionKind, space: SpaceProgram | null, unlocked: readonly string[] = []): { text: string; why: string } | null {
+ *  before: a Venus lander from before there was a probe). `unlocked`: the city's unlocked list (its milestones). A
+ *  milestone's lock names it (`milestone`, its id); it stands for the mission before too (the Mars base comes after the
+ *  cargo rockets that built it). */
+export function missionLock(
+  k: MissionKind,
+  space: SpaceProgram | null,
+  unlocked: readonly string[] = [],
+): { text: string; why: string; milestone?: string } | null {
   const m = MISSIONS[k];
-  if (m.lockedBy && !unlocked.includes(m.lockedBy.id) && !space?.done.includes(k)) return { text: `🔒 ${m.lockedBy.name}`, why: m.lockedBy.unlock };
-  if (m.needs && !space?.done.includes(m.needs) && !space?.done.includes(k))
+  if (m.lockedBy) {
+    if (!unlocked.includes(m.lockedBy.id) && !space?.done.includes(k))
+      return { text: `🔒 ${m.lockedBy.name}`, why: m.lockedBy.unlock, milestone: m.lockedBy.id };
+  } else if (m.needs && !space?.done.includes(m.needs) && !space?.done.includes(k))
     return { text: `🔒 ${MISSIONS[m.needs].name}`, why: copy.missions.missionLock.firstFly(missionLower(m.needs)) };
   const research = space?.research?.[k];
   if (research) return { text: copy.missions.missionLock.research, why: needsResearch(research) };
