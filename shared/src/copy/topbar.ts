@@ -28,6 +28,8 @@ export const topbar = {
     venusPanel: 'Your Venus mission (H)',
     venusStats: 'Venus stats',
     venusStatsHelp: "Every city's landers on Venus",
+    marsStats: 'Mars stats',
+    marsStatsHelp: "Every city's rover on Mars",
     milestones: 'Milestones',
     milestonesSpecialBuildingsYourCity: 'Milestones: special buildings to unlock',
     research: 'Research',
@@ -130,7 +132,7 @@ export const topbar = {
     crime: (crime: string, crime2: number, crimeDrag: number, crimeTaxLoss: number, value: string, police: number, policeHelp: string) =>
       `Crime is ${crime} (${crime2} of 100): -${crimeDrag}% residential demand, ${crimeTaxLoss}% of taxes unpaid, ` +
       `unpoliced lots lose ${value}.` +
-      (police === 0 ? ' No police station has power.' : '') +
+      (police === 0 ? ' No police department has power.' : '') +
       ` ${policeHelp}`,
     traffic: (snowy: boolean, word: string) => `${snowy ? '❄ ' : ''}${word} traffic`,
     nowYourRoadsBusy: (busy: number, jammed: number) => ` Now ${busy}% of your roads are busy, ${jammed}% jammed.`,

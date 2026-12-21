@@ -74,7 +74,8 @@ export function panelModel(m: MyMarsRover, spot: { x: number; y: number } | null
       buttons: ['send'],
       head: false,
       stats: false,
-      goals: false,
+      // (going on with a lost rover's survey: its goals, to land near one still to do)
+      goals: !!m.resume,
       links,
     };
   }

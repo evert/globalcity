@@ -133,6 +133,7 @@ import { venusOn } from './venussurface.ts';
 import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar, stormLine } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { VenusStats } from './venusstats.ts';
+import { MarsStats } from './marsstats.ts';
 import { nextLander, type LanderSeen } from './venuslanders.ts';
 import { moonToolName, paintMoonToolIcon } from './moontools.ts';
 import { paintLanderIcon } from './venuspaint.ts';
@@ -221,6 +222,8 @@ const HISTORY_TAB_LABELS: Record<HistoryTab, string> = {
 /** Toolbar groups: members share one button with a flyout once two or more of them are unlocked. */
 const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string }[] = [
   { id: 'roads', name: copy.toolbar.toolGroups.roads.name, members: ['road', 'bikelane'], unit: copy.toolbar.toolGroups.roads.unit },
+  { id: 'lines', name: copy.toolbar.toolGroups.lines.name, members: ['wire', 'buried'], unit: copy.toolbar.toolGroups.lines.unit },
+  { id: 'fire', name: copy.toolbar.toolGroups.fire.name, members: ['fire', 'helibase'] },
   { id: 'power', name: copy.toolbar.toolGroups.power.name, members: ['coal', 'nuclear', 'windfarm', 'offshore', 'solar', 'tidal', 'fusion'] },
   {
     id: 'education',
@@ -437,6 +440,7 @@ export class UI {
   /** on Mars: my rover's panel, and my rover */
   private marsBtn!: HTMLButtonElement;
   private venusStatsBtn!: HTMLButtonElement;
+  private marsStatsBtn!: HTMLButtonElement;
   private missionsBtn!: HTMLButtonElement;
   /** what needs the mayor now: the pill beside the 🔔 (alerts.ts) */
   private alerts!: AlertTray;
@@ -501,6 +505,7 @@ export class UI {
   private venusItem!: HTMLButtonElement;
   private marsItem!: HTMLButtonElement;
   private venusStatsItem!: HTMLButtonElement;
+  private marsStatsItem!: HTMLButtonElement;
   private menuBtn!: HTMLButtonElement;
   /** each of the dock's buttons and its ☰ item (homeItem for the my-… ones), and the order they're in now */
   private dockEls!: Record<DockItem, readonly [HTMLButtonElement, HTMLButtonElement]>;
@@ -783,6 +788,7 @@ export class UI {
     this.venusStatsBtn = dockBtn('venusStatsBtn', 'venusstats', copy.topbar.topBar.venusStats, copy.topbar.topBar.venusStatsHelp, () =>
       this.venusStats.toggle(),
     );
+    this.marsStatsBtn = dockBtn('marsStatsBtn', 'mars', copy.topbar.topBar.marsStats, copy.topbar.topBar.marsStatsHelp, () => this.marsStats.toggle());
     this.msBtn = dockBtn('msBtn', 'milestones', copy.topbar.topBar.milestones, copy.topbar.topBar.milestonesSpecialBuildingsYourCity, () =>
       this.toggleMilestones(),
     );
@@ -812,6 +818,7 @@ export class UI {
       this.worldBtn,
       this.moonStatsBtn,
       this.venusStatsBtn,
+      this.marsStatsBtn,
     );
     this.alerts = new AlertTray(this.panels);
     const discordBtn = discordLink('', 'btn ghost discord-btn');
@@ -870,6 +877,7 @@ export class UI {
       (this.worldItem = item('world', copy.topbar.topBar.worldStats, () => this.toggleWorld())),
       (this.moonStatsItem = item('moon', copy.topbar.topBar.moonStats, () => this.moon.stats.toggle())),
       (this.venusStatsItem = item('venusstats', copy.topbar.topBar.venusStats, () => this.venusStats.toggle())),
+      (this.marsStatsItem = item('mars', copy.topbar.topBar.marsStats, () => this.marsStats.toggle())),
     ); // (each shown, and put in its world's order, by refreshDock)
     this.dockEls = {
       myCity: [this.homeBtn, this.homeItem],
@@ -885,6 +893,7 @@ export class UI {
       worldStats: [this.worldBtn, this.worldItem],
       moonStats: [this.moonStatsBtn, this.moonStatsItem],
       venusStats: [this.venusStatsBtn, this.venusStatsItem],
+      marsStats: [this.marsStatsBtn, this.marsStatsItem],
     };
     if (appKind() === 'android') {
       const app = el(
@@ -1773,6 +1782,7 @@ export class UI {
       worldStats: true,
       moonStats: true,
       venusStats: venus,
+      marsStats: true,
     };
     const here = (k: DockItem): boolean => layout.includes(k) && shown[k];
     for (const k of Object.keys(this.dockEls) as DockItem[]) {
@@ -1866,6 +1876,7 @@ export class UI {
   /** What news opens: the Mars rover's survey report (its panel, on Mars). */
   openNews(what: ToastOpen): void {
     if (what === 'marsReport') this.mars.openReport();
+    else this.flightFollower?.follow(what.flight);
   }
   /** A toast that opens something (its news') when clicked. */
   toastOpens(t: HTMLElement, what: ToastOpen): void {
@@ -1889,6 +1900,7 @@ export class UI {
       [this.worldBtn, this.leaderboard],
       [this.moonStatsBtn, this.moon.stats.root],
       [this.venusStatsBtn, this.venusStats.root],
+      [this.marsStatsBtn, this.marsStats.root],
       [this.venusBtn, this.venus.root],
       [this.marsBtn, this.mars.root],
       [this.msBtn, this.milestones],
@@ -2878,6 +2890,7 @@ export class UI {
   venus!: VenusPanel;
   mars!: MarsPanel;
   private venusStats!: VenusStats;
+  private marsStats!: MarsStats;
   private moon!: { bar: MoonToolbar; base: BasePanel; stats: MoonStats };
   private buildMoon(): void {
     const toast = (msg: string, kind: ToastKind): HTMLElement => this.toast(msg, kind);
@@ -2914,6 +2927,7 @@ export class UI {
     );
     this.moon = { bar, base, stats };
     this.venusStats = new VenusStats(this.state, this.panels);
+    this.marsStats = new MarsStats(this.state, this.panels, () => this.net.send({ t: 'marsStats' }));
     this.venus.onChange = () => this.refreshDock();
     this.mars.onChange = () => this.refreshDock();
     this.mars.onCard = (card, x, y) => this.showCard(card, x, y);
@@ -2941,6 +2955,7 @@ export class UI {
       this.venus.root,
       this.mars.root,
       this.venusStats.root,
+      this.marsStats.root,
     );
     this.backBtn.after(bar.landBtn);
     bar.refresh();
@@ -4836,6 +4851,8 @@ function budgetRows(b: Budget, debt: number, year: number, past: number): HTMLEl
     row('detail', copy.cityPanels.budget.powerPlants, (y) => y.power, -1),
     row('detail', copy.cityPanels.budget.services, (y) => y.services, -1),
   );
+  if (any((y) => y.heliports ?? 0)) rows.push(row('detail', copy.cityPanels.budget.heliports, (y) => y.heliports ?? 0, -1));
+  if (any((y) => y.depots ?? 0)) rows.push(row('detail', copy.cityPanels.budget.depots, (y) => y.depots ?? 0, -1));
   if (any((y) => y.research ?? 0)) rows.push(row('sub', copy.cityPanels.budget.research, (y) => y.research ?? 0, -1));
   if (any((y) => budgetTotals(y).trade)) rows.push(row('income', copy.cityPanels.budget.powerTrade, (y) => budgetTotals(y).trade));
   if (any((y) => y.repaid) || debt > 0) rows.push(row('sub', copy.cityPanels.budget.lifelineRepayment, (y) => y.repaid, -1));

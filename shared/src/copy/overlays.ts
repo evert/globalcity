@@ -20,16 +20,16 @@ export const overlays = {
       name: 'Fire hazard',
       legend: {
         fireStationCoverage: {
-          label: 'Fire station coverage',
+          label: 'Fire Department coverage',
         },
         unprotectedBuildings: {
           label: 'Unprotected buildings',
         },
         helicopterBase: {
-          label: 'Helicopter base',
+          label: 'Fire Heliport',
         },
       },
-      note: (fireStationRange: number) => `Fire stations with power cover ${fireStationRange} tiles: fewer fires, and they spread slower.`,
+      note: (fireStationRange: number) => `Fire departments with power cover ${fireStationRange} tiles: fewer fires, and they spread slower.`,
     },
     crime: {
       name: 'Crime',
@@ -42,7 +42,7 @@ export const overlays = {
         },
       },
       note: (policeRange: number, policeRange2: number) =>
-        `Police stations with power cover ${policeRange} tiles, or ${policeRange2} with a university. High crime keeps people away and costs taxes, and unpoliced lots lose land value. A city hall lowers crime too.`,
+        `Police departments with power cover ${policeRange} tiles, or ${policeRange2} with a university. High crime keeps people away and costs taxes, and unpoliced lots lose land value. A city hall lowers crime too.`,
     },
     facilities: {
       name: 'Facilities',

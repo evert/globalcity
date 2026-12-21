@@ -715,6 +715,15 @@ describe('launches', () => {
     expect(fs.readFileSync(file, 'utf8')).not.toMatch(/landing/);
   });
 
+  it("another city's launch news opens its flight, to follow", () => {
+    const { l, p } = setup();
+    const toasts: { playerId: string; except?: string; open?: unknown }[] = [];
+    l.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => void toasts.push(t), science: () => {} };
+    expect(l.launch(p, 'probe', T0)).toBeNull();
+    const f = l.list()[0];
+    expect(toasts.find((t) => t.playerId === '*')).toMatchObject({ except: p.id, open: { flight: f.id } });
+  });
+
   it('crew splash down at sea off their spaceport, and the capsule floats a while', () => {
     const { l, p, site } = setup();
     const splashes = new Splashdowns();

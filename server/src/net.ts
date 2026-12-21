@@ -132,6 +132,7 @@ import type { Weather } from './weather.ts';
 import { config, updateConfig } from './config.ts';
 import { TokenBucket } from './ratelimit.ts';
 import { SkinSheets } from './skins.ts';
+import { countSent } from './sentbytes.ts';
 
 const VIEW_RATE_PER_SEC = 10;
 /** a 'view' older than this no longer appears in presence frames */
@@ -163,6 +164,8 @@ const WORLD_CO2_POINTS = 240;
 const MOON_BASES_MS = 2_000;
 /** A page asks for the whole Mars map again at most this often (marsRovers). */
 const MARS_ASK_MS = 5_000;
+/** a socket's asks for every city's rover on Mars (the Mars stats): at most one this often */
+const MARS_STATS_MS = 2_000;
 
 /** The address a socket comes from: Cloudflare's header when cloudflared (on this machine) passes it on, else the peer. */
 function clientAddr(req: http.IncomingMessage): string {
@@ -236,6 +239,8 @@ interface Client {
   marsMine?: { v: number; mine: MyMarsRover };
   /** when it last asked for the whole Mars map */
   marsAskedAt?: number;
+  /** when it last asked for every city's rover on Mars (sendMarsStats) */
+  marsStatsAt?: number;
 }
 
 /** A new socket's state: no player yet, a full build allowance, nothing subscribed. */
@@ -447,7 +452,9 @@ export class Net {
       }
     });
     // (no message from the client is anywhere near this big: a bigger one is refused, not parsed)
-    const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MESSAGE_BYTES });
+    // (compressed: a chunk of a city is ~16 KB as sent and ~2 KB deflated, which is what a phone feels; small messages
+    // go as they are)
+    const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MESSAGE_BYTES, perMessageDeflate: { threshold: 1024 } });
     wss.on('connection', (ws, req) => this.accept(ws, String(req.headers['user-agent'] ?? '').slice(0, MAX_USER_AGENT), clientAddr(req)));
     this.httpServer = server;
     this.presenceTimer ??= setInterval(() => this.presenceTick(), PRESENCE_INTERVAL_MS);
@@ -849,6 +856,7 @@ export class Net {
   // WebSocket
   // ---------------------------------------------------------------------------
   private accept(ws: WebSocket, userAgent: string, addr: string): void {
+    countSent(ws);
     const client = newClient(ws, userAgent, addr);
     this.clients.add(client);
     ws.on('message', (data: RawData, isBinary: boolean) => {
@@ -1199,6 +1207,9 @@ export class Net {
         return;
       case 'watch':
         this.onWatch(client, msg.world);
+        return;
+      case 'marsStats':
+        this.sendMarsStats(client);
         return;
       case 'marsRovers':
         // (a change came that was not from the version it has: the whole map again, a few times a minute at most)
@@ -1644,11 +1655,16 @@ export class Net {
     client.lastStatsJson = JSON.stringify(p.stats);
   }
 
-  /** Has p's city got to space: built a spaceport, flown a mission or got a base on the Moon? (As the client's dock
-   *  shows the Missions button.) */
-  private inSpace(p: PlayerRecord): boolean {
+  /** Does mayor p hear everyone's news from space: their city has built an observatory (a nudge toward space, before
+   *  their own space age), a spaceport, a mission flown or a base on the Moon? */
+  private hearsSpace(p: PlayerRecord): boolean {
     const bases = this.moonBases;
-    return (p.stats.built?.spaceport ?? 0) > 0 || !!bases?.baseOf(p.id) || (bases?.launches?.doneBy(p.id).length ?? 0) > 0;
+    return (
+      (p.stats.built?.observatory ?? 0) > 0 ||
+      (p.stats.built?.spaceport ?? 0) > 0 ||
+      !!bases?.baseOf(p.id) ||
+      (bases?.launches?.doneBy(p.id).length ?? 0) > 0
+    );
   }
 
   /** A message of the game (the simulation, the Moon bases, the launches) for one player, or (playerId '*') for everyone
@@ -1657,7 +1673,7 @@ export class Net {
     const p = t.playerId === '*' || t.passing ? undefined : this.players.players.get(t.playerId);
     if (p) this.keep(p, t);
     for (const c of this.clients) {
-      if (!c.player || (t.needs && !unlockedOf(c.player).includes(t.needs)) || (t.space && !this.inSpace(c.player))) continue;
+      if (!c.player || (t.needs && !unlockedOf(c.player).includes(t.needs)) || (t.space && !this.hearsSpace(c.player))) continue;
       if (t.moon !== undefined && (this.moonBases?.moonUnlocked(c.player.id) ?? false) !== t.moon) continue;
       if (t.playerId === '*' ? c.player.id !== t.except : c.player.id === t.playerId)
         this.toast(c, t.msg, t.kind, t.at && { world: 'earth', ...t.at }, t.big, t.open);
@@ -2046,6 +2062,17 @@ export class Net {
   /** What everyone sees on Mars changed: those watching its map hear what changed since they were last told. */
   marsRoversChanged(): void {
     if (this.mars) this.marsFeed.changed([...this.clients].filter((c) => c.world === 'mars' && c.ws.readyState === WebSocket.OPEN));
+  }
+  /** Every city's rover on Mars, asked for (the Mars stats): at most every MARS_STATS_MS a socket. */
+  private sendMarsStats(client: Client): void {
+    const now = Date.now();
+    if (!this.mars || now - (client.marsStatsAt ?? 0) < MARS_STATS_MS) return;
+    client.marsStatsAt = now;
+    const who = (id: string): { cityName: string; mayor: string; color: string } | null => {
+      const p = this.players.players.get(id);
+      return p ? { cityName: p.cityName, mayor: p.name, color: p.color } : null;
+    };
+    this.send(client, { t: 'marsStats', cities: this.mars.stats(who, this.moonBases?.launches?.marsRoverOwners() ?? [], now) });
   }
   /** The claimed base sites on Mars changed: those watching its map hear. */
   marsSitesChanged(): void {
@@ -2520,6 +2547,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return { t: 'marsRover' };
     case 'marsRovers':
       return { t: 'marsRovers' };
+    case 'marsStats':
+      return { t: 'marsStats' };
     case 'roverStop':
       return { t: 'roverStop' };
     case 'marsClaim':

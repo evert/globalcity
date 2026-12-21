@@ -57,7 +57,7 @@ export const cityEvents = {
   },
   crimeNews: {
     crimeHurtingYourCity:
-      '👮 Crime is hurting your city: fewer people move in, less tax comes in, and unpoliced lots lose land value. Build police stations near homes. See 👮 Crime in the map views.',
+      '👮 Crime is hurting your city: fewer people move in, less tax comes in, and unpoliced lots lose land value. Build police departments near homes. See 👮 Crime in the map views.',
   },
   he3Step: {
     yourFusionPlantPlantsOut: (count: number) =>

@@ -249,6 +249,10 @@ export class Launches {
     const f = this.flights.find((x) => x.ownerId === id && x.kind === 'marsrover');
     return f ? { arriveAt: f.arriveAt, arrived: !!f.arrived } : null;
   }
+  /** The cities with a rover on its way to Mars, or in orbit there (the Mars stats). */
+  marsRoverOwners(): string[] {
+    return this.flights.flatMap((f) => (f.kind === 'marsrover' && f.ownerId ? [f.ownerId] : []));
+  }
   /** Mayor `id`'s rover was sent Land here: everyone hears of its flight's landing (describe's marsLand). */
   marsRoverLanding(id: string): void {
     this.hooks.changed();
@@ -315,7 +319,13 @@ export class Launches {
     this.store.launch(f);
     if (kind === 'marsrover' && p.roverLiftoffAt === undefined) p.roverLiftoffAt = now; // (the rover milestone's clock: roverYards)
     log(`${p.name} (${p.cityName}) launched the ${missionLower(kind)}${f.fails ? ' (fails)' : ''}`);
-    this.hooks.toast({ playerId: '*', except: p.id, kind: 'info', msg: copy.launchEvents.launch.launches(this.cityOf(p.id), a(missionLower(kind))) });
+    this.hooks.toast({
+      playerId: '*',
+      except: p.id,
+      kind: 'info',
+      msg: copy.launchEvents.launch.launches(this.cityOf(p.id), a(missionLower(kind))),
+      open: { flight: f.id },
+    });
     this.hooks.changed();
     this.hooks.changedFor(p.id);
     return null;

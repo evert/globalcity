@@ -32,6 +32,9 @@ async function until(check: () => Promise<boolean>, label: string, ms = 15_000):
 }
 /** ask for my base and wait for the answer */
 async function mine(c: TestClient): Promise<Mine> {
+  // (what the server sent before has arrived first: with compression a push from before a devMoon on another socket
+  // could come after it)
+  await c.sync();
   const n = c.log.length;
   c.send({ t: 'moonBase' });
   return waitFor(() => c.log.slice(n).find((m): m is Mine => m.t === 'myMoonBase'), 'myMoonBase');

@@ -7,12 +7,12 @@ export const venus = {
     },
     sensors: {
       name: 'Heat sensors',
-      news: 'Science from the mission led to heat sensors that eliminates random fires near your fire stations.',
+      news: 'Science from the mission led to heat sensors that eliminates random fires near your fire departments.',
       does: 'No random fires within reach',
     },
     pumps: {
       name: 'Heat-proof pumps',
-      news: 'Science from the mission led to heat-proof pumps that give your fire stations a longer range.',
+      news: 'Science from the mission led to heat-proof pumps that give your fire departments a longer range.',
       does: (range: number) => `Reaches ${range} tiles`,
     },
     helicopters: {

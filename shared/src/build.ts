@@ -90,7 +90,7 @@ import {
   isBikeRoad,
   type RoadSet,
 } from './tiles.ts';
-import { CHUNK } from './constants.ts';
+import { CHUNK, HELIPORTS_MAX } from './constants.ts';
 import { discoveryFor, discoveryUnlock } from './discover.ts';
 import { moduleOfKind, MOONBASE_MILESTONE } from './lunar.ts';
 import { DEPOTS_MAX } from './depot.ts';
@@ -527,7 +527,10 @@ export function applyBuildRules(
   }
 
   // The fire helicopters' base: a city has it from its fourth Venus lander (venus.ts); before that, no word of it.
-  if (toolId === 'helibase' && !opts.ignoreMilestones && !p.unlocked().includes('helibase')) return fail(copy.buildRules.applyBuildRules.unknownTool);
+  if (toolId === 'helibase' && !opts.ignoreMilestones) {
+    if (!p.unlocked().includes('helibase')) return fail(copy.buildRules.applyBuildRules.unknownTool);
+    if (p.countCustom('helibase') >= HELIPORTS_MAX) return fail(copy.buildRules.applyBuildRules.heliportsMax(HELIPORTS_MAX));
+  }
   // The ground station: a city has it once its solar watch probe is in place (sunwatch.ts), one; before that, no word of it.
   if (toolId === 'groundstation' && !opts.ignoreMilestones) {
     if (!p.unlocked().includes('groundstation')) return fail(copy.buildRules.applyBuildRules.unknownTool);

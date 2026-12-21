@@ -16,7 +16,7 @@ import type { SplashInfo } from './splash.ts';
 import type { LanderSpan, MyVenus, VenusCityInfo, VenusLanderInfo, VenusRecord } from './venuslander.ts';
 import type { He3Stats } from './helium3.ts';
 import type { YardBoard, YardInfo } from './roveryard.ts';
-import type { MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMarsRover } from './marsrover.ts';
+import type { MarsCityInfo, MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMarsRover } from './marsrover.ts';
 import type { RoverProgram, SandboxMap } from './roversandbox.ts';
 import type { MarsMapDelta, MyMarsDelta } from './marsdelta.ts';
 import { CHUNK } from './constants.ts';
@@ -222,7 +222,8 @@ export type CityEnergy = Pick<PlayerStats, 'powerSupply' | 'powerDemand' | 'powe
 };
 
 export const INCOME_LINES = ['taxes', 'powerSold', 'lifeline', 'gifts'] as const;
-export const EXPENSE_LINES = ['roads', 'rail', 'power', 'services', 'research', 'powerBought', 'repaid', 'construction', 'plots'] as const;
+// heliports, depots: their own lines (Dec 21), absent from years before them
+export const EXPENSE_LINES = ['roads', 'rail', 'power', 'services', 'heliports', 'depots', 'research', 'powerBought', 'repaid', 'construction', 'plots'] as const;
 export type IncomeLine = (typeof INCOME_LINES)[number];
 export type ExpenseLine = (typeof EXPENSE_LINES)[number];
 export type MoneyLine = IncomeLine | ExpenseLine;
@@ -270,7 +271,7 @@ export const BUILD_BURST = 90;
 export const BUILD_RATE_PER_SEC = 60;
 /** Totals of a budget year: upkeep, power trade (sold minus bought), the operating result and the net funds change. */
 export function budgetTotals(y: BudgetYear): { upkeep: number; trade: number; operating: number; net: number } {
-  const upkeep = y.roads + y.rail + y.power + y.services;
+  const upkeep = y.roads + y.rail + y.power + y.services + (y.heliports ?? 0) + (y.depots ?? 0);
   const trade = y.powerSold - y.powerBought;
   const operating = y.taxes - upkeep - (y.research ?? 0) + trade - y.repaid; // research: absent from years before it
   return { upkeep, trade, operating, net: operating - y.construction - y.plots + y.lifeline + y.gifts };
@@ -374,8 +375,8 @@ export interface InboxItem {
   /** what a click on it opens, instead of a place */
   open?: ToastOpen;
 }
-/** What news can open: the Mars rover's survey report (its panel). */
-export type ToastOpen = 'marsReport';
+/** What news can open: the Mars rover's survey report (its panel), or a flight to follow (another city's launch). */
+export type ToastOpen = 'marsReport' | { flight: string };
 /** the same news again this soon after (a second fire) moves its inbox item up to now instead of adding another */
 export const INBOX_REPEAT_MS = 10 * 60_000;
 
@@ -465,6 +466,8 @@ export type ClientMsg =
   | { t: 'marsRover' }
   /** the whole Mars map again (answered with 'marsRovers'): a change came that was not from the version this page has */
   | { t: 'marsRovers' }
+  /** every city's rover on Mars, as it is now (answered with 'marsStats'; the Mars stats, asked for afresh while it shows) */
+  | { t: 'marsStats' }
   /** land my rover, in orbit round Mars, on tile (x, y) of its map */
   | { t: 'roverLand'; x: number; y: number }
   /** send my rover a program; Stop it (each reaches it a light time later) */
@@ -613,6 +616,8 @@ export type ServerMsg =
   | ({ t: 'marsRoversDelta'; now: number } & MarsMapDelta)
   /** every city's claimed base site on Mars: for those watching its map */
   | { t: 'marsSites'; sites: MarsSite[] }
+  /** every city with a rover on Mars or on its way, and what it did there (on asking: the Mars stats) */
+  | { t: 'marsStats'; cities: MarsCityInfo[] }
   /** (known: the times my city has recorded that matter there: eruptions; minutes after a touchdown) */
   | { t: 'venusSpot'; x: number; y: number; passes: LanderSpan[]; eruptions: number[] }
   /** one of my landers: on asking, and every minute of its as it works */

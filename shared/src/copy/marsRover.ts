@@ -112,11 +112,14 @@ export const marsRover = {
     // the tile picked to land on, its heights still loading (refused: cant.notThere)
     checking: 'Checking…',
     goals: 'Goals',
+    // a goal's card (its flag or drill area clicked on the map): done
+    goalDone: 'Done',
     // what does each goal, under its name, by the icon of its instruction
     goalHow: {
       ice: 'Drill · shallowest of 3×3',
       site: (n: number, of: number) => `Drill · ${n} of ${of}`,
-      rim: 'Photo · facing in',
+      // the way the rover must face (0 north, 1 east, 2 south, 3 west), towards the crater's middle
+      rim: (dir: number) => `Photo · facing ${['north', 'east', 'south', 'west'][dir]}`,
       river: 'Drill · end of the channel',
       shield: 'Photo · the heat shield',
       far: 'Reach the flag',
@@ -185,6 +188,16 @@ export const marsRover = {
       claim: 'Claim',
       tooClose: 'Too close',
     },
+  },
+  // the Mars stats (the dock's on Mars): every city's rover, the goals it has done, the base sites it drilled
+  stats: {
+    city: 'City',
+    rover: 'Rover',
+    goals: 'Goals',
+    sites: 'Sites',
+    none: 'No rovers yet',
+    // its newest rover
+    stage: { flying: 'On its way', orbit: 'In orbit', landing: 'Landing', working: 'Working', parked: 'Complete', lost: 'Lost' },
   },
   // another city's rover clicked on Mars' map (the Query tool's card)
   card: {

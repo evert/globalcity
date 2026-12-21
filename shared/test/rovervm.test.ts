@@ -51,10 +51,9 @@ export const GOOD: Record<number, string> = {
   7: 'WHILE X < a; FWD; END; WHILE X > a; BCK; END; LFT; WHILE Y > b; FWD; END; WHILE Y < b; BCK; END',
   8: 'SET c a; ADD c 3; FWD; @A; DRL; WHILE X < c; FWD; DRL; END; RGT; FWD; LFT; WHILE X > a; BCK; END; JMP @A',
   9: 'FWD; DRL; SET b D; SET c X; WHILE X < 9; FWD; DRL; IF D < b; SET b D; SET c X; END; END; WHILE X > c; BCK; END',
-  10: '@A; WHILE P < 7; WAIT; END; FWD; JMP @A',
   11:
-    'ADD a X; ADD b Y; WHILE X < a; WHILE P < 76; WAIT; END; LOOK; IF L ≠ 0; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; END; ' +
-    'IF L = 0; FWD; END; END; WHILE P < 76; WAIT; END; RGT; WHILE Y < b; FWD; END; DRL',
+    'ADD a X; ADD b Y; WHILE X < a; LOOK; IF L ≠ 0; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; END; ' +
+    'IF L = 0; FWD; END; END; RGT; WHILE Y < b; FWD; END; DRL',
 };
 /** The reference solutions from before If and While (Dec 19), with Jump if: they still read, run and solve. */
 const OLD: Record<number, string> = {
@@ -64,9 +63,8 @@ const OLD: Record<number, string> = {
   7: '@A; JMPIF X = a @B; JMPIF X < a @C; BCK; JMP @A; @C; FWD; JMP @A; @B; LFT; @D; JMPIF Y > b @E; BCK; JMP @D; @E; FWD; JMP @D',
   8: 'SET c a; ADD c 3; FWD; @A; DRL; JMPIF X = c @C; FWD; JMP @A; @C; RGT; FWD; LFT; @B; BCK; JMPIF X > a @B; JMP @A',
   9: 'FWD; DRL; SET b D; SET c X; @A; FWD; DRL; JMPIF D > b @B; SET b D; SET c X; @B; JMPIF X < 9 @A; @C; JMPIF X = c @D; BCK; JMP @C; @D',
-  10: '@A; JMPIF P > 6 @B; WAIT; JMP @A; @B; FWD; JMP @A',
   11:
-    'ADD a X; ADD b Y; @A; JMPIF P > 75 @B; WAIT; JMP @A; @B; JMPIF X = a @D; LOOK; JMPIF L ≠ 0 @C; FWD; JMP @A; ' +
+    'ADD a X; ADD b Y; @A; JMPIF X = a @D; LOOK; JMPIF L ≠ 0 @C; FWD; JMP @A; ' +
     '@C; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; JMP @A; @D; RGT; @E; JMPIF Y = b @F; FWD; JMP @E; @F; DRL',
 };
 /** Programs that must not pass: hard-coded for one test, or wrong in some other plain way. */
@@ -94,13 +92,9 @@ const BAD: Record<number, string[]> = {
     'FWD; DRL; WHILE X < 9; FWD; DRL; END; WHILE X > 2; BCK; END',
     `${GOOD[9]}; FWD`,
   ],
-  // no battery care; waits too little (not for the While's own power); waits a fixed number of times
-  10: ['@A; FWD; JMP @A', '@A; WHILE P < 6; WAIT; END; FWD; JMP @A', '@A; FWD; FWD; WAIT; WAIT; WAIT; JMP @A'],
   11: [
     // never looks
-    'ADD a X; ADD b Y; WHILE X < a; WHILE P < 76; WAIT; END; FWD; END; WHILE P < 76; WAIT; END; RGT; WHILE Y < b; FWD; END; DRL',
-    // never waits
-    'ADD a X; ADD b Y; WHILE X < a; LOOK; IF L ≠ 0; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; END; IF L = 0; FWD; END; END; RGT; WHILE Y < b; FWD; END; DRL',
+    'ADD a X; ADD b Y; WHILE X < a; FWD; END; RGT; WHILE Y < b; FWD; END; DRL',
     // the first test's numbers
     GOOD[11].replace('ADD a X; ADD b Y', 'SET a 17; SET b 4'),
   ],
@@ -538,8 +532,8 @@ describe('rover test yard', () => {
   });
 
   it('cannot be done with a row of FWDs where a loop is meant', () => {
-    // Long drive and Battery: their limits are well under the drive
-    for (const id of [3, 10]) {
+    // Long drive: its limit is well under the drive
+    for (const id of [3]) {
       const l = levelById(id)!;
       expect(l.max).toBeLessThan(l.tests[0].w - 1);
     }
@@ -578,7 +572,7 @@ describe('rover test yard', () => {
     expect(better(b, { pass: [true], size: 7, cycles: 50, power: 200 }, 'y', 2000)).toEqual({ size: 7, cycles: 40, power: 200, program: 'y', at: 1000 });
     expect(better({ size: 9, cycles: 40, power: 300, program: 'x' }, { pass: [true], size: 9, cycles: 9, power: 9 }, 'y', 2000).at).toBeUndefined();
     expect(topLevel(undefined)).toBe(0);
-    expect(topLevel({ 12: b, 13: b, 10: b })).toBe(11);
+    expect(topLevel({ 12: b, 13: b, 11: b })).toBe(11);
     expect(topLevel({ 12: b })).toBe(1);
   });
 
@@ -591,7 +585,8 @@ describe('rover test yard', () => {
     expect(readable(7)).toEqual(['a', 'b', 'c', 'X', 'Y', 'H', 'L']);
     // (reading D comes with Shallow ice)
     expect(readable(9)).toEqual(['a', 'b', 'c', 'X', 'Y', 'H', 'L', 'D']);
-    expect(firmware(LEVELS.map((l) => l.id)).ops.size).toBe(17);
+    // (no Wait: Battery, the level that had it, was dropped Dec 21)
+    expect(firmware(LEVELS.map((l) => l.id)).ops.size).toBe(16);
   });
 
   it('keeps the solves and unlocks of before If and While (Dec 19): Count unlocks While, and Jump if in the text', () => {
@@ -632,7 +627,7 @@ describe('rover test yard', () => {
     const has = (id: number): boolean => before.includes(id);
     const open = LEVELS.filter((l) => levelOpen(l.id, has)).map((l) => l.id);
     // (every level solved before is still open, Heading is open to play, and the next unsolved one too)
-    expect(open).toEqual([12, 13, 3, 4, 5, 6, 14, 7, 8, 9, 10]);
+    expect(open).toEqual([12, 13, 3, 4, 5, 6, 14, 7, 8, 9, 11]);
     expect(levelById(14)!.n).toBe(levelById(7)!.n - 1);
     // (a solve kept is still a solve: its scores replayed against the same tests)
     expect(checkSolution(7, GOOD[7], has)).not.toBeNull();
@@ -651,12 +646,13 @@ describe('rover test yard', () => {
     // (every rover drives, turns, drills and takes photos without the yard)
     expect(['FWD', 'LFT', 'RGT', 'DRL', 'PIC'].every((o) => roverKit([]).ops.has(o as never))).toBe(true);
     for (const o of KEYS) {
-      if ((o as string) === 'LAND' || ROVER_BASE.includes(o)) continue;
+      // (no level has Wait since Battery was dropped, Dec 21: the rover charges itself)
+      if ((o as string) === 'LAND' || o === 'WAIT' || ROVER_BASE.includes(o)) continue;
       expect(unlockedBy(o), o).toBeGreaterThan(0);
     }
     // (End and Jump if come with If and While)
     const all = roverKit(LEVELS.map((l) => l.id));
-    for (const o of OPS) if (o !== 'LAND') expect(kitHas(all, o), o).toBe(true);
+    for (const o of OPS) if (o !== 'LAND' && o !== 'WAIT') expect(kitHas(all, o), o).toBe(true);
   });
 
   it("splits the overview into what every rover has and the rest, from the levels' kits", () => {
