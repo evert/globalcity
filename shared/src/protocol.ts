@@ -381,7 +381,11 @@ export const INBOX_REPEAT_MS = 10 * 60_000;
 
 // ---------- client -> server (JSON) ----------
 export type ClientMsg =
-  | { t: 'hello'; id?: string; token?: string; name?: string; v?: string; world?: WorldId; earth?: { id: string; token: string } } // v: client build version (absent on old clients); world: the world this page shows (absent: the Earth); earth: on another world's page, the Earth mayor who went there (discover.ts)
+  // v: client build version (absent on old clients); world: the world this page shows (absent: the Earth); earth: on another
+  // world's page, the Earth mayor who went there (discover.ts); yard: the rover levels' own page (/rover), the mayor (a
+  // new one without id and token) for the rover yard alone, no map and no news (answered with 'yardHello', not
+  // 'welcome'; then only ping and the rover yard's messages)
+  | { t: 'hello'; id?: string; token?: string; name?: string; v?: string; world?: WorldId; earth?: { id: string; token: string }; yard?: true }
   | { t: 'sub'; chunks: [number, number][] } // replaces the whole subscription set
   | { t: 'claim'; cx: number; cy: number }
   /** test servers (DISASTER_TRIGGER=1): start a disaster now in the city owning chunk cx,cy, or in a random city */
@@ -589,6 +593,9 @@ export type ServerMsg =
   | { t: 'venusLanders'; landers: VenusLanderInfo[]; gone: number[]; older: [number, number][]; cities: VenusCityInfo[]; now: number }
   /** my own city's work on Venus (null: none yet, or the landers are switched off), on asking and when it changes */
   | { t: 'myVenus'; mine: MyVenus | null }
+  /** the answer to a yard hello: the mayor (new or not), my yard, and whether the solutions I send count (false: my
+   *  city has no yard) */
+  | { t: 'yardHello'; player: { id: string; token: string; name: string; cityName: string }; yard: YardInfo; solve: boolean }
   /** my rover test yard: the levels I have solved (roveryard.ts) */
   | { t: 'roverYard'; yard: YardInfo }
   /** a yard level's leaderboard (no board: not solved by me) */

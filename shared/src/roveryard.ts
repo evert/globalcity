@@ -492,6 +492,16 @@ export type YardKey = 'size' | 'cycles' | 'power';
 export const YARD_KEYS: readonly YardKey[] = ['size', 'cycles', 'power'];
 /** How many mayors a leaderboard lists. */
 export const BOARD_TOP = 10;
+/** What a page may send of the yard's messages (a token bucket each: at most `burst` at once, then `perSec`): the
+ *  server drops what goes over, so a page with many to send (rover.ts) paces them. */
+export const YARD_RATES = {
+  /** solutions: each is run on all of its level's tests */
+  solve: { burst: 10, perSec: 0.5 },
+  /** questions about the leaderboards: a page opening asks a few at once */
+  board: { burst: 20, perSec: 2 },
+  /** the sandbox's map kept, stored programs asked for, saved, renamed, deleted */
+  keep: { burst: 20, perSec: 1 },
+} as const;
 /** A mayor on a level's leaderboard: names and a score, never a program. */
 export interface YardBoardRow {
   /** 1 the best; of equal scores the earlier is ahead */

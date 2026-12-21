@@ -245,5 +245,16 @@ export const roverYard = {
   // the rover levels' own page (/rover), played without the game: its link to the game, at the top
   page: {
     game: 'GlobalCity',
+    // a button, once a level is solved: the player becomes a mayor, on the leaderboards
+    join: 'Join the leaderboard',
+    // shown once, when every level is solved: on to the game, the yard's progress kept
+    done: {
+      title: 'All levels solved',
+      text: 'Congratulations! Play GlobalCity and your solution and score carries over once you reach the Mars stage',
+      play: 'Play GlobalCity',
+      close: 'Close',
+      // the server couldn't be reached
+      offline: 'No connection',
+    },
   },
 };

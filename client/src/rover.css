@@ -23,6 +23,7 @@
 #roverYard.ry-page .ry-head h2 {
   font-size: 16px;
   color: var(--accent);
+  white-space: nowrap;
 }
 #roverYard.ry-page .ry-lname:empty {
   display: none;
@@ -39,6 +40,10 @@
   #roverYard.ry-page.ry-inlevel:not(.ry-full) .ry-right {
     width: clamp(380px, 30vw, 560px);
   }
+}
+/* the button to join the leaderboards */
+#roverYard .ry-join {
+  white-space: nowrap;
 }
 /* the way to the game */
 #roverYard .ry-game {
@@ -66,4 +71,29 @@
   #roverYard.ry-page:not(.ry-inlevel) .ry-head > .ry-spacer {
     display: none;
   }
+  /* (a level's leaderboard: the way back first) */
+  #roverYard.ry-page:not(.ry-inlevel) .ry-back {
+    order: -3;
+  }
+  /* (in a level, no room for it: it waits on the list) */
+  #roverYard.ry-page.ry-inlevel .ry-join {
+    display: none;
+  }
+}
+/* every level solved: the congratulations, the rover over them */
+.ry-done {
+  text-align: center;
+}
+.ry-done .row {
+  justify-content: center;
+}
+.ry-doneicon {
+  width: 96px;
+  image-rendering: pixelated;
+  margin: 0 auto 8px;
+  display: block;
+}
+
+.ry-done .wstatus:empty {
+  display: none;
 }
