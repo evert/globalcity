@@ -57,7 +57,6 @@ import {
   LVRAIL10,
   HRAILROAD,
   VRAILROAD,
-  PORTBASE,
   RADAR0,
   RADAR7,
   SMOKEBASE,
@@ -585,6 +584,7 @@ export function applyBuildRules(
   }
   if (toolId === 'tidal' && !waterNearRect(world, x0, y0, toolW(tool), toolH(tool), 1, true))
     return fail(copy.buildRules.applyBuildRules.tidalPowerPlantMustStand);
+  if (toolId === 'seaport' && !touchesWater(world, x0, y0, tool.size)) return fail(copy.buildRules.applyBuildRules.seaportMustTouchWater);
   // Tiles inside a custom building (e.g. Grand Central's track) only change through the building itself.
   if ((toolId === 'road' || toolId === 'rail' || toolId === 'wire' || toolId === 'park') && world.buildings.at(x, y)) {
     return fail(copy.buildRules.applyBuildRules.thatPart((CUSTOM_BUILDINGS[world.buildings.at(x, y)!.kind]?.name ?? 'building').toLowerCase()), 'info');
@@ -902,9 +902,6 @@ function placeZone(world: BuildWorld, p: BuildPlayer, base: number, size: number
       fixTile(world, x0 + size, y0 + i);
     }
   }
-  if (base === PORTBASE && !waterNear(world, x0, y0, size, SEAPORT_WATER_RANGE)) {
-    return { ok: true, cost, msg: copy.buildRules.placeZone.yourSeaportNeedsBeNear };
-  }
   return { ok: true, cost };
 }
 
@@ -968,12 +965,20 @@ function placeOffshore(world: BuildWorld, p: BuildPlayer, base: number, size: nu
   return { ok: true, cost };
 }
 
-/** Tiles from the footprint edge within which a seaport must find water to count (the simulation uses the same rule). */
+/** Tiles from the footprint edge within which a seaport must find water to work (server/src/sim.ts). A new one must touch it: touchesWater. */
 export const SEAPORT_WATER_RANGE = 6;
 
 /** Any open (unfrozen) water tile within `range` tiles (Chebyshev) of the size x size footprint whose top-left is (x0,y0)? */
 export function waterNear(world: Pick<BuildWorld, 'get' | 'frozen' | 'W' | 'H'>, x0: number, y0: number, size: number, range: number): boolean {
   return waterNearRect(world, x0, y0, size, size, range);
+}
+
+/** Open water right against a side of the size x size footprint at (x0, y0), a corner not counting: where a seaport may
+ *  be built. (Those from before Dec 21 2026 stand up to SEAPORT_WATER_RANGE tiles inland, and work on.) */
+export function touchesWater(world: Pick<BuildWorld, 'get' | 'frozen' | 'W' | 'H'>, x0: number, y0: number, size: number): boolean {
+  const open = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < world.W && y < world.H && isWater(world.get(x, y)) && !world.frozen(x, y);
+  for (let i = 0; i < size; i++) if (open(x0 + i, y0 - 1) || open(x0 + i, y0 + size) || open(x0 - 1, y0 + i) || open(x0 + size, y0 + i)) return true;
+  return false;
 }
 /** Open water within `range` tiles of a w x h footprint at (x0, y0); `iceToo`: frozen water counts as well (the tide
  *  runs under the ice). */

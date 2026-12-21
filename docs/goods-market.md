@@ -6,6 +6,8 @@ Mayors sell goods to each other on the Earth. Helium 3 is the first good; `share
 - **Who you see**: cities a train or ship can reach from yours, directly or through others (`server/src/goodsnet.ts`).
   Buyer and seller each need a Grand Central or seaport with power. Cities in between need only the track, or a seaport
   to change between train and ship (it loads from track within `PORT_RAIL_RANGE` tiles).
+- **Seaports** must touch open water with at least one tile, not only at a corner (Dec 21). Older ones up to 6 tiles
+  inland keep working.
 - **Selling**: the seller sets the amount and the price per kg. The amount leaves the stock while it is on offer.
 - **Buying**: all or part of an offer. The buyer pays and the seller is paid at once. Anyone may buy, with a use for it or not.
 - **Shipping**: the goods arrive when the train or ship does (`Shipment` in `shared/src/trade.ts`: timed legs, so every
