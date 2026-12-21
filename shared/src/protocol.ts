@@ -45,6 +45,8 @@ export interface ClaimInfo {
   fireLevel?: number;
   /** the highest rover yard level its mayor has solved (roveryard.ts topLevel), on its yard's roof (absent: 0) */
   yardLevel?: number;
+  /** how high the containers stand at its container terminal, 0 to 4 (terminal.ts stacksOf; absent: 0) */
+  stacks?: number;
 }
 
 /** The whole planet at a glance (the world stats dialog). Counted over every claimed plot, refreshed every 30 s. */

@@ -1,7 +1,7 @@
 // Fusion power (helium3.ts, sim.ts he3Step): a fusion plant makes its 3 GW only while its own city has helium 3, and
 // burns it as it runs. There is no trade in it: a city without any gets none from others, and its plants stop.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { FUSION_POWER, HE3_CITY_MAX_KG, copy, techById } from '@globalcity/shared';
+import { FUSION_POWER, TERMINAL_STOCK_KG, copy, techById } from '@globalcity/shared';
 import { World } from '../src/world.ts';
 import { Places } from '../src/places.ts';
 import { Players } from '../src/players.ts';
@@ -129,9 +129,9 @@ describe('fusion power on helium 3', () => {
   });
 
   it('a stock is bounded', async () => {
-    a.sendRaw({ t: 'devHe3', kg: HE3_CITY_MAX_KG + 1 });
+    a.sendRaw({ t: 'devHe3', kg: TERMINAL_STOCK_KG + 1 });
     await a.waitTicks(1);
-    expect(a.stats!.he3!.kg).toBeLessThanOrEqual(HE3_CITY_MAX_KG);
+    expect(a.stats!.he3!.kg).toBeLessThanOrEqual(TERMINAL_STOCK_KG);
   });
 });
 

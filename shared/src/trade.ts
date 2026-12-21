@@ -26,6 +26,19 @@ export interface ShipmentLeg {
   pts: number[];
   depart: number;
   arrive: number;
+  /** how far along `pts` it starts (tiles): a train standing in a terminal has its wagons behind it */
+  from?: number;
+  /** at a container terminal's dock before it leaves and after it arrives (terminal.ts): how long (ms), and which way a
+   *  ship lies there */
+  load?: Dock;
+  unload?: Dock;
+}
+export interface Dock {
+  ms: number;
+  vx: number;
+  vy: number;
+  /** a ship's: how far it slides sideways between its berth's water and the quay (tiles; absent: a train's) */
+  close?: number;
 }
 export interface Shipment {
   id: string;
@@ -37,7 +50,11 @@ export interface Shipment {
   toCity: string;
   legs: ShipmentLeg[];
 }
-export const shipmentArrives = (s: Pick<Shipment, 'legs'>): number => s.legs[s.legs.length - 1].arrive;
+/** When its goods are there: unloaded, at a terminal. */
+export function shipmentArrives(s: Pick<Shipment, 'legs'>): number {
+  const last = s.legs[s.legs.length - 1];
+  return last.arrive + (last.unload?.ms ?? 0);
+}
 
 /** The point `d` tiles along a line, and the heading there (a unit vector). Before its start or past its end: null. */
 export function alongLine(pts: readonly number[], d: number): { x: number; y: number; vx: number; vy: number } | null {
@@ -47,7 +64,7 @@ export function alongLine(pts: readonly number[], d: number): { x: number; y: nu
       dy = pts[i + 1] - pts[i - 1],
       len = Math.hypot(dx, dy);
     if (!len) continue;
-    if (d <= len) return { x: pts[i - 2] + (dx * d) / len, y: pts[i - 1] + (dy * d) / len, vx: dx / len, vy: dy / len };
+    if (d <= len + (i === pts.length - 2 ? 1e-6 : 0)) return { x: pts[i - 2] + (dx * d) / len, y: pts[i - 1] + (dy * d) / len, vx: dx / len, vy: dy / len };
     d -= len;
   }
   return null;
@@ -58,14 +75,31 @@ export function lineLength(pts: readonly number[]): number {
   return n;
 }
 
-/** The leg shipment `s` is on at `now`, and how far along it (tiles); null while it is being moved from one to the
- *  next, or done. */
-export function shipmentAt(s: Shipment, now: number): { leg: ShipmentLeg; d: number; len: number } | null {
-  const leg = s.legs.find((l) => l.depart <= now && now < l.arrive);
-  if (!leg) return null;
-  const len = lineLength(leg.pts);
-  return { leg, len, d: ((now - leg.depart) / (leg.arrive - leg.depart)) * len };
+export interface ShipmentNow {
+  leg: ShipmentLeg;
+  /** how far along it (tiles), of `len` */
+  d: number;
+  len: number;
+  /** standing at a terminal, loading or unloading */
+  dock?: Dock;
 }
+/** Every train and ship shipment `s` has on the map at `now`: the one it is on; while it changes at a terminal both (from
+ *  ship to ship: the one). */
+export function shipmentCraft(s: Shipment, now: number): ShipmentNow[] {
+  const out: ShipmentNow[] = [];
+  for (const [i, leg] of s.legs.entries()) {
+    const { depart, arrive, load, unload, from = 0 } = leg;
+    if (now < depart - (load?.ms ?? 0) || now >= arrive + (unload?.ms ?? 0)) continue;
+    if (now >= arrive && s.legs[i + 1]?.mode === leg.mode) continue;
+    const len = lineLength(leg.pts);
+    if (now < depart) out.push({ leg, len, d: from, dock: load });
+    else if (now >= arrive) out.push({ leg, len, d: len, dock: unload });
+    else out.push({ leg, len, d: from + ((now - depart) / (arrive - depart)) * (len - from) });
+  }
+  return out;
+}
+/** The leg shipment `s` is on at `now`, and how far along it; null while it is being moved from one to the next, or done. */
+export const shipmentAt = (s: Shipment, now: number): ShipmentNow | null => shipmentCraft(s, now)[0] ?? null;
 
 export interface MarketOffer {
   id: string;
@@ -83,7 +117,7 @@ export interface MarketOffer {
 }
 /** Why a city has no one to trade with, one for each way it could: nothing to trade from; its seaport or station has no
  *  power; no ship route to another city's seaport; no track to another city; no Grand Central at the other end. */
-export type NoTrade = 'noStation' | 'portPower' | 'stationPower' | 'noRoutes' | 'noTrack' | 'noStationThere';
+export type NoTrade = 'noStation' | 'portPower' | 'stationPower' | 'terminalPower' | 'noRoutes' | 'noTrack' | 'noStationThere';
 export interface TradeCity {
   id: string;
   cityName: string;
@@ -113,3 +147,7 @@ export interface MarketInfo {
   /** with no one to trade with: why */
   why: NoTrade[];
 }
+
+/** A freight train: an engine and its wagons, this far apart (tiles, middle to middle). */
+export const TRAIN_CARS = 5,
+  CAR_GAP = 1.38;

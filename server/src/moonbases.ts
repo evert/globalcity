@@ -56,7 +56,7 @@ import {
   CORE_MODULES,
   MODULES,
   MODULE_IDS,
-  HE3_CITY_MAX_KG,
+  cityHolds,
   GOODS,
   GOOD_IDS,
   addGood,
@@ -1202,7 +1202,7 @@ export class MoonBases {
     // (its own: helium 3 that had come from the Earth is no news to the Moon stats)
     if (aboard) b.he3Home = (b.he3Home ?? 0) + aboard - (h.fromEarth?.he3 ?? 0);
     if (aboard && owner) {
-      const room = HE3_CITY_MAX_KG - (owner.goods?.he3 ?? 0) - this.spokenFor(owner.id, 'he3');
+      const room = cityHolds('he3', owner.stats.built) - (owner.goods?.he3 ?? 0) - this.spokenFor(owner.id, 'he3');
       const kept = Math.max(0, Math.min(aboard, room));
       owner.goods = addGood(owner.goods, 'he3', kept);
       this.earth.players.dirty = true;
@@ -1216,7 +1216,7 @@ export class MoonBases {
         playerId: b.ownerId,
         kind: 'success',
         big: true,
-        msg: copy.moonEvents.splashDown.splashdownYourLanderYourAstronaut(crew, he3, lost, fmtHe3(HE3_CITY_MAX_KG)),
+        msg: copy.moonEvents.splashDown.splashdownYourLanderYourAstronaut(crew, he3, lost, fmtHe3(cityHolds('he3', owner?.stats.built))),
         ...flightNews(h),
         push: { title: copy.moonEvents.splashDown.splashdown, flight: h.id, ...(at ? { url: mapLink(at) } : {}) },
       });

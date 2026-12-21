@@ -1,19 +1,35 @@
 // The trade network (shared/src/trade.ts): the ways goods can go from one city to the others. Trains run on connected
-// track between powered Grand Centrals; container ships sail the sea routes between powered seaports (shipping.ts); and
+// track between powered Grand Centrals and
+// container terminals; container ships sail the sea routes between powered seaports (shipping.ts); and
 // at a seaport with track near it goods change between the two, so a city can be reached through others. A city trades
 // from its own Grand Central or seaport and takes delivery at one; those the goods pass through need no station.
-import { LEG_MIN_MS, PORT_RAIL_RANGE, TRADE_SPEED, TRANSFER_MS, lineLength, type PortInfo, type SeaRoute, type TradeMode } from '@globalcity/shared';
+import {
+  CAR_GAP,
+  LEG_MIN_MS,
+  PORT_RAIL_RANGE,
+  TERMINAL_TRANSFER_MS,
+  TRADE_SPEED,
+  TRAIN_CARS,
+  TRANSFER_MS,
+  lineLength,
+  type Dock,
+  type PortInfo,
+  type SeaRoute,
+  type TradeMode,
+} from '@globalcity/shared';
 
 export interface Station {
   ownerId: string;
   /** its rail tile */
   x: number;
   y: number;
+  /** a container terminal's (shared/src/terminal.ts; its quay is among the ports) */
+  terminal?: boolean;
 }
 export interface NetWorld {
   W: number;
   H: number;
-  /** the powered Grand Centrals, by a tile of their track */
+  /** the powered Grand Centrals and container terminals, by a tile of their track */
   stations(): Station[];
   ports(): readonly PortInfo[];
   routes(): readonly SeaRoute[];
@@ -24,6 +40,11 @@ export interface WayLeg {
   mode: TradeMode;
   pts: number[];
   ms: number;
+  /** its train starts this far along: standing in a terminal */
+  from?: number;
+  /** from and to a terminal's dock: which way a ship lies there (a train: 0, 0) */
+  load?: Omit<Dock, 'ms'>;
+  unload?: Omit<Dock, 'ms'>;
 }
 export interface Way {
   cityId: string;
@@ -45,11 +66,54 @@ interface Node {
   port: number;
   /** its track, for 'g' and 'r' */
   track?: number;
+  terminal?: boolean;
 }
 interface Edge {
   to: number;
   ms: number;
   leg: WayLeg | null;
+}
+
+/** A sea leg, between a quay of a terminal's or a seaport at either end. */
+function seaLeg(pts: number[], a: PortInfo, b: PortInfo): WayLeg {
+  const n = pts.length;
+  // a ship lies along the quay, its bow the way it goes (or came)
+  const lies = (p: PortInfo, dx: number, dy: number): Omit<Dock, 'ms'> | undefined =>
+    p.terminal && {
+      close: p.terminal.close,
+      ...(p.terminal.side === 'n' || p.terminal.side === 's' ? { vx: dx < 0 ? -1 : 1, vy: 0 } : { vx: 0, vy: dy < 0 ? -1 : 1 }),
+    };
+  const load = lies(a, pts[2] - pts[0], pts[3] - pts[1]),
+    unload = lies(b, pts[n - 2] - pts[n - 4], pts[n - 1] - pts[n - 3]);
+  // (and closes in on it from its berth's water)
+  const quay = (p: PortInfo, x: number, y: number): number[] => {
+    const { side, close } = p.terminal!;
+    if (!close) return [];
+    return side === 'n' ? [x, y + close] : side === 's' ? [x, y - close] : side === 'e' ? [x - close, y] : [x + close, y];
+  };
+  pts = [...(load ? quay(a, pts[0], pts[1]) : []), ...pts, ...(unload ? quay(b, pts[n - 2], pts[n - 1]) : [])];
+  return { mode: 'sea', pts, ms: legMs('sea', pts), ...(load ? { load } : {}), ...(unload ? { unload } : {}) };
+}
+/** A rail leg. At a terminal the train stands in the middle of its track: the line starts, or ends, half a train past
+ *  it (the stations' x are the tile right of the middle). */
+function railLeg(line: number[], a: Station, b: Station): WayLeg {
+  const pts = [...line],
+    n = pts.length;
+  const train = (TRAIN_CARS - 1) * CAR_GAP;
+  const out = Math.sign(pts[2] - pts[0]),
+    into = Math.sign(pts[n - 2] - pts[n - 4]);
+  const from = a.terminal && out ? train : 0;
+  if (from) pts[0] = a.x - (out * train) / 2;
+  if (b.terminal && into) pts[n - 2] = b.x + (into * train) / 2;
+  const still = { vx: 0, vy: 0 };
+  return {
+    mode: 'rail',
+    pts,
+    ms: Math.max(LEG_MIN_MS, ((lineLength(pts) - from) / TRADE_SPEED.rail) * 1000),
+    ...(from ? { from } : {}),
+    ...(a.terminal ? { load: still } : {}),
+    ...(b.terminal ? { unload: still } : {}),
+  };
 }
 
 const legMs = (mode: TradeMode, pts: readonly number[]): number => Math.max(LEG_MIN_MS, (lineLength(pts) / TRADE_SPEED[mode]) * 1000);
@@ -61,9 +125,18 @@ export function waysFrom(net: NetWorld, from: string): Way[] {
   const inOf: number[] = [],
     outOf: number[] = [],
     railOf: number[] = [];
+  const stations = nodes.length;
+  const change = (port: number): number => (ports[port].terminal ? TERMINAL_TRANSFER_MS : TRANSFER_MS);
   ports.forEach((p, i) => {
     inOf[i] = nodes.push({ kind: 'i', ownerId: p.ownerId, x: p.x, y: p.y, port: i }) - 1;
     outOf[i] = nodes.push({ kind: 'o', ownerId: p.ownerId, x: p.x, y: p.y, port: i }) - 1;
+    const q = p.terminal;
+    if (q) {
+      // (its own track is a station)
+      railOf[i] = nodes.findIndex((s, k) => k < stations && s.x === q.x && s.y === q.y);
+      if (railOf[i] >= 0) nodes[railOf[i]].port = i;
+      return;
+    }
     const t = p.ownerId === from ? null : nearTrack(net, p);
     railOf[i] = t ? nodes.push({ kind: 'r', ownerId: p.ownerId, port: i, ...t }) - 1 : -1;
   });
@@ -78,16 +151,16 @@ export function waysFrom(net: NetWorld, from: string): Way[] {
     if (a.kind === 'o')
       return (sea.get(a.port) ?? []).map(({ to, r, back }) => {
         const pts = back ? reversed(r.pts) : r.pts;
-        const ms = legMs('sea', pts);
-        return { to: inOf[to], ms, leg: { mode: 'sea', pts, ms } };
+        const leg = seaLeg(pts, ports[a.port], ports[to]);
+        return { to: inOf[to], ms: leg.ms, leg };
       });
     const move: Edge[] = [];
     if (a.kind === 'i') {
-      move.push({ to: outOf[a.port], ms: TRANSFER_MS, leg: null });
-      if (railOf[a.port] >= 0) move.push({ to: railOf[a.port], ms: TRANSFER_MS, leg: null });
+      move.push({ to: outOf[a.port], ms: change(a.port), leg: null });
+      if (railOf[a.port] >= 0) move.push({ to: railOf[a.port], ms: change(a.port), leg: null });
       return move;
     }
-    if (a.kind === 'r') move.push({ to: outOf[a.port], ms: TRANSFER_MS, leg: null });
+    if (a.port >= 0) move.push({ to: outOf[a.port], ms: change(a.port), leg: null });
     if (a.track === undefined) return move;
     const there = nodes.flatMap((b, i) => (i !== n && b.track === a.track ? [i] : []));
     if (!there.length) return move;
@@ -99,8 +172,8 @@ export function waysFrom(net: NetWorld, from: string): Way[] {
     there.forEach((to, k) => {
       const pts = lines[k];
       if (!pts) return;
-      const ms = legMs('rail', pts);
-      move.push({ to, ms, leg: { mode: 'rail', pts, ms } });
+      const leg = railLeg(pts, a, nodes[to]);
+      move.push({ to, ms: leg.ms, leg });
     });
     return move;
   };
@@ -110,7 +183,7 @@ export function waysFrom(net: NetWorld, from: string): Way[] {
     via: ({ n: number; leg: WayLeg | null } | null)[] = nodes.map(() => null),
     done = nodes.map(() => false);
   nodes.forEach((a, i) => {
-    if (a.ownerId === from && (a.kind === 'g' || a.kind === 'o')) best[i] = 0;
+    if (a.ownerId === from && (a.kind === 'g' || a.kind === 'o')) best[i] = a.terminal || (a.port >= 0 && ports[a.port].terminal) ? TERMINAL_TRANSFER_MS : 0;
   });
   const out = new Map<string, Way>();
   /** Does the way to place `n` go through city `id` before it gets there (on to another by sea, and back)? */
@@ -127,7 +200,7 @@ export function waysFrom(net: NetWorld, from: string): Way[] {
     if (a.ownerId !== from && (a.kind === 'g' || a.kind === 'i') && !out.has(a.ownerId) && !passes(n, a.ownerId)) {
       const legs: WayLeg[] = [];
       for (let v = via[n]; v; v = via[v.n]) if (v.leg) legs.unshift(v.leg);
-      out.set(a.ownerId, { cityId: a.ownerId, x: a.x, y: a.y, ms: best[n], legs });
+      out.set(a.ownerId, { cityId: a.ownerId, x: a.x, y: a.y, ms: best[n] + (legs.at(-1)?.unload ? TERMINAL_TRANSFER_MS : 0), legs });
     }
     for (const e of edges(n))
       if (best[n] + e.ms < best[e.to]) {

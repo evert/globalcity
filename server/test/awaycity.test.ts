@@ -39,8 +39,8 @@ describe('my city on another world’s page', () => {
   it('follows the city as it changes', async () => {
     const funds = m.stats!.funds;
     a.sendRaw({ t: 'devFunds', amount: 1_000 });
-    await waitFor(() => m.stats!.funds !== funds, 'new stats on the Moon’s page');
-    expect(m.stats!.funds).toBe(a.stats!.funds);
+    // (a month may close between the two pages' stats: they agree by the next)
+    await waitFor(() => m.stats!.funds !== funds && m.stats!.funds === a.stats!.funds, 'the same new funds on the Moon’s page');
   });
 
   it('answers the dock’s panels from the Earth', async () => {

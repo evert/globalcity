@@ -2,9 +2,9 @@
 
 Mayors sell goods to each other on the Earth. Helium 3 is the first good; `shared/src/goods.ts` lists them all.
 
-- **Opening it**: click your own seaport or Grand Central. Tabs: Market, Network, In transit.
+- **Opening it**: click your own seaport, Grand Central or container terminal. Tabs: Market, Network, In transit.
 - **Who you see**: cities a train or ship can reach from yours, directly or through others (`server/src/goodsnet.ts`).
-  Buyer and seller each need a Grand Central or seaport with power. Cities in between need only the track, or a seaport
+  Buyer and seller each need a Grand Central, seaport or container terminal with power. Cities in between need only the track, or a seaport
   to change between train and ship (it loads from track within `PORT_RAIL_RANGE` tiles).
 - **Seaports** must touch open water with at least one tile, not only at a corner (Dec 21). Older ones up to 6 tiles
   inland keep working.
@@ -16,6 +16,20 @@ Mayors sell goods to each other on the Earth. Helium 3 is the first good; `share
   them home; the player picks how much. The base's limit (`baseMax`) counts what is mined, brought and on the way.
 - **Saved** in `market.json`. `TRADE_SPEED` speeds up trains and ships.
 - **Art**: `art/prototype/vehicles/trade.py` renders the train and the ship in eight headings.
+
+## Container terminal
+
+`shared/src/terminal.ts`. A city's first trade, bought or sold, unlocks it once the goods are delivered
+(`PlayerRecord.traded`). One per city, 8x5, $250,000, $12,500 a year.
+
+- **Where**: any clear land. With room for a ship in open water beside it (4 tiles long; the shore may slant) it has a quay and cranes on
+  that side; inland it is a rail yard only. The kind (`terminal_n/s/e/w/inland`) is chosen when it is built and stays.
+- **Trade**: with power it is a station on its own track, and with a quay a port too. No seaport or Grand Central needed.
+- **Storage**: the city holds 500 kg of each good instead of 200 kg. What is over that stays if the terminal goes.
+- **Transfers**: 5 s between train and ship instead of 15 s, for anyone's goods passing through. Trains and ships stand
+  there as they load and unload (`ShipmentLeg.load`, `unload`), 5 s at either end.
+- **Looks**: the stacks have five heights, for what the city holds (`ClaimInfo.stacks`). The client draws the cranes and
+  the truck (`TradeLayer.drawCranes`). Art: `art/prototype/vehicles/terminal.py`.
 
 ## Adding a good
 

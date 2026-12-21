@@ -128,6 +128,10 @@ export const buildings = {
       name: 'Repair Depot',
       tradeoff: 'Its robot crews automatically rebuild infrastructure after disasters',
     },
+    terminal: {
+      name: 'Container Terminal',
+      tradeoff: 'Freight trains load here, and container ships if it is by the water. Stores 500 kg of each good. One per city.',
+    },
   },
   milestoneBuildings: {
     fire: {

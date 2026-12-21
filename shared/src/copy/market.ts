@@ -24,10 +24,14 @@ export const market = {
     noStation: 'You need a seaport or a Grand Central.',
     portPower: 'Your seaport has no power.',
     stationPower: 'Your Grand Central has no power.',
+    terminalPower: 'Your container terminal has no power.',
     noRoutes: 'No ship route reaches another city.',
     noTrack: 'Your tracks don’t reach another city.',
     noStationThere: 'No city on your tracks has a Grand Central with power.',
   },
+  // the container terminal's milestone, and the news of it
+  milestone: { name: 'First trade', unlock: 'Trade goods with another city', chip: 'Trade', unlocksTerminal: 'Unlocks the Container Terminal' },
+  terminalNews: 'You can build a Container Terminal now.',
   // shipments
   nothingInTransit: 'Nothing in transit',
   to: (city: string) => `To ${city}`,

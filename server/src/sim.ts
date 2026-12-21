@@ -230,6 +230,16 @@ import {
   UPKEEP_MUSEUM,
   UPKEEP_HELIBASE,
   UPKEEP_DEPOT,
+  UPKEEP_TERMINAL,
+  TERMINAL_STOCK_KG,
+  TERMINAL_W,
+  isTerminal,
+  openWater,
+  terminalBerth,
+  terminalRailRow,
+  terminalSide,
+  stacksOf,
+  type TerminalKind,
   depotOf,
   MUSEUM_RANGE,
   MUSEUM_COM_BOOST,
@@ -244,7 +254,6 @@ import {
   FUSION_POWER,
   UPKEEP_FUSION,
   FUSION_BURN_KG_DAY,
-  HE3_CITY_MAX_KG,
   HELIUM3_MILESTONE,
   UPKEEP_SPACEPORT,
   SPACEPORT_IND_BOOST,
@@ -638,6 +647,8 @@ export class Sim {
   private toasts: SimToast[] = [];
   /** last broadcast idleDays per player, so 'claims' refreshes when it changes */
   private readonly lastIdle = new Map<string, number>();
+  /** ...and of how high the containers stand at its terminal (none: 0) */
+  private readonly lastStacks = new Map<string, number>();
   // Rail networks (rebuilt only when a rail/zone tile or the claims change).
   private readonly railQueue = new Int32Array(RAIL_FILL_CAP + 4);
   /** rail tile index -> network id */
@@ -732,6 +743,11 @@ export class Sim {
               v = world.tiles[y * this.world.W + x];
             if (v & ZONEBIT && (v & LOMASK) === PORT && v & PWRBIT && waterNear(world, x - 1, y - 1, 4, SEAPORT_WATER_RANGE))
               seed.push({ x, y, ownerId: p.id });
+            if ((v & LOMASK) === CUSTOMCENTRE && v & PWRBIT) {
+              const kind = world.buildings.at(x, y)?.kind,
+                quay = isTerminal(kind) ? this.quayOf(p.id, kind, x - 1, y - 1) : null;
+              if (quay) seed.push(quay);
+            }
             if (v & ZONEBIT && (v & LOMASK) === AIRPORT && v & PWRBIT) this.airports.push({ x, y, ownerId: p.id });
           }
       }
@@ -745,6 +761,14 @@ export class Sim {
 
   get time(): GameTime {
     return this.players.time;
+  }
+
+  /** The quay of the container terminal at (x0, y0), as a port of city `ownerId`; null with no open water by it (inland,
+   *  or the sea frozen). */
+  private quayOf(ownerId: string, kind: TerminalKind, x0: number, y0: number): PortInfo | null {
+    const side = terminalSide(kind),
+      at = side && terminalBerth(side, x0, y0, openWater(this.world));
+    return at && { x: at.x, y: at.y, ownerId, terminal: { side, close: at.close, x: x0 + (TERMINAL_W >> 1), y: y0 + terminalRailRow(kind) } };
   }
 
   /** Count standing milestone buildings in p's plots, grandfather any that predate unlocking, refresh stats. */
@@ -761,6 +785,7 @@ export class Sim {
           const id = v & LOMASK;
           const mb = id === CUSTOMCENTRE ? this.world.buildings.at(cx * CHUNK + dx, cy * CHUNK + dy)?.kind : milestoneForCentre(id);
           if (mb && mb in built) built[mb]++;
+          if (mb && isTerminal(mb)) built.terminal = (built.terminal ?? 0) + 1; // (what the city may hold: cityHolds)
         }
       }
     }
@@ -1021,8 +1046,11 @@ export class Sim {
     const claimsChanged: ClaimInfo[] = [];
     for (const p of cities) {
       this.cityStep(p, power, newMonth);
-      if (this.lastPop.get(p.id) !== p.stats.population) {
+      const stacks = p.stats.built?.terminal ? stacksOf(p.goods) : 0;
+      if (this.lastPop.get(p.id) !== p.stats.population || (this.lastStacks.get(p.id) ?? 0) !== stacks) {
         this.lastPop.set(p.id, p.stats.population);
+        if (stacks) this.lastStacks.set(p.id, stacks);
+        else this.lastStacks.delete(p.id);
         idleChanged.delete(p.id);
         claimsChanged.push(...this.players.claimInfosOf(p));
       }
@@ -1902,6 +1930,12 @@ export class Sim {
         if (mb === 'helibase') {
           c.upkeep.heliports += UPKEEP_HELIBASE;
           if (powered) this.heliBases.push(i);
+        }
+        if (mb && isTerminal(mb)) {
+          c.built.terminal = (c.built.terminal ?? 0) + 1;
+          c.upkeep.services += UPKEEP_TERMINAL;
+          const quay = powered ? this.quayOf(p.id, mb, x - 1, y - 1) : null;
+          if (quay) this.seaportsNext.push(quay);
         }
         if (mb === 'depot') {
           c.upkeep.depots += UPKEEP_DEPOT;
@@ -2828,7 +2862,7 @@ export class Sim {
    * Helium 3, before the power scan: each city's fusion plants burn FUSION_BURN_KG_DAY a real day each from its own
    * stock (PlayerRecord.goods: flown home from its Moon base, or bought), and make power only as far as they got it
    * (fusionFuel): none once it's gone. A frozen city (mayor away) burns too: its plants run on, using its
-   * stock, as the Moon bases do. (Bounded: a city's stock never grows past HE3_CITY_MAX_KG.)
+   * stock, as the Moon bases do. (Bounded: a city's stock never grows past what a container terminal holds.)
    */
   private he3Step(cities: PlayerRecord[], now: number): void {
     const dt = this.lastHe3At > 0 ? Math.min(60_000, Math.max(0, now - this.lastHe3At)) : 0; // (after a long pause: a minute's)
@@ -2853,7 +2887,7 @@ export class Sim {
       }
       const fuel = n === 0 ? 0 : burn > 0 ? Math.min(1, had / burn) : had > 0 ? 1 : 0;
       this.fusionFuel.set(p.id, fuel);
-      const left = Math.min(HE3_CITY_MAX_KG, Math.max(0, had - burn));
+      const left = Math.min(TERMINAL_STOCK_KG, Math.max(0, had - burn));
       if (had !== left) {
         p.goods = addGood(p.goods, 'he3', left - had);
         this.players.dirty = true;

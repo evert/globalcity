@@ -389,8 +389,12 @@ export class ShippingPlanner {
       t = 0;
     // the water a seaport counts (its 4x4 footprint is p.x - 1 .. p.x + 2), nearest the port first
     const seeds: [number, number][] = [];
-    for (let y = p.y - 1 - SEAPORT_WATER_RANGE; y <= p.y + 2 + SEAPORT_WATER_RANGE; y++)
-      for (let x = p.x - 1 - SEAPORT_WATER_RANGE; x <= p.x + 2 + SEAPORT_WATER_RANGE; x++) if (this.sea(x, y)) seeds.push([x - x0, y - y0]);
+    if (p.terminal) {
+      // (a container terminal's says where its ships lie)
+      if (this.sea(p.x, p.y)) seeds.push([p.x - x0, p.y - y0]);
+    } else
+      for (let y = p.y - 1 - SEAPORT_WATER_RANGE; y <= p.y + 2 + SEAPORT_WATER_RANGE; y++)
+        for (let x = p.x - 1 - SEAPORT_WATER_RANGE; x <= p.x + 2 + SEAPORT_WATER_RANGE; x++) if (this.sea(x, y)) seeds.push([x - x0, y - y0]);
     seeds.sort((a, b) => Math.hypot(a[0] + x0 - p.x, a[1] + y0 - p.y) - Math.hypot(b[0] + x0 - p.x, b[1] + y0 - p.y));
     for (const [lx, ly] of seeds) {
       const i = ly * S + lx;

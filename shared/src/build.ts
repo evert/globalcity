@@ -93,6 +93,7 @@ import { CHUNK, HELIPORTS_MAX } from './constants.ts';
 import { discoveryFor, discoveryUnlock } from './discover.ts';
 import { moduleOfKind, MOONBASE_MILESTONE } from './lunar.ts';
 import { DEPOTS_MAX } from './depot.ts';
+import { TERMINAL_KINDS, terminalKindAt } from './terminal.ts';
 import { chunkOf, inWorld } from './geo.ts';
 import { roadPiece, trafficTile } from './animation.ts';
 import {
@@ -543,6 +544,10 @@ export function applyBuildRules(
   // The repair depot: a few a city (its milestone: below).
   if (toolId === 'depot' && !opts.ignoreMilestones && p.countCustom('depot') >= DEPOTS_MAX) return fail(copy.buildRules.applyBuildRules.depotsMax(DEPOTS_MAX));
 
+  // The container terminal: one per city (its milestone: below).
+  if (toolId === 'terminal' && !opts.ignoreMilestones && TERMINAL_KINDS.some((k) => p.countCustom(k) > 0))
+    return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasTerminal);
+
   // The fusion plant: hidden until the city's Moon base has mined helium 3 (helium3.ts); before that, no such tool.
   if (!opts.ignoreMilestones && toolHidden(toolId, p.unlocked())) return fail(copy.buildRules.applyBuildRules.unknownTool);
 
@@ -617,6 +622,8 @@ export function applyBuildRules(
       return placeCustom(world, p, tool.custom!, tool.cost, x0, y0);
     case 'grandcentral':
       return placeCustom(world, p, tool.custom!, tool.cost, x0, y0);
+    case 'terminal':
+      return placeCustom(world, p, terminalKindAt(x0, y0, openWater(world)), tool.cost, x0, y0);
     case 'christmastree':
     case 'moonrockmuseum':
     case 'helibase':
@@ -973,10 +980,16 @@ export function waterNear(world: Pick<BuildWorld, 'get' | 'frozen' | 'W' | 'H'>,
   return waterNearRect(world, x0, y0, size, size, range);
 }
 
+/** Is there open water (not ice) at a tile? */
+export const openWater =
+  (world: Pick<BuildWorld, 'get' | 'frozen' | 'W' | 'H'>) =>
+  (x: number, y: number): boolean =>
+    x >= 0 && y >= 0 && x < world.W && y < world.H && isWater(world.get(x, y)) && !world.frozen(x, y);
+
 /** Open water right against a side of the size x size footprint at (x0, y0), a corner not counting: where a seaport may
  *  be built. (Those from before Dec 21 2026 stand up to SEAPORT_WATER_RANGE tiles inland, and work on.) */
 export function touchesWater(world: Pick<BuildWorld, 'get' | 'frozen' | 'W' | 'H'>, x0: number, y0: number, size: number): boolean {
-  const open = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < world.W && y < world.H && isWater(world.get(x, y)) && !world.frozen(x, y);
+  const open = openWater(world);
   for (let i = 0; i < size; i++) if (open(x0 + i, y0 - 1) || open(x0 + i, y0 + size) || open(x0 - 1, y0 + i) || open(x0 + size, y0 + i)) return true;
   return false;
 }

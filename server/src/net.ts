@@ -86,7 +86,7 @@ import {
   MISSION_KINDS,
   MISSIONS,
   isSpaceTech,
-  HE3_CITY_MAX_KG,
+  TERMINAL_STOCK_KG,
   type DiscoveryDef,
   isMissionKind,
   isVenusAsk,
@@ -1038,7 +1038,7 @@ export class Net {
     }
     if (m.t === 'devHe3') {
       // {t:'devHe3', kg: 20}: set this player's city's helium 3 stock (helium3.ts); answered {t:'devHe3', ok}
-      const ok = isNum(m.kg) && m.kg >= 0 && m.kg <= HE3_CITY_MAX_KG;
+      const ok = isNum(m.kg) && m.kg >= 0 && m.kg <= TERMINAL_STOCK_KG;
       if (ok) {
         client.player.goods = addGood({ ...client.player.goods, he3: 0 }, 'he3', m.kg as number);
         this.players.dirty = true;
