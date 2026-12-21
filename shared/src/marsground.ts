@@ -43,14 +43,17 @@ export function relief(h: Heights, x: number, y: number): number {
   return hi - lo;
 }
 
+/** How many of the rocks and sand there are (Dec 20, the user: a quarter fewer). Every tile clear before is still clear,
+ *  so goals placed on clear ground stay so. */
+const HAZARDS = 0.75;
 /** What lies on tile (x, y), slopes aside: clear, a rock, sand. Rougher ground has more rocks, smooth low plains more
  *  sand (dunes). */
 export function groundAt(h: Heights, x: number, y: number): Ahead {
   x = wrapX(x);
   if (offMap(y)) return AHEAD.edge;
   const r = relief(h, x, y);
-  const rock = Math.min(0.3, 0.04 + r / 2500),
-    sand = r < 150 ? 0.09 : 0.03;
+  const rock = HAZARDS * Math.min(0.3, 0.04 + r / 2500),
+    sand = HAZARDS * (r < 150 ? 0.09 : 0.03);
   const u = hash(x, y, 11);
   return u < rock ? AHEAD.rock : u < rock + sand ? AHEAD.sand : AHEAD.clear;
 }

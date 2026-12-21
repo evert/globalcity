@@ -147,7 +147,7 @@ describe('Landing goals', () => {
     // (on clear ground, with the landing tile in it; a rock or two by it: the nearest clear 4x4 within SITE_NEAR)
     let holds = 0,
       refused = 0;
-    for (let k = 0; k < 60; k++) {
+    for (let k = 0; k < 200; k++) {
       const x = 1300 + k * 17,
         y = 1600;
       if (!landable(hills, x, y)) continue;
