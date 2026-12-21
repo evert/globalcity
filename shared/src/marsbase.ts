@@ -73,8 +73,9 @@ export const CABLES_MAX = 400;
 export const LANDERS_MAX = 8;
 /** Cargo rockets on their way or in orbit at once. */
 export const CARGO_FLYING_MAX = 3;
-/** Tiles cleared (rocks broken, sand filled). */
+/** Tiles a city may clear (rocks broken, sand filled), and all cities' kept at most (shared: everyone's ground, Dec 20). */
 export const CLEARED_MAX = 600;
+export const CLEARED_ALL_MAX = 6_000;
 /** Lost machines kept where they stopped. */
 export const BASE_WRECKS_MAX = 8;
 
@@ -243,10 +244,11 @@ export const BATTERY_KWH = 200,
 /** What tanks hold (kg); an ice mine holds some water itself. */
 export const BASE_TANK_KG = { ch4: 2_000, o2: 8_000, h2o: 5_000 } as const;
 export const MINE_HOLDS_KG = 500;
-/** What a fuel plant at full power takes and makes a sol (kg). */
-export const PLANT_SOL = { h2o: 900, ch4: 400, o2: 1_600 } as const;
-/** An ice mine's water a sol at full power over ice `cm` deep (kg). */
-export const mineYield = (cm: number): number => Math.round(600_000 / (Math.max(0, cm) + 100));
+/** What a fuel plant at full power takes and makes a sol (kg): a modest first base fills a crew's fuel home in about
+ *  a day (Dec 20, the user: every site the same, the ice's depth shown but not changing it). */
+export const PLANT_SOL = { h2o: 9_000, ch4: 4_000, o2: 16_000 } as const;
+/** An ice mine's water a sol at full power (kg), however deep the ice. */
+export const MINE_SOL = 10_000;
 /** The fuel to fly one crew member home (kg), and the crew rocket's seats: its lock lifts once the tanks hold a full
  *  crew's (CREW_FUEL). */
 export const RETURN_KG = { ch4: 500, o2: 1_750 } as const;
@@ -320,8 +322,7 @@ export interface BasePower {
   cap: number;
 }
 /** A step of the base (`hours` long, the sun `sun` high: 0 night .. 1 overhead): its grids' power, the ice mines' water
- *  and the fuel plants' methane and oxygen, into `stock` (changed in place, as the batteries' charge). `iceCm`: the ice
- *  under a mine. Each grid runs its ice mines first, then its fuel plants, on what its arrays make and its batteries
+ *  and the fuel plants' methane and oxygen, into `stock` (changed in place, as the batteries' charge). Each grid runs its ice mines first, then its fuel plants, on what its arrays make and its batteries
  *  give; one short of power works as much as it gets. Returns the power, how hard each module worked (0..1), and the
  *  grids with power. */
 export function baseStep(
@@ -330,7 +331,6 @@ export function baseStep(
   stock: BaseStock,
   sun: number,
   hours: number,
-  iceCm: (m: BaseMod) => number,
 ): { power: BasePower; work: Map<number, number>; live: Set<number>; grids: ReturnType<typeof powerGrids> } {
   const grids = powerGrids(mods, cables);
   const byGrid = new Map<number, BaseMod[]>();
@@ -359,7 +359,7 @@ export function baseStep(
         const kw = MARS_CARGO[kind].kw!;
         let k = Math.max(0, Math.min(1, left / kw));
         if (kind === 'icemine') {
-          const want = mineYield(iceCm(m)) * sol;
+          const want = MINE_SOL * sol;
           k = Math.min(k, want > 0 ? Math.max(0, caps.h2o - stock.h2o) / want : 0);
           stock.h2o += want * k;
         } else {
@@ -418,9 +418,8 @@ export interface MarsBaseInfo {
   mods: { id: number; kind: BaseModId; x: number; y: number; w: number; h: number; on?: boolean }[];
   crates: BaseCrate[];
   landers: BaseLander[];
-  /** cable tiles, cleared tiles: x, y pairs */
+  /** cable tiles: x, y pairs */
   cables: number[];
-  cleared: number[];
   /** cargo landers on their way down: where (their 2x2's top-left), and touchdown (ms; seen coming down for
    *  CARGO_LANDING_MS before) */
   coming?: { x: number; y: number; down: number }[];

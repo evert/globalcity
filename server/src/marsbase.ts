@@ -19,6 +19,7 @@ import {
   CABLES_MAX,
   CARGO_FLYING_MAX,
   CLEARED_MAX,
+  CLEARED_ALL_MAX,
   DX,
   DY,
   GRID_CHARGE_WH,
@@ -167,7 +168,6 @@ interface Base {
   crates: BaseCrate[];
   landers: BaseLander[];
   cables: number[];
-  cleared: number[];
   wrecks: { kind: MachineKind; x: number; y: number; dir: Dir; at: number }[];
   stock: BaseStock;
   nextId: number;
@@ -188,6 +188,8 @@ interface Base {
 }
 interface SaveFile {
   bases: Base[];
+  /** the tiles cleared, and by whom (tile key, mayor id) */
+  cleared?: [number, string][];
 }
 
 const poseKey = (m: Machine): string => `${m.pose.x},${m.pose.y},${m.pose.dir}`;
@@ -219,6 +221,9 @@ export class MarsBases {
     landing(fid: string): void;
     /** mayor `id`'s claimed base site (marsrovers.ts siteOf) and whether their survey is complete */
     site(id: string): SiteBox | null;
+    /** mayor `id`'s survey rover, parked, joins the base (its first cargo down; Dec 20): where it is and how it is, and
+     *  it is the base's from now (null: none to join) */
+    adopt(id: string, t: number): { x: number; y: number; dir: Dir; P: number; wear: number; tracks: number[] } | null;
   } = {
     toast: () => {},
     mine: () => {},
@@ -229,16 +234,30 @@ export class MarsBases {
     landed: () => {},
     landing: () => {},
     site: () => null,
+    adopt: () => null,
   };
+  /** every tile cleared at the bases, and by whom (key: tileKey): everyone's ground, clear now (the heights' `cleared`,
+   *  read by groundAt) */
+  private readonly clearedBy = new Map<number, string>();
 
+  /** heights: the Mars map's, its `cleared` the tiles cleared here (filled from the save, kept up to date) */
   constructor(
     private readonly file: string,
     readonly heights: Heights | null,
+    private readonly cleared: Set<number> = new Set(),
   ) {
     try {
       if (fs.existsSync(file)) {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile;
-        for (const b of f.bases ?? []) this.bases.set(b.ownerId, b);
+        for (const b of f.bases ?? []) {
+          // (cleared tiles kept a base before they were everyone's)
+          const old = (b as Base & { cleared?: number[] }).cleared;
+          if (old) for (const k of old) this.clearedBy.set(k, b.ownerId);
+          delete (b as Base & { cleared?: number[] }).cleared;
+          this.bases.set(b.ownerId, b);
+        }
+        for (const [k, id] of f.cleared ?? []) this.clearedBy.set(k, id);
+        for (const k of this.clearedBy.keys()) this.cleared.add(k);
       }
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
@@ -246,7 +265,7 @@ export class MarsBases {
   }
 
   private save(): void {
-    atomicWrite(this.file, JSON.stringify({ bases: [...this.bases.values()] } satisfies SaveFile));
+    atomicWrite(this.file, JSON.stringify({ bases: [...this.bases.values()], cleared: [...this.clearedBy] } satisfies SaveFile));
     this.dirty = false;
     this.savedAt = Date.now();
   }
@@ -279,7 +298,7 @@ export class MarsBases {
       crates: b.crates,
       landers: b.landers,
       cables: new Set(b.cables),
-      cleared: new Set(b.cleared),
+      cleared: this.cleared,
       machineAt: (x, y, not) => {
         const who = at.get(tileKey(x, y));
         return who !== undefined && who !== not;
@@ -335,7 +354,6 @@ export class MarsBases {
         crates: [],
         landers: [],
         cables: [],
-        cleared: [],
         wrecks: [],
         stock: emptyStock(),
         nextId: 1,
@@ -492,7 +510,7 @@ export class MarsBases {
       const e = sunAt(mid.x, mid.y, t);
       const sun = e > 0 ? Math.sin((e * Math.PI) / 180) : 0;
       const before = { ...b.stock };
-      const r = baseStep(b.mods, g.cables, b.stock, sun, BASE_STEP_MS / H, (m) => this.iceUnder(m, h));
+      const r = baseStep(b.mods, g.cables, b.stock, sun, BASE_STEP_MS / H);
       const perSol = 88_775_244 / BASE_STEP_MS;
       b.rate = {
         h2o: Math.round((b.stock.h2o - before.h2o) * perSol),
@@ -517,14 +535,6 @@ export class MarsBases {
     if (b.clock + BASE_STEP_MS <= now) b.clock = Math.floor(now / BASE_STEP_MS) * BASE_STEP_MS; // (too far behind: let go)
     return n > 0;
   }
-  /** The ice under a module, on average (cm). */
-  private iceUnder(m: BaseMod, h: Heights | null): number {
-    if (!h) return 300;
-    let s = 0;
-    for (let j = 0; j < m.h; j++) for (let i = 0; i < m.w; i++) s += iceAt(h, m.x + i, m.y + j);
-    return s / (m.w * m.h);
-  }
-
   /** Cargo c of b touches down: its lander on the ground (at the spot picked, or the nearest free one), what it brought
    *  round it. */
   private touchdown(b: Base, fid: string, c: Cargo, t: number): void {
@@ -542,6 +552,16 @@ export class MarsBases {
     }
     b.landers.push({ x: spot.x, y: spot.y, at: t });
     if (b.landers.length > LANDERS_MAX) b.landers.splice(0, b.landers.length - LANDERS_MAX);
+    // (the first cargo down: the survey rover, parked, joins the base as its first rover, Dec 20)
+    if (!b.clean) {
+      const a = this.hooks.adopt(b.ownerId, t);
+      if (a) {
+        const r = this.addMachine(b, 'rover', a.x, a.y, a.dir, t);
+        r.m.regs.P = Math.min(ROVER_CAP, a.P);
+        r.wear = a.wear;
+        for (let i = 0; i + 1 < a.tracks.length && r.tracks.length < MACHINE_TRACKS_MAX * 3; i += 2) r.tracks.push(a.tracks[i], a.tracks[i + 1], t);
+      }
+    }
     this.moved(b);
     const spots = aroundLander(this.ground(b), spot.x, spot.y, 8);
     let machines = 0,
@@ -583,7 +603,7 @@ export class MarsBases {
     const r: Mach = {
       id: crypto.randomUUID(),
       kind,
-      n: b.machines.filter((q) => q.kind === kind).length + 1 + (kind === 'rover' ? 1 : 0),
+      n: b.machines.filter((q) => q.kind === kind).length + 1,
       m,
       program: '',
       running: false,
@@ -741,16 +761,28 @@ export class MarsBases {
       return null;
     }
     if (op === 'SMASH' || op === 'FILL') {
+      // (anywhere it can reach, in its base or out of it: the ground is everyone's, Dec 20)
       if (!b.clean) return 'act';
-      if (!inBase(b.site, ax, ay)) return 'far';
       const want = op === 'SMASH' ? AHEAD.rock : AHEAD.sand;
-      if (objectAt(g, ax, ay, r.id) || groundOf(g, ax, ay) !== want) return op === 'SMASH' ? 'noRock' : 'noSand';
-      if (b.cleared.length >= CLEARED_MAX) return 'far';
-      b.cleared.push(tileKey(ax, ay));
+      if (offMap(ay) || objectAt(g, ax, ay, r.id) || groundOf(g, ax, ay) !== want) return op === 'SMASH' ? 'noRock' : 'noSand';
+      if (this.clearedBy.size >= CLEARED_ALL_MAX || this.clearedOf(b.ownerId) >= CLEARED_MAX) return 'clearedMax';
+      const k = tileKey(ax, ay);
+      this.clearedBy.set(k, b.ownerId);
+      this.cleared.add(k);
       this.groundChanged(b);
       return null;
     }
     return 'act';
+  }
+  /** How many tiles mayor id has cleared. */
+  private clearedOf(id: string): number {
+    let n = 0;
+    for (const who of this.clearedBy.values()) if (who === id) n++;
+    return n;
+  }
+  /** Every tile cleared: x, y pairs. */
+  clearedTiles(): number[] {
+    return [...this.clearedBy.keys()].flatMap((k) => [keyX(k), keyY(k)]);
   }
   private groundChanged(b: Base): void {
     this.moved(b);
@@ -933,7 +965,6 @@ export class MarsBases {
       crates: b.crates.map((c) => ({ ...c })),
       landers: b.landers.map((l) => ({ ...l })),
       cables: b.cables.flatMap((k) => [keyX(k), keyY(k)]),
-      cleared: b.cleared.flatMap((k) => [keyX(k), keyY(k)]),
       ...(Object.values(b.cargo).some((c) => c.land)
         ? { coming: Object.values(b.cargo).flatMap((c) => (c.land ? [{ x: c.land.x, y: c.land.y, down: c.land.down }] : [])) }
         : {}),
@@ -1033,6 +1064,8 @@ export class MarsBases {
   }
   reset(): void {
     this.bases.clear();
+    this.clearedBy.clear();
+    this.cleared.clear();
     this.grounds.clear();
     fs.rmSync(this.file, { force: true });
   }

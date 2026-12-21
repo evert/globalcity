@@ -36,6 +36,8 @@ const CELL = 16,
 const LOADING = 0;
 /** Mars' heights (m) as the server has them (its elevation.bin), a chunk at a time, the most recently used kept. */
 export class MarsHeights implements Heights {
+  /** the tiles cleared at the Mars bases (MarsRockLayer.setCleared): clear ground to groundAt */
+  cleared?: ReadonlySet<number>;
   /** chunk cy * CX + cx: its heights, LOADING, or when to ask again after a failure */
   private readonly chunks = new Map<number, Int16Array | number>();
   private fetching = 0;
@@ -233,15 +235,14 @@ const what = new Uint8Array((BLOCK + 2) * (BLOCK + 2));
 
 /** Paints block (bx, by)'s rocks and sand into `out` (BLOCK * 16 art px a side, row by row; 0: nothing), from what
  *  groundAt says lies on each of its tiles, and the edges of those round it that reach into it. False: nothing. */
-export function paintBlock(h: Heights, bx: number, by: number, out: Uint32Array, cleared?: ReadonlySet<number>): boolean {
+export function paintBlock(h: Heights, bx: number, by: number, out: Uint32Array): boolean {
   const W = BLOCK + 2;
   let any = false;
   for (let j = 0; j < W; j++) {
     const ty = by * BLOCK + j - 1;
     for (let i = 0; i < W; i++) {
       const tx = bx * BLOCK + i - 1;
-      // (a rock broken or sand filled at a Mars base: clear ground now, marsbase.ts)
-      const k = ty < 0 || ty >= MARS_H ? AHEAD.edge : cleared?.has(ty * MARS_W + (((tx % MARS_W) + MARS_W) % MARS_W)) ? AHEAD.clear : groundAt(h, tx, ty);
+      const k = ty < 0 || ty >= MARS_H ? AHEAD.edge : groundAt(h, tx, ty);
       what[j * W + i] = k;
       if (k === AHEAD.rock || k === AHEAD.sand) any = true;
     }
@@ -288,14 +289,14 @@ export class MarsRockLayer {
     this.heights = new MarsHeights(url, arrived);
   }
 
-  /** the tiles cleared at the Mars bases (y * MARS_W + x): drawn as clear ground */
-  private cleared: ReadonlySet<number> = new Set();
-  /** The bases' cleared tiles now: the blocks round those that changed drawn anew. */
+  /** The tiles cleared at the Mars bases now (y * MARS_W + x: clear ground for groundAt, the heights' `cleared`): the
+   *  blocks round those that changed drawn anew. */
   setCleared(next: ReadonlySet<number>): void {
+    const was = this.heights.cleared ?? new Set<number>();
     const changed: number[] = [];
-    for (const k of next) if (!this.cleared.has(k)) changed.push(k);
-    for (const k of this.cleared) if (!next.has(k)) changed.push(k);
-    this.cleared = next;
+    for (const k of next) if (!was.has(k)) changed.push(k);
+    for (const k of was) if (!next.has(k)) changed.push(k);
+    this.heights.cleared = next;
     for (const k of changed) {
       const x = k % MARS_W,
         y = Math.floor(k / MARS_W);
@@ -386,7 +387,7 @@ export class MarsRockLayer {
       this.img = new ImageData(BPX, BPX);
       this.pix = new Uint32Array(this.img.data.buffer);
     }
-    if (!paintBlock(this.heights, bx, by, this.pix, this.cleared)) return { canvas: null, used: 0 };
+    if (!paintBlock(this.heights, bx, by, this.pix)) return { canvas: null, used: 0 };
     const n = half ? BPX / 2 : BPX;
     const c = this.spare[half].pop() ?? Object.assign(document.createElement('canvas'), { width: n, height: n });
     const g = c.getContext('2d')!;

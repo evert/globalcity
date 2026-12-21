@@ -92,7 +92,7 @@ export function panelModel(m: MyMarsRover, spot: { x: number; y: number } | null
     buttons: ground ? ['stop', 'send'] : [],
     head: true,
     stats: true,
-    goals: ground || m.stage === 'parked',
+    goals: (ground || m.stage === 'parked') && !m.machine,
     links,
   };
 }
@@ -151,7 +151,7 @@ export interface DrawnPose {
   doing?: RoverStep;
 }
 /** what a rover is seen doing on the map where it stands */
-const DOINGS: ReadonlySet<string> = new Set(['DRL', 'AIR', 'PIC', 'LOOK', 'WAIT']);
+const DOINGS: ReadonlySet<string> = new Set(['DRL', 'AIR', 'PIC', 'LOOK', 'WAIT', 'GRAB', 'DROP', 'CABLE', 'SMASH', 'FILL']);
 const moved = (a: RoverStep, b: RoverStep): boolean => a.x !== b.x || a.y !== b.y;
 export function drawnPose(path: readonly RoverStep[], t: number): DrawnPose {
   // (the last step begun by t; the steps after it not)

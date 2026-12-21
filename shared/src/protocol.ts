@@ -626,7 +626,7 @@ export type ServerMsg =
   /** every city's claimed base site on Mars: for those watching its map */
   | { t: 'marsSites'; sites: MarsSite[] }
   /** every city's Mars base (marsbase.ts): for those watching its map */
-  | { t: 'marsBases'; bases: MarsBaseInfo[]; now: number }
+  | { t: 'marsBases'; bases: MarsBaseInfo[]; now: number; cleared: number[] }
   /** my Mars base as the Earth sees it (null: none) */
   | { t: 'marsBase'; base: MyMarsBase | null; now: number }
   /** my base's machine `id` that this page watches, as its panel shows it (null: gone) */

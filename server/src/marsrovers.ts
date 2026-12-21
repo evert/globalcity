@@ -170,6 +170,8 @@ interface Rover {
   met?: Partial<Record<MarsGoalKind, number>>;
   /** all its goals done: parked for good (its survey complete) */
   parked?: boolean;
+  /** parked, it joined its city's base when the first cargo came down (marsbase.ts): it works there now, the base's */
+  joined?: number;
   /** the nights it has seen: the one it is in (since), the longest over (ms) */
   nights?: { start: number | null; longest: number };
   /** where its heat shield fell (rovers landed before Dec 19 have none) */
@@ -267,13 +269,18 @@ export class MarsRovers {
 
   /** file: where it is saved (the bases beside it, marsbase.json); heights: the Mars map's (null: no Mars here, nothing
    *  lands); places: its craters and valleys (the goals' names) */
+  /** the Mars map's heights (null: no Mars here), with the tiles cleared at the bases (everyone's: groundAt reads them) */
+  readonly heights: Heights | null;
   constructor(
     private readonly file: string,
-    readonly heights: Heights | null,
+    heights: Heights | null,
     private readonly places: readonly MarsPlace[] = [],
   ) {
-    this.base = new MarsBases(path.join(path.dirname(file), 'marsbase.json'), heights);
+    const cleared = new Set<number>();
+    this.heights = heights && (Object.assign(Object.create(heights) as Heights, { cleared }) satisfies Heights);
+    this.base = new MarsBases(path.join(path.dirname(file), 'marsbase.json'), this.heights, cleared);
     this.base.hooks.site = (id) => this.baseSite(id);
+    this.base.hooks.adopt = (id, t) => this.adopt(id, t);
     try {
       if (fs.existsSync(file)) {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile;
@@ -338,6 +345,21 @@ export class MarsRovers {
   surveyDone(id: string): boolean {
     const c = this.cities.get(id);
     return !!c?.claim && !!c.reports?.find((q) => q.id === c.claim!.id)?.done;
+  }
+  /** Mayor id's survey rover, parked, joins their base at t (marsbase.ts hooks.adopt): its place and state; off this
+   *  map's parked ones from now. */
+  private adopt(id: string, t: number): { x: number; y: number; dir: 0 | 1 | 2 | 3; P: number; wear: number; tracks: number[] } | null {
+    const r = this.rovers.get(id);
+    if (!r || !r.parked || r.lost || r.joined !== undefined) return null;
+    r.joined = t;
+    let i = this.parked.length - 1;
+    while (i >= 0 && this.parked[i].ownerId !== id) i--;
+    const q = i >= 0 ? this.parked.splice(i, 1)[0] : null;
+    this.entry(r, t, 'JOIN', -1, 0);
+    this.save();
+    this.hooks.mine(id);
+    this.hooks.map();
+    return { x: r.m.pose.x, y: r.m.pose.y, dir: r.m.pose.dir, P: r.m.regs.P, wear: r.wear, tracks: q?.tracks ?? [] };
   }
   /** Mayor id's base site, once their survey is complete; null before. */
   baseSite(id: string): { x: number; y: number; w: number; h: number } | null {
@@ -951,6 +973,7 @@ export class MarsRovers {
       ...base,
       done: { ...r.met },
       stage: lost ? 'lost' : r.parked ? 'parked' : 'ground',
+      ...(r.joined !== undefined ? { joined: true } : {}),
       last,
       running,
       program: r.programs.filter((q) => q.seen <= now).pop()?.text ?? '',

@@ -1,0 +1,432 @@
+// The cities' Mars bases on Mars' map (shared/src/marsbase.ts): what each has built, packed and landed on its claimed
+// site, as everyone sees it. The game's own sprites where they fit, as the play test had them (the Moon's solar
+// arrays, ice mine and tank, its lander till the cargo lander's own art is in: CARGO_LANDER), and the few drawn here
+// in the same pixel style: the fuel plant and the battery (oblique, skew 1), packed crates (upright), the tanks with a
+// band of colour for what they hold, the cable on the ground. Drawn by the renderer under the machines (marsmap.ts),
+// only what is in view; the sprites made once. A cargo lander on its way down comes down over its spot with its flame
+// and dust; Land on its way there, the spot's dashes.
+import { CARGO_LANDING_MS, DX, DY, MARS_CARGO, MARS_W, dropRect, type BaseModId, type Dir, type MarsBaseInfo, type MarsCargoId } from '@globalcity/shared';
+import type { RoverView } from './rovers.ts';
+
+/** The images the customs layer loads (custom.ts): the Moon's modules, its lander, the cargo and crew landers' own art
+ *  (art/... on branch mars-base-art; the Moon's lander till then) and the repair crews' robots. */
+export const MARS_BASE_IMAGES = {
+  solar: 'moon_solar',
+  icemine: 'moon_icemine',
+  tank: 'moon_tank',
+  lander: 'moon_lander',
+  landerNight: 'moon_lander-night',
+} as const;
+/** the cargo and crew rockets' landers: their own art once it is in (client/public/assets/buildings/<name>.png) */
+export const CARGO_LANDER = 'marscargo-lander',
+  CREW_LANDER = 'marscrew-lander';
+/** the robots: the repair depots' crew sprite (crews.ts), 11 x 9 art px a frame: east, west, working east, working west */
+export const ROBOT_IMAGE = 'crew';
+const ROBOT_W = 11,
+  ROBOT_H = 9;
+
+type Img = (name: string) => CanvasImageSource | null;
+
+const WHITE = '#ffffff',
+  LIGHT = '#d8d8d8',
+  MID = '#a8a8a8',
+  GREY = '#808080',
+  DARK = '#585858',
+  ORANGE = '#ff8000',
+  YELLOW = '#ffd800',
+  BLUE = '#2850e0',
+  SKY = '#58a8ff',
+  GREEN = '#38c038',
+  RED = '#e02020',
+  SHADOW = 'rgba(0,0,0,0.31)';
+/** what each tank's band says it holds */
+const BAND: Record<'tankch4' | 'tanko2' | 'tankh2o', string> = { tankch4: ORANGE, tanko2: BLUE, tankh2o: SKY };
+
+const canvas = (w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] => {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return [c, c.getContext('2d')!];
+};
+const px = (g: CanvasRenderingContext2D, c: string, x: number, y: number, w = 1, h = 1): void => {
+  g.fillStyle = c;
+  g.fillRect(x, y, w, h);
+};
+/** A box seen at skew 1: its top, its south face, its west face, its shadow east. */
+function box(g: CanvasRenderingContext2D, x: number, y: number, w: number, d: number, h: number, top: string, south: string, west: string): void {
+  g.fillStyle = SHADOW;
+  for (let z = 0; z < h; z++) g.fillRect(x + w + z, y - z + Math.ceil(h / 2), 1, d);
+  g.fillStyle = south;
+  for (let z = 0; z < h; z++) g.fillRect(x + z, y + d - 1 - z, w, 1);
+  g.fillStyle = west;
+  for (let z = 0; z < h; z++) g.fillRect(x + z, y - z, 1, d);
+  g.fillStyle = top;
+  g.fillRect(x + h, y - h, w, d);
+}
+/** A sphere tank, r px, lit from the upper left; a band of colour round it. */
+function sphere(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, band: string): void {
+  g.fillStyle = SHADOW;
+  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r) g.fillRect(cx + x + 3, cy + y + 2, 1, 1);
+  for (let y = -r; y <= r; y++)
+    for (let x = -r; x <= r; x++) {
+      if (x * x + y * y > r * r) continue;
+      const l = (x + y) / (2 * r);
+      px(g, Math.abs(y) <= 1 ? band : l < -0.35 ? WHITE : l < 0.05 ? LIGHT : l < 0.4 ? MID : GREY, cx + x, cy + y);
+    }
+}
+/** The fuel plant, 3x3: a process hall, the Sabatier column, a methane and an oxygen sphere, pipes. */
+function fuelPlant(on: boolean): HTMLCanvasElement {
+  const [c, g] = canvas(48, 48);
+  px(g, 'rgba(0,0,0,0.18)', 4, 20, 38, 22);
+  for (let i = 6; i < 40; i += 4) px(g, YELLOW, i, 41, 2, 1);
+  box(g, 5, 24, 20, 14, 9, LIGHT, MID, GREY);
+  for (let i = 0; i < 4; i++) px(g, DARK, 17 + i * 3, 17, 2, 3);
+  px(g, on ? YELLOW : SKY, 9, 34, 3, 2);
+  px(g, on ? YELLOW : SKY, 14, 34, 3, 2);
+  px(g, DARK, 20, 32, 3, 5);
+  const cx = 32,
+    base = 32;
+  g.fillStyle = SHADOW;
+  for (let z = 0; z < 22; z++) g.fillRect(cx + 4 + Math.floor(z / 2), base - Math.floor(z / 2), 3, 1);
+  for (let y = base - 24; y <= base; y++) {
+    px(g, WHITE, cx - 3, y, 2);
+    px(g, LIGHT, cx - 1, y, 2);
+    px(g, MID, cx + 1, y, 2);
+    px(g, GREY, cx + 3, y);
+  }
+  px(g, LIGHT, cx - 2, base - 26, 5, 2);
+  for (let y = base - 20; y < base; y += 6) px(g, DARK, cx - 3, y, 7, 1);
+  px(g, RED, cx, base - 28, 1, 2);
+  sphere(g, 12, 13, 6, ORANGE);
+  sphere(g, 40, 38, 5, BLUE);
+  px(g, DARK, 18, 13, 12, 1);
+  px(g, DARK, 36, 33, 1, 4);
+  return c;
+}
+/** The battery, 3x2: four cabinets on a slab, their charge lamps green while its grid has power. */
+function battery(on: boolean): HTMLCanvasElement {
+  const [c, g] = canvas(48, 32);
+  px(g, 'rgba(0,0,0,0.18)', 3, 9, 42, 20);
+  for (let i = 0; i < 4; i++) {
+    const x = 5 + i * 10;
+    box(g, x, 14, 7, 11, 7, WHITE, LIGHT, MID);
+    px(g, on ? GREEN : DARK, x + 1, 22, 5, 1);
+    px(g, DARK, x + 2, 19, 3, 1);
+  }
+  return c;
+}
+/** A packed module: an upright crate, white with orange corner straps. */
+function crate(): HTMLCanvasElement {
+  const [c, g] = canvas(16, 16);
+  px(g, SHADOW, 5, 13, 10, 2);
+  px(g, LIGHT, 3, 4, 10, 2);
+  px(g, WHITE, 3, 6, 10, 7);
+  px(g, MID, 12, 6, 1, 7);
+  px(g, GREY, 3, 12, 10, 1);
+  px(g, ORANGE, 3, 6, 1, 7);
+  px(g, ORANGE, 11, 6, 1, 7);
+  px(g, ORANGE, 3, 4, 10, 1);
+  px(g, DARK, 6, 8, 4, 2);
+  return c;
+}
+/** The Moon's tank with a band of colour round its middle: what it holds. */
+function bandedTank(tank: CanvasImageSource, color: string): HTMLCanvasElement {
+  const [c, g] = canvas(32, 32);
+  g.drawImage(tank, 0, 0);
+  const d = g.getImageData(0, 0, 32, 32);
+  const [r, gg, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  for (let y = 0; y < 32; y++)
+    for (let x = 0; x < 32; x++) {
+      const k = (y * 32 + x) * 4;
+      if (d.data[k + 3] < 250) continue;
+      const v = d.data[k];
+      if (Math.abs(x - y + 3) > 1 || v < 120 || d.data[k] !== d.data[k + 1]) continue;
+      const l = v / 255;
+      d.data[k] = r * l;
+      d.data[k + 1] = gg * l;
+      d.data[k + 2] = b * l;
+    }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+
+/** the sprites drawn here, made once (the tanks once the Moon's tank has loaded) */
+let made: { plant: [HTMLCanvasElement, HTMLCanvasElement]; battery: [HTMLCanvasElement, HTMLCanvasElement]; crate: HTMLCanvasElement } | null = null;
+const tanks = new Map<string, HTMLCanvasElement>();
+function own(): NonNullable<typeof made> {
+  return (made ??= { plant: [fuelPlant(false), fuelPlant(true)], battery: [battery(false), battery(true)], crate: crate() });
+}
+/** Module `kind`'s picture (on: working), or null while its image loads. */
+export function modImage(kind: BaseModId, on: boolean, img: Img): CanvasImageSource | null {
+  if (kind === 'fuelplant') return own().plant[on ? 1 : 0];
+  if (kind === 'battery') return own().battery[on ? 1 : 0];
+  if (kind === 'solar') return img(MARS_BASE_IMAGES.solar);
+  if (kind === 'icemine') return img(MARS_BASE_IMAGES.icemine);
+  const tank = img(MARS_BASE_IMAGES.tank);
+  if (!tank) return null;
+  let t = tanks.get(kind);
+  if (!t) tanks.set(kind, (t = bandedTank(tank, BAND[kind])));
+  return t;
+}
+export const crateImage = (): HTMLCanvasElement => own().crate;
+
+/** A tile's x as close to the view as the map's wrap allows. */
+const near = (x: number, v: RoverView): number => x + Math.round((v.x0 + v.x1) / 2 / MARS_W - x / MARS_W) * MARS_W;
+const inView = (x: number, y: number, w: number, h: number, v: RoverView): boolean => x + w > v.x0 - 1 && x < v.x1 + 1 && y + h > v.y0 - 3 && y < v.y1 + 1;
+/** An image over tiles (x, y) w x h, its art 16 px a tile (taller ones reach up past the tile row). */
+function put(g: CanvasRenderingContext2D, v: RoverView, im: CanvasImageSource, x: number, y: number, w: number, h: number, alpha = 1): void {
+  const iw = (im as { width: number }).width,
+    ih = (im as { height: number }).height;
+  const s = v.tile / 16;
+  const left = Math.round(v.dx(x)),
+    bottom = Math.round(v.dy(y + h));
+  if (alpha < 1) g.globalAlpha = alpha;
+  g.drawImage(im, left, bottom - Math.round(ih * s), Math.round(iw * s), Math.round(ih * s));
+  if (alpha < 1) g.globalAlpha = 1;
+  void w;
+}
+
+/** What of my own base is drawn besides: where my robot picked would set down what it holds (its ghost), and where my
+ *  cargo lander picked is to land (ok: it can). */
+export interface BaseGhosts {
+  drop: { kind: BaseModId; x: number; y: number; dir: Dir } | null;
+  land: { x: number; y: number; ok: boolean } | null;
+}
+
+/** The bases in view (close: the map's tiles drawn; else a dot of the city's colour a module). Returns ms till a lander
+ *  coming down needs drawing again (Infinity: none). */
+export function drawMarsBases(
+  g: CanvasRenderingContext2D,
+  v: RoverView,
+  close: boolean,
+  now: number,
+  bases: readonly MarsBaseInfo[],
+  img: Img,
+  ghosts: BaseGhosts | null,
+  mineId: string | undefined,
+): number {
+  let next = Infinity;
+  const u = v.tile / 16;
+  for (const b of bases) {
+    const sx = near(b.site.x, v);
+    if (!inView(sx - 14, b.site.y - 14, b.site.w + 28, b.site.h + 28, v)) continue;
+    const dxw = sx - b.site.x;
+    if (!close) {
+      for (const m of b.mods) {
+        const x0 = Math.round(v.dx(m.x + dxw)),
+          y0 = Math.round(v.dy(m.y));
+        g.fillStyle = b.color;
+        g.fillRect(x0, y0, Math.max(2, Math.round(m.w * v.tile)), Math.max(2, Math.round(m.h * v.tile)));
+      }
+      continue;
+    }
+    // the cable on the ground, joined to its neighbours and to the modules it touches
+    const cables = new Set<number>();
+    for (let i = 0; i < b.cables.length; i += 2) cables.add(b.cables[i + 1] * MARS_W + b.cables[i]);
+    const modAt = (x: number, y: number): boolean => b.mods.some((m) => x >= m.x && y >= m.y && x < m.x + m.w && y < m.y + m.h);
+    for (let i = 0; i < b.cables.length; i += 2) {
+      const x = b.cables[i],
+        y = b.cables[i + 1];
+      const link = (dx: number, dy: number): boolean => cables.has((y + dy) * MARS_W + ((x + dx + MARS_W) % MARS_W)) || modAt(x + dx, y + dy);
+      const ox = v.dx(x + dxw),
+        oy = v.dy(y);
+      const r = (ax: number, ay: number, w: number, h: number, c: string): void => {
+        g.fillStyle = c;
+        g.fillRect(Math.round(ox + ax * u), Math.round(oy + ay * u), Math.max(1, Math.round(w * u)), Math.max(1, Math.round(h * u)));
+      };
+      if (link(0, -1)) r(7, 0, 2, 9, '#1c1c1c');
+      if (link(0, 1)) r(7, 8, 2, 8, '#1c1c1c');
+      if (link(-1, 0)) r(0, 8, 9, 2, '#1c1c1c');
+      if (link(1, 0)) r(7, 8, 9, 2, '#1c1c1c');
+      r(6, 7, 4, 4, '#1c1c1c');
+      r(7, 8, 2, 1, YELLOW);
+    }
+    // what stands, by its bottom row: modules, crates, landers
+    const list: { y: number; f: () => void }[] = [];
+    for (const m of b.mods)
+      list.push({
+        y: m.y + m.h,
+        f: () => {
+          const im = modImage(m.kind, !!m.on, img);
+          if (im) put(g, v, im, m.x + dxw, m.y, m.w, m.h);
+          v.hits?.add('marsBase', { ownerId: b.ownerId, what: 'mod', id: m.id }, v.dx(m.x + dxw), v.dy(m.y), v.dx(m.x + dxw + m.w), v.dy(m.y + m.h));
+        },
+      });
+    for (const c of b.crates)
+      list.push({
+        y: c.y + 1,
+        f: () => {
+          put(g, v, crateImage(), c.x + dxw, c.y, 1, 1);
+          v.hits?.add('marsBase', { ownerId: b.ownerId, what: 'crate', id: c.id }, v.dx(c.x + dxw), v.dy(c.y), v.dx(c.x + dxw + 1), v.dy(c.y + 1));
+        },
+      });
+    const lander = img(CARGO_LANDER) ?? img(MARS_BASE_IMAGES.lander);
+    b.landers.forEach((l, k) =>
+      list.push({
+        y: l.y + 2,
+        f: () => {
+          if (lander) put(g, v, lander, l.x + dxw, l.y, 2, 2);
+          v.hits?.add('marsBase', { ownerId: b.ownerId, what: 'lander', id: k }, v.dx(l.x + dxw), v.dy(l.y), v.dx(l.x + dxw + 2), v.dy(l.y + 2));
+        },
+      }),
+    );
+    // cargo landers on their way down: the last CARGO_LANDING_MS over their spot; before, Land on its way, its dashes
+    for (const c of b.coming ?? []) {
+      const left = c.down - now;
+      if (left <= 0) continue;
+      if (left > CARGO_LANDING_MS) {
+        if (b.ownerId === mineId) dashes(g, v, c.x + dxw, c.y);
+        next = Math.min(next, left - CARGO_LANDING_MS);
+        continue;
+      }
+      next = 0;
+      list.push({ y: c.y + 2, f: () => descent(g, v, lander, c.x + dxw, c.y, left / CARGO_LANDING_MS, u) });
+    }
+    list.sort((a, q) => a.y - q.y);
+    for (const d of list) d.f();
+  }
+  // my own: the module my robot would set down, where my cargo lander is to land
+  if (close && ghosts?.drop) {
+    const d = ghosts.drop,
+      def = MARS_CARGO[d.kind];
+    const r = dropRect(d.x, d.y, d.dir, def.w!, def.h!);
+    const im = modImage(d.kind, false, img);
+    const x = near(r.x, v);
+    if (im) put(g, v, im, x, r.y, r.w, r.h, 0.45);
+    corners(g, v, x, r.y, r.w, r.h, u);
+  }
+  if (ghosts?.land) {
+    const l = ghosts.land;
+    const x = near(l.x, v);
+    const lander = img(CARGO_LANDER) ?? img(MARS_BASE_IMAGES.lander);
+    if (close && lander) {
+      if (!l.ok) g.filter = 'grayscale(1) brightness(0.6)';
+      put(g, v, lander, x, l.y, 2, 2, 0.6);
+      g.filter = 'none';
+    }
+    corners(g, v, x, l.y, 2, 2, close ? u : Math.max(u, 1));
+  }
+  return next;
+}
+
+/** A lander coming down over (x, y), `left` of its way still to go (1 .. 0): high up, then its flame and the dust it
+ *  raises as it nears the ground. */
+function descent(g: CanvasRenderingContext2D, v: RoverView, im: CanvasImageSource | null, x: number, y: number, left: number, u: number): void {
+  const dy = Math.round(left * left * 200);
+  const ox = v.dx(x),
+    oy = v.dy(y);
+  g.fillStyle = `rgba(200,140,90,${0.6 * (1 - left)})`;
+  g.beginPath();
+  g.ellipse(ox + 16 * u, oy + 28 * u, (18 * (1 - left) + 4) * u, 6 * u, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = YELLOW;
+  g.fillRect(Math.round(ox + 15 * u), Math.round(oy + (28 - dy) * u), Math.max(1, Math.round(2 * u)), Math.max(1, Math.round(4 * u)));
+  if (im) {
+    const iw = (im as { width: number }).width,
+      ih = (im as { height: number }).height;
+    g.drawImage(im, Math.round(ox), Math.round(oy + (32 - dy) * u - ih * u), Math.round(iw * u), Math.round(ih * u));
+  }
+}
+/** Land on its way: white dashes round the 2x2 it lands on. */
+function dashes(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number): void {
+  g.strokeStyle = 'rgba(255,255,255,0.8)';
+  g.setLineDash([2, 2]);
+  g.lineWidth = 1;
+  g.strokeRect(Math.round(v.dx(x)) + 0.5, Math.round(v.dy(y)) + 0.5, Math.round(2 * v.tile) - 1, Math.round(2 * v.tile) - 1);
+  g.setLineDash([]);
+}
+/** White corners round tiles (x, y) w x h, with their shadow. */
+function corners(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number, w: number, h: number, u: number): void {
+  const x0 = v.dx(x),
+    y0 = v.dy(y),
+    x1 = v.dx(x + w),
+    y1 = v.dy(y + h);
+  const L = Math.max(3, Math.round(5 * u)),
+    t = Math.max(1, Math.round(u));
+  for (const [c, o] of [
+    [SHADOW, t],
+    [WHITE, 0],
+  ] as const) {
+    g.fillStyle = c;
+    for (const [cx, cy, sx, sy] of [
+      [x0, y0, 1, 1],
+      [x1, y0, -1, 1],
+      [x0, y1, 1, -1],
+      [x1, y1, -1, -1],
+    ]) {
+      const ax = Math.round(cx + o - (sx < 0 ? L : 0)),
+        ay = Math.round(cy + o - (sy < 0 ? t : 0));
+      g.fillRect(ax, ay, L, t);
+      g.fillRect(Math.round(cx + o - (sx < 0 ? t : 0)), Math.round(cy + o - (sy < 0 ? L : 0)), t, L);
+    }
+  }
+}
+
+/** A robot at (x, y) (its tile's middle, fractional on its way) facing `dir` (east or west as last faced), working or
+ *  not; what its arm holds as a little crate over it. */
+export function drawRobot(
+  g: CanvasRenderingContext2D,
+  v: RoverView,
+  im: CanvasImageSource,
+  x: number,
+  y: number,
+  west: boolean,
+  working: boolean,
+  carry: boolean,
+  u: number,
+): void {
+  const s = Math.max(u, 0.5);
+  const left = Math.round(v.dx(x) - 5.5 * s),
+    top = Math.round(v.dy(y) - 3.5 * s);
+  g.drawImage(im, ((working ? 2 : 0) + (west ? 1 : 0)) * ROBOT_W, 0, ROBOT_W, ROBOT_H, left, top, Math.round(ROBOT_W * s), Math.round(ROBOT_H * s));
+  if (carry) {
+    const r = (ax: number, ay: number, w: number, h: number, c: string): void => {
+      g.fillStyle = c;
+      g.fillRect(Math.round(left + ax * s), Math.round(top + ay * s), Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s)));
+    };
+    r(2, -4, 7, 5, WHITE);
+    r(2, -4, 1, 5, ORANGE);
+    r(8, -4, 1, 5, ORANGE);
+    r(2, 0, 7, 1, MID);
+  }
+}
+/** the tile ahead of (x, y) facing dir */
+export const aheadTile = (x: number, y: number, dir: Dir): { x: number; y: number } => ({ x: x + DX[dir], y: y + DY[dir] });
+
+/** A thumbnail of what a cargo rocket carries, for its manifest (moonui.ts): 32 x 32 art px, the module's own picture
+ *  (the Moon's from its file, as it loads), a robot or rover sprite's first frame, a coil of cable. */
+export function cargoThumb(id: MarsCargoId): HTMLCanvasElement {
+  const [c, g] = canvas(32, 32);
+  c.className = 'mb-thumb';
+  c.setAttribute('aria-hidden', 'true');
+  const fit = (im: CanvasImageSource, sx: number, sy: number, sw: number, sh: number): void => {
+    const k = Math.min(32 / sw, 32 / sh, sw <= 16 ? 2 : 1);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(im, sx, sy, sw, sh, Math.round((32 - sw * k) / 2), Math.round((32 - sh * k) / 2), Math.round(sw * k), Math.round(sh * k));
+  };
+  const file = (name: string, sx: number, sy: number, sw: number, sh: number, then?: (im: HTMLImageElement) => CanvasImageSource): void => {
+    const im = new Image();
+    im.onload = () => {
+      const src = then ? then(im) : im;
+      fit(src, sx, sy, sw || (src as HTMLImageElement).width, sh || (src as HTMLImageElement).height);
+    };
+    im.src = `/assets/buildings/${name}.png`;
+  };
+  if (id === 'fuelplant') fit(own().plant[0], 0, 0, 48, 48);
+  else if (id === 'battery') fit(own().battery[1], 0, 0, 48, 32);
+  else if (id === 'solar') file(MARS_BASE_IMAGES.solar, 0, 0, 32, 32);
+  else if (id === 'icemine') file(MARS_BASE_IMAGES.icemine, 0, 0, 80, 80);
+  else if (id === 'tankch4' || id === 'tanko2' || id === 'tankh2o') file(MARS_BASE_IMAGES.tank, 0, 0, 32, 32, (im) => bandedTank(im, BAND[id]));
+  else if (id === 'robot') file(ROBOT_IMAGE, 0, 0, ROBOT_W, ROBOT_H);
+  else if (id === 'rover') file('mars-rover', 0, 0, 16, 11);
+  else {
+    // a drum of cable: black with a yellow stripe, on its side
+    px(g, SHADOW, 10, 24, 16, 3);
+    px(g, '#1c1c1c', 8, 10, 16, 14);
+    px(g, DARK, 8, 10, 16, 2);
+    px(g, YELLOW, 8, 16, 16, 2);
+    px(g, GREY, 6, 9, 2, 16);
+    px(g, GREY, 24, 9, 2, 16);
+  }
+  return c;
+}

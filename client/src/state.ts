@@ -329,8 +329,11 @@ export class AppState extends Emitter<StateEvents> {
   }
   /** every city's base on Mars (modules, crates, cable, landers), while its map is watched */
   marsBases: MarsBaseInfo[] = [];
-  setMarsBases(bases: MarsBaseInfo[], now: number): void {
+  /** the tiles cleared at the bases, everyone's: x, y pairs */
+  marsCleared: number[] = [];
+  setMarsBases(bases: MarsBaseInfo[], now: number, cleared: number[] = []): void {
     this.marsBases = bases;
+    this.marsCleared = cleared;
     this.serverOffset = now - Date.now();
     this.emit('mars', undefined);
   }

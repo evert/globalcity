@@ -7,6 +7,7 @@
 // reports of the city's landing sites, side by side; once a rover has done all its goals it parks, its survey done.
 import {
   AIR_SAMPLES,
+  noProgress,
   claimClash,
   CMPS,
   LABELS,
@@ -50,7 +51,9 @@ import { goToWorld } from './address.ts';
 import { draggableSheet, isSheet } from './draggable.ts';
 import { roverCard, siteCard, type FlightCard } from './flightcard.ts';
 import { LinkStatus, clock, hhmm } from './linkstatus.ts';
-import { linkView, panelModel, shownNext, shownRover, type PanelModel } from './marsprogram.ts';
+import { linkView, panelModel, shownNext, shownRover, type Link, type PanelModel } from './marsprogram.ts';
+import { baseBlock, baseGround, landText, machineChips } from './marsbasepanel.ts';
+import type { BaseGhosts } from './marsbaseart.ts';
 import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import { insertLine, nudged, removeLine } from './roveredit.ts';
@@ -63,6 +66,28 @@ import type { AppState } from './state.ts';
 const T = copy.marsRover.panel,
   Y = copy.roverYard.panel;
 const DRAFT_KEY = 'globalcity.marsRover';
+/** the panel's model while a machine picked has yet to be heard of (nothing drawn from it) */
+const EMPTY = {
+  stage: 'flying',
+  ops: [],
+  regs: [],
+  memory: 0,
+  last: null,
+  running: false,
+  program: '',
+  uplink: null,
+  stop: null,
+  landing: null,
+  log: [],
+  goals: [],
+  progress: noProgress(),
+  done: {},
+  reports: [],
+  landedAt: 0,
+  light: 0,
+} as MyMarsRover;
+/** (a test server: devBase) a first cargo, as a dev button lands it */
+const DEV_CARGO = { robot: 2, rover: 1, solar: 4, battery: 1, icemine: 1, fuelplant: 1, tankch4: 1, tanko2: 1, cable: 2 };
 /** is the log open ('1'), kept in the browser */
 const LOG_KEY = 'globalcity.marsRover.log';
 /** is the report open ('1') */
@@ -98,11 +123,11 @@ const minutes = (ms: number): string => T.minutes(Math.max(1, Math.round(ms / 60
 
 /** How long till a rover at (x, y) with `P` Wh is full, left to the sun as the server charges it (ten minutes at a time,
  *  the heaters taking theirs at night): ms, 0 when full, null if not within a few sols. */
-export function untilFull(x: number, y: number, P: number, now: number): number | null {
+export function untilFull(x: number, y: number, P: number, now: number, cap = ROVER_CAP): number | null {
   const SEG = 600_000;
   let wh = P;
   for (let t = now; t < now + 4 * 88_775_000; t += SEG) {
-    if (wh >= ROVER_CAP) return t - now;
+    if (wh >= cap) return t - now;
     const mid = t + SEG / 2;
     wh = sunAt(x, y, mid) <= 0 ? Math.max(0, wh - HEAT_PER_H / 6) : wh + sunPower(x, y, mid);
   }
@@ -210,6 +235,13 @@ export class MarsPanel {
   onHeadsUp: (msg: string, button: string, go: () => void) => void = () => {};
   /** (main.ts) follow my rover on its way down from orbit in the space view, if it can be */
   follow: () => boolean = () => false;
+  /** the machine the panel programs: '' the survey rover, else one of the base's (marsbase.ts) by id */
+  private subject = '';
+  /** the cargo rocket whose landing spot is being picked on the map, and the spot */
+  private cargoPick: string | null = null;
+  private cargoSpot: { x: number; y: number } | null = null;
+  /** the commands on their way to my cargo landers (linkstatus.ts) */
+  private readonly cargoLinks = new LinkStatus(linkView);
 
   constructor(
     private readonly state: AppState,
@@ -230,7 +262,7 @@ export class MarsPanel {
     this.sendBtn = button('btn primary', T.send, () => this.send());
     this.sandboxBtn = button('btn', '', () => this.onSandbox?.(this.model().landing ? '' : this.textMode ? this.text.value : programText(this.program)));
     withSandboxIcon(this.sandboxBtn, Y.openSandbox);
-    this.stopBtn = button('btn danger', T.stop, () => this.actions.net.send({ t: 'roverStop' }));
+    this.stopBtn = button('btn danger', T.stop, () => this.actions.net.send(this.subject ? { t: 'baseStop', id: this.subject } : { t: 'roverStop' }));
     try {
       this.logOpen = localStorage.getItem(LOG_KEY) === '1';
       this.reportOpen = localStorage.getItem(REPORT_KEY) === '1';
@@ -285,15 +317,45 @@ export class MarsPanel {
     state.on('roverYard', () => this.changed());
   }
 
-  /** my rover as shown: in step with its sprite on the map (marsprogram.ts shownRover) */
+  /** the machine the panel programs as shown: in step with its sprite on the map (marsprogram.ts shownRover); my
+   *  survey rover, or the base's machine picked (null till its news is here) */
   private get mine(): MyMarsRover | null {
+    if (this.subject) {
+      const w = this.state.marsMachine;
+      return w?.id === this.subject && w.mine ? shownRover(w.mine, this.now) : null;
+    }
+    return this.survey;
+  }
+  /** my survey rover as shown */
+  private get survey(): MyMarsRover | null {
     const m = this.state.myMars;
     return m ? shownRover(m, this.now) : null;
   }
-  /** On Mars (its map or its globe), once my rover is there (or while another is on its way, a survey reported). */
+  /** On Mars (its map or its globe), once my rover is there (or while another is on its way, a survey reported), or
+   *  my base. */
   private get there(): boolean {
-    const m = this.mine;
-    return this.state.here.world === 'mars' && !!m && (m.stage !== 'flying' || m.reports.length > 0);
+    const m = this.survey;
+    return this.state.here.world === 'mars' && ((!!m && (m.stage !== 'flying' || m.reports.length > 0)) || !!this.state.myBase);
+  }
+  /** Program machine `id` ('' my survey rover): its own draft, its news asked for. */
+  private select(id: string): void {
+    if (id === this.subject) return;
+    this.subject = id;
+    this.actions.watchMachine(id);
+    this.sel = -1;
+    this.textMode = false;
+    try {
+      const draft = localStorage.getItem(this.draftKey);
+      this.written = draft !== null;
+      this.program = parse(draft ?? '').program as Line[];
+    } catch {
+      this.written = false;
+      this.program = [];
+    }
+    this.changed();
+  }
+  private get draftKey(): string {
+    return this.subject ? `${DRAFT_KEY}.${this.subject}` : DRAFT_KEY;
   }
   get isOpen(): boolean {
     return this.there && !this.closed;
@@ -331,13 +393,32 @@ export class MarsPanel {
   }
 
   /** A rover was clicked on the map (hits.ts), at (cssX, cssY): mine opens this panel, another city's shows its card. */
-  showRover(ownerId: string, cssX: number, cssY: number): void {
+  showRover(ref: string, cssX: number, cssY: number): void {
+    const [ownerId, mid] = ref.split('#');
     if (ownerId === this.state.me?.id && this.there) {
       this.closed = false;
+      this.select(mid ?? '');
       return this.fold(false);
     }
-    const r = this.state.marsRovers.find((o) => o.ownerId === ownerId);
+    const r = this.state.marsRovers.find((o) => o.ownerId === ownerId && o.mid === mid);
     if (r) this.onCard(roverCard(r, this.now), cssX, cssY);
+  }
+  /** Something at a Mars base clicked on the map (marsbaseart.ts): its card. */
+  showBase(ref: { ownerId: string; what: 'mod' | 'crate' | 'lander'; id: number }, cssX: number, cssY: number): void {
+    const b = this.state.marsBases.find((q) => q.ownerId === ref.ownerId);
+    if (!b) return;
+    const B = copy.marsBase;
+    const whose = { text: B.panel.sBase(b.cityName), muted: true };
+    if (ref.what === 'mod') {
+      const m = b.mods.find((q) => q.id === ref.id);
+      if (m) this.onCard({ title: B.items[m.kind], color: b.color, rows: [{ text: m.on ? B.panel.working : B.panel.idle }, whose] }, cssX, cssY);
+    } else if (ref.what === 'crate') {
+      const c = b.crates.find((q) => q.id === ref.id);
+      if (c) this.onCard({ title: B.items[c.kind], color: b.color, rows: [{ text: B.panel.packed }, whose] }, cssX, cssY);
+    } else {
+      const l = b.landers[ref.id];
+      if (l) this.onCard({ title: B.panel.lander, color: b.color, rows: [{ text: `${B.panel.landed} ${when(l.at)}` }, whose] }, cssX, cssY);
+    }
   }
 
   /** A claimed base site clicked on the map: its card (my own: the report). */
@@ -349,6 +430,11 @@ export class MarsPanel {
 
   /** The map was tapped at (x, y): in orbit, that's where it is to land. Whether it took it. */
   pick(x: number, y: number): boolean {
+    if (this.isOpen && !this.folded && this.cargoPick) {
+      this.cargoSpot = { x, y };
+      this.changed();
+      return true;
+    }
     if (!this.isOpen || this.folded || this.mine?.stage !== 'orbit') return false;
     this.spot = { x, y };
     this.spotOk = null;
@@ -363,7 +449,16 @@ export class MarsPanel {
     this.root.classList.toggle('hidden', !isOpen);
     document.body.classList.toggle('on-mars', isOpen);
     this.onChange();
-    const m = this.mine;
+    // (the machine picked gone: back to the survey rover)
+    const base = this.state.myBase;
+    if (this.subject && !base?.machines.some((q) => q.id === this.subject && !q.lost)) {
+      this.subject = '';
+      this.actions.watchMachine('');
+      return this.changed();
+    }
+    if (this.cargoPick && !base?.cargo.some((q) => q.id === this.cargoPick && q.stage === 'orbit')) this.cargoPick = this.cargoSpot = null;
+    this.renderer.marsGhosts = there ? this.ghosts() : null;
+    const m = this.survey;
     if (m?.stage !== 'orbit') this.spot = null;
     // (the tile it is to land on: picked, or Land on its way there)
     const pick = m?.stage === 'orbit' ? this.spot : m?.landing && this.now < m.landing.arrives ? m.landing : null;
@@ -382,20 +477,105 @@ export class MarsPanel {
     if (isOpen) this.render();
     else this.stopTimer();
   }
+  /** What of my base the map shows besides: where my robot picked sets down what it holds, where my cargo lands. */
+  private ghosts(): BaseGhosts | null {
+    const mm = this.subject ? this.mine : null,
+      carry = mm?.machine?.carry;
+    const drop = carry && mm?.last && !mm.running ? { kind: carry, x: mm.last.x, y: mm.last.y, dir: mm.last.dir } : null;
+    const s = this.cargoPick ? this.cargoSpot : null;
+    const land = s ? { x: s.x, y: s.y, ok: this.cargoWhy(s.x, s.y) === null } : null;
+    return drop || land ? { drop, land } : null;
+  }
+  /** Why my cargo lander can't land with its top-left on (x, y) (null: it can, or not known yet). */
+  private cargoWhy(x: number, y: number): string | null {
+    const base = this.state.myBase,
+      h = this.renderer.marsHeights;
+    if (!base || !h.ready(x - 1, y - 1, x + 3, y + 3)) return null;
+    const me = this.state.me?.id;
+    const g = baseGround(
+      base,
+      this.state.marsBases.find((b) => b.ownerId === me),
+      h,
+      this.state.marsRovers.filter((r) => r.ownerId === me && r.mid !== undefined),
+    );
+    return landText(g, x, y);
+  }
+  /** The base's part of the panel: the machines to pick, then (the survey rover picked) what the base holds. */
+  private baseParts(now: number): HTMLElement[] {
+    const base = this.state.myBase;
+    if (!base) return [];
+    const hooks = {
+      subject: this.subject,
+      survey: this.state.myMars?.joined ? copy.marsBase.panel.base : this.state.myMars ? T.title : null,
+      select: (id: string) => this.select(id),
+      picking: this.cargoPick,
+      spot: this.cargoSpot && { ...this.cargoSpot, why: this.cargoWhy(this.cargoSpot.x, this.cargoSpot.y) },
+      pick: (id: string | null) => {
+        this.cargoPick = id;
+        this.cargoSpot = null;
+        this.changed();
+      },
+      land: (id: string) => {
+        const s = this.cargoSpot;
+        if (s) this.actions.net.send({ t: 'cargoLand', id, x: s.x, y: s.y });
+        this.cargoPick = this.cargoSpot = null;
+        this.changed();
+      },
+      now,
+    };
+    const chips = machineChips(base, hooks);
+    const out = chips ? [chips] : [];
+    if (!this.subject) out.push(baseBlock(base, hooks));
+    // (the cargo landings on their way: as the rover's commands show)
+    const links: Link[] = base.cargo.flatMap((k) =>
+      k.landing && now < k.landing.down ? [{ kind: 'land' as const, sent: k.landing.at, arrives: k.landing.arrives, end: k.landing.down }] : [],
+    );
+    this.cargoLinks.clear();
+    if (links.length) {
+      this.cargoLinks.draw(links, now);
+      out.push(this.cargoLinks.root);
+    }
+    return out;
+  }
 
   /** The panel now: one model for orbit, the landing and the ground (marsprogram.ts). */
   private model(now = this.now): PanelModel {
-    return panelModel(this.mine!, this.spot, this.program, now);
+    return panelModel(this.mine ?? EMPTY, this.spot, this.program, now);
   }
   /** What tick() redraws the panel for: the commands' phases, the line lit. */
   private keyOf(p: PanelModel, now: number): string {
-    return `${p.links.map((k) => `${k.kind}${+(now < k.arrives)}${k.arrives}`).join()}|${p.lit}|${+p.landing}|${this.spotOk}|${this.mine?.last?.seen}`;
+    return `${p.links.map((k) => `${k.kind}${+(now < k.arrives)}${k.arrives}`).join()}|${p.lit}|${+p.landing}|${this.spotOk}|${this.mine?.last?.seen}|${this.baseKey(now)}`;
+  }
+  /** What of the base tick() redraws the panel for: its cargo's stages and their minutes, its landings' phases. */
+  private baseKey(now: number): string {
+    const b = this.state.myBase;
+    if (!b) return '';
+    return b.cargo
+      .map(
+        (k) =>
+          `${k.stage}${k.stage === 'flying' ? Math.floor((k.arriveAt - now) / 60_000) : ''}${k.landing ? +(now < k.landing.arrives) + +(now < k.landing.down) : ''}`,
+      )
+      .join();
   }
 
   // ---- what shows
   private render(): void {
-    const m = this.mine!,
-      now = this.now;
+    const now = this.now;
+    const m = this.mine;
+    if (!m) {
+      // (a machine picked, its news on its way: the base's part only)
+      this.body.replaceChildren(...this.baseParts(now));
+      return;
+    }
+    if (!this.subject && m.joined) {
+      // (the survey rover works at the base now: the base, and the survey's report)
+      this.linkBox.clear();
+      const parts = this.baseParts(now);
+      if (m.reports.length) parts.push(this.renderReport());
+      if (m.dev) parts.push(el('div', 'vp-dev', ...this.baseDev()));
+      this.body.replaceChildren(...parts);
+      return;
+    }
     this.root.classList.toggle('folded', this.folded);
     this.root.classList.toggle('half', this.half);
     this.arrow.setAttribute('aria-expanded', String(!this.folded));
@@ -407,7 +587,7 @@ export class MarsPanel {
       return this.tick();
     }
     const scroll = this.body.scrollTop;
-    const parts: HTMLElement[] = [this.live];
+    const parts: HTMLElement[] = [...this.baseParts(now), this.live];
     this.renderLive(p);
     // (nothing written here yet: the program it runs, to start from)
     if (!p.landing && m.stage === 'ground' && !this.written && m.program && !this.textMode) {
@@ -439,7 +619,8 @@ export class MarsPanel {
           button('btn', T.devSkip(1), () => this.dev({ skip: 1 })),
           button('btn', T.devSkip(10), () => this.dev({ skip: 10 })),
           button('btn', T.devSkip(120), () => this.dev({ skip: 120 })),
-          ...(m.stage === 'ground' && m.last ? [button('btn', T.devDone, () => this.dev({ done: true }))] : []),
+          ...(m.stage === 'ground' && m.last && !this.subject ? [button('btn', T.devDone, () => this.dev({ done: true }))] : []),
+          ...(this.survey?.stage === 'parked' || this.state.myBase ? this.baseDev() : []),
         ),
       );
     this.body.replaceChildren(...parts);
@@ -447,6 +628,14 @@ export class MarsPanel {
     this.actionsBox.replaceChildren(this.linkBox.root, this.btns);
     this.body.scrollTop = scroll;
     this.tick();
+  }
+  /** (a test server) the base's dev buttons: a cargo down, the tanks full, two hours on */
+  private baseDev(): HTMLElement[] {
+    return [
+      button('btn', T.devCargo, () => this.actions.net.send({ t: 'devBase', cargo: DEV_CARGO } as never)),
+      button('btn', T.devFuel, () => this.actions.net.send({ t: 'devBase', fuel: true } as never)),
+      button('btn', `${T.devSkip(120)} · ${copy.marsBase.panel.base}`, () => this.actions.net.send({ t: 'devBase', skip: 120 } as never)),
+    ];
   }
   /** (a test server takes it: net.ts onDevMessage) */
   private dev(o: object): void {
@@ -472,6 +661,7 @@ export class MarsPanel {
         parked = m.stage === 'parked';
       if (lost) out.push(el('div', 'vp-hint bad', T.lost));
       if (parked) out.push(el('div', 'vp-hint good', T.parked));
+      if (m.machine?.carry) out.push(el('div', 'vp-hint', copy.marsBase.panel.holds(copy.marsBase.items[m.machine.carry])));
       const stat = (label: string, value: HTMLElement | string, more?: HTMLElement): HTMLElement =>
         el('div', 'mr-stat', el('span', 'small muted', label), typeof value === 'string' ? el('span', '', value) : value, ...(more ? [more] : []));
       const place = button('mr-stat mr-place', '', () => this.actions.flyToTile(l.x + 0.5, l.y + 0.5, Math.max(this.renderer.cam.zoom, 2)));
@@ -483,9 +673,10 @@ export class MarsPanel {
           'div',
           'mr-stats',
           (() => {
-            const b = stat(T.battery, el('span', P < ROVER_CAP / 5 ? 'bad' : '', T.batteryWh(P, ROVER_CAP)), bar(P / ROVER_CAP, P < ROVER_CAP / 5));
+            const cap = m.machine?.cap ?? ROVER_CAP;
+            const b = stat(T.battery, el('span', P < cap / 5 ? 'bad' : '', T.batteryWh(P, cap)), bar(P / cap, P < cap / 5));
             // (hovered: how long the sun takes to fill it, left alone)
-            const t = P >= ROVER_CAP ? 0 : untilFull(l.x, l.y, P, now);
+            const t = P >= cap ? 0 : untilFull(l.x, l.y, P, now, cap);
             b.title = t === 0 ? T.full : t === null ? T.notFullSoon : T.fullIn(hoursMinutes(t));
             return b;
           })(),
@@ -544,6 +735,7 @@ export class MarsPanel {
     const p = this.model(now);
     if (this.keyOf(p, now) !== this.drawnKey) return this.changed();
     this.linkBox.tick(now);
+    this.cargoLinks.tick(now);
     this.left(p, now);
     const l = m.last;
     if (l && this.heardEl) this.heardEl.textContent = ago(now - l.at);
@@ -555,10 +747,11 @@ export class MarsPanel {
     const power = m.stage === 'ground' && l ? `${l.regs[5]} Wh` : m.stage === 'lost' ? T.lost : '';
     this.count.textContent = this.folded && first ? [power, clock(linkView(first, now).clock)].filter(Boolean).join(' · ') : power;
     this.buttons(p, now);
+    const cargoBusy = !!this.state.myBase?.cargo.some((k) => k.stage !== 'orbit');
     const wait =
       spot && this.spotOk === null
         ? 300
-        : p.links.length || p.litUntil > now
+        : p.links.length || p.litUntil > now || cargoBusy
           ? 1000 - (now % 1000) + 10
           : spot
             ? 30_000
@@ -1040,7 +1233,7 @@ export class MarsPanel {
   private saveDraft(): void {
     this.written = true;
     try {
-      localStorage.setItem(DRAFT_KEY, programText(this.program));
+      localStorage.setItem(this.draftKey, programText(this.program));
     } catch {
       /* (kept as long as the page is) */
     }
@@ -1069,7 +1262,7 @@ export class MarsPanel {
       showTextError(this.text, this.textErr, r);
       this.written = true;
       try {
-        localStorage.setItem(DRAFT_KEY, text);
+        localStorage.setItem(this.draftKey, text);
       } catch {
         /* (kept as long as the page is) */
       }
@@ -1103,10 +1296,12 @@ export class MarsPanel {
     }
     if (this.textMode) this.readText(true);
     if (!this.program.length) return;
-    this.actions.net.send({
-      t: 'roverUplink',
-      program: programText(this.program),
-    });
+    if (this.subject) this.actions.net.send({ t: 'baseUplink', id: this.subject, program: programText(this.program) });
+    else
+      this.actions.net.send({
+        t: 'roverUplink',
+        program: programText(this.program),
+      });
   }
 }
 

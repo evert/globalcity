@@ -5096,6 +5096,36 @@ body.on-venus #toasts {
 }
 
 /* ---- the Mars rover's panel (marspanel.ts): the Venus panel's looks, the test yard's listing */
+/* the crew rocket's fuel in the Launch panel (moonui.ts crewFuel) */
+.mb-fuel {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 2px 0;
+}
+.mb-fuel .ok {
+  color: var(--good, #7ccf6a);
+}
+/* the base's machines to program, and its cargo (marsbasepanel.ts) */
+#marsPanel .mr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 6px;
+}
+#marsPanel .mb-chip {
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+}
+#marsPanel .mb-cargo {
+  margin: 2px 0 8px;
+}
+#marsPanel .mb-cargo-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
 #marsPanel h3 {
   margin: 12px 0 4px;
 }

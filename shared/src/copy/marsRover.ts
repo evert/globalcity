@@ -145,6 +145,8 @@ export const marsRover = {
     devOrbit: 'Dev: new rover in orbit',
     devSkip: (m: number) => `Dev: +${m} min`,
     devDone: 'Dev: goals done',
+    devCargo: 'Dev: cargo down',
+    devFuel: 'Dev: tanks full',
     // the survey reports, a column a landing site, folded under their head as the log is
     report: {
       title: 'Report',
@@ -220,6 +222,8 @@ export const marsRover = {
     NIGHT: 'Battery empty at night',
     LOST: 'Lost',
     PARK: 'Survey complete',
+    // the survey rover joins the base (its first cargo down)
+    JOIN: 'Joined the base',
   },
   // why it stopped, beside the yard's reasons
   why: {

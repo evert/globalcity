@@ -759,14 +759,15 @@ describe('the Mars rover mission', () => {
     const down = g.arriveAt + 1 + lightMs(g.arriveAt + 1) + CARGO_LANDING_MS;
     mars.tick(down);
     expect(l.list().some((q) => q.id === g.id)).toBe(false);
-    expect(mars.base.mine(p, down)!.machines).toHaveLength(2);
+    // (the survey rover joins the base with the first cargo: two robots and it)
+    expect(mars.base.mine(p, down)!.machines).toHaveLength(3);
     expect(l.cantLaunch(p, 'marscrew', down)).toBe(copy.marsBase.cant.crewFuel);
     mars.base.devStock(p.id, { ch4: 2000, o2: 7000 });
     expect(l.cantLaunch(p, 'marscrew', down)).toBe(copy.marsBase.cant.crewSoon);
-    // its city gone: its base with it, the parked rover parked still
+    // its city gone: its base with it, and its machines
     l.cityEnded(p);
     expect(mars.base.has(p.id)).toBe(false);
-    expect(mars.map(down + DAY).rovers.map((r) => r.parked)).toEqual([done]);
+    expect(mars.map(down + DAY).rovers).toEqual([]);
   });
 });
 

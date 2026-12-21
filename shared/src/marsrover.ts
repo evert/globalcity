@@ -71,7 +71,7 @@ export interface RoverLogEntry {
   /** when it happened on Mars (ms epoch); `seen` is the same (seen as it happens; kept for saves and pages) */
   at: number;
   seen: number;
-  op: Op | 'LAND' | 'UP' | 'STOP' | 'DONE' | 'CHARGE' | 'NIGHT' | 'LOST' | 'PARK';
+  op: Op | 'LAND' | 'UP' | 'STOP' | 'DONE' | 'CHARGE' | 'NIGHT' | 'LOST' | 'PARK' | 'JOIN';
   /** the program's line (-1: none) */
   line: number;
   x: number;
@@ -141,6 +141,8 @@ export interface MyMarsRover {
   /** one of the city's base machines (marsbase.ts), not its survey rover: which, its kind, number, full battery and
    *  what its arm holds */
   machine?: { id: string; kind: MachineKind; n: number; cap: number; carry?: BaseModId };
+  /** its survey done, it joined the city's base (marsbase.ts): one of the base's machines now */
+  joined?: boolean;
 }
 /** Where a city's newest rover is, as the Earth sees it (the Mars stats): on its way, in orbit, coming down (from
  *  Land here sent), at work, parked (its survey complete), lost. */

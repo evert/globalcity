@@ -113,7 +113,6 @@ type Inside = {
   mods: BaseMod[];
   crates: { id: number; kind: string; x: number; y: number }[];
   cables: number[];
-  cleared: number[];
   stock: { h2o: number; ch4: number; o2: number; cable: number };
   clean: boolean;
 };
@@ -173,7 +172,16 @@ describe('the Mars base', () => {
     t = down;
     w.r.tick(t);
     const b = inside(w.r, 'a');
-    expect(b.machines.map((m) => m.kind).sort()).toEqual(['robot', 'robot', 'rover']);
+    // (the survey rover, parked, joins as Rover 1; the one that came is Rover 2)
+    expect(b.machines.map((m) => m.kind).sort()).toEqual(['robot', 'robot', 'rover', 'rover']);
+    expect(
+      w.r.base
+        .mine(a, t)!
+        .machines.filter((m) => m.kind === 'rover')
+        .map((m) => m.n),
+    ).toEqual([1, 2]);
+    expect(w.r.mine(a, t)!.joined).toBe(true);
+    expect(w.r.map(t).rovers.filter((r) => r.parked !== undefined)).toHaveLength(0);
     expect(b.crates.map((c) => c.kind)).toEqual(['solar', 'solar']);
     expect(b.stock.cable).toBe(50);
     expect(b.clean).toBe(true);
@@ -194,7 +202,7 @@ describe('the Mars base', () => {
     t += lightMs(t) + CARGO_LANDING_MS;
     w.r.tick(t);
     const b = inside(w.r, 'a');
-    const robot = b.machines[0];
+    const robot = b.machines.find((m) => m.kind === 'robot')!;
     // (the crate right east of the robot, the ground beyond clear)
     let x0 = -1;
     const y = siteMid(w.r.baseSite('a')!).y + 6;
@@ -236,7 +244,7 @@ describe('the Mars base', () => {
     w.r.base.land(a, 'f1', at.x, at.y, t);
     t += lightMs(t) + CARGO_LANDING_MS;
     w.r.tick(t);
-    const rover = inside(w.r, 'a').machines[0];
+    const rover = inside(w.r, 'a').machines.find((m) => m.kind === 'rover')!;
     expect(w.r.base.uplink(a, rover.id, 'GRAB', t)).toBe(copy.marsRover.cant.line(1));
     expect(w.r.base.machine(a, rover.id, t)!.ops).toContain('SMASH');
   });
@@ -252,7 +260,7 @@ describe('the Mars base', () => {
     w.r.base.land(a, 'f1', at.x, at.y, t);
     t += lightMs(t) + CARGO_LANDING_MS;
     w.r.tick(t);
-    const robot = inside(w.r, 'a').machines[0];
+    const robot = inside(w.r, 'a').machines.find((m) => m.kind === 'robot')!;
     // (a clear tile with a rock east of it, and one with sand east, in the base)
     const mid = siteMid(w.r.baseSite('a')!);
     const find = (want: number): { x: number; y: number } => {
@@ -268,15 +276,17 @@ describe('the Mars base', () => {
     t += lightMs(t) + 30 * MIN;
     w.r.tick(t);
     expect(aheadOf(ground(w.r, 'a'), rock.x + 1, rock.y, robot.id)).toBe(AHEAD.clear);
-    expect(inside(w.r, 'a').machines[0].m.pose.x).toBe(rock.x + 1);
-    expect(groundAt(flat, rock.x + 1, rock.y)).toBe(AHEAD.rock); // (the map's own ground: unchanged)
+    expect(robot.m.pose.x).toBe(rock.x + 1);
+    // (everyone's ground: every city's rovers and maps see it clear, Dec 20)
+    expect(groundAt(w.r.heights!, rock.x + 1, rock.y)).toBe(AHEAD.clear);
+    expect(groundAt(flat, rock.x + 1, rock.y)).toBe(AHEAD.rock);
     const sand = find(AHEAD.sand);
     put(w.r, 'a', robot.id, sand.x, sand.y, 1);
     expect(w.r.base.uplink(a, robot.id, 'FILL', t)).toBeNull();
     t += lightMs(t) + 30 * MIN;
     w.r.tick(t);
     expect(aheadOf(ground(w.r, 'a'), sand.x + 1, sand.y)).toBe(AHEAD.clear);
-    expect(inside(w.r, 'a').cleared).toHaveLength(2);
+    expect(w.r.base.clearedTiles()).toHaveLength(4);
     // (SMASH where there is no rock: the run stops)
     put(w.r, 'a', robot.id, sand.x, sand.y, 1);
     expect(w.r.base.uplink(a, robot.id, 'SMASH', t)).toBeNull();
@@ -284,6 +294,11 @@ describe('the Mars base', () => {
     w.r.tick(t);
     expect(w.r.base.machine(a, robot.id, t)!.last?.why).toBe('noRock');
     expect(w.r.base.has('b')).toBe(false);
+    // (kept across a restart)
+    w.r.flush();
+    const w2 = world(w.file);
+    expect(groundAt(w2.r.heights!, rock.x + 1, rock.y)).toBe(AHEAD.clear);
+    expect(groundAt(w2.r.heights!, sand.x + 1, sand.y)).toBe(AHEAD.clear);
   });
 
   it('makes water, methane and oxygen on a powered grid; the crew rocket unlocks at a crew of fuel', () => {
@@ -300,7 +315,8 @@ describe('the Mars base', () => {
       b.mods.push({ id: id++, kind, x, y: mid.y, w: wd, h, ...(kind === 'battery' ? { kwh: 0 } : {}) });
       x += wd;
     };
-    for (let i = 0; i < 8; i++) add('solar', 2, 2);
+    // (a modest first base: about a day to a crew's fuel home, Dec 20)
+    for (let i = 0; i < 4; i++) add('solar', 2, 2);
     add('battery', 3, 2);
     add('icemine', 5, 5);
     add('fuelplant', 3, 3);
@@ -309,14 +325,14 @@ describe('the Mars base', () => {
     add('tankh2o', 2, 2);
     let t = t0;
     const days: number[] = [];
-    for (let d = 0; d < 40 && !crewFuelled(b.stock); d++) {
-      t += 24 * 60 * MIN;
+    for (let d = 0; d < 24 * 4 && !crewFuelled(b.stock); d++) {
+      t += 60 * MIN;
       w.r.tick(t);
       days.push(Math.round(b.stock.ch4));
     }
     expect(b.stock.h2o).toBeGreaterThan(0);
-    expect(days[0]).toBeGreaterThan(0);
     expect(crewFuelled(b.stock)).toBe(true);
+    expect(days.length, 'hours to fill').toBeLessThanOrEqual(36);
     expect(b.stock.ch4).toBeLessThanOrEqual(2000);
     expect(b.stock.ch4).toBeGreaterThanOrEqual(CREW_FUEL.ch4);
     expect(w.r.base.stockOf('a')!.o2).toBeGreaterThanOrEqual(CREW_FUEL.o2);
@@ -353,9 +369,9 @@ describe('the Mars base', () => {
     const w2 = world(w.file);
     w2.r.base.hooks.flights = () => [];
     const b = inside(w2.r, 'a');
-    expect(b.machines).toHaveLength(2);
+    expect(b.machines).toHaveLength(3);
     expect(b.crates).toHaveLength(1);
-    expect(w2.r.base.mine(a, t)!.machines).toHaveLength(2);
+    expect(w2.r.base.mine(a, t)!.machines).toHaveLength(3);
   });
 
   it('a city ending takes its base', () => {

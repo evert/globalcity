@@ -174,6 +174,7 @@ export const roverYard = {
     laid: 'Cable already there',
     noRock: 'No rock ahead',
     noSand: 'No sand ahead',
+    clearedMax: "Can't clear more",
     act: "Can't do that",
     far: 'Too far from the base',
   },

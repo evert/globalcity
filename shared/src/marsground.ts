@@ -18,6 +18,9 @@ export const SUN_PEAK = 30;
 /** How high a tile is (m). */
 export interface Heights {
   at(x: number, y: number): number;
+  /** tiles cleared at the Mars bases (y * MARS_W + x: rocks broken, sand filled, marsbase.ts): clear ground now, for
+   *  everyone */
+  cleared?: ReadonlySet<number>;
 }
 export const wrapX = (x: number): number => ((x % MARS_W) + MARS_W) % MARS_W;
 /** Off the drivable band (the poles), or off the map. */
@@ -51,6 +54,7 @@ const HAZARDS = 0.5;
 export function groundAt(h: Heights, x: number, y: number): Ahead {
   x = wrapX(x);
   if (offMap(y)) return AHEAD.edge;
+  if (h.cleared?.has(y * MARS_W + x)) return AHEAD.clear;
   const r = relief(h, x, y);
   const rock = HAZARDS * Math.min(0.3, 0.04 + r / 2500),
     sand = HAZARDS * (r < 150 ? 0.09 : 0.03);

@@ -77,6 +77,7 @@ export const marsBase = {
     landing: 'Landing',
     // its Land: the 2x2 picked (Land at X · Y)
     pickLanding: 'Choose where it lands',
+    cancel: 'Cancel',
     // what its arm holds
     holds: (what: string) => `Holds: ${what}`,
     // a crate or module card
@@ -103,5 +104,7 @@ export const marsBase = {
     payload: 'Payload',
     // the crew rocket's fuel: needed and held
     fuel: 'Fuel in your tanks',
+    // the crew rocket's row while locked for fuel (after a lock)
+    lockFuel: 'Fuel',
   },
 };

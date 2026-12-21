@@ -1020,6 +1020,25 @@ export class Net {
       this.sendRaw(client, { t: 'devRover', ok });
       return true;
     }
+    if (m.t === 'devBase') {
+      // {t:'devBase', cargo?, fuel?, skip?}: this player's Mars base: a cargo lander with `cargo` down by its site at
+      // once (cargo), its tanks full of a crew's fuel (fuel), `skip` minutes on at once; answered {t:'devBase', ok}
+      const p = client.player;
+      const ok = !!this.mars && !!p && !!this.mars.baseSite(p.id);
+      if (ok) {
+        const b = this.mars!.base;
+        const cargo = cleanMarsManifest(m.cargo);
+        if (cargo) b.devCargo(p!, cargo);
+        if (m.fuel === true) b.devStock(p!.id, { ch4: 2000, o2: 7000 });
+        if (isNum(m.skip) && m.skip > 0 && m.skip <= 60 * 24 * 30) b.devSkip(p!.id, m.skip * 60_000);
+        this.myMarsBaseChanged(p!.id);
+        this.marsBasesChanged();
+        this.marsRoversChanged();
+        this.moonBaseChangedFor(p!.id);
+      }
+      this.sendRaw(client, { t: 'devBase', ok });
+      return true;
+    }
     if (m.t === 'devMoonCargo') {
       // {t:'devMoonCargo', cargo: {pad: 1}}: put cargo on this player's Moon base, unplaced; answered {t:'devMoonCargo', ok}
       this.sendRaw(client, { t: 'devMoonCargo', ok: !!this.moonBases?.devCargo(client.player, m.cargo) });
@@ -2123,7 +2142,7 @@ export class Net {
       const p = this.players.players.get(b.ownerId);
       if (p) Object.assign(b, { cityName: p.cityName || p.name, color: p.color });
     }
-    return { t: 'marsBases', bases, now: Date.now() };
+    return { t: 'marsBases', bases, now: Date.now(), cleared: this.mars!.base.clearedTiles() };
   }
   private onMarsMessage(client: Client, p: PlayerRecord, mars: MarsRovers, msg: ClientMsg): void {
     if (client.venusAsks.take() > 0) return;

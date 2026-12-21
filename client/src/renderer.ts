@@ -57,6 +57,8 @@ import {
   ROUNDABOUT_REACH,
   windShare,
   copy,
+  MARS_W,
+  type MarsBaseInfo,
 } from '@globalcity/shared';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
 import { BURST_MS, dropId, groundLegAt, MODULES, fireStationRange, onPad, type FlightInfo } from '@globalcity/shared';
@@ -109,6 +111,7 @@ import { CleanerLayer, ShelterLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
+import { ROBOT_IMAGE, drawMarsBases, type BaseGhosts } from './marsbaseart.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { CREW_IMAGE, CREW_MIN_TILE, CrewLayer, drawParked } from './crews.ts';
 import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
@@ -1889,6 +1892,7 @@ export class Renderer extends Emitter<RendererEvents> {
     if (this.trackedFar && this.track!.look === 'lander') this.drawTracked(g, true);
     // Mars' rovers, their tracks, wrecks and heat shields, and my rover's goals: on the ground, as its rocks
     if (this.state.here.world === 'mars' && this.state.marsSites.length) drawMarsSites(g, this.roverView(), this.isTileMode(), this.state.marsSites);
+    if (this.state.here.world === 'mars' && (this.state.marsBases.length || this.marsGhosts?.land)) this.drawMarsBases(g);
     if (this.state.here.world === 'mars') this.drawMarsRovers(g);
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
     lap('r.customs');
@@ -2835,12 +2839,45 @@ export class Renderer extends Emitter<RendererEvents> {
       this.customs.ready(LANDING_IMAGE),
       marsShields,
       this.customs.ready(SHIELD_IMAGE),
+      this.customs.ready(ROBOT_IMAGE),
     );
     // (one driving in view: every frame)
     if (ms <= 0) this.invalidate();
     else if (ms < Infinity && this.animated && !this.marsTimer)
       this.marsTimer = setTimeout(() => {
         this.marsTimer = null;
+        this.invalidate();
+      }, ms);
+  }
+  /** what of my own Mars base is drawn besides (marsbaseart.ts): set by the Mars panel */
+  marsGhosts: BaseGhosts | null = null;
+  /** the bases as last drawn: their cleared tiles given to the rocks once they change */
+  private marsBasesSeen: readonly MarsBaseInfo[] | null = null;
+  private marsBaseTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The Mars bases (marsbaseart.ts): under the machines; again while a lander comes down. */
+  private drawMarsBases(g: CanvasRenderingContext2D): void {
+    const bases = this.state.marsBases;
+    if (bases !== this.marsBasesSeen) {
+      this.marsBasesSeen = bases;
+      const c = this.state.marsCleared,
+        cleared = new Set<number>();
+      for (let i = 0; i < c.length; i += 2) cleared.add(c[i + 1] * MARS_W + c[i]);
+      this.marsRocks.setCleared(cleared);
+    }
+    const ms = drawMarsBases(
+      g,
+      this.roverView(),
+      this.isTileMode(),
+      Date.now() + this.marsOffset,
+      bases,
+      (n) => this.customs.ready(n),
+      this.marsGhosts,
+      this.state.me?.id,
+    );
+    if (ms <= 0) this.invalidate();
+    else if (ms < Infinity && this.animated && !this.marsBaseTimer)
+      this.marsBaseTimer = setTimeout(() => {
+        this.marsBaseTimer = null;
         this.invalidate();
       }, ms);
   }
