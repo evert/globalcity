@@ -130,7 +130,7 @@ export const buildings = {
     },
     terminal: {
       name: 'Container Terminal',
-      tradeoff: 'Freight trains load here, and container ships if it is by the water. Stores 500 kg of each good. One per city.',
+      tradeoff: 'Freight trains can load here. If placed near water it will also serve as a dock for container ships. One per city.',
     },
   },
   milestoneBuildings: {

@@ -410,7 +410,9 @@ export function drawRocket(
     return;
   }
   const standing = p.kind === 'pad' || p.kind === 'rolling';
-  if (standing === lit) return;
+  // (on its pad it's drawn before the night's shade; rolling out of the assembly building, after the building's lit
+  //  windows, shaded itself, or they'd shine through it: Dec 21, the user)
+  if ((p.kind === 'pad') === lit) return;
   if (p.kind !== 'pad' && p.kind !== 'rolling') {
     const climb = p.kind === 'rising' ? p.climb : 0;
     drawPuffs(g, p.t < IGNITE_MS + ASCENT_MS + LINGER_MS ? smokeOf(p.t, climb, apart) : [], x0, y0, s, night);
@@ -424,7 +426,7 @@ export function drawRocket(
   const at = p.kind === 'rolling' ? p : PAD;
   const frame = standing ? 0 : 1 + (Math.floor(now / 80) % 2);
   // (standing, it is drawn before the night's shade: it falls on it with the spaceport's)
-  drawFrame(g, img, img === image(r.image) ? r : ROCKET, frame, x0 + (at.x + climb * DRIFT) * s, y0 + (at.y - climb) * s, s, standing ? 0 : shade);
+  drawFrame(g, img, img === image(r.image) ? r : ROCKET, frame, x0 + (at.x + climb * DRIFT) * s, y0 + (at.y - climb) * s, s, p.kind === 'pad' ? 0 : shade);
 }
 
 /** The trail in the space view (drawTail), `t` ms after ignition on a climb of `climb` ms: whole till the rocket has left
