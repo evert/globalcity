@@ -13,6 +13,7 @@ export function moonToolName(id: ToolId): string {
 
 /** In the strip's order (ORDER in art/prototype/moon/toolicons.py). */
 const NAMES = [
+  'query',
   'bulldozer',
   'wire',
   'lander',
@@ -28,7 +29,7 @@ const NAMES = [
   'garage',
   'pad',
   'solar',
-] as const satisfies readonly ('bulldozer' | 'wire' | ModuleId)[];
+] as const satisfies readonly ('query' | 'bulldozer' | 'wire' | ModuleId)[];
 export type MoonToolIcon = (typeof NAMES)[number];
 const ART = 32;
 

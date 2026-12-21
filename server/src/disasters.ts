@@ -14,8 +14,6 @@ import {
   FLOOD,
   DIRT,
   isDirt,
-  WATER_LOW,
-  WATER_HIGH,
   Disaster,
   DISASTERS,
   DISASTER_COUNT,
@@ -583,7 +581,7 @@ export class Disasters {
         if (r.flooded!.has(j) || rand() >= FLOOD_SPREAD_P) continue;
         const v = w.tiles[j],
           id = v & LOMASK;
-        if (id >= WATER_LOW && id <= WATER_HIGH) continue;
+        if (isWater(v) || isOverWater(v) || isOffshoreTile(v)) continue; // (bridges, underwater lines and wind farms stand in water already)
         if (!(v & BULLBIT) && id !== DIRT) continue; // what can't be bulldozed can't be flooded either
         if (this.elevation.at(xx, yy) > FLOOD_MAX_ELEV) continue; // the water stays below the high ground
         this.hooks.wrecked?.(xx, yy);
@@ -633,7 +631,8 @@ export class Disasters {
       const xx = x + dx,
         yy = y + dy;
       if (!this.inCity(p, xx, yy)) continue;
-      if (!isWater(this.world.get(xx, yy)) && this.elevation.at(xx, yy) <= FLOOD_MAX_ELEV) return true;
+      const v = this.world.get(xx, yy);
+      if (!isWater(v) && !isOverWater(v) && !isOffshoreTile(v) && this.elevation.at(xx, yy) <= FLOOD_MAX_ELEV) return true;
     }
     return false;
   }
