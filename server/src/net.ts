@@ -789,9 +789,9 @@ export class Net {
       st = statOrNull(file);
     }
     if (!st) {
-      // SPA fallback for extension-less routes.
+      // An extension-less route: its own page if there is one (/rover: rover.html), else the game (SPA fallback).
       if (path.extname(pathname) === '') {
-        file = path.join(this.clientDist, 'index.html');
+        file = ownPage(this.clientDist, file) ?? path.join(this.clientDist, 'index.html');
         st = statOrNull(file);
       }
       if (!st) {
@@ -2299,6 +2299,13 @@ export class Net {
     if (result.unclaimed.length > 0 || this.sim.tickCount % LEADERBOARD_PUSH_TICKS === 0) this.pushLeaderboard();
     this.flushTiles();
   }
+}
+
+/** An extension-less path's own page in the client build, if it has one: /rover's rover.html (`file`: the path in
+ *  `dist`, as resolved). */
+export function ownPage(dist: string, file: string): string | null {
+  const page = `${file.replace(/[\\/]+$/, '')}.html`;
+  return page.startsWith(dist + path.sep) && statOrNull(page)?.isFile() ? page : null;
 }
 
 function statOrNull(file: string): fs.Stats | null {

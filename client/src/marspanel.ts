@@ -53,6 +53,7 @@ import { fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import { insertLine, nudged, removeLine } from './roveredit.ts';
 import { drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
+import { gameYard } from './roverhost.ts';
 import { ProgramShelf } from './roverprograms.ts';
 import { opIcon, opName, regLabel, regTip, whyText, withSandboxIcon } from './roveryard.ts';
 import type { AppState } from './state.ts';
@@ -234,7 +235,7 @@ export class MarsPanel {
     } catch {
       /* (closed) */
     }
-    this.shelf = new ProgramShelf(state, actions, { text: () => this.keepText(), load: (text) => this.load(text) });
+    this.shelf = new ProgramShelf(gameYard(state, actions), { text: () => this.keepText(), load: (text) => this.load(text) });
     this.text.spellcheck = false;
     this.text.oninput = () => this.readText(false);
     this.text.onblur = () => this.readText(false);

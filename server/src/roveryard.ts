@@ -14,13 +14,9 @@ import {
   type RoverProgram,
   BOARD_TOP,
   YARD_KEYS,
-  better,
-  checkSolution,
+  solveInto,
   keepSolve,
-  kitOf,
   levelById,
-  parse,
-  programText,
   type YardBoard,
   type YardBoardRow,
   type YardInfo,
@@ -62,12 +58,10 @@ export function changePrograms(
 
 /** A solution of level `level` sent by p's page: kept (with its scores) if it solves it, and true; else false. */
 export function solveLevel(p: PlayerRecord, level: number, text: string, now = Date.now()): boolean {
-  const solved = p.roverYard ?? {};
-  const s = checkSolution(level, text, (id) => Object.hasOwn(solved, id));
-  if (!s) return false;
-  // (kept as it reads back: one instruction a line)
-  const program = programText(parse(text, kitOf(level)).program);
-  p.roverYard = { ...solved, [level]: better(solved[level], s, program, now) };
+  const r = solveInto(p.roverYard ?? {}, level, text, now);
+  if (!r) return false;
+  const { score: s, program } = r;
+  p.roverYard = r.solved;
   // (and, for the leaderboards, the programs behind the first and the best scores)
   const runs = p.roverYardSolves ?? {};
   p.roverYardSolves = { ...runs, [level]: keepSolve(runs[level], { program, size: s.size, cycles: s.cycles, power: s.power, at: now }) };

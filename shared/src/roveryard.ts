@@ -12,6 +12,7 @@ import {
   boot,
   halt,
   parse,
+  programText,
   size,
   step,
   type Ahead,
@@ -446,6 +447,21 @@ export const better = (b: YardBest | undefined, s: Score, program: string, now: 
         ...(b.at !== undefined ? { at: b.at } : {}),
       }
     : { size: s.size, cycles: s.cycles, power: s.power, program, at: now };
+
+/** `solved` after a solution of level `id`: the level's best taken in (the program kept as it reads back, one
+ *  instruction a line), with its scores and that program; null if it doesn't solve it (checkSolution). The server's,
+ *  and the rover levels' own page's (client/src/roverlocal.ts). */
+export function solveInto(
+  solved: Record<number, YardBest>,
+  id: number,
+  text: string,
+  now: number,
+): { solved: Record<number, YardBest>; score: Score; program: string } | null {
+  const score = checkSolution(id, text, (k) => Object.hasOwn(solved, k));
+  if (!score) return null;
+  const program = programText(parse(text, kitOf(id)).program);
+  return { solved: { ...solved, [id]: better(solved[id], score, program, now) }, score, program };
+}
 
 /** One solve, kept for later (leaderboards): the program as it reads back, its scores, when it was sent. */
 export interface YardSolve {

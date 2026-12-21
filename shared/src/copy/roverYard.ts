@@ -242,4 +242,8 @@ export const roverYard = {
   },
   // the server didn't take a solution
   notSolved: 'Not solved',
+  // the rover levels' own page (/rover), played without the game: its link to the game, at the top
+  page: {
+    game: 'GlobalCity',
+  },
 };

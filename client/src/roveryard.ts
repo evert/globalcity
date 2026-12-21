@@ -55,27 +55,27 @@ import {
   type YardTest,
   YARD_KEYS,
 } from '@globalcity/shared';
-import type { Actions } from './actions.ts';
 import { versioned } from './assets.ts';
 import { LinkStatus } from './linkstatus.ts';
 import { linkView, type Link } from './marsprogram.ts';
 import type { Panels } from './panels.ts';
 import { CELL, ML, MT, Painter, loadArt, midX, midY, type Anim } from './roverpaint.ts';
 import { insertLine, moved, nudged, removeLine, spanOf } from './roveredit.ts';
+import type { YardHost } from './roverhost.ts';
 import { ProgramShelf } from './roverprograms.ts';
 import { ROW, drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
-import type { AppState } from './state.ts';
 
 const T = copy.roverYard.panel;
 /** How long a program sent takes to reach the rover (ms): Mars' light time, made short. */
 export const YARD_DELAY_MS = 5000;
-const DRAFTS_KEY = 'globalcity.roverYard';
 /** a phone: the program under the map */
 const NARROW = '(max-width: 760px)';
 /** how long a level just solved, and the one it opened, light up in the overview (ms; as the CSS's ry-flash) */
 const FLASH_MS = 2400;
 /** how long each instruction shows (ms), at 1× */
 const MS: Partial<Record<Op, number>> = { FWD: 330, BCK: 330, LFT: 160, RGT: 160, DRL: 700, LOOK: 300, PIC: 600, AIR: 700, WAIT: 260 };
+/** the rover levels' own page: a level's map at most this many times its art's size */
+const PAGE_MAX_K = 6;
 /** the program's column in the sandbox, at its narrowest (px; style.css) */
 const PROG_MIN = 420;
 /** the sandbox's map tools */
@@ -281,10 +281,14 @@ export class RoverYardPanel {
   /** a drag just ended: the click that follows it isn't one */
   private noClick = false;
 
+  /** its head: the way back, the title, the level's name, the sandbox's button */
+  readonly head: HTMLElement;
+
   constructor(
-    private readonly state: AppState,
-    private readonly actions: Actions,
+    private readonly host: YardHost,
     private readonly panels: Panels,
+    /** the rover levels' own page (rover.ts): the whole window, nothing to close it */
+    private readonly page = false,
   ) {
     this.g = this.view.getContext('2d')!;
     const close = button('btn ghost round close', '×', () => this.panels.close(this.root), false, T.close);
@@ -294,7 +298,7 @@ export class RoverYardPanel {
       this.shelfOpen = !this.shelfOpen;
       this.render();
     });
-    this.shelf = new ProgramShelf(state, actions, { text: () => this.keepText(), load: (text) => this.load(text) });
+    this.shelf = new ProgramShelf(host, { text: () => this.keepText(), load: (text) => this.load(text) });
     this.sendBtn = button('btn primary', copy.marsRover.panel.send, () => this.send());
     this.stepBtn = button('btn', T.step, () => this.stepOnce());
     this.stopBtn = button('btn', T.stop, () => this.stop());
@@ -307,7 +311,7 @@ export class RoverYardPanel {
     // (the sandbox: a small button at the top right of the levels' list, to try a program whenever)
     const sb = button('btn small ry-sbbtn', '', () => this.begin(SANDBOX.id));
     withSandboxIcon(sb, T.openSandbox);
-    const head = el('div', 'ry-head', this.backBtn, el('h2', '', T.title), this.title, el('span', 'ry-spacer'), sb);
+    const head = (this.head = el('div', 'ry-head', this.backBtn, el('h2', '', T.title), this.title, el('span', 'ry-spacer'), sb));
     const left = (this.left = el('div', 'ry-left', this.toolsBox, this.goal, this.tabs, this.stage, this.result));
     const prog = (this.prog = el(
       'section',
@@ -323,7 +327,7 @@ export class RoverYardPanel {
       el('div', 'ry-row ry-controls', this.sendBtn, this.stepBtn, this.stopBtn, el('span', 'ry-spacer'), this.speedBtn),
     ));
     this.main = el('div', 'ry-main', left, el('div', 'ry-right', prog));
-    this.root = el('div', 'panel card hidden', close, head, this.overBox, this.main);
+    this.root = page ? el('div', 'panel ry-page hidden', head, this.overBox, this.main) : el('div', 'panel card hidden', close, head, this.overBox, this.main);
     this.root.id = 'roverYard';
     this.text.spellcheck = false;
     this.text.setAttribute('autocapitalize', 'characters');
@@ -337,6 +341,8 @@ export class RoverYardPanel {
       if (this.sandbox && !this.painting) this.pick = -1;
     });
     this.root.addEventListener('keydown', (e) => this.key(e));
+    // (the page's level's map fits under its goal, its tip open or not)
+    if (page) this.tip.addEventListener('toggle', () => this.fit());
     // (a drag on a touch screen: the page holds still, no menu for the long press)
     this.root.addEventListener(
       'touchmove',
@@ -358,26 +364,26 @@ export class RoverYardPanel {
       },
     });
     try {
-      const d = JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? 'null') as Drafts | null;
+      const d = JSON.parse(localStorage.getItem(host.draftsKey) ?? 'null') as Drafts | null;
       if (d && typeof d.level === 'number' && d.programs && typeof d.programs === 'object') this.drafts = d;
     } catch {
       /* (no drafts) */
     }
-    state.on('roverYard', () => {
+    host.on('yard', () => {
       if (!this.isOpen) return;
       // (the ranks, and a level's board just solved, as they are now)
-      if (Object.keys(this.solved).length) this.actions.askRoverRanks();
+      if (Object.keys(this.solved).length) host.boards?.askRanks();
       // (the sandbox's map, once the server's comes, if none was edited here)
-      const kept = this.state.roverYard?.sandbox;
+      const kept = host.yard()?.sandbox;
       if (this.sandbox && !this.sbEdited && kept && !this.running) {
         this.sbMap = kept;
         this.sbTest = sandboxTest(kept);
         this.reset();
       }
-      if (!this.onOverview && this.score?.pass.every(Boolean) && Object.hasOwn(this.solved, this.level.id)) this.actions.askRoverBoard(this.level.id);
+      if (!this.onOverview && this.score?.pass.every(Boolean) && Object.hasOwn(this.solved, this.level.id)) host.boards?.askBoard(this.level.id);
       this.render();
     });
-    state.on('roverBoard', () => {
+    host.on('board', () => {
       if (this.isOpen && (this.onOverview || this.score)) this.render();
     });
     addEventListener('resize', () => {
@@ -390,7 +396,7 @@ export class RoverYardPanel {
   }
   /** Open it on the overview of its levels. */
   open(): void {
-    this.actions.askRoverYard();
+    this.host.askYard();
     this.panels.open(this.root);
     this.showOverview();
     loadArt(() => {
@@ -418,7 +424,7 @@ export class RoverYardPanel {
 
   // --- what is kept ------------------------------------------------------------------------------------------------------
   private get solved(): Record<number, { size: number; cycles: number; power: number; program: string }> {
-    return this.state.roverYard?.solved ?? {};
+    return this.host.yard()?.solved ?? {};
   }
   private isLevelOpen(id: number): boolean {
     return levelOpen(id, (k) => Object.hasOwn(this.solved, k));
@@ -449,7 +455,7 @@ export class RoverYardPanel {
     // (in the text view, what is typed, even if it doesn't read yet)
     this.drafts.programs[this.level.id] = this.textMode ? this.text.value : programText(this.program);
     try {
-      localStorage.setItem(DRAFTS_KEY, JSON.stringify(this.drafts));
+      localStorage.setItem(this.host.draftsKey, JSON.stringify(this.drafts));
     } catch {
       /* (it plays without) */
     }
@@ -465,7 +471,7 @@ export class RoverYardPanel {
     this.root.classList.toggle('ry-full', this.sandbox);
     this.level = this.sandbox ? SANDBOX : (levelById(id) ?? LEVELS[0]);
     if (this.sandbox) {
-      if (!this.sbEdited || !this.sbMap) this.sbMap = this.state.roverYard?.sandbox ?? emptySandbox();
+      if (!this.sbEdited || !this.sbMap) this.sbMap = this.host.yard()?.sandbox ?? emptySandbox();
       this.sbTest = sandboxTest(this.sbMap);
       this.left.append(this.shelf.root);
     } else this.prog.insertBefore(this.shelf.root, this.regs);
@@ -487,8 +493,8 @@ export class RoverYardPanel {
     this.save();
     this.fit();
     this.render();
-    // (the sandbox's room is known once it is laid out full screen)
-    if (this.sandbox) this.fit();
+    // (the sandbox's room is known once it is laid out full screen; the page's level's, under its goal)
+    if (this.sandbox || this.page) this.fit();
   }
   /** The shown test's map and a fresh run on it. */
   private loadTest(): void {
@@ -577,7 +583,7 @@ export class RoverYardPanel {
     if (this.score.pass.every(Boolean)) {
       const after = LEVELS[LEVELS.indexOf(this.level) + 1];
       this.fresh = { solved: this.level.id, opened: after && !this.isLevelOpen(after.id) ? after.id : 0, at: 0 };
-      this.actions.solveYard(this.level.id, programText(this.ran));
+      this.host.solve(this.level.id, programText(this.ran));
     }
     this.save();
     this.render();
@@ -1122,7 +1128,7 @@ export class RoverYardPanel {
         row(T.instructions, s.size, b?.size),
         row(T.cycles, s.cycles, b?.cycles),
         row(T.power, s.power, b?.power, T.wh),
-        ...(b ? [this.board(l.id)] : []),
+        ...(b && this.host.boards ? [this.board(l.id)] : []),
       );
       const shown = this.result.classList.contains('hidden');
       this.result.classList.remove('hidden');
@@ -1240,7 +1246,7 @@ export class RoverYardPanel {
     if (!this.keepTimer) return;
     clearTimeout(this.keepTimer);
     this.keepTimer = 0;
-    if (this.sbMap) this.actions.keepSandbox(this.sbMap);
+    if (this.sbMap) this.host.keepSandbox(this.sbMap);
   }
   private leaveSandbox(): void {
     this.painting = null;
@@ -1301,9 +1307,10 @@ export class RoverYardPanel {
       );
       const more = MEMORY_BY_LEVEL[l.id] ? [T.memoryN(MEMORY_BY_LEVEL[l.id])] : [];
       if (basic || ops.length || l.reads.length || more.length) btn.title = [...ops.map(opName), ...l.reads.map(regLabel), ...more].join(', ');
-      if (!anySolved) return btn;
+      const boards = this.host.boards;
+      if (!anySolved || !boards) return btn;
       // my best place on its leaderboard, which it opens (nothing by a level not solved)
-      const r = b ? this.state.roverRanks[l.id] : undefined;
+      const r = b ? boards.ranks()[l.id] : undefined;
       const chip = b
         ? button(`ry-rank${r && r <= 3 ? ` r${r}` : ''}`, r ? T.rankN(r) : '·', () => this.openBoard(l.id), false, T.board)
         : el('span', 'ry-rank none');
@@ -1337,7 +1344,7 @@ export class RoverYardPanel {
   private openBoard(id: number): void {
     this.boardLevel = id;
     this.boardBest = true;
-    this.actions.askRoverBoard(id);
+    this.host.boards?.askBoard(id);
     this.render();
   }
   /** The overview's page of one level's leaderboard. */
@@ -1355,7 +1362,7 @@ export class RoverYardPanel {
    *  it. Empty till it comes. */
   private board(id: number): HTMLElement {
     const box = el('div', 'ry-board');
-    const b: YardBoard | null | undefined = this.state.roverBoards.get(id);
+    const b: YardBoard | null | undefined = this.host.boards?.board(id);
     const name = { size: T.instructions, cycles: T.cycles, power: T.power } satisfies Record<YardKey, string>;
     const tabs = el(
       'div',
@@ -1412,7 +1419,11 @@ export class RoverYardPanel {
     const room = Math.max(200, (this.stage.clientWidth || (narrow ? innerWidth - 20 : 640)) - 2);
     let k = room / p.w;
     // (whole pixels where there's room; a wide map on a phone a little smaller than its art)
-    if (k >= 2) k = Math.min(4, Math.floor(k));
+    if (this.page && !narrow) {
+      // (the page: as large as whole pixels allow under the goal and the tests, as the sandbox; a small map not huge)
+      const h = this.left.clientHeight - this.goal.offsetHeight - this.tabs.offsetHeight - 8 - 2;
+      k = Math.max(1, Math.min(PAGE_MAX_K, Math.floor(Math.min(k, h / p.h))));
+    } else if (k >= 2) k = Math.min(4, Math.floor(k));
     this.view.style.width = `${Math.floor(p.w * k)}px`;
     this.view.style.height = `${Math.floor(p.h * k)}px`;
   }

@@ -1,10 +1,10 @@
-// The mayor's stored rover programs (shared roversandbox.ts), kept on the server by name: a box to save the program
-// being written under a name (an identifier; one of that name is replaced after a second click), and the list of those
-// kept, each to load, rename or delete (after a second click). In the test yard's sandbox and levels (roveryard.ts) and
-// the Mars rover's panel (marspanel.ts); what loading does is theirs.
+// The mayor's stored rover programs (shared roversandbox.ts), kept by name (on the server; on the rover levels' own page
+// in the browser: roverhost.ts): a box to save the program being written under a name (an identifier; one of that name
+// is replaced after a second click), and the list of those kept, each to load, rename or delete (after a second click).
+// In the test yard's sandbox and levels (roveryard.ts) and the Mars rover's panel (marspanel.ts); what loading does is
+// theirs.
 import { MAX_PROGRAMS, copy, parse, programIndex, programNameOk, size, type RoverProgram } from '@globalcity/shared';
-import type { Actions } from './actions.ts';
-import type { AppState } from './state.ts';
+import type { YardHost } from './roverhost.ts';
 
 const T = copy.roverYard.programs;
 
@@ -48,8 +48,7 @@ export class ProgramShelf {
   private asked = false;
 
   constructor(
-    private readonly state: AppState,
-    private readonly actions: Actions,
+    private readonly yard: YardHost,
     private readonly host: ShelfHost,
   ) {
     this.name.placeholder = T.name;
@@ -80,18 +79,18 @@ export class ProgramShelf {
       el('div', 'rp-save', this.name, this.saveBtn, this.cancelBtn),
       this.list,
     );
-    state.on('roverPrograms', () => {
+    yard.on('programs', () => {
       this.replacing = false;
       this.render();
     });
   }
 
   private get programs(): RoverProgram[] {
-    return this.state.roverPrograms ?? [];
+    return this.yard.programs() ?? [];
   }
   /** Shown: the list, asked for the first time. */
   render(): void {
-    if (!this.asked && !this.state.roverPrograms) this.asked = this.actions.askRoverPrograms();
+    if (!this.asked && !this.yard.programs()) this.asked = this.yard.askPrograms();
     const ps = [...this.programs].sort(byName);
     this.count.textContent = T.countOf(ps.length, MAX_PROGRAMS);
     this.list.replaceChildren(...ps.map((p) => this.row(p)));
@@ -119,7 +118,7 @@ export class ProgramShelf {
       return this.refresh();
     }
     this.replacing = false;
-    this.actions.saveRoverProgram(n, text);
+    this.yard.saveProgram(n, text);
     this.refresh();
   }
 
@@ -133,7 +132,7 @@ export class ProgramShelf {
       box.setAttribute('aria-label', T.rename);
       const go = (): void => {
         this.renaming = '';
-        if (box.value !== p.name && programNameOk(box.value)) this.actions.renameRoverProgram(p.name, box.value);
+        if (box.value !== p.name && programNameOk(box.value)) this.yard.renameProgram(p.name, box.value);
         this.render();
       };
       const ok = button('btn small primary', T.rename, go);
@@ -169,7 +168,7 @@ export class ProgramShelf {
         el('span', 'rp-spacer'),
         button('btn small danger', T.delete, () => {
           this.deleting = '';
-          this.actions.deleteRoverProgram(p.name);
+          this.yard.deleteProgram(p.name);
         }),
         button('btn small', T.cancel, () => {
           this.deleting = '';
