@@ -40,10 +40,10 @@ export const buildings = {
       name: 'Industrial zone',
     },
     fire: {
-      name: 'Fire station',
+      name: 'Fire Department',
     },
     police: {
-      name: 'Police station',
+      name: 'Police Department',
     },
     coal: {
       name: 'Coal power plant',
@@ -131,8 +131,8 @@ export const buildings = {
   },
   milestoneBuildings: {
     fire: {
-      name: 'Fire station',
-      news: 'You can build a fire station now.',
+      name: 'Fire Department',
+      news: 'You can build a fire department now.',
       benefits: {
         firesCanBreakOutFrom: 'Fires can break out from now on',
         protects12TilesAroundIt: 'Covers 12 tiles: fewer fires, and they spread slower',
@@ -152,8 +152,8 @@ export const buildings = {
       },
     },
     police: {
-      name: 'Police station',
-      news: 'You can build a police station now. It keeps crime down.',
+      name: 'Police Department',
+      news: 'You can build a police department now. It keeps crime down.',
       benefits: {
         covers14Tiles: 'Covers 14 tiles: less crime, and lots keep their land value',
         needsPower: 'Needs power',
@@ -212,7 +212,7 @@ export const buildings = {
       benefits: {
         clean: (nuclearPower: string) => `${nuclearPower} of clean, steady power`,
         needsWorldHaveResearchedNuclear: 'Needs nuclear fission (🔬 Research)',
-        meltsDownIfItCatches: 'Melts down if a fire, earthquake or tornado destroys it, and very rarely by itself. Keep a fire station near',
+        meltsDownIfItCatches: 'Melts down if a fire, earthquake or tornado destroys it, and very rarely by itself. Keep a fire department near',
         build: (cost: number) => `$${n(cost)} to build`,
       },
     },
@@ -222,7 +222,7 @@ export const buildings = {
       benefits: {
         lotsWithin12TilesGain: 'Lots within 12 tiles gain land value',
         industrialDemandBoost: 'More industrial demand',
-        reducesNeedForPolice: 'Police stations cover more tiles',
+        reducesNeedForPolice: 'Police departments cover more tiles',
         nuclearPlantsMeltDownHalf: 'Nuclear meltdowns half as likely',
         onePerCity: 'One per city',
         needsPower: 'Needs power',
