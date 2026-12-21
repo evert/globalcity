@@ -53,15 +53,10 @@ export const roverYard = {
       goal: 'Drill every marked tile, then stop on the one with the shallowest ice. Drill puts the depth in `D` (cm).',
       tip: 'Keep the smallest `D` in `b` and its `X` in `c`. Then drive back to that `X`.',
     },
-    battery: {
-      name: 'Battery',
-      goal: 'Reach the flag. `P` is the battery. Wait charges it.',
-      tip: 'Forward costs 5 Wh, While and Jump 1 Wh each. Wait until `P` covers a whole loop.',
-    },
     longHaul: {
       name: 'Long haul',
       goal: 'Drill only the marked tile. It is `a` tiles east and `b` tiles south.',
-      tip: "Add the rover's `X` to `a` and its `Y` to `b`. Then wait for power, avoid rocks and sand, and turn south at `X` = `a`.",
+      tip: "Add the rover's `X` to `a` and its `Y` to `b`. Then avoid rocks and sand, and turn south at `X` = `a`.",
     },
   },
   // what each register holds: a register's tooltip (the program's registers, the Mars panel's, the value chips)

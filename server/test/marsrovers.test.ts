@@ -278,8 +278,8 @@ describe('Mars rovers', () => {
     while (sunAt(at.x, at.y, t) <= 0) t += 10 * MIN;
     while (sunAt(at.x, at.y, t) > 0) t += 10 * MIN;
     r.land(p, at.x, at.y, t);
-    // empty the battery: turn it round on the spot (3 a turn), till it has next to none
-    r.uplink(p, 'WHILE P > 4; LFT; END', t);
+    // empty the battery: turn it round on the spot, till it has next to none (5 Wh a round: 4 left)
+    r.uplink(p, 'WHILE b < 119; LFT; INC b; END', t);
     r.tick(t + 2 * 3_600_000);
     let s = r.mine(p, t + 2 * 3_600_000 + 30 * MIN)!;
     expect(s.last!.regs[5]).toBeLessThan(ROVER_CAP);
@@ -305,12 +305,12 @@ describe('Mars rovers', () => {
     while (sunAt(at.x, at.y, t) <= 0) t += 10 * MIN;
     r.land(p, at.x, at.y, t);
     // turn till it is near empty, then a Drill (15) it has too little for, then one more line
-    r.uplink(p, 'WHILE P > 4; LFT; END; DRL; a = 7', t);
+    r.uplink(p, 'WHILE b < 119; LFT; INC b; END; DRL; a = 7', t);
     const soon = t + lightMs(t) + 40 * MIN;
     r.tick(soon);
     let s = r.mine(p, soon)!;
     expect(s.running).toBe(true);
-    expect(s.log.some((e) => e.op === 'CHARGE' && e.line === 3)).toBe(true);
+    expect(s.log.some((e) => e.op === 'CHARGE' && e.line === 4)).toBe(true);
     const day = soon + 6 * 3_600_000;
     r.tick(day);
     s = r.mine(p, day)!;
@@ -323,7 +323,7 @@ describe('Mars rovers', () => {
     let u = day;
     while (sunAt(at.x, at.y, u) > 0) u += 10 * MIN;
     r.land(q, at.x, at.y + 3, u);
-    r.uplink(q, 'WHILE P > 4; LFT; END; DRL', u);
+    r.uplink(q, 'WHILE b < 119; LFT; INC b; END; DRL', u);
     const late = u + lightMs(u) + 3_600_000;
     r.tick(late);
     expect(r.mine(q, late)).toMatchObject({ running: true });
@@ -433,8 +433,8 @@ describe('Mars rovers', () => {
     const p = mayor();
     const at = clearRow(flat, 1);
     r.land(p, at.x, at.y, T0);
-    // back and forth for a long while, waiting for power (keeping enough for the night's heaters)
-    r.uplink(p, '@A; JMPIF P > 200 @B; WAIT; WAIT; WAIT; JMP @A; @B; FWD; BCK; JMP @A', T0);
+    // back and forth for a long while, more moves than the log and tracks keep (charging when it runs low), then stop
+    r.uplink(p, 'WHILE a < 200; FWD; BCK; INC a; END', T0);
     r.tick(T0 + 5 * 86_400_000);
     const end = T0 + 5 * 86_400_000 + lightMs(T0) + 1000;
     expect(r.mine(p, end)!.log.length).toBeLessThanOrEqual(40);

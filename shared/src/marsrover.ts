@@ -14,7 +14,8 @@ export const ROVER_MEMORY = 10;
  *  bring the repair depot, depot.ts). Half the Mars probe's, each. */
 export const MARS_GOAL_SCIENCE: Partial<Record<MarsGoalKind, number>> = { photo: 100_000, air: 100_000 };
 /** ...and what it holds once the city has solved each yard level (by level id; the levels open in this order). Dec 19,
- *  the user: "lets make instruction count fully dependent on the level. starting with 10 instructions". */
+ *  the user: "lets make instruction count fully dependent on the level. starting with 10 instructions". 10 is the
+ *  Battery level, dropped Dec 21: its solves keep their memory. */
 export const MEMORY_BY_LEVEL: Readonly<Record<number, number>> = { 12: 12, 13: 14, 3: 16, 4: 20, 5: 24, 6: 28, 14: 30, 7: 40, 8: 60, 9: 70, 10: 80, 11: 100 };
 /** The instructions the city's rover holds, from the yard levels it has solved. */
 export const roverMemory = (solved: Iterable<number>): number => Math.max(ROVER_MEMORY, ...[...solved].map((id) => MEMORY_BY_LEVEL[id] ?? 0));
