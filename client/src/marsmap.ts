@@ -194,7 +194,7 @@ export function drawMarsSites(g: CanvasRenderingContext2D, v: RoverView, close: 
     px(g, v, x, s.y, 2, y1, x1 - 1, 1, u, dark);
     px(g, v, x, s.y, 2, 3, 1, y1 - 3, u, s.color);
     px(g, v, x, s.y, x1, 3, 1, y1 - 3, u, dark);
-    // the stakes at its corners: a white post, its head in the colour (the north ones first)
+    // the stakes at its corners: short plain posts, grey, so only the claim's flag reads as a flag (the north ones first)
     for (const [ax, ay] of [
       [1, 0],
       [x1 - 1, 0],
@@ -202,9 +202,8 @@ export function drawMarsSites(g: CanvasRenderingContext2D, v: RoverView, close: 
       [x1 - 1, y1 - 2],
     ]) {
       px(g, v, x, s.y, ax + 1, ay + 5, 2, 1, u, SHADOW);
-      px(g, v, x, s.y, ax, ay + 1, 1, 5, u, WHITE);
-      px(g, v, x, s.y, ax, ay - 1, 2, 2, u, s.color);
-      px(g, v, x, s.y, ax + 1, ay, 1, 1, u, dark);
+      px(g, v, x, s.y, ax, ay + 1, 1, 4, u, STAKE);
+      px(g, v, x, s.y, ax + 1, ay + 1, 1, 4, u, STAKE_DARK);
     }
     // the flag, tall, in the middle of the north side: between two tiles, off the holes drilled in their middles
     const fx = 8 * s.w;
@@ -216,6 +215,9 @@ export function drawMarsSites(g: CanvasRenderingContext2D, v: RoverView, close: 
     v.hits?.around('marsSite', s.ownerId, v.dx(x + (fx + 3) / 16), v.dy(s.y + 0.4), 10 * u);
   }
 }
+/** A claimed site's corner stakes: a plain grey post, its shaded side. */
+const STAKE = '#9a9a9a',
+  STAKE_DARK = '#5e5e5e';
 /** A city colour's darker side (the flag's fold): its channels at 0.6. */
 function shade(c: string): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(c);
