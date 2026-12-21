@@ -70,6 +70,9 @@ export class MapTileLayer {
   private frame = 0;
   /** bumped when an image arrives or the manifest changes: anything cached from the old state is stale */
   version = 0;
+  /** `version` as the manifest last changed, and as an image of each level last arrived (versionOf) */
+  private manifestVersion = 0;
+  private readonly levelVersions: number[] = [];
   onUpdate: () => void = () => {};
   /** the whole world at the top level (256 x 128), once loaded: the corner minimap */
   onWorldImage: (img: ImageBitmap) => void = () => {};
@@ -148,6 +151,14 @@ export class MapTileLayer {
     return e.snowy ?? e.img;
   }
 
+  /** `version` as last changed for what a drawing at `level` shows: its own images, the coarser ones that stand in for
+   *  those still missing, and the finer ones drawn over them (draw). */
+  versionOf(level: number): number {
+    let v = this.manifestVersion;
+    for (let L = Math.max(0, level - 1); L < this.levelVersions.length; L++) v = Math.max(v, this.levelVersions[L] ?? 0);
+    return v;
+  }
+
   get ready(): boolean {
     return this.manifest !== null;
   }
@@ -170,7 +181,7 @@ export class MapTileLayer {
         this.manifest = m;
         this.lit = new Set(m.lit);
         if (changed) {
-          this.version++;
+          this.manifestVersion = ++this.version;
           this.onUpdate();
         }
         this.want('day', mapLevels(this.sz) - 1, 0, 0); // the whole world, for the minimap and as the fallback under everything
@@ -226,7 +237,7 @@ export class MapTileLayer {
           perfCount('map.img');
           if (key === `day/${mapLevels(this.sz) - 1}/0/0`) this.onWorldImage(img);
           this.evict();
-          this.version++;
+          this.levelVersions[Number(key.split('/')[1])] = ++this.version;
           this.onUpdate();
         })
         .catch((e) => console.warn('[map] image failed:', key, (e as Error).message))
@@ -322,6 +333,18 @@ export class MapTileLayer {
         }
       }
     return missing;
+  }
+
+  /** Ask for `kind`'s regions at `level` over tiles (x0, y0)-(x1, y1) without drawing them, to have them here before
+   *  they are drawn. */
+  fetch(kind: MapKind, level: number, x0: number, y0: number, x1: number, y1: number): void {
+    if (!this.manifest) return;
+    const span = MAP_REGION << level;
+    const { cols, rows } = mapRegionGrid(level, this.sz);
+    const c1 = Math.min(cols - 1, Math.floor((x1 - 1e-6) / span)),
+      r1 = Math.min(rows - 1, Math.floor((y1 - 1e-6) / span));
+    for (let ry = Math.max(0, Math.floor(y0 / span)); ry <= r1; ry++)
+      for (let rx = Math.max(0, Math.floor(x0 / span)); rx <= c1; rx++) if (kind === 'day' || this.hasLights(level, rx, ry)) this.want(kind, level, rx, ry);
   }
 
   /** Draw the world's tiles (tx, ty) and n on, both ways, from the closest day image that is here (nothing is fetched,

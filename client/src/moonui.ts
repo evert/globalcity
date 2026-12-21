@@ -2327,7 +2327,7 @@ export class MoonToolbar {
     for (const id of ['query', 'bulldozer', 'wire', ...MODULE_IDS.filter((m) => m !== 'canister').map(moduleTool)] as ToolId[]) {
       const icon = el('canvas', { class: 'icon' });
       const mod = moduleOfKind(TOOLS[id].custom ?? '');
-      // (the Moon's own icons, on regolith: the query tool's is the Earth's)
+      // (the Moon's own icons, on regolith)
       const own = mod ?? id;
       if (hasMoonToolIcon(own)) paintMoonToolIcon(icon, own);
       else this.icons.paint(icon, id, 32, { maxAspect: 1 });

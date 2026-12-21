@@ -2,6 +2,7 @@
 // each goes and when; everyone sees the same. The art: art/prototype/vehicles/trade.py.
 import { HRAIL, LOMASK, VRAIL, alongLine, shipmentArrives, shipmentAt, type Shipment } from '@globalcity/shared';
 import { versioned } from './assets.ts';
+import { ServerClock } from './serverclock.ts';
 import { CONTAINER_SHIP, drawShipMark } from './shipmark.ts';
 import { dirFrame } from './sprites.ts';
 
@@ -19,7 +20,7 @@ type ToPx = (tx: number, ty: number, margin?: number) => { x: number; y: number 
 
 export class TradeLayer {
   list: Shipment[] = [];
-  private offset = 0;
+  private readonly clock = new ServerClock();
   private readonly img: HTMLImageElement = (() => {
     const i = new Image();
     i.onload = () => this.onReady();
@@ -30,10 +31,13 @@ export class TradeLayer {
 
   set(list: Shipment[], serverNow: number): void {
     this.list = list;
-    this.offset = serverNow - Date.now();
+    this.clock.heard(serverNow);
+  }
+  clear(): void {
+    this.list = [];
   }
   now(): number {
-    return Date.now() + this.offset;
+    return Date.now() + this.clock.offset();
   }
   /** Those still on their way. */
   active(): Shipment[] {

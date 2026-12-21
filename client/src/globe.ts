@@ -9,6 +9,7 @@
 // it is open it is what we report as our own view (viewReport).
 import {
   isWorldId,
+  nightLevel,
   WORLD_H,
   WORLD_W,
   fmtHe3,
@@ -121,9 +122,11 @@ import {
   marsEntryTurned,
   marsEntryWay,
 } from '@globalcity/shared';
+import { perfEnd, perfNow } from './perf.ts';
 import { versioned } from './assets.ts';
 import { fmtDuration } from './moonui.ts';
-import { sunAt, sunNow } from './night.ts';
+import { nightShade, sunAt, sunNow } from './night.ts';
+import { drawShaded, type Twin } from './nightsprite.ts';
 import { lowGraphics, onLowGraphics } from './lowgfx.ts';
 import { AT_SEA, CAPSULE, CHUTES, PROBE, SATELLITE, SPACECRAFT, VENUS_CAPSULE, VENUS_CHUTES, VENUS_POD, drawPixels, drawPlasma } from './capsule.ts';
 import { VENUS_CRAFT_CELL, venusCraftBurn, venusCraftFrame, venusPods, type VenusCraftLook } from './venuscraft.ts';
@@ -210,6 +213,12 @@ const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] 
 const sub = (a: readonly number[], b: readonly number[]): number[] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: readonly number[], b: readonly number[], k = 1): number[] => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const len = (v: readonly number[]): number => Math.hypot(v[0], v[1], v[2]);
+/** A flight sheet's burning rows are its first LANDER_LENGTHS rows with the flame (nightsprite.ts); a sheet without. */
+const burnTwin =
+  (cell: number): Twin =>
+  (x, y) =>
+    y >= LANDER_LENGTHS * cell ? [x, y - LANDER_LENGTHS * cell] : null;
+const unlit: Twin = () => null;
 const unitVec = (v: readonly number[]): number[] => {
   const l = len(v) || 1;
   return [v[0] / l, v[1] / l, v[2] / l];
@@ -687,16 +696,19 @@ export class GlobeView {
   warm(t: { x: number; y: number }): boolean {
     if (!this.gl || !this.space || !this.maps || this.gl.isContextLost()) return true;
     if (this.shown) return true;
+    const t0 = perfNow();
     this.space.warm();
+    perfEnd('space.gl', t0);
     const dpr = Math.min(2, devicePixelRatio || 1),
       { w, h } = this.host.cssSize();
-    // (as it follows the flight there, then close by: each one's images are kept)
-    this.maps.worldTextures(this.home, (Math.min(w, h) / 2) * dpr);
-    if (!this.maps.worldIdle(this.home)) return false;
-    const lat = (0.5 - t.y / WORLD_H) * Math.PI;
-    this.maps.worldTextures(this.home, this.radiusAt(this.distForZoom(this.handoverZoom(), lat), BODY[this.home].r) * dpr);
-    this.detailAt(t.x, t.y, lat, this.handoverZoom(), w, h, dpr);
-    return this.maps.worldIdle(this.home);
+    const lat = (0.5 - t.y / WORLD_H) * Math.PI,
+      near = this.radiusAt(this.distForZoom(this.handoverZoom(), lat), BODY[this.home].r) * dpr,
+      { rect, px } = this.detailRect(t.x, t.y, lat, this.handoverZoom(), w, h, dpr);
+    // (as it follows the flight there, then close by: each one's images asked for, and once they are all here drawn
+    // and sent to the GPU, a part a look, never all in one frame)
+    const far = this.maps.worldFetch(this.home, (Math.min(w, h) / 2) * dpr);
+    if (!this.maps.worldFetch(this.home, near, rect, px) || !far) return false;
+    return this.maps.worldPrepare(this.home, near, rect, px);
   }
   /** Following a flight: down to straight over it (`tile`: the ground under it) at the flat map's hand-over scale, and
    *  then `done`, the flat map's turn. */
@@ -1323,11 +1335,16 @@ export class GlobeView {
   /** This world's map in detail round tile (tx, ty), in the middle of the screen at the flat map's `zoom`. */
   private detailAt(tx: number, ty: number, lat: number, zoom: number, w: number, h: number, dpr: number): BodyTextures['detail'] {
     if (!this.maps) return null;
+    const { rect, px } = this.detailRect(tx, ty, lat, zoom, w, h, dpr);
+    return this.maps.worldDetail(this.home, rect, px);
+  }
+  /** ...over these tiles (x0, y0, x1, y1), at this many device px a tile. */
+  private detailRect(tx: number, ty: number, lat: number, zoom: number, w: number, h: number, dpr: number): { rect: number[]; px: number } {
     const tpx = TILE_PX * zoom; // CSS px per tile at the middle
     // what is on the screen (tiles): wider across away from the equator, and more again towards the ball's edge
     const hw = ((w / 2) * 1.6) / Math.max(0.2, Math.cos(lat)) / tpx,
       hh = ((h / 2) * 1.6) / tpx;
-    return this.maps.worldDetail(this.home, [tx - hw, ty - hh, tx + hw, ty + hh], tpx * dpr);
+    return { rect: [tx - hw, ty - hh, tx + hw, ty + hh], px: tpx * dpr };
   }
 
   /** The screen rectangle (CSS px) round a ball of radius `R` km whose centre is at view position `v`, `dist` away:
@@ -2078,7 +2095,7 @@ export class GlobeView {
       dpr,
       at,
       W(ahead),
-      engineBurning(m.home ? FLIGHT_H.land - h : h),
+      engineBurning(m.home ? FLIGHT_H.land - h : h) && serverNow >= m.launchAt, // (not lit while it counts down on the pad)
       k,
       tint,
       key,
@@ -2315,7 +2332,8 @@ export class GlobeView {
       const cell = sheet.cell,
         s = cell * k * dpr;
       g.imageSmoothingEnabled = false;
-      g.drawImage(img, col * cell, row * cell, cell, cell, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
+      // (in the Earth's night as the ground under it, its flame bright)
+      drawShaded(g, img, burnTwin(cell), this.craftShade(at), col * cell, row * cell, cell, cell, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
     } else {
       g.fillStyle = tint;
       g.beginPath();
@@ -2323,6 +2341,22 @@ export class GlobeView {
       g.fill();
     }
     return true;
+  }
+
+  /** The night's shade (its alpha, night.ts) on a craft at `at` (km from the sun), as the Earth's night side has it
+   *  under it (spacegl.ts): by the sun's height over its horizon, which dips the higher it is (up there the sun sets
+   *  later). Far out, only in the Earth's shadow. */
+  private craftShade(at: readonly number[]): number {
+    const earth = this.sys.get('earth'),
+      sun = this.sys.get('sun');
+    if (!earth || !sun) return 0;
+    const rel = sub(at, earth.pos),
+      r = len(rel),
+      R = earth.def.r;
+    if (r <= 0) return 0;
+    const elev = Math.asin(Math.max(-1, Math.min(1, dot(rel, unitVec(sub(sun.pos, at))) / r))),
+      dip = r > R ? Math.acos(R / r) : 0;
+    return nightShade(nightLevel(((elev + dip) * 180) / Math.PI));
   }
 
   /** The way a craft at `at` (`lp` on the screen) points, towards `ahead`: its angle there (radians, counter-clockwise from
@@ -2368,12 +2402,16 @@ export class GlobeView {
       cell = STAGES_CELL * px;
     g.imageSmoothingEnabled = false;
     g.globalAlpha = Math.min(1, (STAGES_MS - t) / 1200);
+    const shade = this.craftShade(at);
     STAGES.forEach((p, n) => {
       const o = spot(p.along + p.back * s, p.across + p.out * s);
       const col = Math.round(((angle + p.spin * s) / (2 * Math.PI)) * LANDER_HEADINGS);
       const c = ((col % LANDER_HEADINGS) + LANDER_HEADINGS) % LANDER_HEADINGS;
-      g.drawImage(
+      drawShaded(
+        g,
         img,
+        unlit,
+        shade,
         c * STAGES_CELL,
         (n * LANDER_LENGTHS + row) * STAGES_CELL,
         STAGES_CELL,

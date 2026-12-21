@@ -148,7 +148,8 @@ export function lunarFeed(
     title: `${m.cityName} · ${def.name}${(m.n ?? 1) > 1 && kind === 'lander' ? ` ${m.n}` : ''}`,
     stages,
     stage,
-    burning: engineBurning(h),
+    // (not lit while it counts down on the pad)
+    burning: engineBurning(h) && serverNow >= m.launchAt,
     hold: awaitingSite(m, serverNow) ? copy.cockpit.lunarFeed.pickSite : null,
     kmS,
     sinceMs: serverNow - m.launchAt,

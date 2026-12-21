@@ -1,8 +1,8 @@
 // The rocket on a spaceport's pad (rockets.ts): it stands there till its city launches, and the pad stays empty till the
 // next one has rolled out from the assembly building, there as the next launch opens. No pad launches by itself.
 import { afterEach, describe, expect, it } from 'vitest';
-import { LIFTOFF_MS, SPACEPORT_COOLDOWN_MS, rocketArrives } from '@globalcity/shared';
-import { PAD, rocketPhase, rocketRedrawIn, setPadWaits } from '../src/rockets.ts';
+import { LIFTOFF_MS, PAD_COUNTDOWN_MS, SPACEPORT_COOLDOWN_MS, rocketArrives } from '@globalcity/shared';
+import { PAD, ROCKET, ROCKETS, padRocket, rocketOf, rocketPhase, rocketRedrawIn, setPadWaits, swapShare } from '../src/rockets.ts';
 
 const T = Date.UTC(2026, 11, 16);
 const at = (t: number) => rocketPhase(5, 5, T + t);
@@ -69,5 +69,58 @@ describe('the countdown', () => {
     expect(rocketArrives(60_000)).toBe('Next rocket arrives in 1 min');
     expect(rocketArrives(58_500)).toBe('Next rocket arrives in 59 s');
     expect(rocketArrives(200)).toBe('Next rocket arrives in 1 s');
+  });
+});
+
+describe('a launch counts down on the pad', () => {
+  /** Pad (5, 5)'s city launched a `kind` at T - PAD_COUNTDOWN_MS: its ignition at T. */
+  const ordered = (kind?: 'probe' | 'lander'): void =>
+    setPadWaits((bx) => (bx === 5 ? { orderAt: T - PAD_COUNTDOWN_MS, launchAt: T, readyAt: T + SPACEPORT_COOLDOWN_MS, ...(kind ? { kind } : {}) } : null));
+  const big = { image: 'big-rocket', frames: 3, baseX: 23, baseY: 60 };
+
+  it('stands there from the press of Launch till its ignition, then fires', () => {
+    ordered('probe');
+    expect(at(-PAD_COUNTDOWN_MS - 1).kind).toBe('pad');
+    expect(at(-PAD_COUNTDOWN_MS)).toEqual({ kind: 'countdown', t: 0, left: PAD_COUNTDOWN_MS });
+    expect(at(-1)).toMatchObject({ kind: 'countdown', left: 1 });
+    expect(at(0).kind, 'ignition at the flight’s launchAt').toBe('firing');
+  });
+
+  it('is drawn anew as its vapour drifts, and at its ignition', () => {
+    ordered('probe');
+    expect(rocketRedrawIn(5, 5, T - PAD_COUNTDOWN_MS - 1000)).toBe(1005);
+    expect(rocketRedrawIn(5, 5, T - 10_000)).toBe(80);
+    expect(rocketRedrawIn(5, 5, T - 30)).toBe(35);
+  });
+
+  it('a launch from before the countdown has none', () => {
+    setPadWaits((bx) => (bx === 5 ? { launchAt: T, readyAt: T + SPACEPORT_COOLDOWN_MS } : null));
+    expect(at(-1).kind).toBe('pad');
+    expect(at(0).kind).toBe('firing');
+  });
+
+  it('flies its own rocket: the same as the pad’s, or one swapped in, half way through the fade', () => {
+    ordered('probe');
+    expect(rocketOf('probe')).toBe(ROCKET);
+    expect(padRocket(5, 5, T - 1000)).toBe(ROCKET);
+    ROCKETS.lander = big;
+    try {
+      ordered('lander');
+      expect(rocketOf('lander')).toBe(big);
+      expect(padRocket(5, 5, T - PAD_COUNTDOWN_MS), 'the old one first').toBe(ROCKET);
+      let first = -1;
+      for (let t = 0; t < PAD_COUNTDOWN_MS && first < 0; t += 50) if (padRocket(5, 5, T - PAD_COUNTDOWN_MS + t) === big) first = t;
+      expect(first, 'swapped in quickly').toBeGreaterThan(500);
+      expect(first).toBeLessThan(4000);
+      expect(swapShare(first)).toBeGreaterThanOrEqual(0.5);
+      expect(swapShare(0)).toBe(0);
+      expect(swapShare(PAD_COUNTDOWN_MS / 2)).toBe(1);
+      expect(padRocket(5, 5, T + 1000), 'it flies').toBe(big);
+      expect(padRocket(5, 5, T + SPACEPORT_COOLDOWN_MS), 'the next one rolled out is the pad’s own').toBe(ROCKET);
+      // (the fade drawn every frame)
+      expect(rocketRedrawIn(5, 5, T - PAD_COUNTDOWN_MS + first)).toBe(16);
+    } finally {
+      delete ROCKETS.lander;
+    }
   });
 });

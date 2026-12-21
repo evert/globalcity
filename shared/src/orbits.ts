@@ -280,7 +280,8 @@ export function orbitAt(f: Pick<FlightInfo, 'kind' | 'launchAt' | 'arriveAt' | '
     // (to a planet: only its climb is round the Earth, its parking orbit reached at the end of it)
     if (f.kind !== 'comms' || t < up) {
       const { km, along } = climbAt(Math.max(0, t - f.launchAt), Math.max(1, up - f.launchAt), f.kind === 'comms' ? PARK_ALT_KM : plan.r - EARTH_KM);
-      return { pos: onPlane(plan, plan.inc, plan.uPad + CLIMB_RAD * along, EARTH_KM + km), step: 'climb', burning: true, fire: 0, chutes: 0 };
+      // (on the pad, counting down, till its ignition: its engines not lit yet)
+      return { pos: onPlane(plan, plan.inc, plan.uPad + CLIMB_RAD * along, EARTH_KM + km), step: 'climb', burning: t >= f.launchAt, fire: 0, chutes: 0 };
     }
     // the transfer: its plane levels out to the equator on the way up; the burns at each end
     const kt = clamp01((t - up) / Math.max(1, f.arriveAt - up));

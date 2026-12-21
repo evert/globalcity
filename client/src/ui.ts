@@ -210,6 +210,7 @@ import { MarketPanel } from './marketpanel.ts';
 import { TRADE_COLOR } from './tradecraft.ts';
 import { draggableDialogs } from './draggable.ts';
 import { Inbox } from './inbox.ts';
+import { goToNews } from './newsgo.ts';
 import { AlertTray, type Alert } from './alerts.ts';
 
 /** Megatonnes of CO2 as a short label: "-3 Mt", "286 Mt", "1.2 Gt". */
@@ -551,8 +552,6 @@ export class UI {
     el('a', { class: 'btn primary hidden', id: 'backBtn', title: copy.common.ui.backEarth }, worldIcon('earth'), copy.common.ui.backToEarthButton),
     'earth',
   );
-  /** Earth | Moon in the top bar, once my city's base stands on the Moon: straight to my city or my base. */
-  private readonly worldSwitch = this.makeWorldSwitch();
   /** A link straight to world `w` (my city, my base); a plain click goes there in this page, then `after`. */
   private worldOpt(w: WorldId, cls: string, title?: string, after?: () => void): HTMLAnchorElement {
     const a = el(
@@ -569,15 +568,7 @@ export class UI {
     });
     return a;
   }
-  private makeWorldSwitch(): HTMLElement {
-    return el(
-      'nav',
-      { class: 'world-switch hidden', 'aria-label': copy.topbar.worldSwitch.worlds },
-      this.worldOpt('earth', 'ws-opt', copy.topbar.worldSwitch.yourCityOnEarth),
-      this.worldOpt('moon', 'ws-opt', copy.topbar.worldSwitch.yourBaseOnMoon),
-    );
-  }
-  /** In its place from three worlds on: the world on the screen, and a menu of every world open to my city. */
+  /** From two worlds on: the world on the screen, and a menu of every world open to my city. */
   private readonly worldMenuBtn = el('button', {
     class: 'btn world-menu-btn hidden',
     id: 'worldMenuBtn',
@@ -643,16 +634,8 @@ export class UI {
   private refreshWorldSwitch(): void {
     const open = this.state.openWorlds(),
       here = this.state.here.world;
-    // just the Earth and the Moon: the switch; any other two or more: the menu
-    const on = open.length === 2 && open.includes('earth') && open.includes('moon'),
-      menu = !on && open.length >= 2;
-    this.worldSwitch.classList.toggle('hidden', !on);
-    for (const a of this.worldSwitch.querySelectorAll<HTMLElement>('.ws-opt')) {
-      const isHere = a.dataset.world === here;
-      a.classList.toggle('on', isHere);
-      if (isHere) a.setAttribute('aria-current', 'page');
-      else a.removeAttribute('aria-current');
-    }
+    // (two or more worlds open: the menu, Earth and Moon alike — Dec 21, the user)
+    const menu = open.length >= 2;
     this.worldMenuBtn.classList.toggle('hidden', !menu);
     if (!menu) this.closeWorldMenu();
     const key = menu ? `${here}:${open.join()}` : '';
@@ -680,8 +663,8 @@ export class UI {
         }),
       );
     }
-    // (from another world with the switch or the menu there, that is the way back)
-    this.backBtn.classList.toggle('hidden', on || menu || this.state.here.def.home === 'city');
+    // (from another world with the menu there, that is the way back)
+    this.backBtn.classList.toggle('hidden', menu || this.state.here.def.home === 'city');
   }
   /** Another world is on the screen: its tools and buttons, and nothing left open of the last one's map. */
   private newWorld(): void {
@@ -838,8 +821,7 @@ export class UI {
     this.inbox = new Inbox(
       this.panels,
       (m) => this.net.send(m),
-      (x, y, msg) => this.goToNews(msg, { world: 'earth', x, y }), // (the news is the Earth's)
-      (what) => this.openNews(what),
+      (msg, what, at) => this.openNews(msg, what, at),
     );
     const aboutBtn = el('button', { class: 'btn ghost round', id: 'aboutBtn', title: copy.topbar.topBar.aboutAttribution }, 'ⓘ');
     aboutBtn.onclick = () => this.panels.toggle(this.about);
@@ -962,7 +944,6 @@ export class UI {
       this.status,
       this.cityNameBtn,
       this.nameBtn,
-      this.worldSwitch,
       this.worldMenuBtn,
       this.backBtn,
       el('div', { class: 'bar-group' }, this.alerts.button, this.inbox.button), // (they wrap together on phones)
@@ -1883,22 +1864,26 @@ export class UI {
   private goToEarthTile(x: number, y: number, zoom = 2): void {
     this.goToPlace({ world: 'earth', x, y }, zoom);
   }
-  /** What news opens: the Mars rover's survey report (its panel, on Mars). */
-  openNews(what: ToastOpen): void {
-    if (what === 'marsReport') this.mars.openReport();
-    else this.flightFollower?.follow(what.flight);
+  /** Where a click on news takes us: what it opens (the Mars rover's survey report, its panel; a craft, followed while
+   *  it flies), else where it happened (`at`). */
+  openNews(msg: string, what: ToastOpen | undefined, at: Place | undefined): void {
+    goToNews(what, at, {
+      report: () => this.mars.openReport(),
+      follow: (id, tell) => this.flightFollower?.follow(id, tell) ?? false,
+      goTo: (p) => this.goToNewsPlace(msg, p),
+    });
   }
-  /** A toast that opens something (its news') when clicked. */
-  toastOpens(t: HTMLElement, what: ToastOpen): void {
+  /** A toast that opens something (its news') when clicked, or goes where it happened. */
+  toastOpens(t: HTMLElement, what: ToastOpen, at?: Place): void {
     t.classList.add('clickable');
     t.setAttribute('role', 'button');
     t.onclick = () => {
-      this.openNews(what);
+      this.openNews(t.textContent ?? '', what, at);
       this.dismissToast(t);
     };
   }
   /** Where news happened; a fire's, to the fire burning now (firespot.ts). */
-  private goToNews(msg: string, at: Place): void {
+  private goToNewsPlace(msg: string, at: Place): void {
     if (at.world !== 'earth' || !isFireNews(msg)) return this.goToPlace(at);
     const seen = !!this.renderer.map.getChunk(Math.floor(at.x / CHUNK), Math.floor(at.y / CHUNK));
     const f = fireSpot(at, this.burningTiles(), seen);
@@ -2610,7 +2595,7 @@ export class UI {
   /** switch between the globe and the flat map (set by main.ts); returns whether the globe is now showing */
   onGlobeToggle: (() => boolean) | null = null;
   /** follow a flight in the space view, as a double-click on it there does (set by main.ts where there is one) */
-  flightFollower: { follow(id: string): void; locked(): boolean } | null = null;
+  flightFollower: { follow(id: string, tell?: boolean): boolean; locked(): boolean } | null = null;
   private overlayTileMode: boolean | null = null;
   private buildOverlayBar(): void {
     const btns = OVERLAY_MODES.map((m) => {
@@ -4331,7 +4316,7 @@ export class UI {
     t.setAttribute('role', 'button');
     t.title = copy.common.toast.clickGoTile(at.x, at.y);
     t.onclick = () => {
-      this.goToNews(msg, at);
+      this.goToNewsPlace(msg, at);
       this.dismissToast(t);
     };
   }

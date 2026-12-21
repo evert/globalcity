@@ -44,6 +44,7 @@ GlobalCity is licensed under the GNU General Public License, version 3 or (at yo
   after them (`art/prototype/venus/helibase`), under the same licence.
 - `client/public/assets/ui/moon-tools.png`, the Moon toolbar's icons (`art/prototype/moon/toolicons.py`): its
   bulldozer is the Micropolis rubble tile in the Moon's greys; the rest is GlobalCity's own art.
+- `client/public/assets/ui/tool-icons.png`, the Query and Bulldoze icons (`art/icons/tool_icons.py`): GlobalCity's own art.
 
 ## micropolisJS
 

@@ -24,6 +24,8 @@ import {
   type Manifest,
   type MissionKind,
   type PadWait,
+  type NewsAt,
+  type ToastOpen,
 } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
@@ -95,6 +97,13 @@ export interface FlightSteps {
   describe(f: FlightRec): Pick<FlightInfo, 'cityName' | 'mayor' | 'color' | 'cx' | 'cy' | 'land' | 'venus' | 'marsLand'>;
 }
 
+/** News of flight `f`: a click follows it while it flies, else goes to where it came down (its capsule at sea) or
+ *  left from (its spaceport, where a failed one's debris fell). */
+export function flightNews(f: Pick<FlightRec, 'id' | 'pad' | 'splash'>): { open: ToastOpen; at?: NewsAt } {
+  const at = f.splash ?? f.pad;
+  return { open: { flight: f.id }, ...(at ? { at: { x: at.x, y: at.y } } : {}) };
+}
+
 export class SpaceFlights {
   private flights: FlightRec[] = [];
   /** the spaceports waiting for their next rocket, one a mayor (those that have it by now go with the next launch).
@@ -136,16 +145,30 @@ export class SpaceFlights {
   all(): readonly FlightRec[] {
     return this.flights;
   }
+  /** Mayor `id`'s flight that lifted off last (what their liftoff news follows). */
+  newestOf(id: string): FlightRec | undefined {
+    let best: FlightRec | undefined;
+    for (const f of this.flights) if (f.ownerId === id && (!best || f.launchAt >= best.launchAt)) best = f;
+    return best;
+  }
   has(f: FlightRec): boolean {
     return this.flights.includes(f);
   }
 
-  /** Flight `f` lifts off from its city's spaceport: the next rocket is on that pad SPACEPORT_COOLDOWN_MS later (sooner
-   *  on a sped-up server, but not before this one is seen to leave). */
-  launch(f: FlightRec): void {
+  /** Flight `f`, launched at `orderAt`, lifts off from its city's spaceport at its launchAt (counting down on the pad
+   *  till then): the next rocket is on that pad SPACEPORT_COOLDOWN_MS later (sooner on a sped-up server, but not before
+   *  this one is seen to leave). */
+  launch(f: FlightRec, orderAt = f.launchAt): void {
     const wait = Math.round((SPACEPORT_COOLDOWN_MS * MISSION_SPEED) / Math.max(1e-6, config.missionSpeed));
-    this.waits = this.waits.filter((w) => w.readyAt > f.launchAt && w.ownerId !== f.ownerId);
-    if (f.ownerId) this.waits.push({ ownerId: f.ownerId, launchAt: f.launchAt, readyAt: f.launchAt + Math.max(wait, config.liftoffMs) });
+    this.waits = this.waits.filter((w) => w.readyAt > orderAt && w.ownerId !== f.ownerId);
+    if (f.ownerId)
+      this.waits.push({
+        ownerId: f.ownerId,
+        launchAt: f.launchAt,
+        readyAt: f.launchAt + Math.max(wait, config.liftoffMs),
+        ...(orderAt < f.launchAt ? { orderAt } : {}),
+        kind: f.kind,
+      });
     this.add(f);
   }
   /** How long (ms) after `now` the next rocket is on mayor `id`'s pad; 0: it's there. */

@@ -1,7 +1,19 @@
-// Rockets at spaceports: one stands on each pad. When its city launches (missions.ts) it lifts off and flies out of
-// sight, and the pad stands empty till the next one is rolled out from the assembly building, there in time for the
-// next launch (PadWait). Everyone sees the same at the same moment: the times are the server's.
-import { LIFTOFF_MS, PAD_ASCENT_MS, PAD_IGNITE_MS, liftoffShare, TILE_PX, TOOLS, type CustomBuilding, type PadWait } from '@globalcity/shared';
+// Rockets at spaceports: one stands on each pad. When its city launches (missions.ts) it counts down there, venting, and
+// then lifts off and flies out of sight (a mission with a rocket of its own swaps it in first, in a cloud of vapour),
+// and the pad stands empty till the next one is rolled out from the assembly building, there in time for the next launch
+// (PadWait). Everyone sees the same at the same moment: the times are the server's.
+import { drawShaded, type Twin } from './nightsprite.ts';
+import {
+  LIFTOFF_MS,
+  PAD_ASCENT_MS,
+  PAD_IGNITE_MS,
+  liftoffShare,
+  TILE_PX,
+  TOOLS,
+  type CustomBuilding,
+  type MissionKind,
+  type PadWait,
+} from '@globalcity/shared';
 
 /** On the pad with its engines lit before it rises, then rising until out of sight. */
 const IGNITE_MS = PAD_IGNITE_MS,
@@ -11,7 +23,34 @@ const ROLL_MS = 30_000;
 /** Where the rocket stands in spaceport.png (its base, art px), and its sprite: rocket.png, frames side by side
  *  (standing, firing, firing), each anchored at its base. */
 export const PAD = { x: 92, y: 112 };
-export const ROCKET = { frames: 3, baseX: 19, baseY: 44 };
+export interface RocketSprite {
+  /** its image's key in the customs layer (custom.ts) */
+  image: string;
+  frames: number;
+  baseX: number;
+  baseY: number;
+}
+/** The rocket every pad has standing, and most missions fly. */
+export const ROCKET: RocketSprite = { image: 'rocket', frames: 3, baseX: 19, baseY: 44 };
+/** The missions that fly a rocket of their own, laid out as rocket.png. */
+export const ROCKETS: Partial<Record<MissionKind, RocketSprite>> = {};
+/** The rocket a mission flies. */
+export const rocketOf = (kind: MissionKind | undefined): RocketSprite => (kind && ROCKETS[kind]) || ROCKET;
+
+/** A launch whose rocket isn't the one standing on its pad swaps it in first, at the start of the countdown: a cloud of
+ *  vapour billows up round the pad, thickest SWAP_THICK_MS in, the one rocket fading into the other in it over
+ *  SWAP_FADE_MS, and thins away till it is gone SWAP_CLOUD_MS in. */
+const SWAP_THICK_MS = 2_200,
+  SWAP_FADE_MS = 1_500,
+  SWAP_CLOUD_MS = 9_000;
+/** How far the swap is, `t` ms into the countdown: 0 the old rocket, 1 the new. */
+export const swapShare = (t: number): number => Math.max(0, Math.min(1, (t - SWAP_THICK_MS + SWAP_FADE_MS / 2) / SWAP_FADE_MS));
+/** A rocket sheet's firing frames are its standing one (the first) with the flame: what they share is the rocket's. */
+const frameTwin =
+  (fw: number): Twin =>
+  (x, y) =>
+    x >= fw ? [x % fw, y] : null;
+
 /** The crawlerway in spaceport.png, from the assembly building's door to the pad (art px, under the rocket's base). */
 const CRAWL: readonly (readonly [number, number])[] = [
   [19, 48],
@@ -31,17 +70,19 @@ export const CLIMB_TILES = CLIMB_PX / TILE_PX;
 /** After the ascent its smoke lingers this long, its puffs popping away one by one. */
 const LINGER_MS = 30_000;
 
-/** `rolling`: on its way to the pad, its base at (x, y) (art px). */
+/** `rolling`: on its way to the pad, its base at (x, y) (art px); `countdown`: launched, `t` ms ago, standing there
+ *  till its ignition `left` ms on. */
 export type RocketPhase =
   | { kind: 'pad' }
+  | { kind: 'countdown'; t: number; left: number }
   | { kind: 'rolling'; x: number; y: number }
   | { kind: 'firing'; t: number }
   | { kind: 'rising'; climb: number; t: number }
   | { kind: 'gone'; t: number };
 
-/** Pad (bx, by)'s last launch and when its next rocket is there (PadWait; ms, this page's clock); null: none to wait
- *  for. From main.ts: by the city that owns the pad. */
-type Wait = Pick<PadWait, 'launchAt' | 'readyAt'>;
+/** Pad (bx, by)'s last launch (when it was ordered, its ignition, what it was) and when its next rocket is there
+ *  (PadWait; ms, this page's clock); null: none to wait for. From main.ts: by the city that owns the pad. */
+type Wait = Pick<PadWait, 'launchAt' | 'readyAt' | 'orderAt' | 'kind'>;
 let padWait: (bx: number, by: number) => Wait | null = () => null;
 export function setPadWaits(of: (bx: number, by: number) => Wait | null): void {
   padWait = of;
@@ -80,6 +121,21 @@ export function climbNose(at: readonly number[], way: readonly number[], pole: r
   return up.map((v, i) => v * Math.cos(lean) + (east[i] * Math.cos(a) + north[i] * Math.sin(a)) * Math.sin(lean));
 }
 
+/** The rocket pad (bx, by) shows at `now`: its last launch's from the swap in its countdown till it is out of sight,
+ *  else the one rolled out for the next. */
+export function padRocket(bx: number, by: number, now: number): RocketSprite {
+  const w = padWait(bx, by),
+    p = rocketPhase(bx, by, now);
+  if (!w) return ROCKET;
+  if (p.kind === 'countdown') return swapShare(p.t) >= 0.5 ? rocketOf(w.kind) : ROCKET;
+  return p.kind === 'firing' || p.kind === 'rising' || p.kind === 'gone' ? rocketOf(w.kind) : ROCKET;
+}
+/** ...by the spaceport's middle tile (FlightInfo.pad). */
+export const padRocketAt = (pad: { x: number; y: number }, now: number): RocketSprite => {
+  const half = Math.floor(TOOLS.spaceport.w! / 2);
+  return padRocket(pad.x - half, pad.y - half, now);
+};
+
 /** How long the roll-out to a pad waiting as `w` takes: none is under way before the last rocket is out of sight. */
 const rollMs = (w: Wait): number => Math.max(0, Math.min(ROLL_MS, w.readyAt - w.launchAt - LIFTOFF_MS));
 /** The spot `k` (0..1) of the way along the crawlerway. */
@@ -95,10 +151,12 @@ function crawlAt(k: number): { x: number; y: number } {
   return { ...PAD };
 }
 
-/** What pad (bx, by) shows at `now` (`t`: ms since ignition). */
+/** What pad (bx, by) shows at `now` (`t`: ms since ignition; counting down, since it was launched). */
 export function rocketPhase(bx: number, by: number, now: number): RocketPhase {
   const w = padWait(bx, by);
-  if (!w || now < w.launchAt || now >= w.readyAt) return { kind: 'pad' };
+  if (!w || now >= w.readyAt) return { kind: 'pad' };
+  if (w.orderAt !== undefined && now >= w.orderAt && now < w.launchAt) return { kind: 'countdown', t: now - w.orderAt, left: w.launchAt - now };
+  if (now < w.launchAt) return { kind: 'pad' };
   const t = now - w.launchAt;
   if (t < IGNITE_MS) return { kind: 'firing', t };
   if (t < LIFTOFF_MS) return { kind: 'rising', climb: climbAt(t), t };
@@ -112,8 +170,10 @@ export function rocketPhase(bx: number, by: number, now: number): RocketPhase {
 export function rocketRedrawIn(bx: number, by: number, now: number): number {
   const w = padWait(bx, by);
   if (!w || now >= w.readyAt) return Infinity;
-  if (now < w.launchAt) return w.launchAt - now + 5;
   const p = rocketPhase(bx, by, now);
+  // (counting down: its vapour drifting, the swap's fade as smooth as the frames come)
+  if (p.kind === 'countdown') return Math.min(rocketOf(w.kind) !== ROCKET && swapShare(p.t) > 0 && swapShare(p.t) < 1 ? 16 : 80, p.left + 5);
+  if (now < w.launchAt) return (w.orderAt !== undefined && now < w.orderAt ? w.orderAt : w.launchAt) - now + 5;
   if (p.kind === 'firing' || p.kind === 'rising') return 16; // (renderer: as smooth as the frames come)
   if (p.kind === 'rolling') return Math.min(rollMs(w) / CRAWL_PX, w.readyAt - now + 5);
   if (p.kind === 'gone' && p.t < LIFTOFF_MS + LINGER_MS) return 80;
@@ -224,15 +284,97 @@ function smokeOf(t: number, climb: number, apart: number): Puff[] {
   return out;
 }
 
+/** A rocket's length up its lean from its base (art px), near enough: its nose is about as far up as its base is down
+ *  its frame. */
+const lengthOf = (r: RocketSprite): number => r.baseY * 0.85;
+/** The vapour a rocket vents as it counts down, `t` ms in: little white puffs off its side at two places up it,
+ *  sinking and drifting off east, each gone in a couple of seconds. */
+const VENT_EVERY_MS = 220,
+  VENT_LIFE_MS = 2_600;
+function ventOf(t: number, r: RocketSprite): Puff[] {
+  const out: Puff[] = [];
+  const len = lengthOf(r);
+  for (let k = Math.max(0, Math.floor((t - VENT_LIFE_MS) / VENT_EVERY_MS)); k * VENT_EVERY_MS <= t; k++) {
+    const age = t - k * VENT_EVERY_MS,
+      life = VENT_LIFE_MS * (0.6 + 0.4 * hash(k, 21));
+    if (age >= life) continue;
+    const up = len * (k % 2 ? 0.55 : 0.28),
+      a = age / 1000;
+    out.push({
+      // (off its right side, facing us)
+      x: PAD.x + up + 3 + a * (5 + hash(k, 22) * 3),
+      y: PAD.y - up + 2 + a * (1.5 + hash(k, 23)),
+      r: Math.min(3, 1 + Math.round(a * 0.9 + hash(k, 24))),
+      shape: k % SHAPES,
+    });
+  }
+  return out;
+}
+/** The cloud that hides a swap, `t` ms into the countdown: puffs all along the bigger of the two rockets and round its
+ *  foot, swelling to their thickest by SWAP_THICK_MS, then popping away one by one till SWAP_CLOUD_MS. */
+const SWAP_PUFFS = 30;
+function swapCloudOf(t: number, a: RocketSprite, b: RocketSprite): Puff[] {
+  const out: Puff[] = [];
+  if (t >= SWAP_CLOUD_MS) return out;
+  const len = Math.max(lengthOf(a), lengthOf(b));
+  for (let k = 0; k < SWAP_PUFFS; k++) {
+    const start = hash(k, 31) * SWAP_THICK_MS * 0.4,
+      end = SWAP_THICK_MS + SWAP_FADE_MS / 2 + 400 + hash(k, 32) * (SWAP_CLOUD_MS - SWAP_THICK_MS - SWAP_FADE_MS / 2 - 400);
+    if (t < start || t >= end) continue;
+    const age = (t - start) / 1000;
+    // (a third of them round its foot, the rest up its length)
+    const up = k % 3 ? hash(k, 33) * len : 0,
+      side = (hash(k, 34) - 0.5) * (k % 3 ? 10 : 30);
+    out.push({
+      x: PAD.x + up + side * 0.7 + age * 1.5,
+      y: PAD.y - up + side * 0.5 + 2 - Math.min(6, age * 1.2),
+      r: Math.min(MAX_R, Math.round((5 + hash(k, 35) * 4) * (1 - Math.exp(-age / 0.6)))),
+      shape: k % SHAPES,
+    });
+  }
+  return out;
+}
+
+/** Puffs (art px of the spaceport image) as one outlined cloud: `x0, y0` the image's top left on the canvas, `s` canvas
+ *  px per art px. */
+function drawPuffs(g: CanvasRenderingContext2D, cloud: readonly Puff[], x0: number, y0: number, s: number, night: boolean): void {
+  const cw = g.canvas.width,
+    ch = g.canvas.height;
+  const shown: [PuffSprite, number, number][] = [];
+  for (const q of cloud) {
+    if (q.r < 1) continue;
+    const sp = puffSprite(q.r, q.shape, night);
+    // snapped to the art's pixels, so the puffs stay as crisp as the buildings
+    const px = x0 + (Math.round(q.x) - sp.half) * s,
+      py = y0 + (Math.round(q.y) - sp.half) * s,
+      size = sp.outline.width * s;
+    if (px > cw || py > ch || px + size < 0 || py + size < 0) continue;
+    shown.push([sp, px, py]);
+  }
+  g.imageSmoothingEnabled = false;
+  for (const [sp, px, py] of shown) g.drawImage(sp.outline, px, py, sp.outline.width * s, sp.outline.height * s);
+  for (const [sp, px, py] of shown) g.drawImage(sp.fill, px, py, sp.fill.width * s, sp.fill.height * s);
+}
+
+/** Frame `frame` of rocket `r` (its image `img`) with its base at (bx, by) on the canvas, `s` canvas px per art px,
+ *  under the night's `shade` (drawn after it; its flame bright). */
+function drawFrame(g: CanvasRenderingContext2D, img: HTMLImageElement, r: RocketSprite, frame: number, bx: number, by: number, s: number, shade = 0): void {
+  const fw = img.naturalWidth / r.frames,
+    fh = img.naturalHeight;
+  drawShaded(g, img, frameTwin(fw), shade, frame * fw, 0, fw, fh, bx - r.baseX * s, by - r.baseY * s, fw * s, fh * s);
+}
+
 /**
- * Draw pad b's rocket: `x0, y0` the building's top left on the canvas, `s` canvas px per art px. `lit`: only what
- * shines (drawn after the night shade: the flame, the climbing rocket and its smoke, in night colours when `night`);
- * else only the rocket standing on its pad, or on its way there. `apart`: the rocket is drawn
- * by itself (drawRocketFar), with the trail this far behind it (art px): only the rest of the smoke.
+ * Draw pad b's rocket: `image` the customs' images by key (null: not loaded yet), `x0, y0` the building's top left on
+ * the canvas, `s` canvas px per art px. `lit`: only what shines or is drawn over all (after the night shade: the flame,
+ * the climbing rocket and its smoke, in night colours when `night`; a countdown's vapour, white by night too); else
+ * only the rocket standing on its pad, counting down there, or on its way there. `apart`: the rocket is drawn by itself
+ * (drawRocketFar), with the trail this far behind it (art px): only the rest of the smoke. `shade`: the night's shade
+ * where the pad is (its alpha, as over the spaceport): the rocket drawn after it is shaded so too, its flame isn't.
  */
 export function drawRocket(
   g: CanvasRenderingContext2D,
-  img: HTMLImageElement,
+  image: (key: string) => HTMLImageElement | null,
   b: CustomBuilding,
   x0: number,
   y0: number,
@@ -241,38 +383,48 @@ export function drawRocket(
   lit: boolean,
   night = false,
   apart = 0,
+  shade = 0,
 ): void {
   const p = rocketPhase(b.x, b.y, now);
+  if (p.kind === 'countdown') {
+    const mine = rocketOf(padWait(b.x, b.y)?.kind),
+      swap = mine !== ROCKET && !!image(mine.image);
+    if (lit)
+      return drawPuffs(g, [...ventOf(p.t, swap && swapShare(p.t) < 0.5 ? ROCKET : mine), ...(swap ? swapCloudOf(p.t, ROCKET, mine) : [])], x0, y0, s, false);
+    // (followed, it's drawn by itself: drawRocketFar)
+    if (apart) return;
+    // (the old one fading out in the cloud as the new one fades in)
+    const k = swap ? swapShare(p.t) : 0,
+      bx = x0 + PAD.x * s,
+      by = y0 + PAD.y * s;
+    const old = image(ROCKET.image);
+    if (k < 1 && old) {
+      g.globalAlpha = 1 - k;
+      drawFrame(g, old, ROCKET, 0, bx, by, s);
+    }
+    if (k > 0) {
+      g.globalAlpha = k;
+      drawFrame(g, image(mine.image)!, mine, 0, bx, by, s);
+    }
+    g.globalAlpha = 1;
+    return;
+  }
   const standing = p.kind === 'pad' || p.kind === 'rolling';
   if (standing === lit) return;
   if (p.kind !== 'pad' && p.kind !== 'rolling') {
     const climb = p.kind === 'rising' ? p.climb : 0;
-    const smoke = p.t < IGNITE_MS + ASCENT_MS + LINGER_MS ? smokeOf(p.t, climb, apart) : [];
-    const cw = g.canvas.width,
-      ch = g.canvas.height;
-    const shown: [PuffSprite, number, number][] = [];
-    for (const q of smoke) {
-      const sp = puffSprite(q.r, q.shape, night);
-      // snapped to the art's pixels, so the puffs stay as crisp as the buildings
-      const px = x0 + (Math.round(q.x) - sp.half) * s,
-        py = y0 + (Math.round(q.y) - sp.half) * s,
-        size = sp.outline.width * s;
-      if (px > cw || py > ch || px + size < 0 || py + size < 0) continue;
-      shown.push([sp, px, py]);
-    }
-    g.imageSmoothingEnabled = false;
-    for (const [sp, px, py] of shown) g.drawImage(sp.outline, px, py, sp.outline.width * s, sp.outline.height * s);
-    for (const [sp, px, py] of shown) g.drawImage(sp.fill, px, py, sp.fill.width * s, sp.fill.height * s);
+    drawPuffs(g, p.t < IGNITE_MS + ASCENT_MS + LINGER_MS ? smokeOf(p.t, climb, apart) : [], x0, y0, s, night);
     if (p.kind === 'gone' || apart) return;
   }
-  const fw = img.naturalWidth / ROCKET.frames,
-    fh = img.naturalHeight;
+  // (the next one rolled out and standing: the pad's own; launched, the mission's)
+  const r = standing ? ROCKET : rocketOf(padWait(b.x, b.y)?.kind),
+    img = image(r.image) ?? image(ROCKET.image);
+  if (!img) return;
   const climb = p.kind === 'rising' ? p.climb : 0;
   const at = p.kind === 'rolling' ? p : PAD;
-  const bx = x0 + (at.x + climb * DRIFT) * s,
-    by = y0 + (at.y - climb) * s;
   const frame = standing ? 0 : 1 + (Math.floor(now / 80) % 2);
-  g.drawImage(img, frame * fw, 0, fw, fh, bx - ROCKET.baseX * s, by - ROCKET.baseY * s, fw * s, fh * s);
+  // (standing, it is drawn before the night's shade: it falls on it with the spaceport's)
+  drawFrame(g, img, img === image(r.image) ? r : ROCKET, frame, x0 + (at.x + climb * DRIFT) * s, y0 + (at.y - climb) * s, s, standing ? 0 : shade);
 }
 
 /** The trail in the space view (drawTail), `t` ms after ignition on a climb of `climb` ms: whole till the rocket has left
@@ -309,11 +461,21 @@ export function drawTail(g: CanvasRenderingContext2D, x: number, y: number, angl
 }
 
 /** The rocket alone, flying, its middle at (x, y) (device px), `s` device px to an art pixel: followed on the zoomed-out
- *  map. */
-export function drawRocketFar(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, s: number, now: number): void {
-  const fw = img.naturalWidth / ROCKET.frames,
-    fh = img.naturalHeight;
+ *  map; `shade`: the night's there (drawRocket); `r`: which rocket (its image `img`); `lit`: its engines (not yet as it
+ *  counts down). */
+export function drawRocketFar(
+  g: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  s: number,
+  now: number,
+  shade = 0,
+  r: RocketSprite = ROCKET,
+  lit = true,
+): void {
   g.imageSmoothingEnabled = false;
-  const frame = 1 + (Math.floor(now / 80) % 2);
-  g.drawImage(img, frame * fw, 0, fw, fh, Math.round(x - (ROCKET.baseX + ROCKET.baseY / 2) * s), Math.round(y - (ROCKET.baseY / 2) * s), fw * s, fh * s);
+  const frame = lit ? 1 + (Math.floor(now / 80) % 2) : 0;
+  // (its middle half way up its lean: its frame's top left on whole pixels)
+  drawFrame(g, img, r, frame, Math.round(x - (r.baseX + r.baseY / 2) * s) + r.baseX * s, Math.round(y - (r.baseY / 2) * s) + r.baseY * s, s, shade);
 }

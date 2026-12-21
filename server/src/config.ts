@@ -18,12 +18,14 @@
 //   TRADE_SPEED            goods bought on the market travel this many times faster (default 1)
 //   LANDER_MINUTE_MS       a minute of a Venus lander's run takes this long (default LANDER_MINUTE_MS: 750 ms)
 //   BARE_CRASH_ODDS        the chance a lander with no pad to land on crashes (lunar.ts BARE_CRASH_ODDS: 0.25)
+//   COUNTDOWN_MS           how long a rocket counts down on its pad before ignition (PAD_COUNTDOWN_MS); 0 in the tests
 //   NEW_MAYOR_LIMIT        on unless "0": new mayors (a hello without a valid key) are rate limited, per address and in all
 //                          (players.ts allowNew); the tests turn it off
 import {
   CITY_FREEZE_MS,
   MISSION_SPEED,
   FLIGHT_LEAST_MS,
+  PAD_COUNTDOWN_MS,
   BARE_CRASH_ODDS,
   LANDER_MINUTE_MS,
   RADIATION_MEAN_MS,
@@ -53,6 +55,8 @@ export interface Config {
   tradeSpeed: number;
   /** the least time (ms) a flight from the Earth takes, whatever the pace: its rocket seen to leave the pad first (liftoff.ts) */
   liftoffMs: number;
+  /** a rocket stands this long on its pad, counting down, from the press of Launch to its ignition (liftoff.ts) */
+  countdownMs: number;
   landerMinuteMs: number;
   bareCrashOdds: number;
   /** launches other than the landers fail now and then (missions.ts failChance); off for tests */
@@ -90,6 +94,7 @@ export function configFromEnv(): Config {
     missionSpeed: envNum('MISSION_SPEED', MISSION_SPEED),
     tradeSpeed: envNum('TRADE_SPEED', 1),
     liftoffMs: envZeroOk('LIFTOFF_MS', FLIGHT_LEAST_MS),
+    countdownMs: envZeroOk('COUNTDOWN_MS', PAD_COUNTDOWN_MS),
     landerMinuteMs: envNum('LANDER_MINUTE_MS', LANDER_MINUTE_MS),
     bareCrashOdds: envNum('BARE_CRASH_ODDS', BARE_CRASH_ODDS),
     launchFails: process.env.LAUNCH_FAILS !== '0',
@@ -126,7 +131,8 @@ export function updateConfig(patch: Record<string, unknown>): string | null {
       if (typeof v !== 'number' || !(v > 0 && v <= 1)) return 'regrowP must be in (0, 1]';
       next.regrowP = v;
     } else {
-      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || (v === 0 && k !== 'disasterEveryMs')) return `${k} must be a positive number`;
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || (v === 0 && k !== 'disasterEveryMs' && k !== 'countdownMs'))
+        return `${k} must be a positive number`;
       (next as unknown as Record<string, number>)[k] = v;
     }
   }

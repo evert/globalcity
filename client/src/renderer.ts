@@ -120,7 +120,7 @@ import { drawYardRover } from './yardrover.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
 import { craftAt, lookOf } from './crafts.ts';
 import { Hits, type Hit } from './hits.ts';
-import { CLIMB_TILES, drawRocket, drawRocketFar, drawTail, TAIL_PX, rocketRedrawIn } from './rockets.ts';
+import { CLIMB_TILES, drawRocket, drawRocketFar, drawTail, padRocketAt, ROCKET, TAIL_PX, rocketRedrawIn } from './rockets.ts';
 import { NightLayer, NIGHT_REFRESH_MS } from './night.ts';
 import { AuroraLayer } from './aurora.ts';
 import { onLowGraphics } from './lowgfx.ts';
@@ -218,8 +218,6 @@ const EMPTY_RECT: ChunkRect = { cx0: 0, cy0: 0, cx1: -1, cy1: -1 };
 /** Moving things (traffic, trains, boats, planes, other mayors' pointers) are drawn at most this often, ms: half the
  *  usual screen rate is smooth enough for them, and a busy city on screen is redrawn half as often. */
 const MOVING_FRAME_MS = 33;
-/** The Mars map's clock follows the server's at 10% faster or slower, unless that is out by more than this. */
-const MARS_OFFSET_JUMP_MS = 1000;
 /** Tile animation cadence (Micropolis animates at ~5 fps). */
 export const ANIM_MS = 200;
 const FLASH_MS = 2000;
@@ -894,13 +892,21 @@ export class Renderer extends Emitter<RendererEvents> {
       y = Math.round(((p.y - this.cam.y) * this.tilePx() + this.cssH / 2) * this.dpr);
     const s = this.dpr * this.handedScale(t);
     if (t.look === 'rocket') {
-      const img = this.customs.ready(ROCKET_IMAGE);
+      // (its own rocket's sprite once it's in)
+      let r = t.pad ? padRocketAt(t.pad, this.wall) : ROCKET,
+        img = this.customs.ready(r.image);
+      if (!img) {
+        r = ROCKET;
+        img = this.customs.ready(ROCKET_IMAGE);
+      }
       if (img && t.pad) {
         const night = this.nightAtChunk(Math.floor(t.pad.x / CHUNK), Math.floor(t.pad.y / CHUNK)) >= LIGHTS_ON;
         if (!this.isTileMode()) this.drawFarTrail(g, t.pad, x, y, night);
         drawTail(g, x, y, Math.PI / 4, s, t.pad.since(this.wall), night);
       }
-      if (img) drawRocketFar(g, img, x, y, s, this.wall);
+      // (under the night's shade at its pad, as the map has it now: dimmed zoomed in)
+      const shade = t.pad ? this.shadeAtTile(t.pad.x, t.pad.y) * (this.isTileMode() ? NIGHT_CITY_DIM : 1) : 0;
+      if (img) drawRocketFar(g, img, x, y, s, this.wall, shade, r, !t.pad || t.pad.since(this.wall) >= 0);
     } else if (t.look === 'lander') {
       // (on the map the night's shade falls on it, in the space view it doesn't: from the one to the other on the way)
       const img = this.customs.ready('moon_lander'),
@@ -1149,7 +1155,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.disasters = [];
     this.flightLayer.set([], Date.now());
     this.shipLayer.set([], [], Date.now());
-    this.tradeLayer.set([], Date.now());
+    this.tradeLayer.clear();
     this.santaLayer.set([], Date.now());
     this.splashLayer.set([], [], 0);
     this.fireHelis.set([], Date.now(), true);
@@ -1836,8 +1842,8 @@ export class Renderer extends Emitter<RendererEvents> {
         }
         if (img && b.kind === 'spaceport') {
           // its rocket, standing on the pad (the launch is drawn after the night shade: it shines)
-          const rocket = this.customs.ready(ROCKET_IMAGE);
-          if (rocket) drawRocket(g, rocket, b, x0, y0, (x1 - x0) / img.naturalWidth, this.wall, false);
+          if (this.customs.ready(ROCKET_IMAGE))
+            drawRocket(g, this.rocketImage, b, x0, y0, (x1 - x0) / img.naturalWidth, this.wall, false, false, this.followsPad(b) ? 1 : 0);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
         // (a pad's lander coming down now is drawn over it, not its ghost)
@@ -1985,10 +1991,10 @@ export class Renderer extends Emitter<RendererEvents> {
           const x0 = this.dx(b.x),
             x1 = this.dx(b.x + b.w);
           const night = this.nightAtChunk(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK)) >= LIGHTS_ON;
-          const pad = this.trackedFar ? this.track!.pad : undefined,
-            own = !!pad && b.x + (b.w >> 1) === pad.x && b.y + (b.h >> 1) === pad.y,
-            apart = own ? (TAIL_PX * this.handedScale(this.track!)) / this.cam.zoom : 0;
-          drawRocket(g, rocket, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, this.wall, true, night, apart);
+          const apart = this.followsPad(b) ? (TAIL_PX * this.handedScale(this.track!)) / this.cam.zoom : 0;
+          // (the night's shade on the climbing rocket as on its spaceport: its flame shines)
+          const shade = this.shadeAtTile(b.x + (b.w >> 1), b.y + (b.h >> 1)) * NIGHT_CITY_DIM;
+          drawRocket(g, this.rocketImage, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, this.wall, true, night, apart, shade);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
       // a rocket lifting off: every frame the screen allows (MOVING_FRAME_MS apart), not a timer and then a frame
@@ -2544,6 +2550,19 @@ export class Renderer extends Emitter<RendererEvents> {
     return this.night.levelAt(lat, lon);
   }
 
+  /** Is the rocket of spaceport `b` the craft followed, drawn by itself (drawTracked)? */
+  private followsPad(b: { x: number; y: number; w: number; h: number }): boolean {
+    const pad = this.trackedFar ? this.track!.pad : undefined;
+    return !!pad && b.x + (b.w >> 1) === pad.x && b.y + (b.h >> 1) === pad.y;
+  }
+  /** The rockets' images by key (rockets.ts drawRocket), loaded or not. */
+  private readonly rocketImage = (key: string): HTMLImageElement | null => this.customs.ready(key);
+
+  /** The night's shade (its alpha, night.ts) over tile (x, y) right now, before the zoomed-in city's dimming. */
+  private shadeAtTile(x: number, y: number): number {
+    return this.night.shadeAt(90 - ((y + 0.5) / WORLD_H) * 180, ((x + 0.5) / WORLD_W) * 360 - 180);
+  }
+
   /** Lights are on or off, never half: they all switch on together when plot (cx, cy) gets dark enough. */
   private lightsOnAt(cx: number, cy: number): boolean {
     return this.nightAtChunk(cx, cy) >= LIGHTS_ON;
@@ -2824,17 +2843,12 @@ export class Renderer extends Emitter<RendererEvents> {
     const { marsRovers, marsWrecks, marsShields, myMars, me } = this.state;
     if (!marsRovers.length && !marsWrecks.length && !marsShields.length && !this.marsMine) return;
     const img = this.customs.ready(MARS_ROVER.image);
-    // (the server's clock as heard, eased: each message's own delay would make a driving rover jerk)
-    const t = performance.now(),
-      off = this.state.serverOffset;
-    if (Math.abs(off - this.marsOffset) > MARS_OFFSET_JUMP_MS) this.marsOffset = off;
-    else this.marsOffset += clamp(off - this.marsOffset, -0.1 * (t - this.marsOffsetAt), 0.1 * (t - this.marsOffsetAt));
-    this.marsOffsetAt = t;
+    // (the server's clock as heard, eased: serverclock.ts)
     const ms = drawMars(
       g,
       this.roverView(),
       this.isTileMode(),
-      Date.now() + this.marsOffset,
+      Date.now() + this.state.serverOffset,
       marsRovers,
       marsWrecks,
       myMars ? this.marsMine : null,
@@ -2852,9 +2866,6 @@ export class Renderer extends Emitter<RendererEvents> {
         this.invalidate();
       }, ms);
   }
-  /** the server's clock offset the Mars map's rovers go by (drawMarsRovers), and when it was last eased */
-  private marsOffset = 0;
-  private marsOffsetAt = 0;
   /** The Moon's bases as this page knows them: my own from its fresher message. */
   moonRoverBases(): MoonBaseInfo[] {
     const mine = this.state.myMoonBase;
