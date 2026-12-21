@@ -541,8 +541,6 @@ export class UI {
     el('a', { class: 'btn primary hidden', id: 'backBtn', title: copy.common.ui.backEarth }, worldIcon('earth'), copy.common.ui.backToEarthButton),
     'earth',
   );
-  /** Earth | Moon in the top bar, once my city's base stands on the Moon: straight to my city or my base. */
-  private readonly worldSwitch = this.makeWorldSwitch();
   /** A link straight to world `w` (my city, my base); a plain click goes there in this page, then `after`. */
   private worldOpt(w: WorldId, cls: string, title?: string, after?: () => void): HTMLAnchorElement {
     const a = el(
@@ -559,15 +557,7 @@ export class UI {
     });
     return a;
   }
-  private makeWorldSwitch(): HTMLElement {
-    return el(
-      'nav',
-      { class: 'world-switch hidden', 'aria-label': copy.topbar.worldSwitch.worlds },
-      this.worldOpt('earth', 'ws-opt', copy.topbar.worldSwitch.yourCityOnEarth),
-      this.worldOpt('moon', 'ws-opt', copy.topbar.worldSwitch.yourBaseOnMoon),
-    );
-  }
-  /** In its place from three worlds on: the world on the screen, and a menu of every world open to my city. */
+  /** From two worlds on: the world on the screen, and a menu of every world open to my city. */
   private readonly worldMenuBtn = el('button', {
     class: 'btn world-menu-btn hidden',
     id: 'worldMenuBtn',
@@ -633,16 +623,8 @@ export class UI {
   private refreshWorldSwitch(): void {
     const open = this.state.openWorlds(),
       here = this.state.here.world;
-    // just the Earth and the Moon: the switch; any other two or more: the menu
-    const on = open.length === 2 && open.includes('earth') && open.includes('moon'),
-      menu = !on && open.length >= 2;
-    this.worldSwitch.classList.toggle('hidden', !on);
-    for (const a of this.worldSwitch.querySelectorAll<HTMLElement>('.ws-opt')) {
-      const isHere = a.dataset.world === here;
-      a.classList.toggle('on', isHere);
-      if (isHere) a.setAttribute('aria-current', 'page');
-      else a.removeAttribute('aria-current');
-    }
+    // (two or more worlds open: the menu, Earth and Moon alike — Dec 21, the user)
+    const menu = open.length >= 2;
     this.worldMenuBtn.classList.toggle('hidden', !menu);
     if (!menu) this.closeWorldMenu();
     const key = menu ? `${here}:${open.join()}` : '';
@@ -670,8 +652,8 @@ export class UI {
         }),
       );
     }
-    // (from another world with the switch or the menu there, that is the way back)
-    this.backBtn.classList.toggle('hidden', on || menu || this.state.here.def.home === 'city');
+    // (from another world with the menu there, that is the way back)
+    this.backBtn.classList.toggle('hidden', menu || this.state.here.def.home === 'city');
   }
   /** Another world is on the screen: its tools and buttons, and nothing left open of the last one's map. */
   private newWorld(): void {
@@ -952,7 +934,6 @@ export class UI {
       this.status,
       this.cityNameBtn,
       this.nameBtn,
-      this.worldSwitch,
       this.worldMenuBtn,
       this.backBtn,
       el('div', { class: 'bar-group' }, this.alerts.button, this.inbox.button), // (they wrap together on phones)
