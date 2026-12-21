@@ -95,7 +95,7 @@ describe('Mars rovers', () => {
     expect(r.mine(p, down)!.landing).toBeNull();
     expect(r.mine(p, down - 1)!.last).toBeNull();
     expect(r.mine(p, down)!.last?.op).toBe('LAND');
-    expect(r.mine(p, T0)!.goals.length).toBe(5);
+    expect(r.mine(p, T0)!.goals.length).toBe(4);
   });
 
   it('is seen coming down for ROVER_LANDING_MS once Land here reaches it, by everyone; on the ground only after', () => {
@@ -582,12 +582,11 @@ describe('Mars rovers', () => {
     const rep = parked.reports[0];
     expect(rep.done).toBe(true);
     expect(rep.endAt).toBe(t);
-    expect(Object.keys(rep.goals).sort()).toEqual(['air', 'ice', 'photo', 'shield', 'site']);
+    expect(Object.keys(rep.goals).sort()).toEqual(['air', 'photo', 'shield', 'site']);
     // (flat ground: no crater nor riverbed, the heat shield instead, as far from the landing as it fell)
     const sh = working.goals.find((g) => g.kind === 'shield')!;
     expect(rep.shield!.km).toBe(Math.round(Math.hypot(sh.x - at.x, sh.y - at.y) * MARS_TILE_KM));
     expect(r.map(t).shields).toEqual([{ x: sh.x, y: sh.y, at: T0 + lightMs(T0) + SHIELD_DROP_MS + SHIELD_FALL_MS }]);
-    expect(rep.ice!.cm).toBeGreaterThan(0);
     expect(rep.site!.iceCm).toBeGreaterThan(0);
     expect(rep.photo!.at).toBe(t);
     expect(rep.air.length).toBe(AIR_SAMPLES);
@@ -657,7 +656,7 @@ describe('Mars rovers', () => {
     };
     // a riverbed and a crater both in range: the riverbed alone
     const both = run(true);
-    expect(both.goals.map((g) => g.kind)).toEqual(['site', 'ice', 'river', 'photo', 'air']);
+    expect(both.goals.map((g) => g.kind)).toEqual(['site', 'river', 'photo', 'air']);
     expect(both.goals.find((g) => g.kind === 'river')!.name).toBe('Test Vallis');
     expect(both.rep.river).toMatchObject({ name: 'Test Vallis' });
     expect(both.rep.river!.iceCm).toBeGreaterThan(0);
@@ -665,7 +664,7 @@ describe('Mars rovers', () => {
     expect(both.rep.shield).toBeUndefined();
     // the crater alone: its rim
     const crater = run(false);
-    expect(crater.goals.map((g) => g.kind)).toEqual(['site', 'ice', 'rim', 'photo', 'air']);
+    expect(crater.goals.map((g) => g.kind)).toEqual(['site', 'rim', 'photo', 'air']);
     expect(crater.goals.find((g) => g.kind === 'rim')!.name).toBe('Testa');
     expect(crater.rep.rim).toMatchObject({ name: 'Testa' });
     expect(crater.rep.rim!.depthM).toBeGreaterThan(1000);
@@ -689,13 +688,35 @@ describe('Mars rovers', () => {
     fs.writeFileSync(file, JSON.stringify(f));
     const again = rovers(flat, file).r;
     const mine = again.mine(p, t)!;
-    expect(mine.goals.map((g) => g.kind)).toEqual(['site', 'ice', 'far', 'photo', 'air']);
+    expect(mine.goals.map((g) => g.kind)).toEqual(['site', 'far', 'photo', 'air']);
     expect(again.map(t).shields).toEqual([]);
     expect(again.uplink(p, 'FWD; FWD', t)).toBeNull();
     const t2 = t + lightMs(t) + MIN;
     again.tick(t2);
     expect(again.mine(p, t2)!.done.far).toBeDefined();
     expect(again.mine(p, t2)!.reports[0].goals.far).toBeDefined();
+  });
+
+  it("drops an old rover's shallow ice, not done (scrapped Dec 20), and parks it if that was all it had left", () => {
+    const { r, file } = rovers();
+    const p = mayor();
+    const at = clearRow(flat, 3);
+    r.land(p, at.x, at.y, T0);
+    const t = T0 + lightMs(T0) + ROVER_LANDING_MS + MIN;
+    r.tick(t);
+    r.flush();
+    // (as saved before Dec 20: an ice patch to drill)
+    const f = JSON.parse(fs.readFileSync(file, 'utf8'));
+    f.rovers[0].goals.splice(1, 0, { kind: 'ice', x: at.x + 3, y: at.y, w: 3, h: 3 });
+    fs.writeFileSync(file, JSON.stringify(f));
+    expect(rovers(flat, file).r.mine(p, t)!.goals.map((g) => g.kind)).toEqual(['site', 'shield', 'photo', 'air']);
+    // (every other goal done: parked as it loads)
+    f.rovers[0].met = Object.fromEntries(['site', 'shield', 'photo', 'air'].map((k) => [k, t]));
+    fs.writeFileSync(file, JSON.stringify(f));
+    const { r: again, inOrbit } = rovers(flat, file);
+    inOrbit.clear();
+    expect(again.mine(p, t)!.stage).toBe('parked');
+    expect(again.hasRover(p.id)).toBe(false);
   });
 
   it('keeps reports and parked rovers bounded', () => {

@@ -44,7 +44,6 @@ import {
   groundShare,
   hillHeight,
   latOf,
-  shallowestOf,
   siteIce,
   parse,
   programText,
@@ -285,6 +284,12 @@ export class MarsRovers {
             if (!Array.isArray(old)) rep.air = [old.day, old.night].filter((a) => !!a).sort((a, b) => a.at - b.at);
           }
         for (const r of this.rovers.values()) this.recountAir(r);
+        // (the shallow ice scrapped, Dec 20: a working rover's, not done, dropped; its other goals all done, it parks)
+        for (const r of this.rovers.values()) {
+          if (r.lost || r.parked || r.met?.ice !== undefined || !r.goals.some((g) => g.kind === 'ice')) continue;
+          r.goals = r.goals.filter((g) => g.kind !== 'ice');
+          if (r.goals.every((g) => r.met?.[g.kind] !== undefined)) this.park(r, Math.max(r.clock, r.landedAt));
+        }
         // (cities whose rovers drilled a base site before claims, Dec 19: their first one claimed, if it can be)
         for (const [id, c] of this.cities) {
           if (c.claim) continue;
@@ -1096,10 +1101,7 @@ export class MarsRovers {
       met[g.kind] = now;
       city.done[g.kind] ??= now;
       const { x, y } = g.kind === 'air' ? r.m.pose : g;
-      if (g.kind === 'ice') {
-        const b = shallowestOf(h, g);
-        this.survey(r, 'DRL', now, b.x, b.y, b.cm, null, ['ice']);
-      } else if (g.kind === 'air') {
+      if (g.kind === 'air') {
         // (the samples still wanted, along the row east from where it is)
         for (let dx = 0; r.progress.air.length < AIR_SAMPLES; dx++)
           if (airCounts(r.progress, x + dx, y)) {

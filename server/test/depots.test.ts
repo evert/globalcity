@@ -104,7 +104,10 @@ describe('the repair depot', () => {
     expect(marsRewards(c.p, ['photo', 'shield'])).toEqual({ depot: true, zones: false, science: 0 });
     expect(c.p.unlockOrder).toContain(DEPOT_MILESTONE.id);
     expect(marsRewards(c.p, ['photo', 'shield']), 'no news twice').toBeNull();
-    expect(marsRewards(c.p, ['photo', 'shield', 'ice'])).toEqual({ depot: false, zones: true, science: 0 });
+    expect(marsRewards(c.p, ['photo', 'shield', 'site'])).toEqual({ depot: false, zones: true, science: 0 });
+    // (the shallow ice, scrapped Dec 20: a city that did it keeps the zones)
+    c.p.marsDone = ['shield'];
+    expect(marsRewards(c.p, ['shield', 'ice'])).toEqual({ depot: false, zones: true, science: 0 });
   });
 
   it('sends a crew out to lay a knocked down road again, for its price, and home', () => {
@@ -207,8 +210,8 @@ describe('the repair depot', () => {
     expect(c.sim.depots.damageOf(c.p.id), 'written down').toHaveLength(1);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) c.world.set(40 + dx, 15 + dy, RUBBLE); // (burnt out)
     c.until(() => false, 30);
-    expect(c.id(40, 15), 'not without the ice').toBe(RUBBLE);
-    c.p.marsDone = ['rim', 'ice'];
+    expect(c.id(40, 15), 'not without the base site').toBe(RUBBLE);
+    c.p.marsDone = ['rim', 'site'];
     expect(c.until(() => c.id(40, 15) !== RUBBLE)).toBeLessThan(200);
     expect(zoneKind(c.world.get(40, 15))).toBe('com');
   });

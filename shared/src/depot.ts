@@ -1,6 +1,6 @@
 // The repair depot (docs/mars-rover.md, Phase 3): a city's reward for its Mars rover's survey. Its robot crews drive
 // out from it after a disaster and lay again, one tile at a time and for the tile's price, the roads, rail and power
-// lines it knocked down; once the rover has drilled its shallow ice too, the zoned buildings that burned or fell. The
+// lines it knocked down; once the rover has drilled all of its base site too, the zoned buildings that burned or fell. The
 // server records what a disaster destroyed in a city with a depot and sends the crews (server/src/depots.ts); it tells
 // everyone a crew's leg as it starts, and the client drives it from that and the clock (client/src/crews.ts).
 import { copy } from './copy/index.ts';
@@ -13,13 +13,14 @@ export const DEPOT_MILESTONE = {
   id: 'marsdepot',
   name: copy.depot.milestone.name,
 } as const;
-/** The goals that unlock the depot (any one), and the one that lets its crews rebuild zones too. */
+/** The goals that unlock the depot (any one), and those that let its crews rebuild zones too (any one: the base site;
+ *  the shallow ice, scrapped Dec 20, for the cities that did it). */
 export const DEPOT_GOALS: readonly MarsGoalKind[] = ['rim', 'river', 'shield', 'far'];
-export const DEPOT_ZONES_GOAL: MarsGoalKind = 'ice';
+export const DEPOT_ZONES_GOALS: readonly MarsGoalKind[] = ['site', 'ice'];
 /** What a city's Mars goals done give it: the depot, and its crews rebuilding zones. */
 export function depotOf(done: readonly MarsGoalKind[] | undefined): { depot: boolean; zones: boolean } {
   const depot = !!done?.some((k) => DEPOT_GOALS.includes(k));
-  return { depot, zones: depot && !!done?.includes(DEPOT_ZONES_GOAL) };
+  return { depot, zones: depot && !!done?.some((k) => DEPOT_ZONES_GOALS.includes(k)) };
 }
 
 /** What a crew lays again, one layer of a tile at a time (a crossing is two), or a zone it places again (the empty

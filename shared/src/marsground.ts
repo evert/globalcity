@@ -102,7 +102,7 @@ export function landable(h: Heights, x: number, y: number): boolean {
 
 // --- goals ---------------------------------------------------------------------------------------------------------------
 
-/** A landing's goals (docs/mars-rover.md): drill the shallowest tile of a patch, drill all of a base site, a photo from
+/** A landing's goals (docs/mars-rover.md): drill all of a base site, a photo from
  *  a place facing a hill, air samples from AIR_SAMPLES places AIR_APART apart (anywhere), and a drive with a reason:
  *  a photo from the rim of a crater near by looking in (`rim`), a drill at the end of an old riverbed (`river`), or,
  *  with neither in range, a photo of the landing's heat shield where it fell (`shield`). `far` (drive to a flag far
@@ -633,8 +633,10 @@ export function goalsFor(h: Heights, x: number, y: number, reach: Reach = reacha
   // (the base site where it lands: the plot picked; none with room for it near by, no landing there)
   const site = baseSiteAt(h, reach, x, y);
   if (!site) return null;
-  const kinds = ['ice', 'photo'] as const;
-  const ks = [0, 3];
+  // (the shallow ice, drill the shallowest of a 3x3 patch, scrapped Dec 20: drilling all 9 always found it. Its kind
+  // stays for the cities that did it; the photo's place as it was)
+  const kinds = ['photo'] as const;
+  const ks = [3];
   for (let j = 0; j < kinds.length; j++) {
     const kind = kinds[j],
       k = ks[j];
@@ -679,7 +681,7 @@ export function goalsFor(h: Heights, x: number, y: number, reach: Reach = reacha
   }
   if (!drive.length) drive.push({ kind: 'shield', x: shield.x, y: shield.y, w: 1, h: 1 });
   out.splice(0, 0, { kind: 'site', x: site.x, y: site.y, w: SIZE.site, h: SIZE.site });
-  out.splice(2, 0, ...drive);
+  out.splice(1, 0, ...drive);
   out.push({ kind: 'air', x, y, w: 0, h: 0 });
   return out;
 }
@@ -712,17 +714,6 @@ export const inGoal = (g: MarsGoal, x: number, y: number): boolean => {
   if (dx < 0) dx += MARS_W;
   return dx < g.w && y >= g.y && y < g.y + g.h;
 };
-/** The ice patch's shallowest tile (the first of them, row by row, if two are alike). */
-export function shallowestOf(h: Heights, g: MarsGoal): { x: number; y: number; cm: number } {
-  let best = { x: g.x, y: g.y, cm: Infinity };
-  for (let dy = 0; dy < g.h; dy++)
-    for (let dx = 0; dx < g.w; dx++) {
-      const cm = iceAt(h, g.x + dx, g.y + dy);
-      if (cm < best.cm) best = { x: wrapX(g.x + dx), y: g.y + dy, cm };
-    }
-  return best;
-}
-
 /** How far a rover has got with its goals: the site's tiles drilled (a bit each, row by row), where the air samples
  *  that counted were taken (x, y; at most AIR_SAMPLES). */
 export interface GoalProgress {
@@ -760,10 +751,7 @@ export function goalsMet(h: Heights, goals: readonly MarsGoal[], done: ReadonlyS
     else if (g.kind === 'river' && s.op === 'DRL' && inGoal(g, s.x, s.y)) out.push('river');
     else if (g.kind === 'rim' && s.op === 'PIC' && inGoal(g, s.x, s.y) && s.dir === g.facing) out.push('rim');
     else if (g.kind === 'shield' && s.op === 'PIC' && inGoal(g, s.x + DX[s.dir], s.y + DY[s.dir])) out.push('shield');
-    else if (g.kind === 'ice' && s.op === 'DRL' && inGoal(g, s.x, s.y)) {
-      const b = shallowestOf(h, g);
-      if (b.x === wrapX(s.x) && b.y === s.y) out.push('ice');
-    } else if (g.kind === 'site' && s.op === 'DRL' && inGoal(g, s.x, s.y)) {
+    else if (g.kind === 'site' && s.op === 'DRL' && inGoal(g, s.x, s.y)) {
       let dx = wrapX(s.x) - g.x;
       if (dx < 0) dx += MARS_W;
       p.site |= 1 << ((s.y - g.y) * g.w + dx);
