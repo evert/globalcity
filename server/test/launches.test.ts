@@ -759,6 +759,45 @@ describe('launches', () => {
     expect(toasts.find((t) => t.playerId === '*')).toMatchObject({ except: p.id, open: { flight: f.id } });
   });
 
+  it("a flight's news, its mayor's and everyone's, follows it, with its spaceport (or where it came down) to go to after", () => {
+    const { l, p, site } = setup();
+    const toasts: { playerId: string; msg: string; at?: unknown; open?: unknown }[] = [];
+    l.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => void toasts.push(t), science: () => {} };
+    Object.assign(site, { padOf: () => ({ x: 100, y: 50 }), splashFor: () => ({ x: 130, y: 60 }) });
+    // in orbit
+    expect(l.launch(p, 'probe', T0)).toBeNull();
+    const f = l.list()[0];
+    l.tick(f.arriveAt);
+    const news = toasts.filter((t) => t.open);
+    expect(news.map((t) => t.playerId)).toEqual(['*', p.id, '*']);
+    for (const t of news) expect(t).toMatchObject({ open: { flight: f.id }, at: { x: 100, y: 50 } });
+    // a crew home: where they splashed down
+    toasts.length = 0;
+    l.devDone(p, ['probe']);
+    expect(l.launch(p, 'crewed', T0 + DAY)).toBeNull();
+    const c = l.list().find((x) => x.kind === 'crewed')!;
+    for (const t of [c.arriveAt, c.leaveAt!, c.endAt!]) l.tick(t);
+    const home = toasts.filter((t) => t.open && (t.open as { flight: string }).flight === c.id);
+    expect(home.length).toBeGreaterThanOrEqual(4); // (launched, in orbit, splashed down: theirs and everyone's)
+    expect(home.at(-1)).toMatchObject({ at: { x: 130, y: 60 } });
+  });
+
+  it('a failed launch: its news to follow, its spaceport to go to', () => {
+    const { l, p, dice, site } = setup();
+    const toasts: { playerId: string; kind: string; at?: unknown; open?: unknown }[] = [];
+    l.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => void toasts.push(t), science: () => {} };
+    Object.assign(site, { padOf: () => ({ x: 100, y: 50 }) });
+    dice.v = FAIL_FIRST - 0.01; // (it fails)
+    expect(l.launch(p, 'probe', T0)).toBeNull();
+    const f = l.list()[0];
+    const n = toasts.length;
+    l.tick(T0 + failsAfter());
+    expect(l.list(), 'gone').toHaveLength(0);
+    const lost = toasts.slice(n);
+    expect(lost.map((t) => t.playerId).sort()).toEqual(['*', p.id].sort());
+    for (const t of lost) expect(t).toMatchObject({ open: { flight: f.id }, at: { x: 100, y: 50 } });
+  });
+
   it('crew splash down at sea off their spaceport, and the capsule floats a while', () => {
     const { l, p, site } = setup();
     const splashes = new Splashdowns();

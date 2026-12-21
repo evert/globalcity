@@ -47,6 +47,24 @@ describe('inbox bounds and saving', () => {
     expect(p.inbox![0].at, 'news without a place leaves none behind').toBeUndefined();
   });
 
+  it("keeps where news happened on another world, and the craft it follows; the Earth's as before", () => {
+    const players = new Players(world, new Places());
+    const p = players.create('Traveller');
+    const now = Date.now();
+    const moon = addToInbox(p, { msg: 'Touchdown', kind: 'success', at: { world: 'moon', x: 96, y: 160 } }, now);
+    expect(moon.at).toEqual({ world: 'moon', x: 96, y: 160 });
+    const earth = addToInbox(p, { msg: 'Fire', kind: 'error', at: { world: 'earth', x: 1, y: 2 } }, now);
+    expect(earth.at, "the Earth's place without its world, as before worlds").toEqual({ x: 1, y: 2 });
+    const flight = addToInbox(p, { msg: 'In orbit', kind: 'success', open: { flight: 'f1' }, at: { x: 5, y: 6 } }, now);
+    expect(flight).toMatchObject({ open: { flight: 'f1' }, at: { x: 5, y: 6 } });
+    // (the same news again: the craft of this time)
+    expect(addToInbox(p, { msg: 'In orbit', kind: 'success', open: { flight: 'f2' } }, now + 1000)).toMatchObject({ open: { flight: 'f2' } });
+    const state = JSON.parse(JSON.stringify(players.serialize()));
+    const again = new Players(world, new Places());
+    again.load(state);
+    expect(again.players.get(p.id)!.inbox!.map((i: InboxItem) => i.at)).toEqual([{ world: 'moon', x: 96, y: 160 }, { x: 1, y: 2 }, undefined]);
+  });
+
   it('is saved with the player (read time too), bounded and cleaned on load, and pruned as it ages', () => {
     const players = new Players(world, new Places());
     const p = players.create('Saver');

@@ -42,10 +42,10 @@ import {
   copy,
 } from '@globalcity/shared';
 import { settings } from './settings.ts';
-import { refreshMilestoneStats, spend, type Players, type PlayerRecord } from './players.ts';
+import { atCity, refreshMilestoneStats, spend, type Players, type PlayerRecord } from './players.ts';
 import { mapLink, type MoonBaseHooks } from './moonbases.ts';
 import { atomicWrite } from './persist.ts';
-import { SpaceFlights, type FlightRec } from './spaceflights.ts';
+import { SpaceFlights, flightNews, type FlightRec } from './spaceflights.ts';
 import type { Splashdowns } from './splash.ts';
 import type { VenusMissions } from './venusmissions.ts';
 import type { MarsRovers } from './marsrovers.ts';
@@ -328,7 +328,7 @@ export class Launches {
       except: p.id,
       kind: 'info',
       msg: copy.launchEvents.launch.launches(this.cityOf(p.id), a(missionLower(kind))),
-      open: { flight: f.id },
+      ...flightNews(f),
     });
     this.hooks.changed();
     this.hooks.changedFor(p.id);
@@ -354,7 +354,7 @@ export class Launches {
       refreshMilestoneStats(p);
       this.players.dirty = true;
       log(`${p.name} (${p.cityName}) reached the rover milestone`);
-      this.hooks.toast({ playerId: p.id, kind: 'success', msg: copy.marsRover.milestone.news });
+      this.hooks.toast({ playerId: p.id, kind: 'success', msg: copy.marsRover.milestone.news, ...atCity(p) });
     }
   }
 
@@ -378,10 +378,10 @@ export class Launches {
 
   /** News of flight `f` for its mayor (`title`: as a push notification too), and for everyone else. */
   private own(f: FlightRec, title: string | null, msg: string, kind: 'info' | 'success' | 'error' = 'success', big = true): void {
-    this.hooks.toast({ playerId: f.ownerId!, kind, big, msg, ...(title ? { push: { title, flight: f.id } } : {}) });
+    this.hooks.toast({ playerId: f.ownerId!, kind, big, msg, ...flightNews(f), ...(title ? { push: { title, flight: f.id } } : {}) });
   }
   private all(f: FlightRec, msg: string): void {
-    this.hooks.toast({ playerId: '*', except: f.ownerId!, kind: 'info', msg });
+    this.hooks.toast({ playerId: '*', except: f.ownerId!, kind: 'info', msg, ...flightNews(f) });
   }
 
   /** Flight `f`'s rocket failed on its climb (the crew safe): it's gone. */
@@ -481,7 +481,7 @@ export class Launches {
         ...(mine ? { big: true, push: { title: copy.launchEvents.ended.splashdown, flight: f.id, ...(at ? { url: mapLink(at) } : {}) } } : { except: id }),
         kind: mine ? 'success' : 'info',
         msg,
-        ...(at ? { at } : {}),
+        ...flightNews(f),
       });
     // (what the first crew opens, said once)
     toast(copy.launchEvents.ended.splashdownYourAstronautsHome(first ? ` ${this.afterCrewed()}` : '', sci), true);

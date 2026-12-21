@@ -269,10 +269,22 @@ import {
 } from '@globalcity/shared';
 import { type World, type ChunkIndex } from './world.ts';
 import { GridTrips } from './gridtrip.ts';
-import type { AirportInfo, PortInfo, ActiveDisaster, QueryInfo, ToastOpen, ZoneWhy } from '@globalcity/shared';
+import type { AirportInfo, PortInfo, ActiveDisaster, NewsAt, QueryInfo, ToastOpen, ZoneWhy } from '@globalcity/shared';
 import type { Players, PlayerRecord } from './players.ts';
 import type { Weather } from './weather.ts';
-import { unlockedOf, refreshMilestoneStats, seasonMonth, earn, spend, repayLifeline, closeYear, budgetStats, taxParts, bookTaxParts } from './players.ts';
+import {
+  unlockedOf,
+  refreshMilestoneStats,
+  seasonMonth,
+  earn,
+  spend,
+  repayLifeline,
+  closeYear,
+  budgetStats,
+  taxParts,
+  bookTaxParts,
+  atCity,
+} from './players.ts';
 import { ShippingPlanner } from './shipping.ts';
 import { zoneKind, isPlantCenter, countHouses, plopZone, findZoneCenter, isBuildingTile, isNuclearTile, clearFootprint } from './zones.ts';
 import { applyBuild, waterNear, SEAPORT_WATER_RANGE } from './tools.ts';
@@ -339,7 +351,9 @@ export const milestoneNews = (p: PlayerRecord, what: string): SimToast => ({
   except: p.id,
   kind: 'info',
   msg: copy.cityEvents.milestoneNews.msg.sCity(p.cityName, p.name, what),
+  ...atCity(p),
 });
+
 /** Chebyshev distance between tile index i and (x,y). */
 const chebyshev = (i: number, x: number, y: number, w: number): number => {
   const sx = i % w,
@@ -353,7 +367,8 @@ export interface SimToast {
   playerId: string;
   msg: string;
   kind: 'info' | 'error' | 'success';
-  at?: { x: number; y: number };
+  /** where it happened: a click on it goes there (after `open`'s craft, while that flies) */
+  at?: NewsAt;
   except?: string;
   big?: boolean;
   passing?: boolean;
@@ -363,7 +378,7 @@ export interface SimToast {
   space?: boolean;
   /** only for mayors who have reached the Moon (true) or haven't (false): moonbases.ts moonUnlocked */
   moon?: boolean;
-  /** what a click on it opens (the Mars rover's survey report), instead of a place */
+  /** what a click on it opens first: the Mars rover's survey report, a craft to follow */
   open?: ToastOpen;
 }
 
@@ -875,6 +890,7 @@ export class Sim {
           playerId: p.id,
           kind: 'success',
           msg: copy.cityEvents.creditScience.yourUniversitiesHavePutScience(SCIENCE_MILESTONE.need),
+          ...atCity(p),
         });
       if (!p.monument) this.announceMilestone(p, copy.cityEvents.creditScience.putScienceIntoWorldsResearch(SCIENCE_MILESTONE.need));
     }
@@ -1194,6 +1210,7 @@ export class Sim {
       this.toasts.push({
         playerId: p.id,
         kind: 'success',
+        ...atCity(p),
         msg: copy.cityEvents.neighbourhoodStep.yourRailReaches(
           [...linked]
             .map((id) => {
@@ -1589,7 +1606,7 @@ export class Sim {
     refreshMilestoneStats(p);
     this.players.dirty = true;
     log(`${p.name} (${p.cityName}) reached the fusion power milestone`);
-    this.toasts.push({ playerId: p.id, kind: 'success', big: true, msg: copy.cityEvents.firstFusion.yourCityRunsOnFusion });
+    this.toasts.push({ playerId: p.id, kind: 'success', big: true, msg: copy.cityEvents.firstFusion.yourCityRunsOnFusion, ...atCity(p) });
     this.toasts.push({ ...milestoneNews(p, copy.cityEvents.firstFusion.poweredItsCity), needs: HELIUM3_MILESTONE.id });
   }
 
@@ -2117,13 +2134,14 @@ export class Sim {
         playerId: p.id,
         kind: 'success',
         msg: isSeasonal(b) ? copy.cityEvents.cityStep.its(m.seasonName, m.news) : copy.cityEvents.cityStep.people(m.pop, m.news),
+        ...atCity(p),
       });
       if (!isSeasonal(b)) this.announceMilestone(p, copy.cityEvents.cityStep.reachedPeople(m.pop));
     }
     // the buildings its discoveries unlock that waited on its population or the world's research (the spaceport)
     for (const u of this.takeDiscoveryUnlocks(p)) {
       if ((p.grandfathered ?? []).includes(u.tool) || (s.built?.[u.tool] ?? 0) > 0) continue; // they already have one
-      this.toasts.push({ playerId: p.id, kind: 'success', msg: u.pop !== undefined ? copy.cityEvents.cityStep.people(u.pop, u.news) : u.news });
+      this.toasts.push({ playerId: p.id, kind: 'success', msg: u.pop !== undefined ? copy.cityEvents.cityStep.people(u.pop, u.news) : u.news, ...atCity(p) });
     }
 
     // 6. Random fire outbreak: p = BASE * sqrt(zones/30), capped; bigger cities burn more often.
@@ -3203,7 +3221,18 @@ export class Sim {
    *  no school, it grows no taller than FACILITY_SCHOOL_CAP; no park, its new buildings get one step less land value,
    *  and with `parkCap` (a big city) it grows no taller than FACILITY_PARK_CAP. A building taller than `shrinkTo` loses a floor (it declines as at no
    *  demand), unless the city's zones are held. */
-  private stepRes(x: number, y: number, v: number, serviced: boolean, demand: number, wantCivic = false, noSchool = false, noPark = false, shrinkTo = 3, parkCap = false): number {
+  private stepRes(
+    x: number,
+    y: number,
+    v: number,
+    serviced: boolean,
+    demand: number,
+    wantCivic = false,
+    noSchool = false,
+    noPark = false,
+    shrinkTo = 3,
+    parkCap = false,
+  ): number {
     const w = this.world;
     const id = v & LOMASK;
     const valueHere = (): number => Math.max(0, this.landValue(x, y) - (noPark ? 1 : 0));
@@ -3235,7 +3264,13 @@ export class Sim {
       plopZone(w, x, y, lotHash(x, y, 3) < 0.5 ? HOSPITALBASE : CHURCHBASE);
       return 0;
     }
-    if (action === true && density < maxDensity('res', x, y) && !(noSchool && density >= FACILITY_SCHOOL_CAP) && !(parkCap && density >= FACILITY_PARK_CAP) && density < this.resSmogCap(x, y)) {
+    if (
+      action === true &&
+      density < maxDensity('res', x, y) &&
+      !(noSchool && density >= FACILITY_SCHOOL_CAP) &&
+      !(parkCap && density >= FACILITY_PARK_CAP) &&
+      density < this.resSmogCap(x, y)
+    ) {
       const centre = resBuildingCenter(density + 1, valueHere());
       plopZone(w, x, y, centre - 4);
       return resZonePop(centre);

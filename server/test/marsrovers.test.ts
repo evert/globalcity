@@ -24,6 +24,7 @@ import {
   type MarsGoal,
   type RoverLogEntry,
   type ToastOpen,
+  type NewsAt,
 } from '@globalcity/shared';
 import { LANDING_LEAD_MS, LOG_MAX, MarsRovers, PATH_MAX, PATH_MS, SHIELDS_A_CITY, TRACKS_MAX, readMarsPlaces } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
@@ -604,7 +605,7 @@ describe('Mars rovers', () => {
 
   it('reports its survey, parks once every goal is done, and the city can send another', () => {
     const { r, inOrbit, file } = rovers();
-    const news: { msg: string; open?: ToastOpen }[] = [];
+    const news: { msg: string; open?: ToastOpen; at?: NewsAt }[] = [];
     r.hooks.toast = (t) => news.push(t);
     const p = mayor();
     const at = clearRow(flat, 1);
@@ -633,6 +634,10 @@ describe('Mars rovers', () => {
     expect(rep.dayH).toBeGreaterThanOrEqual(0);
     // (its news opens the report)
     expect(news.some((n) => n.open === 'marsReport')).toBe(true);
+    // (and every piece of its news goes to where it was on Mars)
+    expect(news.length).toBeGreaterThan(1);
+    for (const n of news) expect(n.at, n.msg).toMatchObject({ world: 'mars' });
+    expect(news[0].at).toMatchObject({ x: at.x, y: at.y });
     // parked on the map as a rover, not a wreck
     const map = r.map(t);
     expect(map.wrecks.length).toBe(0);

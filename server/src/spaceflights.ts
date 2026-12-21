@@ -23,6 +23,8 @@ import {
   type Manifest,
   type MissionKind,
   type PadWait,
+  type NewsAt,
+  type ToastOpen,
 } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
@@ -93,6 +95,13 @@ export interface FlightSteps {
   describe(f: FlightRec): Pick<FlightInfo, 'cityName' | 'mayor' | 'color' | 'cx' | 'cy' | 'land' | 'venus' | 'marsLand'>;
 }
 
+/** News of flight `f`: a click follows it while it flies, else goes to where it came down (its capsule at sea) or
+ *  left from (its spaceport, where a failed one's debris fell). */
+export function flightNews(f: Pick<FlightRec, 'id' | 'pad' | 'splash'>): { open: ToastOpen; at?: NewsAt } {
+  const at = f.splash ?? f.pad;
+  return { open: { flight: f.id }, ...(at ? { at: { x: at.x, y: at.y } } : {}) };
+}
+
 export class SpaceFlights {
   private flights: FlightRec[] = [];
   /** the spaceports waiting for their next rocket, one a mayor (those that have it by now go with the next launch).
@@ -128,6 +137,12 @@ export class SpaceFlights {
   /** Every flight, in the order they flew. */
   all(): readonly FlightRec[] {
     return this.flights;
+  }
+  /** Mayor `id`'s flight that lifted off last (what their liftoff news follows). */
+  newestOf(id: string): FlightRec | undefined {
+    let best: FlightRec | undefined;
+    for (const f of this.flights) if (f.ownerId === id && (!best || f.launchAt >= best.launchAt)) best = f;
+    return best;
   }
   has(f: FlightRec): boolean {
     return this.flights.includes(f);

@@ -159,7 +159,7 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
     case 'toast':
       {
         const t = ui.toast(msg.msg, msg.kind, msg.big ? BIG_TOAST_MS : undefined, msg.place, msg.big);
-        if (msg.open) ui.toastOpens(t, msg.open);
+        if (msg.open) ui.toastOpens(t, msg.open, msg.place);
       }
       break;
     case 'leaderboard':

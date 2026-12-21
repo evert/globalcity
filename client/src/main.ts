@@ -484,7 +484,7 @@ async function boot(): Promise<void> {
     // the Missions dialog's Active tab: a flight followed in space, the globe opened for it (with an observatory)
     ui.flightFollower = {
       locked: () => spaceLocked(false),
-      follow: (id) => journey.follow(id),
+      follow: (id, tell) => journey.follow(id, tell),
     };
     renderer.onUserZoom = (zoom, glide) => {
       if (globe.isShown || !lastViewGlobe() || !ui.globeUnlocked || zoom >= globe.handoverZoom()) return;
