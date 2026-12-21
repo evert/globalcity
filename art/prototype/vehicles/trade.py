@@ -69,35 +69,34 @@ STACKS = [RED, BLUE, ORANGE, TEAL, LG, GREEN, TAN, BLUE, RED, LG, TEAL, ORANGE]
 
 
 def ship(u, v, z):
-    L = 29
+    L = 32
     if abs(u) > L or z < 0:
         return None
-    # the hull: a pointed bow, a rounded stern
-    half = 6.0
-    if u > 17:
-        half = 6.0 * math.sqrt(max(0, 1 - ((u - 17) / 12.5) ** 2))
-    elif u < -26:
-        half = 5.0
+    # the hull: long straight sides, a pointed bow that leans out over the water, a flat stern
+    half = 5.0
+    bow = 19 + z  # where the sides start to close in: lower down, sooner
+    if u > bow:
+        half = 5.0 * (1 - ((u - bow) / (L - 3 + z - bow)) ** 1.35) if u < L - 3 + z else -1
     if z <= 3:
         if abs(v) > half:
             return None
         return RED if z == 0 else NAVY if z < 3 else (TAN if abs(v) < half - 1 else NAVY)
-    # the bridge, across the stern, and the funnel behind it
-    if -23 <= u <= -18 and abs(v) <= 5.4:
+    # the bridge, across the stern: a row of windows under its roof; the funnel behind it
+    if -25 <= u <= -20 and abs(v) <= 4.8:
         if z > 11:
             return None
-        return W if z != 9 else K
-    if -26.5 <= u < -23 and abs(v) <= 1.8:
+        if z == 11:
+            return LG if abs(v) < 2 and -24 < u < -21 else W
+        return K if z in (9, 10) and int(v + 20) % 3 else W
+    if -29 <= u < -25 and abs(v) <= 1.8:
         return (RED if z in (9, 10) else NAVY) if z <= 12 else None
     # the containers: bays of three across, two or three high
-    if -16 <= u <= 19 and abs(v) <= 5.4:
-        bay = int((u + 16) // 7)
-        if (u + 16) % 7 > 6:
+    if -18 <= u <= 20 and abs(v) <= 4.6:
+        bay = int((u + 18) // 6.4)
+        if (u + 18) % 6.4 > 5.6:
             return None
-        row = 0 if v < -1.8 else 1 if v <= 1.8 else 2
-        high = [3, 3, 2, 3, 2][min(bay, 4)] - (1 if (bay * 3 + row) % 4 == 1 else 0)
-        if bay == 4 and abs(v) > half - 1:
-            return None
+        row = 0 if v < -1.5 else 1 if v <= 1.5 else 2
+        high = [3, 3, 2, 3, 3, 2][min(bay, 5)] - (1 if (bay * 3 + row) % 5 == 1 else 0)
         tier = int((z - 4) // 2)
         if tier >= high:
             return None
