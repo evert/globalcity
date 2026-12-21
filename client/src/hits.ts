@@ -2,7 +2,7 @@
 // craft on its way down) rather than the tile under it. Whatever draws such a thing adds its box here as it draws it,
 // each frame (the renderer empties the list as a frame starts), so a click finds what is on the screen just then,
 // topmost first. Nothing is made per frame: the boxes go in arrays kept from frame to frame.
-import type { Flight, MarsGoalKind, Voyage } from '@globalcity/shared';
+import type { Flight, MarsGoalKind, Shipment, Voyage } from '@globalcity/shared';
 
 /** What each kind of hit carries: what its card is opened from. */
 export interface HitRefs {
@@ -10,6 +10,8 @@ export interface HitRefs {
   plane: Flight;
   /** a ship between two seaports */
   ship: Voyage;
+  /** goods on their way, by train or ship (tradecraft.ts) */
+  trade: Shipment;
   /** a mission's craft near the ground (shared/src/journey.ts): the flight's id */
   flight: string;
   /** a rover on Mars (marsmap.ts): its mayor's id */

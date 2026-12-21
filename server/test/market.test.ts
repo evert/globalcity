@@ -26,7 +26,13 @@ const gc = (ownerId: string, x: number, y: number): Station => ({ ownerId, x, y 
 
 describe('the trade network', () => {
   it('joins Grand Centrals on the same track, and no others', () => {
-    const w = net([[0, 100, 10], [0, 100, 20]], [gc('a', 5, 10), gc('b', 95, 10), gc('c', 50, 20)]);
+    const w = net(
+      [
+        [0, 100, 10],
+        [0, 100, 20],
+      ],
+      [gc('a', 5, 10), gc('b', 95, 10), gc('c', 50, 20)],
+    );
     const ways = waysFrom(w, 'a');
     expect(ways.map((x) => x.cityId)).toEqual(['b']);
     expect(ways[0].legs.map((l) => l.mode)).toEqual(['rail']);
@@ -46,7 +52,11 @@ describe('the trade network', () => {
     expect(waysFrom(w, 'a').some((x) => x.cityId === 'm')).toBe(false);
     expect(waysFrom(w, 'm').map((x) => x.cityId)).toEqual(['c']);
     // and back
-    expect(waysFrom(w, 'c').find((x) => x.cityId === 'a')!.legs.map((l) => l.mode)).toEqual(['sea', 'rail']);
+    expect(
+      waysFrom(w, 'c')
+        .find((x) => x.cityId === 'a')!
+        .legs.map((l) => l.mode),
+    ).toEqual(['sea', 'rail']);
   });
 
   it('loads no trains at a city’s own seaport: it needs its Grand Central', () => {
@@ -56,15 +66,35 @@ describe('the trade network', () => {
 
   it('follows the track’s curves', () => {
     // a staircase is one slanting line between its ends' middles
-    expect(railLine([[0, 0], [1, 0], [1, 1], [2, 1], [2, 2]])).toEqual([0.5, 0.5, 1, 0.5, 2.5, 2, 2.5, 2.5]);
-    const l = railLine([[0, 0], [1, 0], [2, 0]]);
+    expect(
+      railLine([
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [2, 1],
+        [2, 2],
+      ]),
+    ).toEqual([0.5, 0.5, 1, 0.5, 2.5, 2, 2.5, 2.5]);
+    const l = railLine([
+      [0, 0],
+      [1, 0],
+      [2, 0],
+    ]);
     expect(l).toEqual([0.5, 0.5, 2.5, 0.5]);
   });
 });
 
 const T0 = Date.UTC(2027, 0, 10);
 const mayor = (id: string, funds: number, cx: number): PlayerRecord =>
-  ({ id, name: `Mayor ${id}`, cityName: `City ${id}`, color: '#f00', funds, stats: { funds, unlocked: [], built: {} }, chunks: [`${cx},0`] }) as unknown as PlayerRecord;
+  ({
+    id,
+    name: `Mayor ${id}`,
+    cityName: `City ${id}`,
+    color: '#f00',
+    funds,
+    stats: { funds, unlocked: [], built: {} },
+    chunks: [`${cx},0`],
+  }) as unknown as PlayerRecord;
 
 function setup() {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'market-')), 'market.json');
@@ -164,7 +194,9 @@ describe('goods on a lander', () => {
     const rec = { id: 'b1', ownerId: p.id, cityName: 'T', mayor: 'M', color: '#f00', cx: 3, cy: 3, stock: {}, crew: 0, lifeAt: T0 };
     fs.writeFileSync(
       file,
-      JSON.stringify([{ ...rec, stocks: { water: 0, oxygen: 0, hydrogen: 0, food: 0, he3: mined }, landers: [{ pad: `${3 * CHUNK + 20},${3 * CHUNK + 10}`, n: 1 }] }]),
+      JSON.stringify([
+        { ...rec, stocks: { water: 0, oxygen: 0, hydrogen: 0, food: 0, he3: mined }, landers: [{ pad: `${3 * CHUNK + 20},${3 * CHUNK + 10}`, n: 1 }] },
+      ]),
     );
     const world = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT } as unknown as World;
     const players = { players: new Map([[p.id, p]]), science: techById('he3')!.cost, dirty: false } as unknown as Players;
@@ -186,6 +218,7 @@ describe('goods on a lander', () => {
     const down = mb.mine(p, T0)!.inFlight[0].arriveAt;
     mb.tick(down);
     expect(mb.mine(p, down)!.goods).toEqual({ he3: 10 });
+    expect(mb.mine(p, down)!.goodsHeld, 'with the 4 mined there').toEqual({ he3: 14 });
     // home: only what was mined
     expect(mb.sendHome(p, 0, undefined, down)).toBeNull();
     expect(mb.mine(p, down)!.homeward.map((f) => f.goods)).toEqual([{ he3: 4 }]);

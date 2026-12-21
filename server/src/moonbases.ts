@@ -2289,6 +2289,7 @@ export class MoonBases {
       ...this.info(b),
       stock: { ...b.stock },
       ...(b.goods ? { goods: { ...b.goods } } : {}),
+      goodsHeld: Object.fromEntries(GOOD_IDS.map((id) => [id, this.goodsHeld(b, id)])),
       inFlight: this.out(b).map((m) => this.flights.info(m)),
       homeward: this.homeward(b).map((h) => this.flights.info(h)),
       uniques: MODULE_IDS.filter((id) => MODULES[id].unique && this.has(b, id)),

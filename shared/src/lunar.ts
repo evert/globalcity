@@ -306,7 +306,8 @@ export const CABLE = { id: 'cable', name: copy.moonBuildings.cable.name, tonnesP
  *  length of power cable. */
 export type CargoId = ModuleId | SupplyId | GoodId | 'cable';
 export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS, ...GOOD_IDS, 'cable'];
-const cargoTonnes = (id: CargoId): number => (id === 'cable' ? CABLE.tonnesPerTile : isGoodId(id) ? 0.001 : isSupplyId(id) ? SUPPLIES[id].tonnes : MODULES[id].tonnes);
+const cargoTonnes = (id: CargoId): number =>
+  id === 'cable' ? CABLE.tonnesPerTile : isGoodId(id) ? 0.001 : isSupplyId(id) ? SUPPLIES[id].tonnes : MODULES[id].tonnes;
 export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && v in MODULES;
 /** A module's kind in the custom-building layer (CUSTOM_BUILDINGS) and its tool. */
 export const moduleKind = (id: ModuleId): string => `moon_${id}`;
@@ -873,6 +874,8 @@ export interface MyMoonBase extends MoonBaseInfo {
   tracking: boolean;
   /** goods from the Earth in its store, kg: they stay till a lander takes them (apart from what its mines dug) */
   goods?: GoodsStock;
+  /** all it holds of each good, its mines' and what is on its way there with it, kg (at most GOODS baseMax) */
+  goodsHeld?: GoodsStock;
   /** life there, once its first lander has landed */
   life: MoonLife | null;
 }

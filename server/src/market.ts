@@ -204,7 +204,8 @@ export class GoodsMarket implements NetWorld {
         }),
       ],
       links: [...links.values()],
-      why: ways.length ? [] : this.why(p),
+      // (with others to trade with, only what is broken: a station without power)
+      why: this.why(p).filter((w) => !ways.length || w === 'portPower' || w === 'stationPower'),
     };
   }
   /** Where p's city is on the network: where its goods leave from, else its first plot. */

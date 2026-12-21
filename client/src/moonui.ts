@@ -17,6 +17,8 @@ import {
   moduleKw,
   MODULE_IDS,
   cargoName,
+  GOODS,
+  GOOD_IDS,
   FC_KWH_PER_KG_H2,
   CHUNK,
   nextSunChange,
@@ -374,11 +376,7 @@ export class LaunchPanel {
         ? []
         : !targets.length
           ? [el('p', { class: 'muted', text: copy.moonPanel.launchPanel.noBodiesFound })]
-          : [
-              el('div', { class: 'mb-probes-head', text: copy.moonPanel.launchPanel.target }),
-              this.customList(targets, c),
-              ...(c ? this.missionAbout(c) : []),
-            ];
+          : [el('div', { class: 'mb-probes-head', text: copy.moonPanel.launchPanel.target }), this.customList(targets, c), ...(c ? this.missionAbout(c) : [])];
       this.body.replaceChildren(el('p', { class: 'mb-custom-head', text: copy.moonPanel.launchPanel.scienceOnly }), this.deepRow(), ...lower);
       const foot = c ? this.missionFooter(c) : [];
       this.foot.replaceChildren(...foot);
@@ -850,7 +848,12 @@ export class LaunchPanel {
         el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
         el('div', {
           class: 'muted small',
-          text: copy.moonPanel.flight.crewAboardEmptyKmFrom(m.crew, shownHe3(m.goods?.he3) ? fmtHe3(shownHe3(m.goods?.he3)) : null, Math.round(f.km), f.kmS.toFixed(2)),
+          text: copy.moonPanel.flight.crewAboardEmptyKmFrom(
+            m.crew,
+            shownHe3(m.goods?.he3) ? fmtHe3(shownHe3(m.goods?.he3)) : null,
+            Math.round(f.km),
+            f.kmS.toFixed(2),
+          ),
         }),
       );
     return el(
@@ -1010,6 +1013,26 @@ export class LaunchPanel {
               : copy.moonPanel.cargo.crewForDays(crewFor, Math.round(days)),
           `${Math.round(supplyKg(id, 1))} kg`,
           this.stepper(n, sup.name, { less: n > 0, more: fits(sup.tonnes) && n < sup.max }, (k) => this.setPack(id, k)),
+        ),
+      );
+    }
+
+    // goods from the city's stock (goods.ts), as far as the base has room for them
+    const base = this.state.myMoonBase ?? null;
+    for (const id of GOOD_IDS) {
+      const good = GOODS[id],
+        have = Math.floor((this.state.stats?.he3?.kg ?? 0) + 1e-6),
+        n = this.pack[id] ?? 0;
+      if (have < 1 && !n) continue;
+      const there = base?.goodsHeld?.[id] ?? 0;
+      const most = Math.max(0, Math.min(have, Math.floor(good.baseMax - there + 1e-6)));
+      out.push(
+        this.row(
+          el('span', { class: 'mb-icon', text: good.icon }),
+          good.name,
+          copy.market.inStock(good.fmt(have)),
+          `${n} kg`,
+          this.stepper(n, good.name, { less: n > 0, more: n < most && fits(0.001) }, (k) => this.setPack(id, Math.min(k, most)), 5),
         ),
       );
     }
@@ -1640,6 +1663,8 @@ export class ModulePanel {
   private at: { id: ModuleId; kind: string; x: number; y: number; whose: string } | null = null;
   /** crew picked for a parked lander's flight home */
   private homeCrew = 0;
+  /** the helium 3 to fly home, kg; null: what the base's mines dug */
+  private homeHe3: number | null = null;
   /** Scrap pressed once on the base's last lander: the next press does it */
   private scrapSure = false;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -1676,7 +1701,10 @@ export class ModulePanel {
   open(kind: string, x: number, y: number, whose = ''): boolean {
     const id = moduleOfKind(kind);
     if (!id) return false;
-    if (this.at?.x !== x || this.at.y !== y) this.homeCrew = 0;
+    if (this.at?.x !== x || this.at.y !== y) {
+      this.homeCrew = 0;
+      this.homeHe3 = null;
+    }
     this.scrapSure = false;
     this.at = { id, kind, x, y, whose };
     this.panels.open(this.root);
@@ -2165,13 +2193,34 @@ export class ModulePanel {
     ];
   }
 
+  /** How much of the base's helium 3 flies home, by the kg. */
+  private homeGoods(kg: number, all: number, set: (kg: number) => void): HTMLElement {
+    const { name, fmt, icon } = GOODS.he3;
+    const minus = el('button', { class: 'btn', type: 'button', 'aria-label': copy.moonPanel.stepper.less(name, 1) }, '−');
+    const plus = el('button', { class: 'btn', type: 'button', 'aria-label': copy.moonPanel.stepper.more(name, 1) }, '+');
+    minus.disabled = kg <= 0;
+    plus.disabled = kg >= all - 1e-6;
+    minus.onclick = () => set(Math.ceil(kg - 1e-6) - 1);
+    plus.onclick = () => set(Math.floor(kg + 1e-6) + 1);
+    return el(
+      'div',
+      { class: 'mb-crew' },
+      el('span', { text: `${icon} ${name}` }),
+      el('span', { class: 'mb-step big mb-goods' }, minus, el('span', { class: `mb-n${kg ? ' on' : ''}`, text: `${fmt(kg)} / ${fmt(all)}` }), plus),
+    );
+  }
+
   /** A parked lander: its flight home, with as many crew as it seats. */
   private flyHome(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
     if (m.lander !== 'parked') return [];
     const most = Math.min(LANDER_SEATS, life.crew);
     this.homeCrew = Math.min(this.homeCrew, most);
     const n = this.homeCrew;
-    const he3 = shownHe3(life.stocks.he3);
+    // (what its mines dug goes home unless told otherwise; what came from the Earth stays)
+    const mined = life.stocks.he3,
+      all = mined + (this.state.myMoonBase?.goods?.he3 ?? 0);
+    const he3 = shownHe3(Math.min(all, this.homeHe3 ?? mined));
+    const load = (kg: number): void => ((this.homeHe3 = Math.max(0, Math.min(all, kg))), this.render());
     const pick = (k: number): void => ((this.homeCrew = k), this.render());
     const seats = el('span', { class: 'mb-seats' });
     for (let i = 0; i < LANDER_SEATS; i++) {
@@ -2197,7 +2246,7 @@ export class ModulePanel {
       copy.moonPanel.flyHome.flyHomeWithCrew(n, he3 > 0),
     );
     go.onclick = () => {
-      this.actions.moonSendHome(n, { x: m.x, y: m.y });
+      this.actions.moonSendHome(n, { x: m.x, y: m.y }, this.homeHe3 === null ? undefined : { he3 });
       this.panels.close(this.root);
     };
     return [
@@ -2208,6 +2257,7 @@ export class ModulePanel {
         seats,
         el('span', { class: 'mb-step big' }, minus, el('span', { class: `mb-n${n ? ' on' : ''}`, text: String(n) }), plus),
       ),
+      ...(shownHe3(all) ? [this.homeGoods(he3, all, load)] : []),
       el('p', {
         class: 'muted small',
         text: copy.moonPanel.flyHome.itDoesntComeBack(he3, fmtHe3(he3)),
