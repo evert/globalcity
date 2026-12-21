@@ -1,6 +1,7 @@
 // A Moon module's workers and state, in words, for its dialog (moonui.ts ModulePanel): pure, no page, so the tests
 // can read it.
 import {
+  stockOf,
   CREW_FOOD_KG_DAY,
   CREW_O2_KG_DAY,
   CREW_WATER_KG_DAY,
@@ -457,19 +458,20 @@ export const TANK_NAMES: Record<TankHolds, { icon: string; name: string }> = {
   water: { icon: '💧', name: copy.moonModules.tankNames.water.name },
   oxygen: { icon: '🫧', name: copy.moonModules.tankNames.oxygen.name },
   hydrogen: { icon: '🔋', name: copy.moonModules.tankNames.hydrogen.name },
+  methane: { icon: '🔥', name: copy.moonModules.tankNames.methane.name },
 };
 const kgOf = (v: number): string => `${fmtAmount(v)} kg`;
 /** How full the base's stock of `k` is, all its stores together, for a tank's button: "2,400 of 3,000 kg". */
-export function stockFill(k: CanisterHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): string {
-  return `${fmtAmount(life.stocks[k])} of ${kgOf(life.caps[k])}`;
+export function stockFill(k: CanisterHolds | TankHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): string {
+  return `${fmtAmount(stockOf(life.stocks, k))} of ${kgOf(stockOf(life.caps, k))}`;
 }
 /** What switching a tank that holds `holds` to something else does to it, said before the mayor switches: what the
  *  base's other stores can't take is vented (tankVent). `vents`: kg. */
 export function tankSwitchLine(holds: TankHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { text: string; vents: number } {
   const vents = tankVent(life.stocks, life.caps, holds);
   if (vents > 1e-6) return { text: copy.moonModules.tankSwitchLine.switchingVents(kgOf(vents), holds), vents };
-  if (life.stocks[holds] <= 1e-6) return { text: copy.moonModules.tankSwitchLine.baseHasNo(holds), vents: 0 };
-  return { text: copy.moonModules.tankSwitchLine.switchingVentsNothing(kgOf(life.stocks[holds]), holds), vents: 0 };
+  if (stockOf(life.stocks, holds) <= 1e-6) return { text: copy.moonModules.tankSwitchLine.baseHasNo(holds), vents: 0 };
+  return { text: copy.moonModules.tankSwitchLine.switchingVentsNothing(kgOf(stockOf(life.stocks, holds)), holds), vents: 0 };
 }
 /** A tank's state, for the top of its dialog and its row in the Base panel: "Holds water: the base has 2,400 of
  *  3,000 kg". */

@@ -319,7 +319,7 @@ const cityOf = (cityName: string, mayor: string): string => cityName || copy.moo
  *  dark by day or night, and in standby too (the layout is wrong, whatever the time). */
 const isDark = (m: LifeModule, lit: ReadonlySet<number | undefined>): boolean => MODULES[m.id].kw > 0 && m.on && !lit.has(m.grid);
 /** A tank's or a supply canister's contents vented (the toasts): "Vented 400 kg of water". */
-const ventText = (kg: number, holds: CanisterHolds): string => copy.moonEvents.ventText.vented(fmtKg(kg), holds);
+const ventText = (kg: number, holds: CanisterHolds | TankHolds): string => copy.moonEvents.ventText.vented(fmtKg(kg), holds);
 const fmtKg = (kg: number): string => `${kg < 10 ? +kg.toFixed(1) : Math.round(kg).toLocaleString('en-US')} kg`;
 /** Supplies vented for want of room, by stock (stow): "Vented 400 kg of water and 50 kg of food". */
 const ventedText = (v: Partial<Record<CanisterHolds, number>>): string => {
@@ -2312,7 +2312,7 @@ export class MoonBases {
     for (const b of this.bases.values()) {
       if (b.cx === null || b.crew === 0) continue;
       const cap = lifeCaps(this.lifeBase(b).modules, false);
-      for (const k of Object.keys(cap) as (keyof LifeStocks)[]) b.stocks[k] = Math.max(b.stocks[k], cap[k]);
+      for (const k of Object.keys(cap) as (keyof LifeStocks)[]) b.stocks[k] = Math.max(b.stocks[k] ?? 0, cap[k] ?? 0);
       if (b.ownerId) this.hooks.changedFor(b.ownerId);
     }
     this.save();

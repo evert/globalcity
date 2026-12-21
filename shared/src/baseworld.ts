@@ -3,8 +3,8 @@
 // What differs between the worlds is here, as parameters: which modules a world has and how they differ there, the sun,
 // whether a base runs with no crew, what the crew must keep to fly home. The Moon's numbers are the defaults: a world
 // that leaves a field out has the Moon's.
-import { lunarSurface } from './sun.ts';
-import type { ModuleDef, ModuleId } from './lunar.ts';
+import { lunarSurface, marsSubsolarPoint, sunElevation } from './sun.ts';
+import { MODULE_IDS, TANK_KG, type ModuleDef, type ModuleId, type TankHolds } from './lunar.ts';
 import type { FlareWorld } from './flares.ts';
 
 /** A world with bases. */
@@ -12,21 +12,102 @@ export type BaseWorldId = 'moon' | 'mars';
 
 export interface BaseWorld {
   id: BaseWorldId;
+  /** the modules there, in the toolbar's order (MODULES has every world's) */
+  modules: readonly ModuleId[];
   /** how a module differs here from MODULES (lunar.ts): footprint, draw, workers, night setting */
   defs: Partial<Record<ModuleId, Partial<ModuleDef>>>;
+  /** a module's custom-building kind here when not moon_<id> (moduleKind): one of another footprint */
+  kinds: Partial<Record<ModuleId, string>>;
   /** the sun at (lat, lon) at `ms`: 0 (night) to 1 (overhead). The Moon's is on or off */
   sun(lat: number, lon: number, ms: number): number;
   /** a base with no crew stands still (the Moon's standby); false: what needs no crew runs on */
   standby: boolean;
   /** whose solar storms hit it (flares.ts) */
   storms: FlareWorld;
+  /** what a storage tank can hold, and how much of each (kg) */
+  tankHolds: readonly TankHolds[];
+  tankKg: Partial<Record<TankHolds, number>>;
+  /** water an ice mine digs a day (kg), for each worker there; or, one that takes none, for each mine */
+  iceKgDay: number;
+  /** water an ice mine holds itself (kg) */
+  mineHoldsKg: number;
+  /** a battery: kWh it holds, kW it takes or gives at most */
+  battery: { kwh: number; kw: number };
+  /** a fuel plant at work, a day (kg): the water it takes, the methane and oxygen it makes */
+  plant: { water: number; methane: number; oxygen: number };
+  /** the stocks besides the Moon's (lunarlife.ts LifeStocks): Mars's methane and the batteries' charge (kWh) */
+  extraStocks: readonly ('methane' | 'kwh')[];
+  /** when power runs short, what is shut down first (the habitats only after them all) */
+  shedOrder: readonly ModuleId[];
+  /** the fuel a crew member needs to fly home, held back from breathing (kg); null: the landers bring their own */
+  returnFuel: { methane: number; oxygen: number } | null;
+  /** down to this many days of a supply, a lander of `batch` flies home, then the next if still so; null: only when
+   *  a supply is out (the Moon's) */
+  evac: { days: number; batch: number } | null;
 }
+
+/** When power runs short on the Moon, modules are shut down in this order; habitats only after them all (lunarlife.ts). */
+export const MOON_SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics'];
 
 /** The Moon: every number as it was. */
 export const MOON_BASE: BaseWorld = {
   id: 'moon',
+  modules: MODULE_IDS,
   defs: {},
+  kinds: {},
   sun: (lat, lon, ms) => (lunarSurface(lat, lon, ms).sunUp ? 1 : 0),
   standby: true,
   storms: 'earth',
+  tankHolds: ['water', 'oxygen', 'hydrogen'],
+  tankKg: TANK_KG,
+  iceKgDay: 50,
+  mineHoldsKg: 0,
+  battery: { kwh: 0, kw: 0 },
+  plant: { water: 0, methane: 0, oxygen: 0 },
+  extraStocks: [],
+  shedOrder: MOON_SHED_ORDER,
+  returnFuel: null,
+  evac: null,
 };
+
+/** A Mars sol, hours. */
+export const SOL_H = 24.6597;
+/** What a sol's worth is a day. */
+const perDay = (perSol: number): number => (perSol * 24) / SOL_H;
+
+/** Mars (docs/mars-colony.md): robots build it before crew come, so what needs no crew runs with none; the sun rises and
+ *  sets each sol and a battery keeps the night's power; the ice mine and the fuel plant fill the tanks with the crew's
+ *  fuel home. A modest base (8 arrays, a battery, an ice mine, a fuel plant, tanks) fills a crew's fuel in about a day,
+ *  at any site (Dec 20). Every number a default to confirm. */
+export const MARS_BASE: BaseWorld = {
+  id: 'mars',
+  modules: ['lander', 'habitat', 'lab', 'hydroponics', 'icemine', 'fuelplant', 'battery', 'tank', 'pad', 'solar', 'canister'],
+  defs: {
+    // (the Mars landers are bigger: a 3x3 lander on a 5x5 pad, standing at (1, 1) on it as the Moon's)
+    lander: { w: 3, h: 3 },
+    pad: { w: 5, h: 5 },
+    // (the ice mine digs with no crew, day and night while it has power)
+    icemine: { w: 5, h: 5, tonnes: 8, kw: 10, workers: 0, nightOn: true },
+    tank: { tonnes: 1.5 },
+  },
+  kinds: { lander: 'mars_lander', pad: 'mars_pad' },
+  sun: (lat, lon, ms) => {
+    const e = sunElevation(lat, lon, marsSubsolarPoint(ms));
+    return e > 0 ? Math.sin((e * Math.PI) / 180) : 0;
+  },
+  standby: false,
+  storms: 'mars',
+  tankHolds: ['water', 'oxygen', 'methane'],
+  tankKg: { water: 5_000, oxygen: 8_000, methane: 2_000 },
+  iceKgDay: perDay(10_000),
+  mineHoldsKg: 500,
+  battery: { kwh: 200, kw: 50 },
+  plant: { water: perDay(9_000), methane: perDay(4_000), oxygen: perDay(16_000) },
+  extraStocks: ['methane', 'kwh'],
+  shedOrder: ['lab', 'fuelplant', 'icemine', 'hydroponics'],
+  returnFuel: { methane: 500, oxygen: 1_750 },
+  evac: { days: 3, batch: 4 },
+};
+
+export const BASE_WORLDS: Record<BaseWorldId, BaseWorld> = { moon: MOON_BASE, mars: MARS_BASE };
+export const isBaseWorldId = (v: unknown): v is BaseWorldId => v === 'moon' || v === 'mars';

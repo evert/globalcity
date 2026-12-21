@@ -2,6 +2,7 @@
 // the lander). On the Moon: a toolbar like the Earth's with what has landed (the dock's My base flies there), and
 // "Claim this plot" to pick the base's site before its first launch. The server (moonbases.ts) has the last word.
 import {
+  stockOf,
   stormHeard,
   climbEnd,
   arrivesAt,
@@ -1456,7 +1457,7 @@ export class BasePanel {
   }
 }
 
-const SUPPLY_ICON: Record<keyof LifeStocks, string> = { water: '💧', oxygen: '🫧', food: '🥫', hydrogen: '🔋', he3: '⚛' };
+const SUPPLY_ICON: Record<keyof LifeStocks, string> = { water: '💧', oxygen: '🫧', food: '🥫', hydrogen: '🔋', he3: '⚛', methane: '🔥', kwh: '⚡' };
 
 /** On the Moon, for a base's mayor: the base at a glance, always showing. Crew, landers, pads and the sun in the
  *  top bar; the supplies, power and how it's going in a box in the corner (a click there opens the Base panel). */
@@ -1530,12 +1531,15 @@ export class MoonHud {
         el(
           'div',
           { class: 'mb-bar' },
-          el('div', { class: `mb-fill${warn ? ' warn' : ''}`, style: `width:${cap[k] > 0 ? Math.min(100, (st[k] / cap[k]) * 100).toFixed(1) : 0}%` }),
+          el('div', {
+            class: `mb-fill${warn ? ' warn' : ''}`,
+            style: `width:${stockOf(cap, k) > 0 ? Math.min(100, (stockOf(st, k) / stockOf(cap, k)) * 100).toFixed(1) : 0}%`,
+          }),
         ),
         el('span', { class: 'mb-hud-val', text }),
         rateEl(life, k),
       );
-    const low = (k: keyof typeof cap): boolean => cap[k] > 0 && st[k] < cap[k] * 0.15;
+    const low = (k: keyof typeof cap): boolean => stockOf(cap, k) > 0 && stockOf(st, k) < stockOf(cap, k) * 0.15;
     const bays = baysLine(life, (at) => fmtDuration(at - now));
     const p = life.power;
     const make = arraysMake(life.modules.filter((m) => m.id === 'solar'));
@@ -1802,7 +1806,7 @@ export class ModulePanel {
     const sw = tankSwitchLine(holds, life);
     const btn = (v: TankHolds): HTMLElement => {
       const { icon, name } = TANK_NAMES[v];
-      const pct = life.caps[v] > 0 ? Math.min(100, (life.stocks[v] / life.caps[v]) * 100) : 0;
+      const pct = stockOf(life.caps, v) > 0 ? Math.min(100, (stockOf(life.stocks, v) / stockOf(life.caps, v)) * 100) : 0;
       const b = el(
         'button',
         {

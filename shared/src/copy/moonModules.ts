@@ -152,6 +152,9 @@ export const moonModules = {
     hydrogen: {
       name: 'Hydrogen',
     },
+    methane: {
+      name: 'Methane',
+    },
   },
   tankSwitchLine: {
     switchingVents: (vents: string, holds: string) => `Switching vents ${vents} of ${holds}: the base’s other stores can’t hold it`,

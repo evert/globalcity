@@ -55,7 +55,10 @@ export type ModuleId =
   | 'dish'
   | 'garage'
   | 'pad'
-  | 'solar';
+  | 'solar'
+  // (Mars only: baseworld.ts MARS_BASE)
+  | 'battery'
+  | 'fuelplant';
 export interface ModuleDef {
   id: ModuleId;
   name: string;
@@ -85,13 +88,14 @@ export interface ModuleDef {
   tech?: string;
   blurb: string;
 }
-/** What a storage tank holds (its mayor picks): one of the base's stocks (lunarlife.ts). */
-export type TankHolds = 'water' | 'oxygen' | 'hydrogen';
+/** What a storage tank holds (its mayor picks): one of the base's stocks (lunarlife.ts). Methane: on Mars
+ *  (baseworld.ts tankHolds). */
+export type TankHolds = 'water' | 'oxygen' | 'hydrogen' | 'methane';
 export const TANK_HOLDS: readonly TankHolds[] = ['water', 'oxygen', 'hydrogen'];
 export const isTankHolds = (v: unknown): v is TankHolds => TANK_HOLDS.includes(v as TankHolds);
 /** A storage tank's size, kg of what it holds (lunarlife.ts lifeCaps): one vessel, a tonne of water or of oxygen, or
  *  the hydrogen for about 2,000 kWh in the fuel cells (docs/moon-survival.md, Storage tanks). */
-export const TANK_KG: Record<TankHolds, number> = { water: 1000, oxygen: 1000, hydrogen: 120 };
+export const TANK_KG: Record<Exclude<TankHolds, 'methane'>, number> = { water: 1000, oxygen: 1000, hydrogen: 120 };
 /** What a supply canister holds (moonbases.ts stow): one of the base's stocks, as it landed. */
 export type CanisterHolds = 'water' | 'oxygen' | 'hydrogen' | 'food';
 export const CANISTER_HOLDS: readonly CanisterHolds[] = ['water', 'oxygen', 'hydrogen', 'food'];
@@ -291,8 +295,35 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     packable: true,
     blurb: copy.moonBuildings.modules.solar.blurb,
   }),
+  // Mars only (baseworld.ts): night power, and the crew's fuel home from the ice mine's water
+  battery: mod({
+    id: 'battery',
+    name: copy.moonBuildings.modules.battery.name,
+    w: 3,
+    h: 2,
+    tonnes: 3,
+    unique: false,
+    packable: true,
+    blurb: copy.moonBuildings.modules.battery.blurb(200),
+  }),
+  fuelplant: mod({
+    id: 'fuelplant',
+    name: copy.moonBuildings.modules.fuelplant.name,
+    w: 3,
+    h: 3,
+    tonnes: 6,
+    unique: false,
+    packable: true,
+    kw: 20,
+    blurb: copy.moonBuildings.modules.fuelplant.blurb,
+  }),
 };
-export const MODULE_IDS = Object.keys(MODULES) as ModuleId[];
+/** Modules only Mars has (baseworld.ts): left out of the Moon's lists. */
+export const MARS_ONLY_MODULES: readonly ModuleId[] = ['battery', 'fuelplant'];
+/** The Moon's modules (Mars has its own list: baseworld.ts MARS_BASE.modules). */
+export const MODULE_IDS = (Object.keys(MODULES) as ModuleId[]).filter((id) => !MARS_ONLY_MODULES.includes(id));
+/** Every world's. */
+export const ALL_MODULE_IDS = Object.keys(MODULES) as ModuleId[];
 /** A lander as cargo: packed on a launch, then placed on a free landing pad, where it's parked like any other. */
 export const EXTRA_LANDER = copy.moonBuildings.modules.lander.extra;
 /** What a module is called as cargo: packed, or waiting at the base to be placed. */
@@ -317,7 +348,7 @@ export const CABLE = { id: 'cable', name: copy.moonBuildings.cable.name, tonnesP
 export type CargoId = ModuleId | SupplyId | 'cable';
 export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS, 'cable'];
 const cargoTonnes = (id: CargoId): number => (id === 'cable' ? CABLE.tonnesPerTile : isSupplyId(id) ? SUPPLIES[id].tonnes : MODULES[id].tonnes);
-export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && v in MODULES;
+export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && Object.hasOwn(MODULES, v);
 /** A module's kind in the custom-building layer (CUSTOM_BUILDINGS) and its tool. */
 export const moduleKind = (id: ModuleId): string => `moon_${id}`;
 /** The module a custom-building kind is, if it is one (a supply canister's kind says what it holds). */

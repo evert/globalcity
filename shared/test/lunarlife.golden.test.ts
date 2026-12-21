@@ -260,7 +260,7 @@ describe('the Moon’s life model, pinned', () => {
       // (what can be packed: checkManifest says why not, or null)
       packs: Object.fromEntries(ids.map((id) => [id, checkManifest({ [id]: 1 }, 0) === null])),
       tonnes: Object.fromEntries(ids.map((id) => [id, manifestTonnes({ [id]: 1 } as Manifest)])),
-      modules: MODULES,
+      modules: Object.fromEntries(MODULE_IDS.map((id) => [id, MODULES[id]])),
     }).toMatchSnapshot();
   });
 });
