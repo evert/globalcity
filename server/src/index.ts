@@ -41,6 +41,7 @@ import { Weather } from './weather.ts';
 import { log, warn } from './util.ts';
 import { config } from './config.ts';
 import { checkLandscape, generateLater, generateNow, generateWorlds } from './generate.ts';
+import { takeSentSummary } from './sentbytes.ts';
 
 const TILE_FLUSH_MS = 100;
 /** How often the zoomed-out map catches up with what was built. */
@@ -125,6 +126,8 @@ const tickTimer = setInterval(() => {
   tickMax = Math.max(tickMax, dt);
   if (++tickN >= TICK_LOG_EVERY) {
     log(`Ticks: ${(tickSum / tickN).toFixed(1)} ms average, ${tickMax.toFixed(0)} ms slowest over the last ${tickN} (budget ${tickMs} ms)`);
+    const sentLine = takeSentSummary();
+    if (sentLine) log(sentLine);
     tickSum = tickMax = tickN = 0;
   }
 }, tickMs);
