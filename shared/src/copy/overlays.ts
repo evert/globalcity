@@ -26,7 +26,7 @@ export const overlays = {
           label: 'Unprotected buildings',
         },
         helicopterBase: {
-          label: 'Helicopter base',
+          label: 'Fire Heliport',
         },
       },
       note: (fireStationRange: number) => `Fire departments with power cover ${fireStationRange} tiles: fewer fires, and they spread slower.`,

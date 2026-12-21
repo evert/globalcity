@@ -114,7 +114,7 @@ export const buildings = {
       name: 'Moon rock museum',
     },
     helibase: {
-      name: 'Firefighter helicopter base',
+      name: 'Fire Heliport',
       tradeoff: 'Its helicopter puts out fires anywhere in your city. Needs power.',
     },
     groundstation: {
@@ -311,7 +311,7 @@ export const buildings = {
       name: 'Moon rock museum',
     },
     helibase: {
-      name: 'Firefighter helicopter base',
+      name: 'Fire Heliport',
     },
     groundstation: {
       name: 'Ground station',
