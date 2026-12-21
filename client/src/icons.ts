@@ -1,13 +1,20 @@
 // Tool icons (toolbar, flyouts, milestones panel): each tool's art cropped to its visible pixels, centred in a
 // square and drawn at the screen's pixel density, so single tiles stay crisp at 2x and whole buildings scale
 // down cleanly instead of showing one tile out of the middle.
-import { CUSTOM_BUILDINGS, DIRT, TOOLS, type ToolId } from '@globalcity/shared';
+import { BURIEDBASE, CUSTOM_BUILDINGS, DIRT, TOOLS, type ToolId } from '@globalcity/shared';
 import type { SpriteSheet } from './assets.ts';
 import { drawTile } from './assets.ts';
 import { OFFSHORE_ROTOR, OFFSHORE_ROTOR_FRAMES, type CustomLayer } from './custom.ts';
 
 /** Zones show their letter tile; a whole empty zone is mostly bare ground. */
 const LETTER_ICON: ReadonlySet<ToolId> = new Set<ToolId>(['residential', 'commercial', 'industrial']);
+/** Tools drawn as a little patch of map: a buried line's one tile is two thin dotted lines, lost in a square. */
+const TILE_GRID: Partial<Record<ToolId, readonly (readonly number[])[]>> = {
+  buried: [
+    [BURIEDBASE + 10, BURIEDBASE + 12], // east-west, west-south
+    [DIRT, BURIEDBASE + 5], // north-south
+  ],
+};
 
 interface Art {
   c: HTMLCanvasElement;
@@ -89,7 +96,12 @@ export class ToolIcons {
     const g = c.getContext('2d', { willReadFrequently: true })!;
     const img = t.custom ? this.customs.ready(t.custom) : null;
     let final = true;
-    if (img) {
+    const grid = TILE_GRID[id];
+    if (grid) {
+      c.width = grid[0].length * ts;
+      c.height = grid.length * ts;
+      grid.forEach((row, y) => row.forEach((tile, x) => drawTile(g, this.sheet, tile, x * ts, y * ts, ts, ts)));
+    } else if (img) {
       const def = CUSTOM_BUILDINGS[t.custom!];
       const fw = img.naturalWidth / (def.frames ?? 1),
         fh = img.naturalHeight;
@@ -113,7 +125,9 @@ export class ToolIcons {
       drawTile(g, this.sheet, t.icon, 0, 0, ts, ts);
       final = !t.custom; // placeholder until the custom image loads
     }
-    const art = { c, ...visibleBox(g, c.width, c.height, this.ground()) };
+    const box = visibleBox(g, c.width, c.height, this.ground());
+    // (a patch of map shows whole: its dotted lines are too sparse to count as visible)
+    const art = grid ? { c, ...box, x: 0, y: 0, w: c.width, h: c.height } : { c, ...box };
     if (final) this.art.set(id, art);
     return art;
   }
