@@ -3,8 +3,8 @@
 // there on a train and a container ship, which everyone sees, and is the buyer's once it arrives.
 import type { GoodId, GoodsStock } from './goods.ts';
 
-/** Trade trains and container ships go as fast as the map's other trains and ships, tiles a second. */
-export const TRADE_SPEED = { rail: 4, sea: 2 } as const;
+/** Trade trains and container ships go at half the speed of the map’s other trains and ships, tiles a second. */
+export const TRADE_SPEED = { rail: 2, sea: 1 } as const;
 /** Moving goods between a train and a ship, or from one ship to another, takes this long. */
 export const TRANSFER_MS = 15_000;
 /** No leg is shorter than this. */
