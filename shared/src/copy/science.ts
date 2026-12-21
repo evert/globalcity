@@ -145,6 +145,20 @@ export const science = {
         pearlStreet: "Pearl Street, New York: Edison's power station sends its power through cables under the streets",
       },
     },
+    deepspace: {
+      name: {
+        deepSpaceProbes: 'Deep space probes',
+      },
+      first: {
+        pioneer10: 'Cape Canaveral: Pioneer 10 lifts off, the first probe to cross the asteroid belt',
+      },
+      unlocks: {
+        deepSpaceProbe: 'Deep Space Probe',
+      },
+      news: {
+        spaceportsCanNowSendProbes: 'Spaceports can now send probes into deep space.',
+      },
+    },
   },
   scienceMilestone: {
     name: 'Contribute to science',

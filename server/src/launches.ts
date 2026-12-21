@@ -28,6 +28,8 @@ import {
   needsResearch,
   discoveryOf,
   isPlanetKind,
+  deepSpaceOpen,
+  isDeepSpaceTarget,
   planetOf,
   type MissionPlanet,
   geoSlot,
@@ -242,6 +244,8 @@ export class Launches {
       return !!p.bodiesSeen?.includes('sun') || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || this.hasDone(p.id, kind);
     if (kind === 'marsrover')
       return this.hasDone(p.id, 'mars') || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || !!this.mars?.hasRover(p.id);
+    // (the research probes: once Deep space probes are researched and the city's Mars and Venus probes have got there)
+    if (MISSIONS[kind].researchOnly && !(isDeepSpaceTarget(kind) && deepSpaceOpen(this.doneBy(p.id), this.players.science ?? 0))) return false;
     return !isPlanetKind(kind) || this.found(p, planetOf(kind));
   }
   /** Mayor `id`'s rover on its way to Mars (when it gets there), or in orbit there; null: neither. */

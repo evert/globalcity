@@ -4,7 +4,7 @@
 // where everyone starts; bike lanes, nuclear, wind, solar, offshore wind and
 // the spaceport (which also needs the Moon discovered) come with research. After the spaceport, research unlocks
 // missions rather than buildings (missions.ts `tech`): the satellites and the Venus landers. Buried power lines, for
-// every city, came after those.
+// every city, came after those, then Deep space probes (as dear as Heat-proof electronics, the dearest).
 import { copy } from './copy/index.ts';
 import { TOOLS, type ToolId } from './tools.ts';
 
@@ -53,7 +53,8 @@ export const TECH_NEED_AFTER = 0.5;
  *  before, till TECH_NEED_LAST_GROWN; then the need of the one before that). Mostly history's order, but a world's progress is a place in this list: keep it (Space missions came
  *  after Offshore wind before its year was Sputnik's). */
 export const TECHS: readonly TechDef[] = (() => {
-  const list: Omit<TechDef, 'need' | 'cost'>[] = [
+  // (needAs: takes the science that technology took, the others' needs going on as they would)
+  const list: (Omit<TechDef, 'need' | 'cost'> & { needAs?: string })[] = [
     {
       id: 'bikelanes',
       name: copy.science.techs.bikelanes.name.bikeLanes,
@@ -166,22 +167,39 @@ export const TECHS: readonly TechDef[] = (() => {
       first: copy.science.techs.buried.first.pearlStreet,
       tools: ['buried'],
     },
+    {
+      // (a probe to any world the city has found but Mars and Venus: missions.ts deepSpaceOpen; as dear as the dearest)
+      id: 'deepspace',
+      name: copy.science.techs.deepspace.name.deepSpaceProbes,
+      year: 1972,
+      first: copy.science.techs.deepspace.first.pioneer10,
+      tools: [],
+      icon: 'spaceport',
+      unlocks: copy.science.techs.deepspace.unlocks.deepSpaceProbe,
+      news: copy.science.techs.deepspace.news.spaceportsCanNowSendProbes,
+      hiddenUntil: 'spaceflight',
+      needAs: 'heatproof',
+    },
   ];
   let need = FIRST_TECH_NEED,
     before = need,
     cost = 0,
     growing = true;
-  return list.map((t) => {
-    cost += Math.round(need); // (the rounded needs add up to the cost exactly)
-    const def: TechDef = Object.assign(t, { need: Math.round(need), cost });
+  const defs: TechDef[] = [];
+  for (const { needAs, ...t } of list) {
+    const own = needAs ? defs.find((d) => d.id === needAs)!.need : Math.round(need);
+    cost += own; // (the rounded needs add up to the cost exactly)
+    const def: TechDef = Object.assign(t, { need: own, cost });
+    defs.push(def);
+    if (needAs) continue;
     if (t.id === TECH_NEED_LAST_GROWN) {
       growing = false;
       need = before * TECH_NEED_AFTER;
     }
     before = need;
     if (growing) need *= TECH_NEED_GROWTH;
-    return def;
-  });
+  }
+  return defs;
 })();
 
 /** Space missions and the technologies kept secret till then: space stays a secret, so their news goes only to the mayors of

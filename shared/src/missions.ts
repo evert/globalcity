@@ -128,7 +128,7 @@ function researchProbes(): Record<ResearchProbe, MissionDef> {
       where: copy.missions.researchProbe.where(BODY[id].name),
       does: copy.missions.researchProbe.does(bodyInText(id)),
       needs: 'probe',
-      tech: null,
+      tech: 'deepspace',
       science: moon ? 50_000 : 200_000,
       price: moon ? 1_000_000 : 2_000_000,
       legs: ['climb'],
@@ -394,6 +394,15 @@ export function flightMsAt(k: MissionKind, ms: number): number {
   return flightMs * Math.sqrt(planetKm(to, ms) / REF_KM.mars);
 }
 
+/** The research probes (the one Deep Space Probe of the Custom missions tab, its target picked) open for a city once
+ *  the world has researched Deep space probes and the city's own Mars and Venus probes have got there; `done`: the
+ *  missions it has done, `pool`: the world's research. (Of the bodies, those it has found: launches.ts knows; the Moon's
+ *  is left out.) */
+export const deepSpaceOpen = (done: readonly MissionKind[], pool: number): boolean =>
+  hasTech('deepspace', pool) && done.includes('mars') && done.includes('venusprobe');
+/** The bodies the Deep Space Probe may be sent to (not the Moon: Dec 21). */
+export const isDeepSpaceTarget = (k: MissionKind): boolean => !!MISSIONS[k].researchOnly && k !== 'moonprobe';
+
 /** The research mission k still waits for (its name), with `pool` science in the world's pool; null: none. */
 export function missionWaitsFor(k: MissionKind, pool: number): string | null {
   const t = MISSIONS[k].tech;
@@ -424,7 +433,10 @@ export const missionsShown = (space: SpaceProgram | null): MissionKind[] =>
 export function techUnlocksFor(t: TechDef, space: SpaceProgram | null): string | null {
   // (the Mars rovers research is no secret: its name says what it is for; its test yard is a secret till the city's
   // rover has lifted off, tools.ts)
-  const secret = MISSION_KINDS.some((k) => isPlanetKind(k) && k !== 'marsrover' && MISSIONS[k].tech === t.id && !missionsShown(space).includes(k));
+  // (nor Deep space probes': its name says it too)
+  const secret = MISSION_KINDS.some(
+    (k) => isPlanetKind(k) && k !== 'marsrover' && !MISSIONS[k].researchOnly && MISSIONS[k].tech === t.id && !missionsShown(space).includes(k),
+  );
   return secret ? null : techUnlocks(t);
 }
 /** A mission flown again adds this share of the science its city's last one did. */

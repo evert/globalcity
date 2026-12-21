@@ -1,7 +1,20 @@
 // The Launch panel's locked rows (moonui.ts LaunchPanel, shared missionLock): a mission waits for the one before it,
 // then for its research, named as the server's SpaceProgram gives it.
 import { describe, expect, it } from 'vitest';
-import { MISSIONS, MISSION_KINDS, isPlanetKind, missionLock, missionsShown, type MissionKind, type SpaceProgram } from '@globalcity/shared';
+import {
+  MISSIONS,
+  MISSION_KINDS,
+  TECHS,
+  deepSpaceOpen,
+  isDeepSpaceTarget,
+  isPlanetKind,
+  missionLock,
+  missionsShown,
+  techById,
+  techUnlocksFor,
+  type MissionKind,
+  type SpaceProgram,
+} from '@globalcity/shared';
 
 const program = (done: MissionKind[], research: SpaceProgram['research'] = {}): SpaceProgram => ({
   done,
@@ -53,5 +66,27 @@ describe('a locked mission in the Launch panel', () => {
       why: 'Needs Heat-proof electronics research',
     });
     expect(missionLock('venus', program(['probe', 'venus'])), 'flown before there was a probe').toBeNull();
+  });
+});
+
+describe('the Custom missions tab', () => {
+  const deep = techById('deepspace')!;
+  it('shows once the world has Deep space probes and the city’s Mars and Venus probes got there', () => {
+    expect(deepSpaceOpen(['probe', 'mars', 'venusprobe'], deep.cost)).toBe(true);
+    expect(deepSpaceOpen(['probe', 'mars', 'venusprobe'], deep.cost - 1), 'not researched').toBe(false);
+    expect(deepSpaceOpen(['probe', 'mars'], TECHS.at(-1)!.cost), 'no Venus probe').toBe(false);
+    expect(deepSpaceOpen(['probe', 'venusprobe'], TECHS.at(-1)!.cost), 'no Mars probe').toBe(false);
+  });
+
+  it('its one probe goes to any body but the Earth, the Sun, the Moon, Mars and Venus', () => {
+    const targets = MISSION_KINDS.filter(isDeepSpaceTarget);
+    expect(targets).toContain('ioprobe');
+    expect(targets).toContain('neptuneprobe');
+    for (const k of ['moonprobe', 'mars', 'venusprobe', 'sunprobe', 'marsrover', 'probe'] as const) expect(targets, k).not.toContain(k);
+    for (const k of targets) expect([MISSIONS[k].researchOnly, MISSIONS[k].tech], k).toEqual([true, 'deepspace']);
+  });
+
+  it('its research says what it unlocks to everyone', () => {
+    expect(techUnlocksFor(deep, null)).toBe(deep.unlocks);
   });
 });

@@ -7,6 +7,8 @@ export const moonPanel = {
     custom: '🔬 Custom missions',
     active: '🛰️ Active',
     scienceOnly: 'For science only',
+    deepSpaceProbe: 'Deep Space Probe',
+    target: 'Target',
     noBodiesFound: 'Nothing found yet',
     missionNotifications: 'Mission notifications',
     spaceport: '🚀 Spaceport',

@@ -57,6 +57,8 @@ import {
   FIRST_LANDING_SCIENCE,
   missionLock,
   missionsShown,
+  deepSpaceOpen,
+  isDeepSpaceTarget,
   hasTech,
   DEPOSITS_MAX,
   RICH_BONUS,
@@ -200,8 +202,8 @@ export interface FlightFinder {
 type LaunchTab = 'missions' | 'custom' | 'active';
 
 /** The spaceport's Launch panel (the dock's Missions, on every world's page): the missions to launch, the custom
- *  missions (a probe to each body found, for science only), and a tab for my city's flights under way, each a click
- *  from following it in space. */
+ *  missions (the Deep Space Probe, for science only, to a body picked from those found: once the city may, missions.ts
+ *  deepSpaceOpen), and a tab for my city's flights under way, each a click from following it in space. */
 export class LaunchPanel {
   readonly root: HTMLElement;
   private readonly body: HTMLElement;
@@ -221,8 +223,9 @@ export class LaunchPanel {
   /** the cargo of the next lander */
   private pack: Manifest = {};
   private crew = 0;
-  /** the mission picked (null: the next one to do), and the custom one (null: the first) */
+  /** the mission picked (null: the next one to do); the Deep Space Probe's row open, and its target (null: none yet) */
   private kind: MissionKind | null = null;
+  private deepOpen = false;
   private customKind: MissionKind | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   /** what it says of the next rocket ('': it's on the pad) */
@@ -332,6 +335,9 @@ export class LaunchPanel {
     this.waiting = this.rocketWait();
     const b = this.state.myMoonBase;
     const scroll = this.body.scrollTop;
+    const deep = this.deepSpace();
+    this.tabBtns.get('custom')!.classList.toggle('hidden', !deep);
+    if (this.tab === 'custom' && !deep) this.tab = 'missions';
     for (const [t, btn] of this.tabBtns) {
       btn.classList.toggle('selected', t === this.tab);
       btn.setAttribute('aria-selected', String(t === this.tab));
@@ -361,18 +367,22 @@ export class LaunchPanel {
       return;
     }
     if (this.tab === 'custom') {
-      const c = this.customPicked();
-      const head = el('p', { class: 'mb-custom-head', text: copy.moonPanel.launchPanel.scienceOnly });
-      if (!c) {
-        this.body.replaceChildren(head, el('p', { class: 'muted', text: copy.moonPanel.launchPanel.noBodiesFound }));
-        this.foot.replaceChildren();
-        this.foot.classList.add('hidden');
-      } else {
-        this.body.replaceChildren(head, this.customList(c), ...this.missionAbout(c));
-        const foot = this.missionFooter(c);
-        this.foot.replaceChildren(...foot);
-        this.foot.classList.toggle('hidden', !foot.length);
-      }
+      // the one row, the Deep Space Probe; opened, its targets below it, and the one picked
+      const c = this.deepOpen ? this.customPicked() : null;
+      const targets = this.customShown();
+      const lower = !this.deepOpen
+        ? []
+        : !targets.length
+          ? [el('p', { class: 'muted', text: copy.moonPanel.launchPanel.noBodiesFound })]
+          : [
+              el('div', { class: 'mb-probes-head', text: copy.moonPanel.launchPanel.target }),
+              this.customList(targets, c),
+              ...(c ? this.missionAbout(c) : []),
+            ];
+      this.body.replaceChildren(el('p', { class: 'mb-custom-head', text: copy.moonPanel.launchPanel.scienceOnly }), this.deepRow(), ...lower);
+      const foot = c ? this.missionFooter(c) : [];
+      this.foot.replaceChildren(...foot);
+      this.foot.classList.toggle('hidden', !foot.length);
       this.body.scrollTop = scroll;
       return;
     }
@@ -581,7 +591,38 @@ export class LaunchPanel {
     return list;
   }
 
-  /** The custom missions shown, out from the sun, each planet's moons after it. */
+  /** Has my city the Custom missions tab: the world has Deep space probes, and my Mars and Venus probes got there? */
+  private deepSpace(): boolean {
+    const s = this.state.space;
+    return !!s && deepSpaceOpen(s.done, this.state.science?.pool ?? 0);
+  }
+  /** The Custom missions tab's row: the Deep Space Probe, under way while one of mine is on its way. */
+  private deepRow(): HTMLElement {
+    const flying = this.customShown().some((k) => {
+      const f = this.underWay(k);
+      return f && flightStage(f, this.now()) !== 'there';
+    });
+    const list = el('div', { class: 'mb-missions', role: 'listbox', 'aria-label': copy.moonPanel.launchPanel.custom });
+    const row = el(
+      'button',
+      { class: `mb-mission${flying ? ' go' : ''}${this.deepOpen ? ' on' : ''}`, type: 'button', role: 'option', 'aria-selected': String(this.deepOpen) },
+      el('span', { class: 'mb-emoji', text: DEEP_SPACE_EMOJI }),
+      el('span', { class: 'mb-mname', text: copy.moonPanel.launchPanel.deepSpaceProbe }),
+      el('span', { class: 'mb-mstate', text: flying ? copy.moonPanel.status.underWay : '' }),
+    );
+    row.onclick = () => {
+      this.deepOpen = !this.deepOpen;
+      this.render();
+    };
+    list.append(row);
+    return list;
+  }
+  /** May the Deep Space Probe be sent to k: not there, nor on its way? */
+  private pickable(k: MissionKind): boolean {
+    return !this.underWay(k) && !this.finished(k);
+  }
+
+  /** The Deep Space Probe's targets: the bodies found, out from the sun, each planet's moons after it. */
   private customShown(): MissionKind[] {
     const at = (id: BodyId): number => BODIES.findIndex((b) => b.id === id);
     const order = (k: MissionKind): number => {
@@ -590,19 +631,18 @@ export class LaunchPanel {
       return parent ? at(parent) + at(id) / 100 : at(id);
     };
     return missionsShown(this.state.space)
-      .filter((k) => MISSIONS[k].researchOnly)
+      .filter(isDeepSpaceTarget)
       .sort((a, b) => order(a) - order(b));
   }
-  /** The custom mission picked: the first not yet flown, or the first; null: none to show. */
+  /** The target picked, while it may still be sent there; null: none. */
   private customPicked(): MissionKind | null {
-    const shown = this.customShown();
-    if (this.customKind && shown.includes(this.customKind)) return this.customKind;
-    return shown.find((k) => !this.underWay(k)) ?? shown[0] ?? null;
+    const k = this.customKind;
+    return k && this.customShown().includes(k) && this.pickable(k) ? k : null;
   }
-  /** The custom missions: a small button each, as there can be many. */
-  private customList(picked: MissionKind): HTMLElement {
-    const chips = el('div', { class: 'mb-probes', role: 'listbox', 'aria-label': copy.moonPanel.launchPanel.custom });
-    for (const k of this.customShown()) {
+  /** The targets: a small button each, as there can be many; those there or on their way not to be picked. */
+  private customList(targets: MissionKind[], picked: MissionKind | null): HTMLElement {
+    const chips = el('div', { class: 'mb-probes', role: 'listbox', 'aria-label': copy.moonPanel.launchPanel.target });
+    for (const k of targets) {
       const st = this.status(k),
         body = isPlanetKind(k) ? BODY[planetOf(k)].name : MISSIONS[k].name;
       const chip = el(
@@ -612,12 +652,13 @@ export class LaunchPanel {
           type: 'button',
           role: 'option',
           'aria-selected': String(k === picked),
-          'aria-label': `${MISSIONS[k].name}, ${st.text}`,
-          title: st.why ?? `${MISSIONS[k].name} · ${st.text}`,
+          'aria-label': `${body}, ${st.text}`,
+          title: st.why ?? `${body} · ${st.text}`,
         },
         el('span', { class: 'mb-emoji', text: MISSIONS[k].emoji }),
         el('span', { class: 'mb-mname', text: body }),
       );
+      chip.disabled = !this.pickable(k);
       chip.onclick = () => {
         this.customKind = k;
         this.render();
@@ -2331,3 +2372,6 @@ export function stormLine(state: AppState, minutes = false): { text: string; on:
 
 /** Has this city's solar watch probe got to its place (sunwatch.ts)? Its storms are heard of at the flare. */
 export const watchesSun = (state: Pick<AppState, 'space'>): boolean => !!state.space?.done.includes('sunprobe');
+
+/** The Deep Space Probe's row in the Custom missions tab. */
+const DEEP_SPACE_EMOJI = '🌌';

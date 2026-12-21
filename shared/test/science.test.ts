@@ -41,6 +41,7 @@ describe('research costs', () => {
     const last = TECHS.findIndex((t) => t.id === 'heatproof');
     for (let i = 1; i < TECHS.length; i++) {
       if (i <= last) expect(TECHS[i].need / TECHS[i - 1].need, TECHS[i].id).toBeCloseTo(1.75, 3);
+      else if (TECHS[i].id === 'deepspace') expect(TECHS[i].need, 'as dear as the dearest (Dec 21)').toBe(TECHS[last].need);
       else expect(TECHS[i].need, TECHS[i].id).toBe(Math.round(TECHS[last - 1].need * 0.5));
       expect(TECHS[i].cost).toBe(TECHS[i - 1].cost + TECHS[i].need);
     }
@@ -49,15 +50,29 @@ describe('research costs', () => {
     // for Mars rovers (Sojourner, 1997): lined up after Heat-proof electronics, the world already being that far. Buried
     // power lines (1882) came last of all, for the same reason
     const years = TECHS.filter((t) => t.id !== 'spaceflight' && t.id !== 'buried' && t.year !== null && !t.hiddenUntil).map((t) => t.year!);
-    const space = TECHS.filter((t) => t.hiddenUntil === 'spaceflight' && t.year !== null && t.id !== 'marsrovers').map((t) => t.year!);
+    const space = TECHS.filter((t) => t.hiddenUntil === 'spaceflight' && t.year !== null && t.id !== 'marsrovers' && t.id !== 'deepspace').map(
+      (t) => t.year!,
+    );
     expect(years).toEqual([...years].sort((a, b) => a - b));
     expect(space).toEqual([...space].sort((a, b) => a - b));
+  });
+
+  it('Deep space probes come last, needing what Heat-proof electronics did, the needs before them as they were', () => {
+    const deep = techById('deepspace')!,
+      heat = techById('heatproof')!,
+      buried = techById('buried')!;
+    expect(deep.need).toBe(heat.need);
+    expect(heat.need).toBe(10_775_576);
+    expect(Math.max(...TECHS.map((t) => t.need))).toBe(deep.need);
+    expect(deep.cost).toBe(buried.cost + deep.need);
+    // (a world's progress is its pool against these: unchanged)
+    expect([techById('marsrovers')!.need, buried.need, buried.cost]).toEqual([3_078_736, 3_078_736, 31_247_148]);
   });
 
   it('after spaceflight, the space techs: kept secret till it is in, appended in order', () => {
     const at = TECHS.findIndex((t) => t.id === 'spaceflight');
     const after = TECHS.slice(at + 1).filter((t) => t.hiddenUntil);
-    expect(after.map((t) => t.id)).toEqual(['weathersat', 'commsat', 'he3', 'fusion', 'heatproof', 'marsrovers']);
+    expect(after.map((t) => t.id)).toEqual(['weathersat', 'commsat', 'he3', 'fusion', 'heatproof', 'marsrovers', 'deepspace']);
     const flight = techById('spaceflight')!;
     for (const t of after) {
       // (the fusion plant and the rover test yard are the buildings; the plant has its own icon, the yard the spaceport's)
@@ -67,9 +82,11 @@ describe('research costs', () => {
       expect(techShown(t, flight.cost - 1), 'secret before spaceflight').toBe(false);
       expect(techShown(t, flight.cost)).toBe(true);
     }
-    // buried power lines: after them all, no secret, no space tech
+    // buried power lines: after them all but Deep space probes, no secret, no space tech
     const buried = techById('buried')!;
-    expect(TECHS.at(-1)).toBe(buried);
+    expect(TECHS.at(-2)).toBe(buried);
+    expect(TECHS.at(-1)!.id).toBe('deepspace');
+    expect(isSpaceTech(TECHS.at(-1)!)).toBe(true);
     expect(buried.tools).toEqual(['buried']);
     expect(techShown(buried, 0)).toBe(true);
     expect(isSpaceTech(buried)).toBe(false);

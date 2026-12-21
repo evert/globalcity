@@ -12,7 +12,7 @@ probe ─┬─ weather satellite
        ├─ communications satellite
        ├─ Mars probe (no row until its mayor has found Mars)
        ├─ Venus probe (no row until its mayor has found Venus) ── Venus landers (no row until the probe is there)
-       ├─ custom missions: a probe to each other body its mayor has found
+       ├─ custom missions (Deep space probes researched, Mars and Venus probes there): the Deep Space Probe, to a body found
        └─ crewed orbit ── Moon base landers
 ```
 
@@ -53,7 +53,7 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 | Mars probe               | probe (Mars found)                           |    $2.0M | 200,000 | 30 days from 157M km (Dec 15), stays     | No row until Mars is found (Dec 16); sends pictures back                                 |
 | Venus probe              | probe (Venus found)                          |    $2.0M | 200,000 | 20 days from 120M km (Dec 16), stays     | No row until Venus is found; sends pictures back; opens the landers                      |
 | Venus landers            | Venus probe, Heat-proof electronics (Dec 16) |    $4.0M |    none | 20 days from 120M km (Dec 15), stays     | A ship with five landers; the next once they are gone: docs/venus.md                     |
-| Research probes          | probe (the body found)                       |  $2M/$1M | 200,000/50,000 | 8 h (the Moon) to 16 days (Neptune) | Custom missions tab (Dec 20): the planets / the moons; science only. Below |
+| Deep Space Probe         | Mars and Venus probes there, Deep space probes (Dec 21), the body found |  $2M/$1M | 200,000/50,000 | up to 16 days (Neptune) | Custom missions tab: the planets / the moons; science only. Below |
 
 **Rules**
 
@@ -160,6 +160,11 @@ same rule as Mars and Venus below:
   Jupiter, 9 to Saturn, 16 to Neptune. The Moon's: a lander's, as far as lunar orbit.
 - They stay in orbit there for good, one a city. The way there is planetflight.ts's; the Moon's is the landers' plan
   (`moonTransfer`). Nobody's flat map opens by one.
+- **Gate (Dec 21):** the tab shows once the world has researched Deep space probes (the last technology, as dear as
+  Heat-proof electronics) and the city's own Mars and Venus probes have got there (`deepSpaceOpen`); the server refuses
+  launches before then ("No such mission"). It has one row, "Deep Space Probe"; clicked, the bodies found are listed
+  under it to pick the target from, those there or on their way greyed out. The Moon is left out (`isDeepSpaceTarget`;
+  its probe's code is still there).
 
 **Missions to a planet stay out of sight (Dec 16).** A mayor who hasn't found the planet isn't told there is a mission to
 it: no row, not even a locked one, and a launch sent by hand gets "No such mission". One rule for every world
