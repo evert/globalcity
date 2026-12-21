@@ -80,6 +80,8 @@ export const marsBase = {
     // the Mars panel's title once the city has a base
     title: 'Mars base',
     base: 'Base',
+    // its machines, each a row that opens its own panel
+    machines: 'Machines',
     cargo: 'Cargo',
     water: 'Water',
     methane: 'Methane',

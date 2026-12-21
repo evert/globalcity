@@ -234,26 +234,53 @@ a {
   font-size: 12px;
 }
 
-/* toolbar (on the Moon: an Earth mayor's base, moonui.ts) */
+/* toolbar (on the Moon and Mars: an Earth mayor's base, moonui.ts): at the left edge, whatever else is open; its grip
+   moves it for the rest of the visit (toolgrip.ts: --tools-x, --tools-y) */
 #toolbar,
 #moonToolbar {
   position: fixed;
-  left: 8px;
-  top: 52px;
+  z-index: 25;
+  left: var(--tools-x, 8px);
+  top: var(--tools-y, 52px);
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 6px;
+  padding: 0 6px 6px;
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: 6px;
-  max-height: calc(100vh - 60px);
+  max-height: calc(100vh - var(--tools-y, 52px) - 8px);
   overflow-y: auto;
   scrollbar-width: thin;
 }
-/* (on Mars, beside the Mars panel) */
-body.on-mars #moonToolbar {
-  left: 410px;
+/* its grip: two rows of pixel dots along the top, staying there as the tools scroll */
+.tool-grip {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
+  height: 12px;
+  margin: 0 -6px;
+  background: #0e121c; /* (opaque: the tools scroll under it) */
+  cursor: grab;
+  touch-action: none;
+}
+.tool-grip::before {
+  content: '';
+  position: absolute;
+  left: calc(50% - 11px);
+  top: 3px;
+  width: 22px;
+  height: 6px;
+  background: conic-gradient(from 90deg at 2px 2px, transparent 90deg, var(--muted) 0) 0 0 / 4px 4px;
+  opacity: 0.6;
+}
+.tool-grip:hover::before,
+.tool-grip.held::before {
+  opacity: 1;
+}
+.tool-grip.held {
+  cursor: grabbing;
 }
 .tool {
   position: relative;
@@ -1349,15 +1376,20 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
     display: none;
   } /* the city is renamed from its city hall instead */
   #toolbar,
-  #moonToolbar,
-  body.on-mars #moonToolbar {
+  #moonToolbar {
     top: auto;
     bottom: 8px;
     left: 8px;
     right: 8px;
+    z-index: auto; /* (under a sheet along the bottom, as before) */
     flex-direction: row;
+    padding: 6px;
     overflow-x: auto;
     max-height: none;
+  }
+  /* (a row along the bottom: it stays there) */
+  .tool-grip {
+    display: none;
   }
   #touchbar {
     bottom: auto;
@@ -2616,6 +2648,18 @@ a.btn {
   max-height: calc(100vh - 80px);
   overflow-y: auto;
 }
+/* (desktop: on the right, as Mars' machine panel, the tools on the left) */
+@media (min-width: 761px) {
+  #basePanel,
+  #modulePanel {
+    left: auto;
+    right: 8px;
+    top: var(--right-top, 90px);
+    transform: none;
+    max-height: calc(100vh - var(--right-top, 90px) - var(--right-bottom, 8px));
+    max-height: calc(100dvh - var(--right-top, 90px) - var(--right-bottom, 8px));
+  }
+}
 .mb-panel h3 {
   font-size: 14px;
   margin: 12px 0 6px;
@@ -3390,16 +3434,17 @@ body.bare > :not(canvas) {
   }
 }
 
-/* the Venus landers' panel, beside Venus' map (venuspanel.ts) */
+/* the Venus landers' panel, beside Venus' map (venuspanel.ts); Mars' machine panel the same. On the right, between
+   what is in the corners there (UI.measureOverlay: --right-top, --right-bottom), the tools on the left. */
 :is(#venusPanel, #marsPanel) {
   position: fixed;
   z-index: 20;
-  top: 48px;
-  left: 8px;
+  top: var(--right-top, 90px);
+  right: 8px;
   width: 394px; /* (a photo at twice its size) */
   /* (moved down it gets lower, so that its buttons stay in sight) */
-  max-height: max(280px, calc(100vh - var(--top, 48px) - 8px));
-  max-height: max(280px, calc(100dvh - var(--top, 48px) - 8px));
+  max-height: max(280px, calc(100vh - var(--top, var(--right-top, 90px)) - var(--right-bottom, 8px)));
+  max-height: max(280px, calc(100dvh - var(--top, var(--right-top, 90px)) - var(--right-bottom, 8px)));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3454,7 +3499,7 @@ body.bare > :not(canvas) {
   font-size: 13px;
   color: var(--accent);
 }
-:is(#venusPanel, #marsPanel) .small,
+:is(#venusPanel, #marsPanel, #basePanel) .small,
 .vp-asks .small {
   font-size: 11px;
 }
@@ -3641,19 +3686,19 @@ body.bare > :not(canvas) {
   align-items: center;
   margin-bottom: 8px;
 }
-:is(#venusPanel, #marsPanel) .vp-bar {
+:is(#venusPanel, #marsPanel, #basePanel) .vp-bar {
   height: 8px;
   margin: 4px 0 8px;
   overflow: hidden;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.12);
 }
-:is(#venusPanel, #marsPanel) .vp-bar > i {
+:is(#venusPanel, #marsPanel, #basePanel) .vp-bar > i {
   display: block;
   height: 100%;
   background: #7fb2ff;
 }
-:is(#venusPanel, #marsPanel) .vp-bar > i.warn {
+:is(#venusPanel, #marsPanel, #basePanel) .vp-bar > i.warn {
   background: #ff8a5c;
 }
 :is(#venusPanel, #marsPanel) .vp-adds {
@@ -3767,12 +3812,12 @@ body.bare > :not(canvas) {
   margin: 2px 0 8px;
   color: var(--muted);
 }
-:is(#venusPanel, #marsPanel) .vp-dev {
+:is(#venusPanel, #marsPanel, #basePanel) .vp-dev {
   display: flex;
   gap: 6px;
   margin-top: 16px;
 }
-:is(#venusPanel, #marsPanel) .vp-dev .btn {
+:is(#venusPanel, #marsPanel, #basePanel) .vp-dev .btn {
   flex: 1;
   padding: 4px;
   font-size: 11px;
@@ -3905,7 +3950,7 @@ body.bare > :not(canvas) {
 body.on-venus #toasts {
   top: 56px;
   bottom: auto;
-  left: calc(50% + 200px);
+  left: calc(50% - 200px);
   max-width: calc(100vw - 420px);
 }
 @media (max-width: 760px) {
@@ -3913,13 +3958,6 @@ body.on-venus #toasts {
     top: 124px;
     left: 50%;
     max-width: none;
-  }
-}
-/* (clear of the dock at the bottom) */
-@media (max-width: 1320px) {
-  :is(#venusPanel, #marsPanel) {
-    max-height: max(280px, calc(100vh - var(--top, 48px) - 90px));
-    max-height: max(280px, calc(100dvh - var(--top, 48px) - 90px));
   }
 }
 /* a phone: along the bottom, the map above it */
@@ -5125,22 +5163,66 @@ body.on-venus #toasts {
 .mb-fuel .ok {
   color: var(--good, #7ccf6a);
 }
-/* the base's machines to program, and its cargo (marsbasepanel.ts) */
-#marsPanel .mr-chips {
+/* the base's cargo and machines, in the Base panel on Mars (marsbasepanel.ts) */
+#basePanel .mb-mars h3 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  color: var(--accent);
+}
+.mb-machs {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 4px 0 6px;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
 }
-#marsPanel .mb-chip {
-  display: inline-flex;
-  gap: 6px;
+.mb-mach {
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: baseline;
+  gap: 2px 8px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-#marsPanel .mb-cargo {
+.mb-mach:hover {
+  background: #1a2233;
+  border-color: var(--panel-border);
+}
+#basePanel .mb-mach .vp-bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  margin: 0;
+  border-radius: 0;
+}
+/* the machine panel's ‹ › beside its name (marspanel.ts) */
+#marsPanel .mr-step {
+  flex: none;
+  width: 24px;
+  height: 38px;
+  margin: 0 -6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+#marsPanel .mr-step:hover {
+  color: var(--fg);
+}
+#marsPanel .mr-step.hidden {
+  display: none;
+}
+:is(#marsPanel, #basePanel) .mb-cargo {
   margin: 2px 0 8px;
 }
-#marsPanel .mb-cargo-head {
+:is(#marsPanel, #basePanel) .mb-cargo-head {
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -5149,28 +5231,28 @@ body.on-venus #toasts {
   margin: 12px 0 4px;
 }
 /* how it is: three to a row, a small label over each */
-#marsPanel .mr-stats {
+:is(#marsPanel, #basePanel) .mr-stats {
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 6px 12px;
   margin: 2px 0 8px;
 }
 /* the base block's numbers: two columns, so each shows whole */
-#marsPanel .mb-base .mr-stats {
+:is(#marsPanel, #basePanel) .mb-base .mr-stats {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
-#marsPanel .mr-stat {
+:is(#marsPanel, #basePanel) .mr-stat {
   display: flex;
   flex-direction: column;
   min-width: 0;
   white-space: nowrap;
   line-height: 1.3;
 }
-#marsPanel .mr-stat > span {
+:is(#marsPanel, #basePanel) .mr-stat > span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#marsPanel .mr-stat .vp-bar {
+:is(#marsPanel, #basePanel) .mr-stat .vp-bar {
   height: 4px;
   margin: 3px 0 0;
   border-radius: 0;
@@ -5369,7 +5451,7 @@ body.on-venus #toasts {
 #marsPanel .mr-loglines .mr-logwhat {
   white-space: normal;
 }
-#marsPanel .vp-dev {
+:is(#marsPanel, #basePanel) .vp-dev {
   flex-wrap: wrap;
 }
 /* the survey reports: a column a landing site, sideways when there are many; the labels stay put */
@@ -5450,57 +5532,57 @@ body.on-venus #toasts {
   border-top: 1px solid var(--panel-border);
   border-bottom: 1px solid var(--panel-border);
 }
-#marsPanel .mr-btns:empty,
-:is(#marsPanel, #roverYard) .mr-links:empty {
+:is(#marsPanel, #basePanel) .mr-btns:empty,
+:is(#marsPanel, #roverYard, #basePanel) .mr-links:empty {
   display: none;
 }
-:is(#marsPanel, #roverYard) .mr-links {
+:is(#marsPanel, #roverYard, #basePanel) .mr-links {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-:is(#marsPanel, #roverYard) .mr-link {
+:is(#marsPanel, #roverYard, #basePanel) .mr-link {
   --lc: var(--accent);
 }
-:is(#marsPanel, #roverYard) .mr-link.stop {
+:is(#marsPanel, #roverYard, #basePanel) .mr-link.stop {
   --lc: #ff8a5c;
 }
-:is(#marsPanel, #roverYard) .mr-linkrow {
+:is(#marsPanel, #roverYard, #basePanel) .mr-linkrow {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
 }
-:is(#marsPanel, #roverYard) .mr-what {
+:is(#marsPanel, #roverYard, #basePanel) .mr-what {
   font-size: 13px;
   font-weight: bold;
   color: var(--lc);
 }
-:is(#marsPanel, #roverYard) .mr-leg {
+:is(#marsPanel, #roverYard, #basePanel) .mr-leg {
   font-size: 13px;
   color: var(--muted);
 }
-:is(#marsPanel, #roverYard) .mr-clock {
+:is(#marsPanel, #roverYard, #basePanel) .mr-clock {
   font-size: 26px;
   line-height: 1.1;
   color: var(--lc);
   font-variant-numeric: tabular-nums;
 }
 /* (a pixel bar: square, in blocks, a notch where it reaches Mars) */
-:is(#marsPanel, #roverYard) .mr-track {
+:is(#marsPanel, #roverYard, #basePanel) .mr-track {
   position: relative;
   height: 10px;
   margin: 4px 0 2px;
   border: 1px solid var(--panel-border);
   background: #070a10;
 }
-:is(#marsPanel, #roverYard) .mr-track .fill {
+:is(#marsPanel, #roverYard, #basePanel) .mr-track .fill {
   position: absolute;
   inset: 1px auto 1px 1px;
   max-width: calc(100% - 2px);
   background: repeating-linear-gradient(90deg, var(--lc) 0 4px, transparent 4px 6px);
 }
-:is(#marsPanel, #roverYard) .mr-track .mid {
+:is(#marsPanel, #roverYard, #basePanel) .mr-track .mid {
   position: absolute;
   top: -3px;
   bottom: -3px;
@@ -5508,19 +5590,19 @@ body.on-venus #toasts {
   margin-left: -1px;
   background: var(--fg);
 }
-:is(#marsPanel, #roverYard) .mr-times {
+:is(#marsPanel, #roverYard, #basePanel) .mr-times {
   position: relative;
   display: flex;
   justify-content: space-between;
 }
 /* (the time it reaches Mars, under the notch) */
-:is(#marsPanel, #roverYard) .mr-times .mr-at {
+:is(#marsPanel, #roverYard, #basePanel) .mr-times .mr-at {
   position: absolute;
   top: 0;
   transform: translateX(-50%);
 }
 /* a program running: its part of the bar, after the notch, marching */
-:is(#marsPanel, #roverYard) .mr-track.running .fill {
+:is(#marsPanel, #roverYard, #basePanel) .mr-track.running .fill {
   background: repeating-linear-gradient(90deg, var(--lc) 0 4px, transparent 4px 6px);
   animation: mr-march 0.8s steps(3) infinite;
 }
@@ -5530,18 +5612,18 @@ body.on-venus #toasts {
   }
 }
 /* in orbit, under the Land line: the sun where it lands, or that it can't */
-#marsPanel .mr-spot {
+:is(#marsPanel, #basePanel) .mr-spot {
   display: flex;
   justify-content: space-between;
   gap: 8px;
   padding: 2px 4px 6px;
   font-size: 13px;
 }
-#marsPanel .mr-btns {
+:is(#marsPanel, #basePanel) .mr-btns {
   display: flex;
   gap: 8px;
 }
-#marsPanel .ry-spacer {
+:is(#marsPanel, #basePanel) .ry-spacer {
   flex: 1;
 }
 /* Send while a program is on its way: busy, in stripes */
@@ -5553,10 +5635,10 @@ body.on-venus #toasts {
 }
 /* (a phone: the foot smaller, so the half sheet keeps room) */
 @media (max-width: 760px) {
-  :is(#marsPanel, #roverYard) .mr-clock {
+  :is(#marsPanel, #roverYard, #basePanel) .mr-clock {
     font-size: 22px;
   }
-  :is(#marsPanel, #roverYard) .mr-times {
+  :is(#marsPanel, #roverYard, #basePanel) .mr-times {
     display: none;
   }
 }

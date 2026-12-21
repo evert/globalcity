@@ -1222,6 +1222,10 @@ export class BasePanel {
   /** the landing pad their row opened last: its next click goes on from there (moonwork.ts rowOpens) */
   private lastPad: { x: number; y: number } | null = null;
   private readonly head: HTMLElement;
+  /** the world's own part, under the base's state and over its modules (Mars': marspanel.ts baseSection) */
+  extra: () => HTMLElement[] = () => [];
+  /** it opened (UI: a panel in the same place closes) */
+  onOpen: () => void = () => {};
 
   constructor(
     private readonly state: AppState,
@@ -1247,6 +1251,7 @@ export class BasePanel {
 
   toggle(): void {
     if (this.panels.toggle(this.root)) {
+      this.onOpen();
       if (this.state.here.world === 'mars') this.actions.askMarsBase();
       else this.actions.askMoonBase();
       this.render();
@@ -1260,11 +1265,18 @@ export class BasePanel {
     }
   }
 
-  private render(): void {
+  /** Draw it again, if open. */
+  render(): void {
     if (this.root.classList.contains('hidden')) return;
     const b = this.state.baseShown;
     const life = b?.life ?? null;
     this.head.textContent = this.state.here.world === 'mars' ? copy.marsBase.panel.title : copy.moonPanel.basePanel.moonBase;
+    const extra = this.extra();
+    if ((!b || !life) && extra.length) {
+      // (Mars before its first cargo is down: the rockets, the machines)
+      this.body.replaceChildren(...extra);
+      return;
+    }
     if (!b || !life) {
       this.body.replaceChildren(
         el('p', { class: 'muted', text: b === undefined ? copy.moonPanel.basePanel.askingMissionControl : copy.moonPanel.basePanel.yourBaseIsntOnMoon }),
@@ -1338,6 +1350,7 @@ export class BasePanel {
       if (text) parts.push(el('div', { class: 'mb-dark' }, el('p', { class: 'mb-why', text: `🚀 ${text}.` }), ...(hab ? [go] : [])));
     }
 
+    parts.push(...extra);
     // the modules (their supplies and power: the corner box; all of a module's controls: its dialog)
     parts.push(sect(copy.moonPanel.basePanel.modules, copy.moonPanel.basePanel.clickOneManageIt));
     const mods = life.modules.filter((m) => m.id !== 'lander' && m.id !== 'canister');

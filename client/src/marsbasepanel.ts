@@ -1,7 +1,7 @@
-// The Mars panel's base block (marspanel.ts), once the city's survey is complete and its first cargo rocket is sent:
-// which machine the panel programs (the survey rover, or one of the base's robots and rovers), what the base's stores
-// hold, the crew's fuel home against what everyone needs, and the rockets: on their way, in orbit (where to land:
-// picked on the map), landing. The base's modules and crew have the Moon's panels (moonui.ts BasePanel, ModulePanel).
+// Mars' part of the Base panel (moonui.ts BasePanel; marspanel.ts baseSection), once the city's survey is complete and
+// its first cargo rocket is sent: the base's machines (each opens its own panel), what the base's stores hold, the
+// crew's fuel home against what everyone needs, and the rockets: on their way, in orbit (where to land: picked on the
+// map), landing. The base's modules and crew are the Moon's (BasePanel, ModulePanel).
 // Numbers only (docs/mars-colony.md; no hints).
 import { MARS_BASE, copy, stockOf, type MyMarsBase } from '@globalcity/shared';
 import { cargoLabel, fmtDuration } from './moonui.ts';
@@ -30,11 +30,11 @@ const stat = (label: string, value: string, more?: HTMLElement): HTMLElement =>
   el('div', 'mr-stat', el('span', 'small muted', label), el('span', '', value), ...(more ? [more] : []));
 
 export interface BaseBlockHooks {
-  /** the machine the panel programs ('': the survey rover) */
-  subject: string;
-  /** the first chip's name: the survey rover's, or the base's once it joined it (null: none) */
-  survey: string | null;
-  select(id: string): void;
+  /** the survey rover while it isn't one of the base's machines yet: its name, its battery full (0..1; null: not
+   *  heard of yet). Null: none to show. */
+  survey: { name: string; share: number | null } | null;
+  /** open machine `id`'s panel ('': the survey rover) */
+  open(id: string): void;
   /** the rocket being landed (its spot picked on the map), and the spot */
   picking: string | null;
   spot: { x: number; y: number } | null;
@@ -43,21 +43,29 @@ export interface BaseBlockHooks {
   now: number;
 }
 
-/** The machines to pick from: the survey rover, then the base's, each with its battery. */
-export function machineChips(base: MyMarsBase | null, h: BaseBlockHooks): HTMLElement | null {
+/** The base's machines (the survey rover first, while it works on its own), each with its battery and what it holds;
+ *  a click opens its panel. */
+export function machineList(base: MyMarsBase | null, h: BaseBlockHooks): HTMLElement | null {
   const machines = base?.machines.filter((m) => !m.lost) ?? [];
-  if (!machines.length) return null;
-  const chip = (id: string, name: string, more: string): HTMLButtonElement => {
-    const b = button(`btn small mb-chip${h.subject === id ? ' on' : ''}`, '', () => h.select(id));
-    b.append(el('span', '', name), ...(more ? [el('span', 'small muted', more)] : []));
-    b.setAttribute('aria-pressed', String(h.subject === id));
+  if (!machines.length && !h.survey) return null;
+  const row = (id: string, name: string, share: number | null, more: string): HTMLButtonElement => {
+    const b = button('mb-mach', '', () => h.open(id));
+    b.append(el('span', 'mb-mach-name', name), el('span', 'small muted', more), share === null ? el('span', '') : bar(share));
     return b;
   };
   return el(
     'div',
-    'mr-chips',
-    ...(h.survey !== null ? [chip('', h.survey, '')] : []),
-    ...machines.map((m) => chip(m.id, copy.marsBase.machine[m.kind](m.n), `${Math.round((m.P / m.cap) * 100)}%`)),
+    'mb-machs',
+    el('h3', '', B.machines),
+    ...(h.survey ? [row('', h.survey.name, h.survey.share, h.survey.share === null ? '' : `${Math.round(h.survey.share * 100)}%`)] : []),
+    ...machines.map((m) =>
+      row(
+        m.id,
+        copy.marsBase.machine[m.kind](m.n),
+        m.P / m.cap,
+        [`${Math.round((m.P / m.cap) * 100)}%`, ...(m.carry ? [B.holds(cargoLabel(m.carry))] : [])].join(' · '),
+      ),
+    ),
   );
 }
 
@@ -68,7 +76,6 @@ export function baseBlock(base: MyMarsBase, h: BaseBlockHooks): HTMLElement {
     c = life?.caps;
   const held = (k: 'water' | 'methane' | 'oxygen'): number => (s ? Math.floor(stockOf(s, k)) : 0);
   const parts: HTMLElement[] = [
-    el('h3', '', B.base),
     el(
       'div',
       'mr-stats',

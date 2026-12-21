@@ -61,6 +61,9 @@ export const marsRover = {
   panel: {
     title: 'Mars rover',
     open: 'Your Mars rover',
+    // the ‹ › beside a machine's name: the base's other machines, one at a time
+    prev: 'Previous machine',
+    next: 'Next machine',
     // the dock's button (H)
     dock: 'Rover',
     dockHelp: 'Your Mars rover (H)',

@@ -137,6 +137,7 @@ import { fireStationRows } from './firestations.ts';
 import { fireSpot, isFireNews } from './firespot.ts';
 import { VenusPanel, landedRows } from './venuspanel.ts';
 import { MarsPanel } from './marspanel.ts';
+import { keepToolsOnScreen, toolGrip } from './toolgrip.ts';
 import { gameYard } from './roverhost.ts';
 import { RoverYardPanel } from './roveryard.ts';
 import { venusOn } from './venussurface.ts';
@@ -754,9 +755,10 @@ export class UI {
     this.refreshAll();
     this.measureOverlay();
     window.addEventListener('resize', () => this.measureOverlay());
-    // (a toolbar comes and goes: hidden in space, and till there is a city or a base)
+    // (a toolbar comes and goes: hidden in space, and till there is a city or a base; so do the map's buttons, a base's
+    // supplies, the minimap and the dock, round the panels on the right)
     const bars = new ResizeObserver(() => this.measureOverlay());
-    for (const e of this.root.querySelectorAll('#toolbar, #moonToolbar')) bars.observe(e);
+    for (const e of this.root.querySelectorAll('#toolbar, #moonToolbar, #overlays, #moonHud, #miniwrap, #rci, #dock')) bars.observe(e);
   }
 
   // ---------- construction ----------
@@ -1016,6 +1018,27 @@ export class UI {
     // phones: the toolbar along the bottom edge
     const bottom = tb && tb.width > 0 && tb.top > window.innerHeight / 2 ? Math.max(0, window.innerHeight - tb.top) : 0;
     this.root.style.setProperty('--overlay-bottom', `${bottom}px`);
+    keepToolsOnScreen();
+    this.measureRight();
+  }
+  /** The room down the right edge for the panels there (Mars' machine, Venus' landers, a base's; style.css): under
+   *  the map's buttons in the top corner (--right-top), over what is in the bottom corner (--right-bottom: a base's
+   *  supplies, the minimap, the dock where it reaches across). */
+  private measureRight(): void {
+    const COL = 410; // (a panel's width, and the gap)
+    const shown = (sel: string): DOMRect | null => {
+      const r = this.root.querySelector<HTMLElement>(sel)?.getBoundingClientRect();
+      return r && r.width > 0 && r.height > 0 ? r : null;
+    };
+    const hb = shown('#topbar'),
+      ov = shown('#overlays');
+    const top = Math.max(hb ? hb.bottom + 8 : 8, ov && ov.right > innerWidth - COL ? ov.bottom + 6 : 0);
+    const below = ['#moonHud', '#miniwrap', '#rci', '#dock']
+      .map(shown)
+      .filter((r): r is DOMRect => !!r && r.right > innerWidth - COL && r.top > innerHeight / 2);
+    const bottom = below.length ? innerHeight - Math.min(...below.map((r) => r.top)) + 8 : 8;
+    this.root.style.setProperty('--right-top', `${Math.round(top)}px`);
+    this.root.style.setProperty('--right-bottom', `${Math.round(bottom)}px`);
   }
 
   private buildToolbar(): void {
@@ -1057,6 +1080,7 @@ export class UI {
       if (g && !g.flyout.contains(e.target as Node) && !g.head.contains(e.target as Node)) this.closeToolGroup();
     });
     window.addEventListener('resize', () => this.closeToolGroup());
+    toolGrip(bar, () => this.measureOverlay());
     this.root.append(bar);
     this.layoutToolGroups();
     this.watchIconDpr();
@@ -1115,9 +1139,10 @@ export class UI {
       f = g.flyout.getBoundingClientRect();
     const vw = window.innerWidth,
       vh = window.innerHeight;
-    if (r.right < vw / 2 && r.top < vh - 120) {
-      // toolbar down the left edge: open to the right
-      g.flyout.style.left = `${Math.round(r.right + 6)}px`;
+    if (r.top < vh - 120 && !matchMedia('(max-width: 760px)').matches) {
+      // toolbar down the side: open to the right (moved over to the right half: to the left)
+      const left = r.right < vw / 2 ? r.right + 6 : r.left - f.width - 6;
+      g.flyout.style.left = `${Math.round(left)}px`;
       g.flyout.style.top = `${Math.round(Math.max(8, Math.min(r.top, vh - f.height - 8)))}px`;
     } else {
       // toolbar along the bottom (phones): open upwards
@@ -1797,7 +1822,8 @@ export class UI {
       milestones: city,
       research: uni,
       budget: city,
-      base: landed,
+      // (Mars' before its first cargo is down too: its rockets are landed from there)
+      base: landed || (this.state.here.world === 'mars' && !!this.state.myBase),
       venus: venus && open,
       rover: this.mars.available,
       survey: this.mars.available && this.survey.available,
@@ -2956,6 +2982,7 @@ export class UI {
     // (the Mars panel's program tried in the yard's sandbox first)
     this.mars.onSandbox = (text) => this.roverYard.openSandbox(text);
     const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
+    toolGrip(bar.root, () => this.measureOverlay());
     const mods = (this.modulePanel = new ModulePanel(this.state, this.actions, this.panels, toast));
     const base = new BasePanel(this.state, this.actions, this.panels, (m) => {
       if (this.state.baseHere) this.actions.flyToTile(m.x + 1, m.y + 1, Math.max(this.renderer.cam.zoom, 2));
@@ -2990,6 +3017,11 @@ export class UI {
       };
     };
     bar.openBase = () => base.toggle();
+    // (on Mars: the base's own part in the Base panel; it and a machine's panel share the right side, one at a time)
+    base.extra = () => (this.state.here.world === 'mars' ? this.mars.baseSection() : []);
+    base.onOpen = () => this.mars.close();
+    this.mars.onOpen = () => this.panels.close(base.root);
+    this.mars.onBase = () => base.render();
     const hud = new MoonHud(this.state, () => base.toggle());
     this.dateStat.after(...hud.stats);
     this.root.append(
