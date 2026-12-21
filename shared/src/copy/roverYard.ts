@@ -250,7 +250,7 @@ export const roverYard = {
     // shown once, when every level is solved: on to the game, the yard's progress kept
     done: {
       title: 'All levels solved',
-      text: 'Congratulations! Play GlobalCity and your solves, programs and sandbox come with you.',
+      text: 'Congratulations! Play GlobalCity and your solution and score carries over once you reach the Mars stage',
       play: 'Play GlobalCity',
       close: 'Close',
       // the server couldn't be reached
