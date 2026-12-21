@@ -21,6 +21,7 @@ import {
   SPEC,
   copy,
   kitHas,
+  dropWhy,
   landingGoals,
   landingWhy,
   lightMs,
@@ -602,10 +603,17 @@ export class MarsPanel {
     if (!s) return;
     const h = this.renderer.marsHeights;
     if (!h.ready(s.x - REACH_R - 2, s.y - REACH_R - 2, s.x + REACH_R + 2, s.y + REACH_R + 2)) return;
-    const goals = landingGoals(h, s.x, s.y);
-    this.spotOk = goals !== null;
-    this.spotWhy = goals ? null : landingWhy(h, s.x, s.y);
-    this.spotSite = goals?.find((g) => g.kind === 'site') ?? null;
+    // (going on with a lost rover's survey: any clear tile, no base site of its own)
+    if (this.mine?.resume) {
+      this.spotWhy = dropWhy(h, s.x, s.y);
+      this.spotOk = this.spotWhy === null;
+      this.spotSite = null;
+    } else {
+      const goals = landingGoals(h, s.x, s.y);
+      this.spotOk = goals !== null;
+      this.spotWhy = goals ? null : landingWhy(h, s.x, s.y);
+      this.spotSite = goals?.find((g) => g.kind === 'site') ?? null;
+    }
     const mm = this.renderer.marsMine;
     if (mm) {
       mm.plot = this.spotSite;

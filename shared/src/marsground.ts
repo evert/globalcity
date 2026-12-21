@@ -685,6 +685,17 @@ export function goalsFor(h: Heights, x: number, y: number, reach: Reach = reacha
   out.push({ kind: 'air', x, y, w: 0, h: 0 });
   return out;
 }
+/** Why a rover going on with a lost one's survey (its goals as they were, no base site of its own) can't come down on
+ *  (x, y), null if it can: the pole, rock or sand on the tile, or steep ground round it. */
+export function dropWhy(h: Heights, x: number, y: number): LandingWhy | null {
+  x = wrapX(Math.round(x));
+  y = Math.round(y);
+  if (offMap(y - 1) || offMap(y + 1)) return 'pole';
+  const g = groundAt(h, x, y);
+  if (g === AHEAD.rock) return 'rock';
+  if (g === AHEAD.sand) return 'sand';
+  return landable(h, x, y) ? null : 'steep';
+}
 /** Why a rover can't land on (x, y), null if it can: the pole, rock or sand on the tile, steep ground round it, no
  *  base site near, or its goals out of its reach. (As landingGoals, without the crater and valley names.) */
 export type LandingWhy = 'pole' | 'rock' | 'sand' | 'steep' | 'site' | 'boxed';

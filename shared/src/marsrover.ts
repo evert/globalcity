@@ -131,6 +131,9 @@ export interface MyMarsRover {
   light: number;
   /** a test server's: its dev buttons */
   dev?: boolean;
+  /** in orbit, to go on with the survey of the rover lost before it: its goals and what was done of them (goals,
+   *  done, progress), and it comes down on any clear tile (marsground dropWhy), no base site of its own */
+  resume?: boolean;
 }
 /** A rover on everyone's Mars map (ServerMsg 'marsRovers'), as the Earth sees it now. */
 export interface MarsRoverInfo {

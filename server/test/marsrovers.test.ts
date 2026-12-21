@@ -370,6 +370,45 @@ describe('Mars rovers', () => {
     expect(r.land(p, next.x, next.y, t)).toBeNull();
   });
 
+  it("goes on with a lost rover's survey: its goals and what was done, landing on any clear tile", () => {
+    const { r, inOrbit } = rovers();
+    const p = mayor();
+    const at = rockEast(flat);
+    r.land(p, at.x, at.y, T0);
+    let t = T0 + lightMs(T0) + ROVER_LANDING_MS + MIN;
+    // (an air sample taken, then lost driving into the rock)
+    r.uplink(p, 'AIR', t);
+    t += 3 * lightMs(t);
+    r.tick(t);
+    const first = r.mine(p, t)!;
+    expect(first.progress.air.length).toBe(1);
+    for (let k = 0; k < 4; k++) {
+      r.uplink(p, 'FWD', t);
+      t += 3 * lightMs(t);
+      r.tick(t);
+    }
+    expect(r.mine(p, t + lightMs(t))!.stage).toBe('lost');
+    expect(r.mine(p, t + lightMs(t))!.reports[0].lost).toBe(true);
+    inOrbit.add('m1');
+    // in orbit: the survey to go on with, its goals on show
+    const orbit = r.mine(p, t)!;
+    expect(orbit.stage).toBe('orbit');
+    expect(orbit.resume).toBe(true);
+    expect(orbit.goals).toEqual(first.goals);
+    expect(orbit.progress.air.length).toBe(1);
+    // any clear tile, far from a base site's room, but not on a rock
+    const rock = rockEast(flat, at.y + 60);
+    expect(r.land(p, rock.x + 1, rock.y, t)).toBe(copy.marsRover.cant.landing.rock);
+    expect(r.land(p, rock.x, rock.y, t)).toBeNull();
+    const next = r.mine(p, t)!;
+    expect(next.goals).toEqual(first.goals);
+    expect(next.progress.air.length).toBe(1);
+    expect(next.reports.length).toBe(1);
+    expect(next.reports[0].lost).toBeUndefined();
+    expect(next.reports[0].endAt).toBeUndefined();
+    expect(r.hasRover('m1')).toBe(true);
+  });
+
   it("keeps every city's wrecks, not just its last few", () => {
     const { r, inOrbit } = rovers();
     const p = mayor();
@@ -709,7 +748,11 @@ describe('Mars rovers', () => {
     const f = JSON.parse(fs.readFileSync(file, 'utf8'));
     f.rovers[0].goals.splice(1, 0, { kind: 'ice', x: at.x + 3, y: at.y, w: 3, h: 3 });
     fs.writeFileSync(file, JSON.stringify(f));
-    expect(rovers(flat, file).r.mine(p, t)!.goals.map((g) => g.kind)).toEqual(['site', 'shield', 'photo', 'air']);
+    expect(
+      rovers(flat, file)
+        .r.mine(p, t)!
+        .goals.map((g) => g.kind),
+    ).toEqual(['site', 'shield', 'photo', 'air']);
     // (every other goal done: parked as it loads)
     f.rovers[0].met = Object.fromEntries(['site', 'shield', 'photo', 'air'].map((k) => [k, t]));
     fs.writeFileSync(file, JSON.stringify(f));
