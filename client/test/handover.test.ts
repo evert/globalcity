@@ -94,6 +94,7 @@ function page(world: WorldId, w: number, h: number, f: FlightInfo, leg: GroundLe
     handoverZoom: () => (Math.min(w, h) * 2.2 * 2 * Math.PI) / SIZE[world][0] / 16,
     warm: () => true,
     craftTile: () => under,
+    orbiting: () => null,
     riseTo(id: string) {
       this.isShown = true;
       journey.followed(id);

@@ -8,6 +8,7 @@
 // players show as dots with their names where they look or point on this world (on the side facing us), and while
 // it is open it is what we report as our own view (viewReport).
 import {
+  isWorldId,
   WORLD_H,
   WORLD_W,
   fmtHe3,
@@ -749,7 +750,8 @@ export class GlobeView {
       const p = missionFlight(f, now).phase;
       return p === 'lunar-orbit' || p === 'descent' || p === 'ascent' ? 'moon' : p === 'earth-orbit' || p === 'entry' ? 'earth' : null;
     }
-    return this.craftPlace(f, now, fs!.offset)?.body ?? null;
+    const body = this.craftPlace(f, now, fs!.offset)?.body;
+    return body && isWorldId(body) ? body : null; // (a probe round Jupiter: no page of its own)
   }
 
   /** The page moved to another world (main.ts): the camera stays where it is, round what is now this world. */
