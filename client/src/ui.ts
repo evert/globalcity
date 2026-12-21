@@ -4154,7 +4154,8 @@ export class UI {
     if (!g) return [];
     const label = (w: ZoneWhy): string => copy.query.zoneWhy[w];
     return [
-      ...(g.stuck.length ? [el('div', { class: 'qrow muted', text: copy.query.query.notGrowing })] : []),
+      // (a full zone is done growing, not held back: just 'Full')
+      ...(g.stuck.some((w) => w !== 'full') ? [el('div', { class: 'qrow muted', text: copy.query.query.notGrowing })] : []),
       ...g.stuck.map((w) => el('div', { class: `qrow${w === 'full' ? '' : ' bad'}`, text: label(w) })),
       ...g.shrink.map((w) => el('div', { class: 'qrow bad', text: copy.query.query.shrinking(label(w)) })),
     ];
