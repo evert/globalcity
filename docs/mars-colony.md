@@ -88,8 +88,11 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 6. With no crew the base runs on (no standby): solar arrays and batteries power their grids, the ice mine digs water,
    the fuel plant makes methane and oxygen into the storage tanks (each set to hold water, oxygen or methane in its
    module panel). The Moon's base panel, module panels and HUD show it all.
-7. The crew rocket unlocks once the tanks hold everyone's fuel home (on Mars, on the way, aboard) and a powered
-   habitat has room. The mayor picks 1 to 4 seats, launches, and lands it on a pad the same way. The crew bring 30
+7. The first time the tanks hold everyone's fuel home (on Mars, on the way, aboard) and a powered habitat has room,
+   the city wins the **Mars base milestone** (shared/src/marsmilestone.ts), kept for good. It unlocks the crew rocket
+   (its Launch-panel row reads "🔒 Mars base" till then, its tooltip the fuel and room held and needed) and **Mars
+   mission control** in the Earth city: 6x4, $30,000, one per city; while powered its city's industry pays 5% more
+   tax (a budget line of its own). After that the crew rocket goes when the fuel and room are there. The mayor picks 1 to 4 seats, launches, and lands it on a pad the same way. The crew bring 30
    days of supplies.
 8. With crew on Mars: no light delay, and the Moon's toolbar: modules from the cargo set up by click (on a blueprint of
    it just there: used up), Pick up, power
@@ -130,8 +133,7 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 
 ### Not built yet
 
-- More plots, wear and spare parts, rescue between bases, a milestone, and the Earth city buildings (Mars mission
-  control, methane station).
+- More plots, wear and spare parts, rescue between bases, and the methane station in the Earth city.
 
 ### Payoff (proposal)
 

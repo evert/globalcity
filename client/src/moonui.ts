@@ -553,7 +553,7 @@ export class LaunchPanel {
     const lock = missionLock(k, this.state.space ?? null, this.state.stats?.unlocked ?? []);
     if (lock) {
       // (a milestone's lock: what earns it, and how far the city is)
-      const have = m.lockedBy?.id === MARSBASE_MILESTONE.id ? this.crewHave() : null;
+      const have = lock.milestone === MARSBASE_MILESTONE.id ? this.crewHave() : null;
       return { text: lock.text, cls: 'locked', why: have ? `${lock.why}. ${have}` : lock.why };
     }
     return { text: money(m.price), cls: '' };
