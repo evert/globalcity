@@ -29,7 +29,12 @@ export const sunNow = (): number => sunAt(Date.now());
 export const NIGHT_REFRESH_MS = Math.max(500, 60_000 / SPEED);
 /** Darkest the map gets at night (alpha of the night colour), so everything stays readable. */
 export const NIGHT_MAX = 0.6;
-const NIGHT_RGB = [6, 10, 34];
+/** The night's colour (the shade over the map, and the craft drawn after it: nightsprite.ts). */
+export const NIGHT_RGB = [6, 10, 34] as const;
+
+/** The shade's alpha for night level `level` (0..1), as the night layer draws it: in low graphics its one flat shade
+ *  past the hard edge. */
+export const nightShade = (level: number, low = lowGraphics()): number => (low ? (level >= LOW_NIGHT_EDGE ? LOW_NIGHT : 0) : level * NIGHT_MAX);
 
 export class NightLayer {
   readonly canvas = document.createElement('canvas');
@@ -91,6 +96,11 @@ export class NightLayer {
     g.putImageData(img, 0, 0);
     mg.putImageData(mimg, 0, 0);
     return true;
+  }
+
+  /** The shade's alpha at a latitude/longitude, as drawn there (the map's own, before any dimming). */
+  shadeAt(lat: number, lon: number): number {
+    return nightShade(this.levelAt(lat, lon), this.hard);
   }
 
   /** How dark it is (0..1) at a latitude/longitude, from the last update. In low graphics 0 or 1, as its block is. */

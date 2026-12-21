@@ -896,7 +896,9 @@ export class Renderer extends Emitter<RendererEvents> {
         if (!this.isTileMode()) this.drawFarTrail(g, t.pad, x, y, night);
         drawTail(g, x, y, Math.PI / 4, s, t.pad.since(this.wall), night);
       }
-      if (img) drawRocketFar(g, img, x, y, s, this.wall);
+      // (under the night's shade at its pad, as the map has it now: dimmed zoomed in)
+      const shade = t.pad ? this.shadeAtTile(t.pad.x, t.pad.y) * (this.isTileMode() ? NIGHT_CITY_DIM : 1) : 0;
+      if (img) drawRocketFar(g, img, x, y, s, this.wall, shade);
     } else if (t.look === 'lander') {
       // (on the map the night's shade falls on it, in the space view it doesn't: from the one to the other on the way)
       const img = this.customs.ready('moon_lander'),
@@ -1980,7 +1982,9 @@ export class Renderer extends Emitter<RendererEvents> {
           const pad = this.trackedFar ? this.track!.pad : undefined,
             own = !!pad && b.x + (b.w >> 1) === pad.x && b.y + (b.h >> 1) === pad.y,
             apart = own ? (TAIL_PX * this.handedScale(this.track!)) / this.cam.zoom : 0;
-          drawRocket(g, rocket, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, this.wall, true, night, apart);
+          // (the night's shade on the climbing rocket as on its spaceport: its flame shines)
+          const shade = this.shadeAtTile(b.x + (b.w >> 1), b.y + (b.h >> 1)) * NIGHT_CITY_DIM;
+          drawRocket(g, rocket, b, x0, this.dy(b.y), (x1 - x0) / img.naturalWidth, this.wall, true, night, apart, shade);
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
       // a rocket lifting off: every frame the screen allows (MOVING_FRAME_MS apart), not a timer and then a frame
@@ -2534,6 +2538,11 @@ export class Renderer extends Emitter<RendererEvents> {
     const lat = 90 - (((cy + 0.5) * CHUNK) / WORLD_H) * 180,
       lon = (((cx + 0.5) * CHUNK) / WORLD_W) * 360 - 180;
     return this.night.levelAt(lat, lon);
+  }
+
+  /** The night's shade (its alpha, night.ts) over tile (x, y) right now, before the zoomed-in city's dimming. */
+  private shadeAtTile(x: number, y: number): number {
+    return this.night.shadeAt(90 - ((y + 0.5) / WORLD_H) * 180, ((x + 0.5) / WORLD_W) * 360 - 180);
   }
 
   /** Lights are on or off, never half: they all switch on together when plot (cx, cy) gets dark enough. */

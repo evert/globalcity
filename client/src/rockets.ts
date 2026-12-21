@@ -1,6 +1,7 @@
 // Rockets at spaceports: one stands on each pad. When its city launches (missions.ts) it lifts off and flies out of
 // sight, and the pad stands empty till the next one is rolled out from the assembly building, there in time for the
 // next launch (PadWait). Everyone sees the same at the same moment: the times are the server's.
+import { drawShaded, type Twin } from './nightsprite.ts';
 import { LIFTOFF_MS, PAD_ASCENT_MS, PAD_IGNITE_MS, liftoffShare, TILE_PX, TOOLS, type CustomBuilding, type PadWait } from '@globalcity/shared';
 
 /** On the pad with its engines lit before it rises, then rising until out of sight. */
@@ -12,6 +13,12 @@ const ROLL_MS = 30_000;
  *  (standing, firing, firing), each anchored at its base. */
 export const PAD = { x: 92, y: 112 };
 export const ROCKET = { frames: 3, baseX: 19, baseY: 44 };
+/** A rocket sheet's firing frames are its standing one (the first) with the flame: what they share is the rocket's. */
+const frameTwin =
+  (fw: number): Twin =>
+  (x, y) =>
+    x >= fw ? [x % fw, y] : null;
+
 /** The crawlerway in spaceport.png, from the assembly building's door to the pad (art px, under the rocket's base). */
 const CRAWL: readonly (readonly [number, number])[] = [
   [19, 48],
@@ -228,7 +235,8 @@ function smokeOf(t: number, climb: number, apart: number): Puff[] {
  * Draw pad b's rocket: `x0, y0` the building's top left on the canvas, `s` canvas px per art px. `lit`: only what
  * shines (drawn after the night shade: the flame, the climbing rocket and its smoke, in night colours when `night`);
  * else only the rocket standing on its pad, or on its way there. `apart`: the rocket is drawn
- * by itself (drawRocketFar), with the trail this far behind it (art px): only the rest of the smoke.
+ * by itself (drawRocketFar), with the trail this far behind it (art px): only the rest of the smoke. `shade`: the night's
+ * shade where the pad is (its alpha, as over the spaceport): the rocket drawn after it is shaded so too, its flame isn't.
  */
 export function drawRocket(
   g: CanvasRenderingContext2D,
@@ -241,6 +249,7 @@ export function drawRocket(
   lit: boolean,
   night = false,
   apart = 0,
+  shade = 0,
 ): void {
   const p = rocketPhase(b.x, b.y, now);
   const standing = p.kind === 'pad' || p.kind === 'rolling';
@@ -272,7 +281,8 @@ export function drawRocket(
   const bx = x0 + (at.x + climb * DRIFT) * s,
     by = y0 + (at.y - climb) * s;
   const frame = standing ? 0 : 1 + (Math.floor(now / 80) % 2);
-  g.drawImage(img, frame * fw, 0, fw, fh, bx - ROCKET.baseX * s, by - ROCKET.baseY * s, fw * s, fh * s);
+  // (standing, it is drawn before the night's shade: it falls on it with the spaceport's)
+  drawShaded(g, img, frameTwin(fw), standing ? 0 : shade, frame * fw, 0, fw, fh, bx - ROCKET.baseX * s, by - ROCKET.baseY * s, fw * s, fh * s);
 }
 
 /** The trail in the space view (drawTail), `t` ms after ignition on a climb of `climb` ms: whole till the rocket has left
@@ -309,11 +319,24 @@ export function drawTail(g: CanvasRenderingContext2D, x: number, y: number, angl
 }
 
 /** The rocket alone, flying, its middle at (x, y) (device px), `s` device px to an art pixel: followed on the zoomed-out
- *  map. */
-export function drawRocketFar(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, s: number, now: number): void {
+ *  map; `shade`: the night's there (drawRocket). */
+export function drawRocketFar(g: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, s: number, now: number, shade = 0): void {
   const fw = img.naturalWidth / ROCKET.frames,
     fh = img.naturalHeight;
   g.imageSmoothingEnabled = false;
   const frame = 1 + (Math.floor(now / 80) % 2);
-  g.drawImage(img, frame * fw, 0, fw, fh, Math.round(x - (ROCKET.baseX + ROCKET.baseY / 2) * s), Math.round(y - (ROCKET.baseY / 2) * s), fw * s, fh * s);
+  drawShaded(
+    g,
+    img,
+    frameTwin(fw),
+    shade,
+    frame * fw,
+    0,
+    fw,
+    fh,
+    Math.round(x - (ROCKET.baseX + ROCKET.baseY / 2) * s),
+    Math.round(y - (ROCKET.baseY / 2) * s),
+    fw * s,
+    fh * s,
+  );
 }
