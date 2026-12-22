@@ -8,6 +8,8 @@
 #   deploy/pi/admin.sh grant <mayor name | player id prefix> <amount>   # cash for one city, live
 #   deploy/pi/admin.sh science <mayor name | player id prefix> <amount> # into the world's research, credited to them
 #   deploy/pi/admin.sh science --world <amount>  # into the world's research, credited to nobody
+#   deploy/pi/admin.sh build <tool> <x> <y>   # one click of a build tool (wire, road, rail, ...: ToolId in shared/src/tools.ts;
+#                                              # not the bulldozer) for the mayor who owns the plot, free, live
 #   deploy/pi/admin.sh signups                 # world reset: when, how many players asked to be notified, and who
 #   deploy/pi/admin.sh mayors                  # every mayor, last seen first, with the browser they last played from
 #   deploy/pi/admin.sh settings                # server settings (server/src/settings.ts)
@@ -45,6 +47,9 @@ case "$cmd" in
   science)
     who="${2:?usage: admin.sh science <mayor name | player id prefix> <amount>}"; amount="${3:?usage: admin.sh science <mayor name | player id prefix> <amount>}"
     python3 -c 'import json,re,sys; w,a=sys.argv[1],int(sys.argv[2]); print(json.dumps({"world": True, "amount": a} if w == "--world" else {"id" if re.fullmatch(r"[0-9a-f]{6,}", w) else "name": w, "amount": a}))' "$who" "$amount" | call POST /admin/science ;;
+  build)
+    usage="usage: admin.sh build <tool> <x> <y>"; tool="${2:?$usage}"; x="${3:?$usage}"; y="${4:?$usage}"
+    python3 -c 'import json,sys; print(json.dumps({"tool": sys.argv[1], "x": int(sys.argv[2]), "y": int(sys.argv[3])}))' "$tool" "$x" "$y" | call POST /admin/build ;;
   signups) echo '' | call GET /admin/notify ;;
   mayors) echo '' | call GET /admin/mayors ;;
   settings) echo '' | call GET /admin/settings ;;
@@ -61,5 +66,5 @@ case "$cmd" in
   notify-reset)
     again=false; [ "${2:-}" = "--again" ] && again=true
     echo "{\"again\": $again}" | call POST /admin/notify-reset ;;
-  *) echo "unknown command: $cmd (announce | clear | status | grant | signups | mayors | settings | set | flare | reset-at | notify-reset)"; exit 1 ;;
+  *) echo "unknown command: $cmd (announce | clear | status | grant | science | build | signups | mayors | settings | set | flare | reset-at | notify-reset)"; exit 1 ;;
 esac

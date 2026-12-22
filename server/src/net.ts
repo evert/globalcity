@@ -125,13 +125,22 @@ import {
   type PlayerRecord,
 } from './players.ts';
 import { milestoneNews, type Sim, type TickResult, type SimToast } from './sim.ts';
-import { applyBuild, countCustom, queryTile, type BuildCtx } from './tools.ts';
+import { applyBuild, applyFreeBuild, countCustom, queryTile, type BuildCtx } from './tools.ts';
 import { boardOf, changePrograms, keepSandbox, programsOf, ranksOf, solveLevel, yardOf } from './roveryard.ts';
 import { Leaderboard } from './leaderboard.ts';
 import type { MoonBases } from './moonbases.ts';
 import { flightNews } from './spaceflights.ts';
 import { log, warn } from './util.ts';
-import { Admin, type Announcement, type GrantResult, type ResetCityResult, type ScienceResult, type TellResult, type Who } from './admin.ts';
+import {
+  Admin,
+  type Announcement,
+  type GrantResult,
+  type ResetCityResult,
+  type ScienceResult,
+  type AdminBuildResult,
+  type TellResult,
+  type Who,
+} from './admin.ts';
 import type { Notify } from './notify.ts';
 import { addToInbox, trimInbox } from './inbox.ts';
 import type { Weather } from './weather.ts';
@@ -399,6 +408,7 @@ export class Net {
         const f = this.game.fireFlare(Date.now(), aim, half);
         return { ok: true, id: f.id, lon: f.lon, half: f.half, hits: f.hits };
       },
+      (tool, x, y) => this.adminBuild(tool, x, y),
     );
     this.notify = opts.notify ?? null;
     this.weather = opts.weather ?? null;
@@ -529,6 +539,20 @@ export class Net {
       this.sendStatsIfChanged(c);
     }
     return { ok: true, id: p.id, name: p.name, cityName: p.cityName, funds: p.funds };
+  }
+
+  /** Admin build: one click of a tool on the Earth, for whoever owns the plot, free. */
+  private adminBuild(tool: string, x: number, y: number): AdminBuildResult {
+    if (!Object.hasOwn(TOOLS, tool) || tool === 'query' || tool === 'bulldozer') return { ok: false, error: `not a build tool: ${tool}` };
+    const c = chunkOf(x, y);
+    const p = this.players.ownerOf(c.cx, c.cy);
+    if (!p) return { ok: false, error: `nobody owns the plot at ${x},${y}` };
+    if (p.monument) return { ok: false, error: 'that is a monument' };
+    const r = applyFreeBuild(this.buildCtx, p, tool as ToolId, x, y);
+    if (!r.ok) return { ok: false, error: r.msg };
+    for (const s of this.socketsOf(p.id)) this.sendStatsIfChanged(s);
+    this.scheduleFlush();
+    return { ok: true, id: p.id, name: p.name, cityName: p.cityName, ...(r.msg ? { msg: r.msg } : {}) };
   }
 
   /** Admin message to one mayor: into their inbox, and a toast now if they're on, else on their next visit. */
