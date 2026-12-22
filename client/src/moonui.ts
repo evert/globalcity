@@ -156,6 +156,7 @@ import {
   storeCaps,
   TANK_NAMES,
   tankStatus,
+  storeStatus,
   tankSwitchLine,
   workLine,
   workOutput,
@@ -1670,11 +1671,13 @@ export class BasePanel {
           }
         : m.id === 'tank'
           ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds, life))
-          : m.id === 'control'
-            ? { icon: '', text: copy.moonPanel.moduleRow.notInUseYet, level: 'idle' }
-            : def.kw || def.workers
-              ? moduleStatus(m, life, this.state.here.world === 'mars')
-              : { icon: '', text: '', level: 'idle' };
+          : m.id === 'store' && MARS_BASE.storeHolds[0]
+            ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(storeStatus(MARS_BASE.storeHolds[0], life))
+            : m.id === 'control'
+              ? { icon: '', text: copy.moonPanel.moduleRow.notInUseYet, level: 'idle' }
+              : def.kw || def.workers
+                ? moduleStatus(m, life, this.state.here.world === 'mars')
+                : { icon: '', text: '', level: 'idle' };
     const draw = def.kw && m.state === 'running' ? kw(moduleKw(m.id, Math.max(1, m.workers), this.state.here.world === 'mars' ? MARS_BASE : undefined)) : '';
     // (what its workers make, for those that make something)
     const made = m.state === 'running' && m.workers && def.workers > 1 ? workOutput(m.id, m.workers, life.modules, m.rich).total : '';
@@ -2233,16 +2236,18 @@ export class ModulePanel {
             ? { icon: '🚀', text: copy.moonPanel.status.parkedSeats(this.state.here.world === 'mars' ? MARS_BASE.crewSeats : LANDER_SEATS), level: 'ok' }
             : m.id === 'tank'
               ? tankStatus(m.holds, life)
-              : m.id === 'canister' && m.contents
-                ? canisterStatus(m.contents, life)
-                : m.id === 'fuelcell' && m.state === 'running'
-                  ? // (running: what it's doing now, storing or giving power, or why it's idle)
-                    (() => {
-                      const now = fuelCellNow(m, life);
-                      return { icon: now.on ? '✅' : '⏸', text: now.text, sub: now.sub, level: now.on ? 'ok' : 'idle' };
-                    })()
-                  : // (running: what it makes now, and why the base's stock still falls; else why it doesn't run)
-                    (moduleNow(m, life, this.roverShort(m, life)) ?? (def.kw || def.workers ? moduleStatus(m, life, this.state.here.world === 'mars') : null));
+              : m.id === 'store' && MARS_BASE.storeHolds[0]
+                ? storeStatus(MARS_BASE.storeHolds[0], life)
+                : m.id === 'canister' && m.contents
+                  ? canisterStatus(m.contents, life)
+                  : m.id === 'fuelcell' && m.state === 'running'
+                    ? // (running: what it's doing now, storing or giving power, or why it's idle)
+                      (() => {
+                        const now = fuelCellNow(m, life);
+                        return { icon: now.on ? '✅' : '⏸', text: now.text, sub: now.sub, level: now.on ? 'ok' : 'idle' };
+                      })()
+                    : // (running: what it makes now, and why the base's stock still falls; else why it doesn't run)
+                      (moduleNow(m, life, this.roverShort(m, life)) ?? (def.kw || def.workers ? moduleStatus(m, life, this.state.here.world === 'mars') : null));
     // (the fuel cell plant's has a second line in the box: what goes in and comes out an hour)
     const sub = v && 'sub' in v ? v.sub : undefined;
     const out: HTMLElement[] = v
@@ -2407,6 +2412,12 @@ export class ModulePanel {
           : []),
       ];
     }
+    // (a store for solids: each stock it can hold, the whole base's)
+    if (m.id === 'store')
+      return [
+        sect(copy.moonPanel.tank.holds, copy.moonPanel.stores.wholeBases),
+        ...MARS_BASE.storeHolds.flatMap((k) => bar(life.stocks[k], life.caps[k], copy.moonPanel.stores.food(kg(life.stocks[k]), kg(life.caps[k])), k)),
+      ];
     if (m.id === 'he3mine')
       return [
         sect(copy.moonPanel.stores.stored),

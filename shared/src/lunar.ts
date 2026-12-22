@@ -59,7 +59,8 @@ export type ModuleId =
   | 'solar'
   // (Mars only: baseworld.ts MARS_BASE)
   | 'battery'
-  | 'fuelplant';
+  | 'fuelplant'
+  | 'store';
 export interface ModuleDef {
   id: ModuleId;
   name: string;
@@ -109,6 +110,10 @@ export const isCanisterHolds = (v: unknown): v is CanisterHolds => CANISTER_HOLD
 export const CANISTER_KG: Record<CanisterHolds, number> = { water: 250, oxygen: 250, hydrogen: 30, food: 250 };
 /** The most supply canisters a base has: what more would hold is vented. */
 export const CANISTERS_MAX = 40;
+/** What a store for solids holds (baseworld.ts storeHolds: a world's): one of the base's stocks. */
+export type StoreHolds = 'food';
+/** A store's size, kg of each it can hold (a world's: baseworld.ts storeKg). */
+export const STORE_KG: Record<StoreHolds, number> = { food: 3_000 };
 const mod = (d: Omit<ModuleDef, 'kw' | 'workers' | 'nightOn'> & Partial<ModuleDef>): ModuleDef => ({ kw: 0, workers: 0, nightOn: true, ...d });
 /** Module `id` as it is on `world` (baseworld.ts: its changes there); left out, the Moon's. */
 export const defOf = (id: ModuleId, world?: Pick<BaseWorld, 'defs'>): ModuleDef => {
@@ -321,9 +326,20 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     kw: 20,
     blurb: copy.moonBuildings.modules.fuelplant.blurb,
   }),
+  // (a store for solids: what it holds, and how much, are the world's, baseworld.ts storeHolds, storeKg)
+  store: mod({
+    id: 'store',
+    name: copy.moonBuildings.modules.store.name,
+    w: 2,
+    h: 2,
+    tonnes: 2,
+    unique: false,
+    packable: true,
+    blurb: copy.moonBuildings.modules.store.blurb(STORE_KG.food),
+  }),
 };
 /** Modules only Mars has (baseworld.ts): left out of the Moon's lists. */
-export const MARS_ONLY_MODULES: readonly ModuleId[] = ['battery', 'fuelplant'];
+export const MARS_ONLY_MODULES: readonly ModuleId[] = ['battery', 'fuelplant', 'store'];
 /** The Moon's modules (Mars has its own list: baseworld.ts MARS_BASE.modules). */
 export const MODULE_IDS = (Object.keys(MODULES) as ModuleId[]).filter((id) => !MARS_ONLY_MODULES.includes(id));
 /** Every world's. */

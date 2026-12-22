@@ -92,7 +92,8 @@ export type ToolId =
   | 'moon_pad'
   | 'moon_solar'
   | 'moon_battery'
-  | 'moon_fuelplant';
+  | 'moon_fuelplant'
+  | 'moon_store';
 
 export interface ToolDef {
   id: ToolId;

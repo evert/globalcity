@@ -33,6 +33,7 @@ import {
   roverDriven,
   roverTiles,
   type CanisterHolds,
+  type StoreHolds,
   type FuelCellMode,
   type LifeStocks,
   type MoonBaseInfo,
@@ -530,6 +531,13 @@ export function canisterVentLine(contents: CanisterHolds, life: Pick<MoonLife, '
   const vents = canisterVent(life.stocks, life.caps, contents);
   if (vents > 1e-6) return { text: copy.moonModules.canisterVentLine.removingItLoses(kgOf(vents), contents), vents };
   return { text: copy.moonModules.canisterVentLine.removingItLosesNothing, vents: 0 };
+}
+
+// ---- a store for solids ----
+/** A store's state, for the top of its dialog and its row in the Base panel: "Holds food: the base has 2,400 of
+ *  3,000 kg". */
+export function storeStatus(holds: StoreHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { icon: string; text: string; level: StatusLevel } {
+  return { icon: CANISTER_NAMES[holds].icon, text: copy.moonModules.storeStatus.holdsBaseHas(holds, stockFill(holds, life)), level: 'ok' };
 }
 
 // ---- dust on the solar arrays (lunardust.ts) ----

@@ -11,12 +11,14 @@ import {
   LAUNCH_COST,
   MODULE_IDS,
   PAYLOAD_PER_LAUNCH,
+  STORE_KG,
   TANK_KG,
   type CargoId,
   type MachineId,
   type Manifest,
   type ModuleDef,
   type ModuleId,
+  type StoreHolds,
   type TankHolds,
 } from './lunar.ts';
 import { SPACE_GOOD_IDS, type GoodDef, type GoodId } from './goods.ts';
@@ -42,6 +44,10 @@ export interface BaseWorld {
   /** what a storage tank can hold, and how much of each (kg) */
   tankHolds: readonly TankHolds[];
   tankKg: Partial<Record<TankHolds, number>>;
+  /** what a store (for solids) holds, and how much of each (kg); none: the world has no stores. With one, a store
+   *  holds it */
+  storeHolds: readonly StoreHolds[];
+  storeKg: Partial<Record<StoreHolds, number>>;
   /** water an ice mine digs a day (kg), for each worker there; or, one that takes none, for each mine */
   iceKgDay: number;
   /** water an ice mine holds itself (kg) */
@@ -99,6 +105,8 @@ export const MOON_BASE: BaseWorld = {
   storms: 'earth',
   tankHolds: ['water', 'oxygen', 'hydrogen'],
   tankKg: TANK_KG,
+  storeHolds: [],
+  storeKg: {},
   iceKgDay: 50,
   mineHoldsKg: 0,
   battery: { kwh: 0, kw: 0 },
@@ -134,7 +142,7 @@ const MARS_TANK_KG = { water: 5_000, oxygen: 8_000, methane: 2_000 } as const;
  *  at any site (Dec 20). Every number a default to confirm. */
 export const MARS_BASE: BaseWorld = {
   id: 'mars',
-  modules: ['lander', 'habitat', 'lab', 'hydroponics', 'icemine', 'fuelplant', 'battery', 'tank', 'pad', 'solar', 'canister'],
+  modules: ['lander', 'habitat', 'lab', 'hydroponics', 'icemine', 'fuelplant', 'battery', 'tank', 'store', 'pad', 'solar', 'canister'],
   defs: {
     // (the Mars landers are bigger: a 3x3 lander on a 5x5 pad, standing at (1, 1) on it as the Moon's)
     lander: { w: 3, h: 3 },
@@ -152,6 +160,8 @@ export const MARS_BASE: BaseWorld = {
   storms: 'mars',
   tankHolds: ['water', 'oxygen', 'methane'],
   tankKg: MARS_TANK_KG,
+  storeHolds: ['food'],
+  storeKg: STORE_KG,
   iceKgDay: perDay(10_000),
   mineHoldsKg: 500,
   battery: { kwh: 200, kw: 50 },
@@ -179,6 +189,7 @@ export const MARS_BASE: BaseWorld = {
     icemine: 1_000_000,
     fuelplant: 1_500_000,
     tank: 150_000,
+    store: 150_000,
     pad: 300_000,
     habitat: 2_000_000,
     lab: 2_000_000,

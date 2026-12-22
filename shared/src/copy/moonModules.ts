@@ -193,6 +193,9 @@ export const moonModules = {
     removingItLoses: (vents: string, contents: string) => `Removing it loses ${vents} of ${contents}`,
     removingItLosesNothing: 'Removing it loses nothing: the stores have room',
   },
+  storeStatus: {
+    holdsBaseHas: (holds: string, holdsText: string) => `Holds ${holds}: the base has ${holdsText}`,
+  },
   troubleWords: {
     dark: 'unpowered',
     shed: 'shut down',

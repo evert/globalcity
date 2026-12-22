@@ -70,6 +70,10 @@ export const moonBuildings = {
       name: 'Fuel plant',
       blurb: 'Makes methane and oxygen from water',
     },
+    store: {
+      name: 'Dry store',
+      blurb: (kg: number) => `Holds ${n(kg)} kg of food`,
+    },
   },
   supplies: {
     water: {

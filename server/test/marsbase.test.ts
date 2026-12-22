@@ -28,6 +28,7 @@ import {
   clearFootprint,
   copy,
   crateKind,
+  canisterOfKind,
   crewSupplies,
   crateOfKind,
   defOf,
@@ -1512,5 +1513,44 @@ describe('a lander crushes the rovers it comes down on (Dec 22)', () => {
     w.r.hooks.flight = () => ({ arriveAt: 0, arrived: true });
     expect(w.r.land(a, at!.x + 3, at!.y, t + MIN)).toBeNull();
     expect((w.r as unknown as { rovers: Map<string, { id: string }> }).rovers.get('a')!.id).toBe(old.id);
+  });
+});
+
+describe('the store (Dec 22)', () => {
+  it('flies as cargo; set up, it adds food room; taken up, its food goes to canisters, what none can hold vented', () => {
+    const w = setup();
+    const a = mayor('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    inOrbit(w, a, 'f1', { rover: 1, store: 2 }, t);
+    clearPlot(w, 'a');
+    const plot = plotOf(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f1', plot.x + 50, plot.y + 50, t);
+    expect(kinds(w, (k) => crateOfKind(k) === 'store')).toHaveLength(2);
+    const y = plot.y + 1,
+      x = plot.x + 1;
+    put(w, 'a', 'store', x, y, t);
+    put(w, 'a', 'store', x + 2, y, t);
+    expect(kinds(w, (k) => moduleOfKind(k) === 'store')).toHaveLength(2);
+    const kg = MARS_BASE.storeKg.food!;
+    // full, and 40 canisters' worth more: the canisters full too
+    w.r.base.devStock('a', { food: 2 * kg + 40 * 250 });
+    const stow = (internals(w) as unknown as { stow(b: Rec): void }).stow.bind(internals(w));
+    stow(rec(w, 'a'));
+    const cans = () => kinds(w, (k) => canisterOfKind(k) === 'food').length;
+    expect(cans()).toBe(40);
+    expect(rec(w, 'a').stocks.food).toBe(2 * kg + 40 * 250);
+    // taken up: back in the cargo; its food has nowhere to go
+    const takeUp = (internals(w) as unknown as { takeUp(b: Rec, x: number, y: number, now: number): { ok: boolean } }).takeUp.bind(internals(w));
+    const had = rec(w, 'a').stock.store ?? 0;
+    expect(takeUp(rec(w, 'a'), x + 1, y + 1, t).ok).toBe(true);
+    expect(rec(w, 'a').stock.store).toBe(had + 1);
+    expect(rec(w, 'a').stocks.food).toBeCloseTo(kg + 40 * 250);
+    // with room in canisters, taking the other up puts its food in them
+    w.r.base.devStock('a', { food: kg });
+    stow(rec(w, 'a'));
+    expect(cans()).toBe(0);
+    expect(takeUp(rec(w, 'a'), x + 3, y + 1, t).ok).toBe(true);
+    expect(rec(w, 'a').stocks.food).toBe(kg);
+    expect(cans()).toBe(kg / 250);
   });
 });

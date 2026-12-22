@@ -289,6 +289,9 @@ export function lifeCaps(modules: readonly LifeModule[], canisters = true, world
   if (world.battery.kwh) caps.kwh = n('battery') * world.battery.kwh;
   // (a tank its mayor hasn't picked a stock for yet holds nothing)
   for (const m of modules) if (m.id === 'tank' && m.holds) caps[m.holds] = stockOf(caps, m.holds) + tankKg(m.holds, world);
+  // (a store for solids: what its world's hold, the first of them while there is no picking)
+  const solid = world.storeHolds[0];
+  if (solid) caps[solid] += n('store') * (world.storeKg[solid] ?? 0);
   if (canisters) for (const m of modules) if (m.id === 'canister' && m.contents) caps[m.contents] += CANISTER_KG[m.contents];
   return caps;
 }
