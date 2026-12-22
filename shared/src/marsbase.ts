@@ -1,9 +1,9 @@
 // The Mars base (docs/mars-colony.md, stage 3; docs/base-engine.md): the Moon's base engine (lunar.ts, lunarlife.ts,
 // server basecore.ts) on Mars (baseworld.ts MARS_BASE), with what is Mars's own. Once a city's rover survey is complete,
 // its cargo rockets (missions.ts `marscargo`) wait in orbit till the mayor sends Land, a light time away; what they bring
-// comes off round the lander: robots and rovers drive off, modules stay packed as crates (lunar.ts crateKind), cable and
-// supplies go to the stock. Robots set the modules up (GRAB, DROP) and lay cable (CABLE), programmed as the rover is and
-// with the same light delay; once the first cargo is down every machine can break rocks and fill sand (SMASH, FILL).
+// comes off round the lander: rovers drive off, modules stay packed as crates (lunar.ts crateKind), cable and
+// supplies go to the stock. Rovers set the modules up with their arm (GRAB, DROP) and lay cable (CABLE), programmed as
+// the survey rover is and with the same light delay; once the first cargo is down every machine can break rocks and fill sand (SMASH, FILL).
 // Once the tanks hold the fuel to fly a crew home and a powered habitat has room, the crew rocket (`marscrew`) unlocks;
 // with crew there, the mayor builds by click as on the Moon, with no delay. The rules here are pure: the server runs
 // them (server/src/marsbase.ts), pages show them.
@@ -11,14 +11,12 @@ import type { Kit, Op } from './rovervm.ts';
 import { MARS_W, marsPlotKey, offMap, wrapX } from './marsground.ts';
 import { CHUNK } from './constants.ts';
 import { CLEAN_OPS, roverKit } from './marsrover.ts';
-import { defOf, type Manifest, type MachineKind, type ModuleId, type MoonBaseInfo, type MyMoonBase } from './lunar.ts';
+import { defOf, type Manifest, type ModuleId, type MoonBaseInfo, type MyMoonBase } from './lunar.ts';
 import { MARS_BASE } from './baseworld.ts';
-
-export type { MachineKind };
 
 // --- bounds (the server runs for months; a dozen cities) ---------------------------------------------------------------
 
-/** Machines a base may have working (robots and rovers, on the ground or on their way). */
+/** Machines a base may have working (rovers, on the ground or on their way). */
 export const MACHINES_MAX = 8;
 /** Modules and crates (set down, packed, carried, on their way). */
 export const MODS_MAX = 40;
@@ -34,7 +32,7 @@ export const PLANS_MAX = 24;
 
 // --- blueprints (Dec 21, the user: "the user places a shadow building and then use the robot to complete the task") ---
 
-/** A blueprint: a module the mayor has placed as a ghost on the plot, at any time, for a robot to build. A robot
+/** A blueprint: a module the mayor has placed as a ghost on the plot, at any time, for a rover to build. A rover
  *  carrying a crate of it that sets it down (DROP) facing any of its tiles builds it there, and the blueprint is used
  *  up. Machines drive over it; nothing else may stand on it. */
 export interface MarsPlan {
@@ -92,25 +90,22 @@ export const keyY = (k: number): number => Math.floor(k / MARS_W);
 
 // --- the machines' kits -----------------------------------------------------------------------------------------------------
 
-/** A robot's arm, every robot's: what it adds to the rover's kit, in place of the drill, camera and air sampler. */
+/** A base rover's arm: what it has in place of the survey rover's drill, camera and air sampler (Dec 21: one machine
+ *  kind, the rover, with the arm and no sensors). */
 export const ARM_OPS: readonly Op[] = ['GRAB', 'DROP', 'CABLE'];
 export const SENSOR_OPS: readonly Op[] = ['DRL', 'PIC', 'AIR'];
 export { CLEAN_OPS };
-/** What a base machine of `kind` can run: the rover's kit from the yard levels solved (roverKit: the clean-up too, once
- *  its level is solved), a robot's with its arm for the rover's sensors, and the clean-up once the city's first cargo is
- *  down (`clean`). */
-export function machineKit(kind: MachineKind, solved: Iterable<number>, clean: boolean): Kit {
+/** What a base rover can run: the survey rover's kit from the yard levels solved (roverKit: the clean-up too, once its
+ *  level is solved), its arm for the sensors, and the clean-up once the city's first cargo is down (`clean`). Its
+ *  battery is the survey rover's (marsrover.ts ROVER_CAP). */
+export function machineKit(solved: Iterable<number>, clean: boolean): Kit {
   const k = roverKit(solved);
   const ops = new Set(k.ops);
-  if (kind === 'robot') {
-    for (const o of SENSOR_OPS) ops.delete(o);
-    for (const o of ARM_OPS) ops.add(o);
-  }
+  for (const o of SENSOR_OPS) ops.delete(o);
+  for (const o of ARM_OPS) ops.add(o);
   if (clean) for (const o of CLEAN_OPS) ops.add(o);
   return { ops, regs: k.regs };
 }
-/** A robot's battery, full (Wh); a rover's is the survey rover's (marsrover.ts ROVER_CAP). */
-export const ROBOT_CAP = 400;
 /** A machine on or by a powered grid charges this much every ten minutes. */
 export const GRID_CHARGE_WH = 60;
 
@@ -162,12 +157,11 @@ export interface MyMarsBase extends Omit<MyMoonBase, keyof MarsBaseInfo>, MarsBa
 /** A machine in my base's list: what to pick it by. */
 export interface MachineSummary {
   id: string;
-  kind: MachineKind;
+  /** its number among its city's ("Rover 2") */
   n: number;
   x: number;
   y: number;
   P: number;
-  cap: number;
   wear: number;
   lost: boolean;
   running: boolean;

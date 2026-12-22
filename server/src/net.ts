@@ -1038,7 +1038,7 @@ export class Net {
       // {t:'devBase', cargo?, fuel?, crew?, orbitCargo?, orbitCrew?, skip?}: this player's Mars base: a cargo lander
       // with `cargo` down by its site at once (cargo), its tanks full of a crew's fuel (fuel), a crew of `crew` down at
       // once, a cargo rocket with `orbitCargo` or a crew rocket with `orbitCrew` aboard in Mars orbit (free, no
-      // spaceport), every crate set up as its robots would (setUp), `skip` minutes on at once; answered {t:'devBase', ok}
+      // spaceport), every crate set up as its rovers would (setUp), `skip` minutes on at once; answered {t:'devBase', ok}
       const p = client.player;
       const ok = !!this.mars && !!p && !!this.mars.baseSite(p.id);
       if (ok) {

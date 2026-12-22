@@ -3,10 +3,10 @@
 // are custom buildings, its power lines wire tiles, its plot the CHUNK x CHUNK plot its claimed site is in. Once a city's
 // rover survey is complete (marsrovers.ts), its cargo rockets (launches.ts `marscargo`) wait in orbit till the mayor sends
 // Land, which reaches Mars a light time later: the first comes down on the bare ground, the rest on a free landing pad.
-// What a lander brings comes off round it: robots and rovers drive off, modules stay packed as crates (moon_crate_<id>,
-// the base's cargo), cable and supplies go to the stock. Each machine runs its own program on the rover's machine
-// (rovervm.ts), sent with the light delay: robots pick crates up and set the modules up (GRAB, DROP, by the same rules as
-// a click) and lay cable (CABLE); a robot that grabs an empty cargo lander scraps it into a storage tank, freeing its
+// What a lander brings comes off round it: rovers drive off, modules stay packed as crates (moon_crate_<id>, the
+// base's cargo), cable and supplies go to the stock. Each rover runs its own program on the rover's machine (rovervm.ts),
+// sent with the light delay: with its arm it picks crates up and sets the modules up (GRAB, DROP, by the same rules as
+// a click) and lays cable (CABLE); a rover that grabs an empty cargo lander scraps it into a storage tank, freeing its
 // pad; once the first cargo is down (or the yard's B3 solved: the survey rover too, before any base) every machine can
 // break rocks and fill sand anywhere (SMASH, FILL: everyone's ground). With no crew the base runs on (no standby on Mars): the ice mine digs, the fuel plant fills the tanks with
 // methane and oxygen. Once they hold the fuel to fly a crew home and a powered habitat has room, the crew rocket
@@ -36,7 +36,6 @@ import {
   MINE,
   PLANS_MAX,
   TOOLS,
-  ROBOT_CAP,
   ROVER_CAP,
   ROVER_WORN,
   SENSORS,
@@ -68,6 +67,7 @@ import {
   noProgress,
   noStocks,
   offMap,
+  oldMachines,
   onPad,
   parse,
   planAt,
@@ -92,7 +92,6 @@ import {
   type Ground,
   type Heights,
   type Machine,
-  type MachineKind,
   type MachineSummary,
   type Manifest,
   type MarsBaseInfo,
@@ -147,8 +146,7 @@ const LAND_NEAR = 4;
 
 interface Mach {
   id: string;
-  kind: MachineKind;
-  /** its number among its city's of its kind ("Robot 2") */
+  /** its number among its city's ("Rover 2"; none twice) */
   n: number;
   m: Machine;
   program: string;
@@ -187,7 +185,7 @@ interface Cargo {
 interface MarsRec extends CoreRec {
   site: SiteBox;
   machines: Mach[];
-  wrecks: { kind: MachineKind; x: number; y: number; dir: Dir; at: number }[];
+  wrecks: { x: number; y: number; dir: Dir; at: number }[];
   /** the first cargo is down: SMASH and FILL open */
   clean: boolean;
   /** rockets of its, by flight id */
@@ -199,7 +197,7 @@ interface MarsRec extends CoreRec {
   trip: number;
   /** it could first take a crew: its city has the Mars base milestone (marsmilestone.ts), told once */
   ready?: true;
-  /** its blueprints (Dec 21): modules placed as ghosts by its mayor, for its robots to build (at most PLANS_MAX) */
+  /** its blueprints (Dec 21): modules placed as ghosts by its mayor, for its rovers to build (at most PLANS_MAX) */
   plans?: MarsPlan[];
 }
 interface SaveFile {
@@ -210,7 +208,6 @@ interface SaveFile {
 }
 
 const poseKey = (m: Machine): string => `${m.pose.x},${m.pose.y},${m.pose.dir}`;
-const capOf = (kind: MachineKind): number => (kind === 'robot' ? ROBOT_CAP : ROVER_CAP);
 /** The click that puts a tool's footprint's top-left on (x, y) (tools.ts footprintOrigin, the other way). */
 const clickFor = (w: number, h: number, x: number, y: number): { x: number; y: number } => (w === 1 && h === 1 ? { x, y } : { x: x + 1, y: y + 1 });
 
@@ -292,7 +289,11 @@ export class MarsBases extends BaseCore<MarsRec> {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile | { bases?: { ownerId: string }[]; cleared?: [number, string][] };
         for (const [k, id] of f.cleared ?? []) this.clearedBy.set(k, id);
         for (const k of this.clearedBy.keys()) this.cleared.add(k);
-        if ('v' in f && f.v === 2) for (const b of f.bases) this.bases.set(b.id, b);
+        if ('v' in f && f.v === 2)
+          for (const b of f.bases) {
+            if (oneRover(b)) log(`Mars base ${b.cityName}: its robots are rovers now`);
+            this.bases.set(b.id, b);
+          }
         // (bases from before the base engine, Dec 21, kept their own modules: dropped, their cleared ground kept)
         else if (f.bases?.length) log(`Mars bases: ${f.bases.length} from before the base engine dropped (${f.bases.map((b) => b.ownerId).join(', ')})`);
       }
@@ -493,8 +494,8 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (why) return why;
     const coming = Object.values(b?.cargo ?? {});
     if (coming.length >= CARGO_FLYING_MAX) return C.tooMany;
-    const machines = (b?.machines.filter((r) => !r.lost).length ?? 0) + coming.reduce((a, c) => a + (c.manifest.robot ?? 0) + (c.manifest.rover ?? 0), 0);
-    if (machines + (manifest.robot ?? 0) + (manifest.rover ?? 0) > MACHINES_MAX) return C.machines(MACHINES_MAX);
+    const machines = (b?.machines.filter((r) => !r.lost).length ?? 0) + coming.reduce((a, c) => a + (c.manifest.rover ?? 0), 0);
+    if (machines + (manifest.rover ?? 0) > MACHINES_MAX) return C.machines(MACHINES_MAX);
     const price = manifestPrice(manifest, MARS_BASE);
     if (p.funds < price) return copy.launchEvents.cantLaunch.thisLaunchCosts(price);
     return null;
@@ -728,7 +729,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (!w || !TOOLS[tool]) return { ok: false, msg: this.says.noBase, kind: 'info' };
     const plans = b.plans ?? [];
     if (plans.length >= PLANS_MAX) return { ok: false, msg: copy.marsBase.cant.plans(PLANS_MAX), kind: 'info' };
-    // (each crate of it on the plot, or in a robot's arm, backs one blueprint: Dec 21, the user)
+    // (each crate of it on the plot, or in a rover's arm, backs one blueprint: Dec 21, the user)
     if (plans.filter((q) => q.id === mod).length >= this.cratesOf(b, mod))
       return { ok: false, msg: copy.moonEvents.moonBases.noAtBase(this.def(mod).name.toLowerCase()), kind: 'info' };
     if (this.def(mod).unique && (this.placed(b).some((q) => q.id === mod) || plans.some((q) => q.id === mod)))
@@ -748,7 +749,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.planned(b);
     return { ok: true, cost: 0 };
   }
-  /** The crates of module `mod` the base has: packed on its plot, or in its robots' arms. */
+  /** The crates of module `mod` the base has: packed on its plot, or in its rovers' arms. */
   private cratesOf(b: MarsRec, mod: ModuleId): number {
     return (b.stock[mod] ?? 0) + b.machines.filter((r) => !r.lost && r.carry === mod).length;
   }
@@ -810,7 +811,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     const { b, r } = o;
     if (r.uplink) return copy.marsRover.cant.onItsWay;
     const solved = Object.keys(p.roverYard ?? {}).map(Number);
-    const { program, error } = parse(String(text), machineKit(r.kind, solved, b.clean));
+    const { program, error } = parse(String(text), machineKit(solved, b.clean));
     if (error >= 0) return copy.marsRover.cant.line(error + 1);
     if (!program.length) return copy.marsRover.cant.empty;
     const memory = roverMemory(solved);
@@ -881,7 +882,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         const before = r.log.length ? r.log[r.log.length - 1] : null;
         this.advance(b, r, now);
         const after = r.log.length ? r.log[r.log.length - 1] : null;
-        const pct = Math.round((r.m.regs.P / capOf(r.kind)) * 100),
+        const pct = Math.round((r.m.regs.P / ROVER_CAP) * 100),
           told = this.toldCharge.get(r.id);
         this.toldCharge.set(r.id, pct);
         if (after !== before) {
@@ -954,7 +955,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (first) {
       const a = this.marsHooks.adopt(id, t);
       if (a) {
-        const r = this.addMachine(b, 'rover', a.x, a.y, a.dir, t);
+        const r = this.addMachine(b, a.x, a.y, a.dir, t);
         r.m.regs.P = Math.min(ROVER_CAP, a.P);
         r.wear = a.wear;
         for (let i = 0; i + 1 < a.tracks.length && r.tracks.length < MACHINE_TRACKS_MAX * 3; i += 2) r.tracks.push(a.tracks[i], a.tracks[i + 1], t);
@@ -975,17 +976,16 @@ export class MarsBases extends BaseCore<MarsRec> {
     const spots = this.aroundLander(b, at);
     let machines = 0,
       crates = 0;
-    for (const k of ['robot', 'rover'] as const)
-      for (let i = 0; i < (m[k] ?? 0); i++) {
-        const s = spots.shift();
-        if (!s) break;
-        this.addMachine(b, k, s.x, s.y, s.dir, t);
-        machines++;
-      }
+    for (let i = 0; i < (m.rover ?? 0); i++) {
+      const s = spots.shift();
+      if (!s) break;
+      this.addMachine(b, s.x, s.y, s.dir, t);
+      machines++;
+    }
     for (const s of SUPPLY_IDS) if (m[s]) b.stocks[s] += supplyKg(s, m[s]!, MARS_BASE);
     if (SUPPLY_IDS.some((s) => (m[s] ?? 0) > 0)) b.suppliedAt = t;
     const modules: Manifest = { ...m };
-    for (const k of [...SUPPLY_IDS, 'robot', 'rover'] as const) delete modules[k];
+    for (const k of [...SUPPLY_IDS, 'rover'] as const) delete modules[k];
     b.stock = addManifest(b.stock, modules);
     for (const k of MARS_BASE.modules)
       for (let i = 0; i < (m[k] ?? 0); i++) {
@@ -1026,14 +1026,12 @@ export class MarsBases extends BaseCore<MarsRec> {
         }
     return out.sort((p, q) => p.d - q.d);
   }
-  private addMachine(b: MarsRec, kind: MachineKind, x: number, y: number, dir: Dir, t: number): Mach {
-    const cap = capOf(kind);
-    const m = boot({ x, y, dir }, {}, cap);
+  private addMachine(b: MarsRec, x: number, y: number, dir: Dir, t: number): Mach {
+    const m = boot({ x, y, dir }, {}, ROVER_CAP);
     m.end = 'pass';
     const r: Mach = {
       id: crypto.randomUUID(),
-      kind,
-      n: b.machines.filter((q) => q.kind === kind).length + 1,
+      n: nextN(b.machines),
       m,
       program: '',
       running: false,
@@ -1081,7 +1079,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         const u = r.uplink!;
         r.uplink = null;
         const old = r.m.regs;
-        r.m = boot(r.m.pose, {}, capOf(r.kind));
+        r.m = boot(r.m.pose, {}, ROVER_CAP);
         Object.assign(r.m.regs, { P: old.P, L: old.L, D: old.D });
         r.program = u.program;
         delete r.need;
@@ -1100,7 +1098,7 @@ export class MarsBases extends BaseCore<MarsRec> {
    *  heaters drain it at night, and empty at night it is hurt. */
   private charge(b: MarsRec, r: Mach, to: number): void {
     const { x, y } = r.m.pose;
-    const cap = capOf(r.kind);
+    const cap = ROVER_CAP;
     const grid = this.chargeTiles(b).has(tileKey(x, y));
     while (r.clock < to) {
       const end = Math.min(to, r.clock + BASE_STEP_MS),
@@ -1149,7 +1147,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     const { x, y, dir } = m.pose;
     const ax = wrapX(x + DX[dir]),
       ay = y + DY[dir];
-    if ((op === 'GRAB' || op === 'DROP' || op === 'CABLE') && (r.kind !== 'robot' || !w)) return 'act';
+    if ((op === 'GRAB' || op === 'DROP' || op === 'CABLE') && !w) return 'act';
     if (op === 'GRAB') {
       if (r.carry) return 'full';
       const at = offMap(ay) ? undefined : w!.buildings.at(ax, ay);
@@ -1231,7 +1229,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.marsHooks.bases();
     return null;
   }
-  /** What a robot's arm did changed the base: everyone's map, its owner's panel. */
+  /** What a rover's arm did changed the base: everyone's map, its owner's panel. */
   private acted(b: MarsRec): null {
     this.save();
     if (b.ownerId) this.marsHooks.mine(b.ownerId);
@@ -1313,7 +1311,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     r.running = false;
     r.uplink = r.stop = null;
     this.entry(r, t, 'LOST', -1, 0, { why: 'lost' });
-    b.wrecks.push({ kind: r.kind, x: r.m.pose.x, y: r.m.pose.y, dir: r.m.pose.dir, at: t });
+    b.wrecks.push({ x: r.m.pose.x, y: r.m.pose.y, dir: r.m.pose.dir, at: t });
     if (b.wrecks.length > BASE_WRECKS_MAX) b.wrecks.splice(0, b.wrecks.length - BASE_WRECKS_MAX);
     if (r.carry) {
       b.stock = addManifest(b.stock, { [r.carry]: 1 });
@@ -1322,10 +1320,9 @@ export class MarsBases extends BaseCore<MarsRec> {
     }
     b.machines.splice(b.machines.indexOf(r), 1);
     this.save();
-    if (b.ownerId)
-      this.marsHooks.toast({ playerId: b.ownerId, kind: 'error', msg: copy.marsBase.news.lost(machineName(r.kind, r.n)), ...this.onWorld(r.m.pose) });
+    if (b.ownerId) this.marsHooks.toast({ playerId: b.ownerId, kind: 'error', msg: copy.marsBase.news.lost(machineName(r.n)), ...this.onWorld(r.m.pose) });
     this.marsHooks.bases();
-    log(`${b.cityName}'s Mars ${r.kind} ${r.n} is lost at ${r.m.pose.x},${r.m.pose.y}`);
+    log(`${b.cityName}'s Mars rover ${r.n} is lost at ${r.m.pose.x},${r.m.pose.y}`);
   }
 
   private entry(r: Mach, at: number, op: RoverLogEntry['op'], line: number, ms: number, more: Partial<RoverLogEntry> = {}): void {
@@ -1419,12 +1416,10 @@ export class MarsBases extends BaseCore<MarsRec> {
   private summary(r: Mach): MachineSummary {
     return {
       id: r.id,
-      kind: r.kind,
       n: r.n,
       x: r.m.pose.x,
       y: r.m.pose.y,
       P: r.m.regs.P,
-      cap: capOf(r.kind),
       wear: r.wear,
       lost: r.lost,
       running: r.running,
@@ -1437,7 +1432,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       r = b?.machines.find((q) => q.id === mid);
     if (!b || !r) return null;
     const solved = Object.keys(p.roverYard ?? {}).map(Number);
-    const kit = machineKit(r.kind, solved, b.clean);
+    const kit = machineKit(solved, b.clean);
     const seen = r.log.filter((e) => e.seen <= now);
     let last = seen[seen.length - 1] ?? null;
     if (last && last.regs[5] !== r.m.regs.P && !r.running) last = { ...last, regs: [...last.regs.slice(0, 5), r.m.regs.P] as RoverLogEntry['regs'] };
@@ -1459,10 +1454,10 @@ export class MarsBases extends BaseCore<MarsRec> {
       reports: [],
       landedAt: r.landedAt,
       light: this.delay(b, now),
-      machine: { id: r.id, kind: r.kind, n: r.n, cap: capOf(r.kind), ...(r.carry ? { carry: r.carry } : {}) },
+      machine: { id: r.id, n: r.n, ...(r.carry ? { carry: r.carry } : {}) },
     };
   }
-  /** The machines on the map (as rovers, each with its id and kind), and the wrecks; landers coming down. */
+  /** The base rovers on the map (each with its id), and the wrecks; landers coming down. */
   map(now = this.now()): { rovers: MarsRoverInfo[]; wrecks: MarsWreck[]; landing: { ownerId: string; x: number; y: number; down: number; crew?: true }[] } {
     const rovers: MarsRoverInfo[] = [],
       wrecks: MarsWreck[] = [],
@@ -1482,14 +1477,13 @@ export class MarsBases extends BaseCore<MarsRec> {
           dir: r.m.pose.dir,
           tracks,
           mid: r.id,
-          kind: r.kind,
           ...(r.carry ? { carry: r.carry } : {}),
         };
         const path = pathOf(r.log, now);
         if (path) info.path = path;
         rovers.push(info);
       }
-      for (const w of b.wrecks) wrecks.push({ cityName: b.cityName, color: b.color, x: w.x, y: w.y, dir: w.dir, at: w.at, kind: w.kind });
+      for (const w of b.wrecks) wrecks.push({ cityName: b.cityName, color: b.color, x: w.x, y: w.y, dir: w.dir, at: w.at });
       for (const c of Object.values(b.cargo))
         if (c.land && now >= c.land.down - CARGO_LANDING_MS - LANDING_LEAD_MS)
           landing.push({ ownerId, x: c.land.x, y: c.land.y, down: c.land.down, ...(c.crew ? { crew: true as const } : {}) });
@@ -1577,7 +1571,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.touchdown(b, fid, b.cargo[fid], now);
     return true;
   }
-  /** devBase: every crate of mayor id's base set up at once, as its robots would (a row from its plot's top-left, each
+  /** devBase: every crate of mayor id's base set up at once, as its rovers would (a row from its plot's top-left, each
    *  where it first fits, on ground its machines cleared first: one grid). How many. */
   devSetUp(id: string, now = this.now()): number {
     const b = this.baseOf(id);
@@ -1651,8 +1645,41 @@ function homeOf(s: SiteBox): { x: number; y: number } {
   return { x: p.x + p.w / 2, y: p.y + p.h / 2 };
 }
 
-/** "Robot 1", "Rover 2". */
-export const machineName = (kind: MachineKind, n: number): string => copy.marsBase.machine[kind](n);
+/** "Rover 2". */
+export const machineName = (n: number): string => copy.marsBase.machine.rover(n);
+/** A new machine's number: one past its base's highest (lost ones are let go, so never one twice). */
+const nextN = (machines: readonly { n: number }[]): number => machines.reduce((a, q) => Math.max(a, q.n), 0) + 1;
+
+/** A base from before there was only the rover (Dec 21: the robots and rovers both are rovers, with the arm): its
+ *  machines' and wrecks' kinds dropped, its robots numbered on after its rovers, its rockets' robots rovers. In place;
+ *  true if it had any of the old. */
+export function oneRover(b: MarsRec): boolean {
+  let old = false;
+  type Old = { kind?: string };
+  const kindOf = (q: Old): string | undefined => {
+    const k = q.kind;
+    if (k !== undefined) old = true;
+    delete q.kind;
+    return k;
+  };
+  // (the rovers keep their numbers; the robots, in their order, get the next ones)
+  const robots = b.machines.filter((q) => kindOf(q as Old) === 'robot');
+  for (const q of robots) q.n = 0;
+  for (const q of robots) {
+    q.n = nextN(b.machines);
+    q.m.cap = ROVER_CAP;
+  }
+  // (two rovers of one number, whatever the reason: the later one numbered on)
+  const seen = new Set<number>();
+  for (const q of b.machines) {
+    if (seen.has(q.n)) q.n = nextN(b.machines);
+    seen.add(q.n);
+  }
+  for (const w of b.wrecks) kindOf(w as Old);
+  for (const c of Object.values(b.cargo)) if (oldMachines(c.manifest)) old = true;
+  if (oldMachines(b.stock)) old = true;
+  return old;
+}
 
 /** A machine's steps seen by `now` that ended within PATH_MS, and the one before (as marsrovers.ts pathOf). */
 function pathOf(seen: readonly RoverLogEntry[], now: number): RoverStep[] | undefined {

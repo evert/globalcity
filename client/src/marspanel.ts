@@ -6,8 +6,8 @@
 // reach Mars; what the rover does is seen here as it happens (server/src/marsrovers.ts). Under it all, while the survey
 // goes on, its reports (marssurvey.ts; complete, they are the dock's Survey). Its goals all done, the rover parks, its
 // survey complete, and takes programs still till it joins the base. One machine at a time: the survey rover, a lander of
-// the base's rockets in orbit (its program the same single Land; then its way down) or one of the base's robots and
-// rovers (its ‹ › step through them); the base itself is the Base panel's (baseSection).
+// the base's rockets in orbit (its program the same single Land; then its way down) or one of the base's rovers (its
+// ‹ › step through them); the base itself is the Base panel's (baseSection).
 import {
   AIR_SAMPLES,
   CARGO_LANDING_MS,
@@ -71,7 +71,7 @@ const DRAFT_KEY = 'globalcity.marsRover';
 /** A lander's subject: this, then its rocket's flight id (MyCargo id). */
 const LANDER = 'lander:';
 /** (a test server: devBase) a first cargo, as a dev button lands it */
-const DEV_CARGO = { robot: 2, rover: 1, solar: 4, battery: 1, icemine: 1, fuelplant: 1, tankch4: 1, tanko2: 1, cable: 2 };
+const DEV_CARGO = { rover: 3, solar: 4, battery: 1, icemine: 1, fuelplant: 1, tankch4: 1, tanko2: 1, cable: 2 };
 /** is the log open ('1'), kept in the browser */
 const LOG_KEY = 'globalcity.marsRover.log';
 /** is the report open ('1') */
@@ -567,7 +567,7 @@ export class MarsPanel {
     // (its name; ‹ › with more than one)
     const q = this.subject ? this.state.myBase?.machines.find((k) => k.id === this.subject) : null;
     const l = this.lander;
-    this.titleEl.textContent = l ? this.landerName(l) : q ? copy.marsBase.machine[q.kind](q.n) : T.title;
+    this.titleEl.textContent = l ? this.landerName(l) : q ? copy.marsBase.machine.rover(q.n) : T.title;
     const many = this.subjects.length > 1;
     this.prevBtn.classList.toggle('hidden', !many);
     this.nextBtn.classList.toggle('hidden', !many);
@@ -642,7 +642,7 @@ export class MarsPanel {
   }
   /** (a test server) the base's dev buttons: a cargo down, the tanks full, two hours on */
   private baseDev(): HTMLElement[] {
-    // (a cargo rocket in orbit with a manifest typed in, "robot 2, habitat 1"; a crew rocket in orbit, 4 aboard)
+    // (a cargo rocket in orbit with a manifest typed in, "rover 2, habitat 1"; a crew rocket in orbit, 4 aboard)
     const orbitCargo = (): void => {
       const text = window.prompt(
         T.devOrbitCargoAsk,
@@ -702,7 +702,7 @@ export class MarsPanel {
           'div',
           'mr-stats',
           (() => {
-            const cap = m.machine?.cap ?? ROVER_CAP;
+            const cap = ROVER_CAP;
             const b = stat(T.battery, el('span', P < cap / 5 ? 'bad' : '', T.batteryWh(P, cap)), bar(P / cap, P < cap / 5));
             // (hovered: how long the sun takes to fill it, left alone)
             const t = P >= cap ? 0 : untilFull(l.x, l.y, P, now, cap);

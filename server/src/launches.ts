@@ -310,7 +310,7 @@ export class Launches {
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind && f.arrived)) return copy.venusMissions.cantDrop.landersLeft;
       if (this.flying(p.id, kind)) return copy.venusMissions.cantDrop.onItsWay;
     } else if (kind === 'marscargo') {
-      return this.mars ? this.mars.base.cantCargo(p, cargo ?? { robot: 1 }) : copy.launchEvents.cantLaunch.noSuchMission;
+      return this.mars ? this.mars.base.cantCargo(p, cargo ?? { rover: 1 }) : copy.launchEvents.cantLaunch.noSuchMission;
     } else if (kind === 'marscrew') {
       // (locked till the tanks hold everyone's fuel home and a powered habitat has room: marsbase.ts cantCrew)
       const why = this.mars ? this.mars.base.cantCrew(p, crew ?? 1) : copy.launchEvents.cantLaunch.noSuchMission;

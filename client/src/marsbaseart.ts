@@ -1,7 +1,7 @@
 // The cities' Mars bases on Mars' map, besides what stands in its tiles (their modules, crates, power lines and bare
 // landers are the world's custom buildings and wires, drawn as the Moon's: renderer.ts, Mars' own art by custom.ts
 // MARS_ART): the landers parked on the landing pads (cargo and crew), those coming down over their spot (Land on its
-// way: its dashes), the robots (marsmap.ts), my own ghosts (my blueprints, lit while a robot of mine holding a crate
+// way: its dashes), the rovers (marsmap.ts), my own ghosts (my blueprints, lit while a rover of mine holding a crate
 // for one faces it; where my lander is to land), the bases' plots. The Rover Test Yard's modules and blueprints are
 // drawn here too, in the same pixel style.
 import {
@@ -31,10 +31,6 @@ const LANDER_IMAGE: Record<LanderKind, string> = { cargo: MARS_LANDER_KIND, crew
 const DUST = { w: 56, h: 16, gx: 28, gy: 13 };
 /** How long the dust takes to thin after touchdown (ms). */
 const DUST_AFTER_MS = 1_500;
-/** the robots: the repair depots' crew sprite (crews.ts), 11 x 9 art px a frame: east, west, working east, working west */
-export const ROBOT_IMAGE = 'crew';
-const ROBOT_W = 11,
-  ROBOT_H = 9;
 
 type Img = (name: string) => CanvasImageSource | null;
 
@@ -152,7 +148,7 @@ const inView = (x: number, y: number, w: number, h: number, v: RoverView): boole
 export interface BaseGhosts {
   land: { x: number; y: number } | null;
 }
-/** A blueprint of mine to draw: its module, as the sprite `image`, its footprint's top-left; lit while a robot of mine
+/** A blueprint of mine to draw: its module, as the sprite `image`, its footprint's top-left; lit while a rover of mine
  *  holding a crate of it faces it. */
 export interface PlanGhost {
   id: ModuleId;
@@ -165,7 +161,7 @@ export interface PlanGhost {
 /** The blueprint colour: a pale blue line. */
 const PLAN = '#a8d0ff';
 /** A blueprint on the footprint from device px (x0, y0), w x h, `s` device px an art px: the module's sprite (`im`,
- *  standing on the footprint's bottom edge), faint; a dashed line round it. Lit (a robot faces it holding a crate for
+ *  standing on the footprint's bottom edge), faint; a dashed line round it. Lit (a rover faces it holding a crate for
  *  it): the sprite plainer, the line solid white. The Mars map's and the Rover Test Yard's. */
 export function drawPlan(
   g: CanvasRenderingContext2D,
@@ -358,39 +354,11 @@ function corners(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number
   }
 }
 
-/** A robot at (x, y) (its tile's middle, fractional on its way) facing `dir` (east or west as last faced), working or
- *  not; what its arm holds as a little crate over it. */
-export function drawRobot(
-  g: CanvasRenderingContext2D,
-  v: RoverView,
-  im: CanvasImageSource,
-  x: number,
-  y: number,
-  west: boolean,
-  working: boolean,
-  carry: boolean,
-  u: number,
-): void {
-  const s = Math.max(u, 0.5);
-  const left = Math.round(v.dx(x) - 5.5 * s),
-    top = Math.round(v.dy(y) - 3.5 * s);
-  g.drawImage(im, ((working ? 2 : 0) + (west ? 1 : 0)) * ROBOT_W, 0, ROBOT_W, ROBOT_H, left, top, Math.round(ROBOT_W * s), Math.round(ROBOT_H * s));
-  if (carry) {
-    const r = (ax: number, ay: number, w: number, h: number, c: string): void => {
-      g.fillStyle = c;
-      g.fillRect(Math.round(left + ax * s), Math.round(top + ay * s), Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s)));
-    };
-    r(2, -4, 7, 5, WHITE);
-    r(2, -4, 1, 5, ORANGE);
-    r(8, -4, 1, 5, ORANGE);
-    r(2, 0, 7, 1, MID);
-  }
-}
 /** the tile ahead of (x, y) facing dir */
 export const aheadTile = (x: number, y: number, dir: Dir): { x: number; y: number } => ({ x: x + DX[dir], y: y + DY[dir] });
 
 /** A thumbnail of a machine, the cable or a supply a cargo rocket carries, for its manifest (moonui.ts; a module's
- *  own: moonui.ts thumb): 32 x 32 art px, a robot or rover sprite's first frame, a coil of cable, a crate. */
+ *  own: moonui.ts thumb): 32 x 32 art px, the rover sprite's first frame, a coil of cable, a crate. */
 export function cargoThumb(id: string): HTMLCanvasElement {
   const [c, g] = canvas(32, 32);
   c.className = 'mb-thumb';
@@ -405,8 +373,7 @@ export function cargoThumb(id: string): HTMLCanvasElement {
     im.onload = () => fit(im, 0, 0, sw, sh);
     im.src = `/assets/buildings/${name}.png`;
   };
-  if (id === 'robot') file(ROBOT_IMAGE, ROBOT_W, ROBOT_H);
-  else if (id === 'rover') file('mars-rover', 16, 11);
+  if (id === 'rover') file('mars-rover', 16, 11);
   else if (id === 'cable') {
     // a drum of cable: black with a yellow stripe, on its side
     px(g, SHADOW, 10, 24, 16, 3);

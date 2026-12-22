@@ -417,7 +417,7 @@ export class Painter {
     for (const i of m.cleared) if (!t.rocks.has(i)) this.filled(g, i % t.w, Math.floor(i / t.w));
     for (const i of t.rocks) if (!m.cleared.has(i)) this.rock(g, i % t.w, Math.floor(i / t.w), i);
     for (const i of m.cables) this.cable(g, i % t.w, Math.floor(i / t.w), m);
-    // (blueprints not yet built: lit while the robot faces one holding a crate for it)
+    // (blueprints not yet built: lit while the rover faces one holding a crate for it)
     const ax = Math.floor((a.x - ML) / CELL) + DX[a.dir],
       ay = Math.floor((a.y - MT) / CELL) + DY[a.dir];
     const facing = m.carry ? yardPlanAt(t, m, ax, ay) : null;

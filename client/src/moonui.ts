@@ -174,10 +174,10 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
   return e;
 }
 const money = (n: number): string => `$${n.toLocaleString('en-US')}`;
-/** What a rocket carries is called: the Moon's names (lunar.ts cargoName, SUPPLIES, CABLE), and the machines'. */
+/** What a rocket carries is called: the Moon's names (lunar.ts cargoName, SUPPLIES, CABLE), and the rover's. */
 export function cargoLabel(id: string): string {
   if (isModuleId(id)) return cargoName(id);
-  if (id === 'robot' || id === 'rover') return copy.marsBase.items[id];
+  if (id === 'rover') return copy.marsBase.items.rover;
   if (id === 'cable') return CABLE.name;
   return SUPPLIES[id as keyof typeof SUPPLIES]?.name ?? id;
 }
@@ -2546,7 +2546,7 @@ export class MoonToolbar {
   private shown(): boolean {
     return this.landed();
   }
-  /** On Mars before crew: a module's tool places blueprints, one for each crate of it (on the ground or in a robot's
+  /** On Mars before crew: a module's tool places blueprints, one for each crate of it (on the ground or in a rover's
    *  arm) not yet backing one; Pick up takes a blueprint away. Null: building as on the Moon. */
   private blueprints(): Map<ModuleId, number> | null {
     const b = this.state.here.world === 'mars' ? this.state.myBase : null;

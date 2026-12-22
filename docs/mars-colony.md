@@ -79,7 +79,8 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 5. Before crew, the Moon's toolbar places **blueprints** (Dec 21): pick a module with a crate on the plot, click a spot
    (the click's rules; machines may stand there). Each crate backs one blueprint (a crate used or scrapped takes its
    blueprint with it); Pick up takes one away; at most 24 a base; only their own mayor sees them. The panel's chips
-   pick which machine to program. A robot carrying a crate that DROPs facing any tile of a blueprint for it builds the
+   pick which machine to program. (Dec 21: the only machine is the rover, with the arm; the robots were merged into
+   it, and "robot" below is a base rover.) A robot carrying a crate that DROPs facing any tile of a blueprint for it builds the
    module there (its footprint clear, the robot not on it), using the blueprint up; the blueprint lights up while a
    robot faces it holding its crate. DROP with no blueprint ahead sets the crate down, packed, on the tile ahead; facing
    a blueprint for another module it stops. Robots GRAB a module back into a crate, lay CABLE, and GRAB an empty cargo
@@ -115,7 +116,7 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 | What                | Default                                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Cargo rocket        | $4M plus what it carries, 20 t payload, at most 3 rockets on their way at once                               |
-| Robot / rover       | 1 t each, $0.5M / $1.5M                                                                                      |
+| Rover               | 1 t, $0.5M; the arm (GRAB, DROP, CABLE), no sensors; the survey rover's 600 Wh battery (Dec 21: one kind)    |
 | Modules             | the Moon's sizes, weights and power; prices in `MARS_BASE.prices`; the ice mine 5x5, 8 t, 10 kW, no workers  |
 | Battery             | 200 kWh, 50 kW in or out                                                                                     |
 | Ice mine            | 10 t of water a sol, holds 500 kg                                                                            |

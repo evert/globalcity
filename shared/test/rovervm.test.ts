@@ -722,12 +722,17 @@ describe('rover test yard', () => {
     // (End and Jump if come with If and While)
     const all = roverKit(LEVELS.map((l) => l.id));
     for (const o of OPS) if (o !== 'LAND' && o !== 'WAIT' && !ACTS.includes(o)) expect(kitHas(all, o), o).toBe(true);
-    // (the arm: never the survey rover's, a base robot's; the clean-up: the survey rover's once B3 is solved (Dec 21),
-    // and every machine's then or once cargo is down)
+    // (the arm: never the survey rover's, a base rover's in place of its sensors; the clean-up: the survey rover's once
+    // B3 is solved (Dec 21), and every base rover's then or once cargo is down)
     for (const o of ACTS) expect(all.ops.has(o), o).toBe(CLEAN_OPS.includes(o));
-    for (const o of ACTS) expect(machineKit('robot', [], true).ops.has(o), o).toBe(true);
-    expect(machineKit('rover', [], false).ops.has('SMASH')).toBe(false);
-    expect(machineKit('robot', [], false).ops.has('DRL')).toBe(false);
+    for (const o of ACTS) expect(machineKit([], true).ops.has(o), o).toBe(true);
+    expect(machineKit([], false).ops.has('SMASH')).toBe(false);
+    for (const o of ['GRAB', 'DROP', 'CABLE'] as const) expect(machineKit([], false).ops.has(o), o).toBe(true);
+    const every = LEVELS.map((l) => l.id);
+    for (const o of ['DRL', 'PIC', 'AIR'] as const) {
+      expect(all.ops.has(o), o).toBe(true);
+      expect(machineKit(every, true).ops.has(o), o).toBe(false);
+    }
   });
 
   it('gives the clean-up to every machine once B3 is solved, before or after the first cargo', () => {
@@ -737,21 +742,19 @@ describe('rover test yard', () => {
     for (const solved of [[], [3, 4, 5], upTo(2)]) {
       for (const o of CLEAN_OPS) {
         expect(roverKit(solved).ops.has(o), `${o} ${solved}`).toBe(false);
-        for (const kind of ['rover', 'robot'] as const) {
-          expect(machineKit(kind, solved, false).ops.has(o), `${kind} ${o} ${solved}`).toBe(false);
-          expect(machineKit(kind, solved, true).ops.has(o), `${kind} ${o} ${solved} cargo down`).toBe(true);
-        }
+        expect(machineKit(solved, false).ops.has(o), `${o} ${solved}`).toBe(false);
+        expect(machineKit(solved, true).ops.has(o), `${o} ${solved} cargo down`).toBe(true);
       }
     }
     for (const solved of [[b3], upTo(3), [3, b3]]) {
       const k = roverKit(solved);
       for (const o of CLEAN_OPS) {
         expect(k.ops.has(o), `${o} ${solved}`).toBe(true);
-        for (const kind of ['rover', 'robot'] as const) for (const clean of [false, true]) expect(machineKit(kind, solved, clean).ops.has(o)).toBe(true);
+        for (const clean of [false, true]) expect(machineKit(solved, clean).ops.has(o)).toBe(true);
       }
-      // (the arm stays the robots')
+      // (the arm stays the base rovers')
       for (const o of ACTS) if (!CLEAN_OPS.includes(o)) expect(k.ops.has(o), o).toBe(false);
-      expect(machineKit('rover', solved, false).ops.has('GRAB')).toBe(false);
+      expect(machineKit(solved, false).ops.has('GRAB')).toBe(true);
       expect(parse('SMASH; FILL', k).error).toBe(-1);
     }
     expect(parse('SMASH', roverKit(upTo(2))).error).toBe(0);

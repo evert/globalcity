@@ -91,7 +91,7 @@ export interface Level {
   x0: number;
   y0: number;
   tests: YardTest[];
-  /** a base level (a robot's arm, the clean-up): practice for the Mars base, its own track after the rest, played
+  /** a base level (a base rover's arm, the clean-up): practice for the Mars base, its own track after the rest, played
    *  with the first levels' instructions and its own; unlocks nothing; only for mayors in the game (Dec 20) */
   base?: true;
 }
@@ -280,7 +280,7 @@ function levels(): Level[] {
     }
     return t;
   });
-  // the base levels: a robot's arm, then the clean-up
+  // the base levels: a base rover's arm, then the clean-up
   add('setDown', 21, { goal: 'build', adds: ['GRAB', 'DROP'], max: 0, power: 300, x0: 4, y0: 8, base: true }, 1, (_k, _r, cap) => {
     const t = blank(9, 5, { x: 1, y: 1, dir: E }, 21, cap);
     t.crates = new Map([[tileAt(t, 2, 1), [2, 2]]]);
@@ -310,7 +310,7 @@ function levels(): Level[] {
     (_k, r, cap) => {
       // (one test with a fixed pattern, Dec 21, the user: a tutorial, solvable by hand)
       const t = blank(12, 3, { x: 0, y: 1, dir: E }, 230, cap);
-      // (rocks and sand on the robot's row, marked: all of them cleared)
+      // (rocks and sand on the rover's row, marked: all of them cleared)
       for (let x = 2; x < 11; x += 2 + Math.floor(r() * 2)) {
         const i = tileAt(t, x, 1);
         (r() < 0.5 ? t.sand : t.rocks).add(i);
