@@ -27,6 +27,7 @@ import {
   CREW_FOOD_KG_DAY,
   CREW_O2_KG_DAY,
   CREW_WATER_KG_DAY,
+  MARS_BASE,
 } from '@globalcity/shared';
 import type { CockpitStyle, LifeLamp, ScopePicture } from './cockpit.ts';
 import { cruiseBurns } from './venuscraft.ts';
@@ -175,9 +176,9 @@ export function lunarFeed(
 }
 
 /** Seats in a crew's ship to Mars. */
-export const SHIP_SEATS = 8;
-/** The days of water, oxygen and food a crew rocket brings each of its crew (Dec 22, the user: 14). */
-export const SHIP_SUPPLY_DAYS = 14;
+export const SHIP_SEATS = MARS_BASE.crewSeats;
+/** The days of water, oxygen and food a crew rocket brings each of its crew (baseworld.ts). */
+export const SHIP_SUPPLY_DAYS = MARS_BASE.crewSupplyDays;
 /** With less than this to spare (days) a life lamp goes amber. */
 const SPARE_DAYS = 2;
 const DAY_MS = 86_400_000;
