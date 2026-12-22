@@ -1,4 +1,5 @@
-// A ship on the zoomed-out map: one small pixel hull in eight headings, its colours saying what kind of ship it is.
+// A ship on the zoomed-out map: one small pixel hull in eight headings, its colours saying what kind of ship it is; and
+// a plane there, a white arrowhead. The globe (globe.ts) draws them the same.
 import { dirFrame } from './sprites.ts';
 
 export interface ShipColors {
@@ -73,4 +74,22 @@ export function drawShipMark(g: CanvasRenderingContext2D, c: ShipColors, x: numb
   g.imageSmoothingEnabled = false;
   g.drawImage(picture(c, dirFrame(vx, vy)), Math.round(x - (N * px) / 2), Math.round(y - (N * px) / 2), N * px, N * px);
   g.imageSmoothingEnabled = smooth;
+}
+
+/** The plane with its middle at (x, y), flying towards (vx, vy): a white arrowhead `r` device px from its middle to a
+ *  wing's tip. */
+export function drawPlaneMark(g: CanvasRenderingContext2D, x: number, y: number, vx: number, vy: number, r: number): void {
+  const len = Math.hypot(vx, vy) || 1,
+    ux = vx / len,
+    uy = vy / len;
+  g.fillStyle = '#ffffff';
+  g.strokeStyle = 'rgba(0,0,0,0.75)';
+  g.beginPath();
+  g.moveTo(x + ux * r * 1.6, y + uy * r * 1.6);
+  g.lineTo(x - ux * r + uy * r, y - uy * r - ux * r);
+  g.lineTo(x - ux * r * 0.4, y - uy * r * 0.4);
+  g.lineTo(x - ux * r - uy * r, y - uy * r + ux * r);
+  g.closePath();
+  g.fill();
+  g.stroke();
 }

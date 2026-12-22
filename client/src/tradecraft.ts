@@ -220,6 +220,18 @@ export class TradeLayer {
     return seen;
   }
 
+  /** Where the container ships are now, as drawFar has them (tiles, and their heading). */
+  shipsAt(): { x: number; y: number; vx: number; vy: number }[] {
+    const now = this.now(),
+      out = [];
+    for (const s of this.list) {
+      const at = shipmentAt(s, now),
+        p = at?.leg.mode === 'sea' && alongLine(at.leg.pts, at.d);
+      if (p) out.push(p);
+    }
+    return out;
+  }
+
   /** ...and on the zoomed-out map: the way gone so far, and a small ship (as the others there, in its own colours) or a train's container where it is, `d` device px to a CSS px. */
   drawFar(g: CanvasRenderingContext2D, line: (pts: readonly number[]) => void, toPx: ToPx, d: number, hit: Hit): number {
     const now = this.now();

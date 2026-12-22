@@ -231,6 +231,11 @@ async function boot(): Promise<void> {
       discovered: (name) => ui.toast(copy.app.boot.youDiscovered(name), 'success'),
       view: () => (state.canLookAt() ? renderer.overlay.mode : null),
       flights: flightsNow,
+      traffic: () => ({
+        planes: renderer.flightLayer.interCity ? renderer.flightLayer.flights() : [],
+        ships: renderer.shipLayer.voyages(),
+        cargo: renderer.tradeLayer.shipsAt(),
+      }),
       flares: () => ({ list: state.flares, offset: state.flaresOffset }),
       sunWatch: () => watchesSun(state),
       followed: (key) => journey.followed(key),

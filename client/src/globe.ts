@@ -121,6 +121,8 @@ import {
   marsEntryStart,
   marsEntryTurned,
   marsEntryWay,
+  FLIGHT_SPEED,
+  SHIP_SPEED,
 } from '@globalcity/shared';
 import { perfEnd, perfNow } from './perf.ts';
 import { versioned } from './assets.ts';
@@ -151,11 +153,16 @@ import { hasSeen, see } from './bodiesseen.ts';
 import { Cockpit, type CockpitButton, type CockpitLook } from './cockpit.ts';
 import { lunarFeed, type CockpitFeed } from './cockpitfeed.ts';
 import { addShortcuts } from './keys.ts';
+import { CONTAINER_SHIP, PASSENGER_SHIP, drawPlaneMark, drawShipMark } from './shipmark.ts';
 
 /** Globe radius as a share of the smaller screen side when it opens (and when one flies to a body). */
 const START_RADIUS = 0.42;
 /** Zoomed in past this radius (in screen sides, as the flat map would draw it), this world hands over to the flat map. */
 const HANDOVER_RADIUS = 2.2;
+/** This world's ships and planes show on its globe while it is at least TRAFFIC_FULL CSS px in radius, fading out to
+ *  none at TRAFFIC_GONE; on a small screen (a phone) while it is as big across as the screen, fading out to 60% of that. */
+const TRAFFIC_FULL = 600,
+  TRAFFIC_GONE = 350;
 /** Space closed to us (GlobeHost.spaceLocked): zooming out stops at this radius, in screen sides. */
 const LOCKED_RADIUS = 0.3;
 /** A zoom glides to where it is going with this time constant (ms). */
@@ -395,6 +402,9 @@ export interface GlobeHost {
   /** every flight (missions.ts FlightInfo: the landers and the other missions), the server's clock less ours (ms),
    *  and the capsules at sea */
   flights?(): { list: readonly FlightInfo[]; offset: number; splashdowns?: readonly SplashInfo[]; bursts?: readonly BurstInfo[] };
+  /** the ships and planes on this world's flat map now, where it has them (tiles) and their heading there: the planes,
+   *  the ships between seaports and the container ships */
+  traffic?(): { planes: readonly Craft[]; ships: readonly Craft[]; cargo: readonly Craft[] };
   /** the solar flares that have flashed and still show (flares.ts), the server's clock less ours */
   flares?(): { list: readonly FlareInfo[]; offset: number };
   /** has this city's solar watch probe got to its place (sunwatch.ts)? Only then a flare's cone shows */
@@ -408,6 +418,14 @@ export interface GlobeHost {
   /** the flight followed is over: true when its way goes on on a flat map (journey.ts calls toGround), the camera
    *  waiting where it is */
   landed?(key: string): boolean;
+}
+
+/** A ship or a plane on the flat map: where (tiles) and its heading there. */
+interface Craft {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
 }
 
 /** A body as placed for this frame: where on the screen, how big, how far. */
@@ -1155,6 +1173,7 @@ export class GlobeView {
     this.drawSky(W, H, dpr);
     const top = this.marksLayer(W, H, true);
     this.drawViewSmall(top, dpr);
+    const trafficIn = this.inCockpit ? Infinity : this.drawTraffic(top, dpr);
     this.drawOrbits(top, dpr, now);
     const flashing = this.drawFlares(top, dpr);
     this.nameAsks = [];
@@ -1186,6 +1205,84 @@ export class GlobeView {
       this.spinAt = t;
     }
     if (this.spinning || this.fly || this.ground || this.distTo !== null || this.inCockpit || flashing) this.invalidate();
+    else if (trafficIn < Infinity) {
+      // (still: on again once the ships and planes have moved a little)
+      clearTimeout(this.trafficTimer);
+      this.trafficTimer = setTimeout(() => this.invalidate(), trafficIn);
+    }
+  }
+  private trafficTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * This world's ships and planes (GlobeHost.traffic) where they are on its globe, as the zoomed-out flat map draws
+   * them and as big, on the side facing us; while the globe is big (TRAFFIC_FULL), fading out as it gets smaller.
+   * Returns when they will have moved a CSS px (ms; Infinity: none drawn).
+   */
+  private drawTraffic(g: CanvasRenderingContext2D, dpr: number): number {
+    const { w, h } = this.host.cssSize(),
+      side = Math.min(w, h),
+      full = Math.min(TRAFFIC_FULL, side),
+      gone = Math.min(TRAFFIC_GONE, 0.6 * side);
+    const radius = this.pageRadius(),
+      fade = ease((radius - gone) / (full - gone));
+    const ball = fade > 0 && this.host.traffic ? this.pageBall() : null;
+    if (!ball) return Infinity;
+    const { planes, ships, cargo } = this.host.traffic!();
+    if (!planes.length && !ships.length && !cargo.length) return 2000; // (one may set off)
+    const c = this.cam,
+      { F, R } = ball;
+    const lonK = 360 / WORLD_W,
+      latK = 180 / WORLD_H;
+    // where tile (tx, ty) is on the screen (CSS px), and how squarely it faces us; null round the back or off the screen
+    const at = (tx: number, ty: number, edge: boolean): { x: number; y: number; facing: number } | null => {
+      const n = applyFrame(F, unitOf({ lat: 90 - ty * latK, lon: tx * lonK - 180 }), true);
+      const r = [ball.c[0] + n[0] * R - c.pos[0], ball.c[1] + n[1] * R - c.pos[1], ball.c[2] + n[2] * R - c.pos[2]];
+      const dist = len(r),
+        facing = -dot(n, r) / (dist || 1),
+        vz = dot(r, c.back);
+      if ((edge && facing < 0.02) || vz >= 0) return null;
+      const x = w / 2 + (c.f * dot(r, c.right)) / -vz,
+        y = h / 2 - (c.f * dot(r, c.up)) / -vz;
+      if (edge && (x < -20 || y < -20 || x > w + 20 || y > h + 20 || this.hidden(r, dist, this.home))) return null;
+      return { x, y, facing };
+    };
+    // ...and its heading there (CSS px, screen y down)
+    const place = (k: Craft): { x: number; y: number; vx: number; vy: number; alpha: number } | null => {
+      const p = at(k.x, k.y, true),
+        q = p && at(k.x + k.vx * 4, k.y + k.vy * 4, false);
+      return q ? { x: p.x * dpr, y: p.y * dpr, vx: q.x - p.x, vy: q.y - p.y, alpha: fade * Math.min(1, p.facing / 0.15) } : null;
+    };
+    const px = Math.max(1, Math.round(dpr));
+    let shown = 0,
+      fast = 0;
+    g.save();
+    // (in the flat map's order: the planes under the ships)
+    g.lineWidth = px;
+    for (const k of planes) {
+      const s = place(k);
+      if (!s) continue;
+      g.globalAlpha = s.alpha;
+      drawPlaneMark(g, s.x, s.y, s.vx, s.vy, Math.round(5 * dpr));
+      shown++;
+      fast = FLIGHT_SPEED;
+    }
+    for (const [list, look] of [
+      [ships, PASSENGER_SHIP],
+      [cargo, CONTAINER_SHIP],
+    ] as const)
+      for (const k of list) {
+        const s = place(k);
+        if (!s) continue;
+        g.globalAlpha = s.alpha;
+        drawShipMark(g, look, s.x, s.y, s.vx, s.vy, px);
+        shown++;
+        fast ||= SHIP_SPEED;
+      }
+    g.restore();
+    if (!shown) return 2000;
+    // (a tile here is this many CSS px, in the middle)
+    const tilePx = (2 * Math.PI * radius) / WORLD_W;
+    return Math.max(100, Math.min(2000, 1000 / (fast * tilePx)));
   }
 
   /** Every body placed for this frame (this.placed) and what the GPU draws of them, back to front. */
