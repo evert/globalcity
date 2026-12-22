@@ -69,14 +69,15 @@ const heightOf = (l: LanderNow): number => Math.round(HIGH_PX * (1 - l.down) ** 
 
 /** How far lander `l` is drawn from its spot (tiles): up and to the right. */
 export const landingOffset = (l: LanderNow): { x: number; y: number } => ({ x: heightOf(l) / 16, y: -heightOf(l) / 16 });
-type Dot = (ax: number, ay: number, c: string) => void;
-/** The flame out of the bell of a lander `up` art px up, the way it points (down-left), at most `most` px long. */
-function flame(dot: Dot, up: number, t: number, most = Infinity): void {
+export type Dot = (ax: number, ay: number, c: string) => void;
+/** The flame out of the bell (art px in the sprite) of a lander `up` art px up, the way it points (down-left), at
+ *  most `most` px long. Mars' landers' too (marsbaseart.ts). */
+export function flame(dot: Dot, up: number, t: number, most = Infinity, bell = BELL): void {
   const n = Math.min(most, 7 + (Math.floor(t / 70) % 3));
   for (let i = 0; i < n; i++) {
     const c = FLAME[Math.min(FLAME.length - 1, Math.floor((i / n) * FLAME.length))];
     const half = i < 1 ? 1 : i < n * 0.6 ? 2 : 1;
-    for (let k = -half; k <= half; k++) dot(BELL.x + up - i + Math.ceil(k / 2), BELL.y - up + i + Math.floor(k / 2), Math.abs(k) === 2 ? '#ff7f00' : c);
+    for (let k = -half; k <= half; k++) dot(bell.x + up - i + Math.ceil(k / 2), bell.y - up + i + Math.floor(k / 2), Math.abs(k) === 2 ? '#ff7f00' : c);
   }
 }
 /** The lander alone, its middle at (x, y) (device px), `s` device px to an art pixel: followed on the zoomed-out map, and in the

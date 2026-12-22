@@ -4,7 +4,7 @@
 // camera that follows one (journey.ts) and for a click on one (hits.ts).
 import { ignitionOf, landersNow, type FlightInfo, type GroundLeg } from '@globalcity/shared';
 import { landingOffset } from './landings.ts';
-import { descentLift } from './marsbaseart.ts';
+import { descentOffset } from './marsbaseart.ts';
 import { marsLandingOffset } from './marslanding.ts';
 import { launchedRocketAt } from './rockets.ts';
 import { capsuleOffset } from './splashdown.ts';
@@ -19,8 +19,10 @@ export const lookOf = (leg: GroundLeg): CraftLook =>
 export function craftAt(f: FlightInfo, leg: GroundLeg, now: number): { x: number; y: number } {
   const share = Math.max(0, Math.min(1, (now - leg.from) / Math.max(1, leg.to - leg.from)));
   if (leg.world === 'mars' && (f.kind === 'marscargo' || f.kind === 'marscrew')) {
-    // (a Mars rocket's lander, firing all the way down over its 2x2: marsbaseart.ts; its middle about 12 art px up)
-    return { x: leg.x + 0.5, y: leg.y + 0.5 - (descentLift(1 - share) + 12) / 16 };
+    // (a Mars rocket's lander coming down to its 3x3, leg at its top-left tile's middle: marsbaseart.ts; its body's
+    // middle about 2 tiles down that 3x3)
+    const d = descentOffset(1 - share);
+    return { x: leg.x + 1 + d.x, y: leg.y + 1.5 + d.y };
   }
   if (leg.world === 'mars') {
     const d = marsLandingOffset(now - leg.from);
