@@ -3,6 +3,8 @@
 import crypto from 'node:crypto';
 import {
   addGood,
+  GOODS,
+  steelDay,
   type GoodsStock,
   type YardBest,
   type YardSolves,
@@ -463,6 +465,20 @@ export function orderUnlocks(p: PlayerRecord): string[] {
   return [...order];
 }
 
+/** Its steel as its mayor sees it (PlayerStats.steel), after it changed. */
+export function steelStats(p: PlayerRecord): void {
+  const t = p.goods?.steel ?? 0,
+    day = Math.round(steelDay(p.stats.indPop ?? 0));
+  p.stats.steel = t > 0 || day > 0 ? { t: Math.floor(t + 1e-6), day } : undefined;
+}
+/** Why p's city has too little steel for a launch, or null. */
+export const steelShort = (p: PlayerRecord): string | null =>
+  (p.goods?.steel ?? 0) < config.launchSteel - 1e-6 ? copy.market.launchNeedsSteel(GOODS.steel.fmt(config.launchSteel)) : null;
+/** A rocket's steel, out of p's stock. */
+export function useSteel(p: PlayerRecord): void {
+  p.goods = addGood(p.goods, 'steel', -config.launchSteel);
+  steelStats(p);
+}
 /** Recompute the milestone part of a player's stats from their record. */
 export function refreshMilestoneStats(p: PlayerRecord): void {
   const peak = p.peakPop ?? 0;

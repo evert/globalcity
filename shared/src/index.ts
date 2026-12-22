@@ -27,6 +27,7 @@ export * from './tides.ts';
 export * from './discover.ts';
 export * from './science.ts';
 export * from './routes.ts';
+export * from './steel.ts';
 export * from './bikelanes.ts';
 export * from './facilities.ts';
 export * from './crime.ts';

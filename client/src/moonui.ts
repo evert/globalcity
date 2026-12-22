@@ -18,7 +18,8 @@ import {
   MODULE_IDS,
   cargoName,
   GOODS,
-  GOOD_IDS,
+  SPACE_GOOD_IDS,
+  LAUNCH_STEEL_T,
   FC_KWH_PER_KG_H2,
   CHUNK,
   nextSunChange,
@@ -738,8 +739,12 @@ export class LaunchPanel {
         this.panels.close(this.root);
       }
     };
-    out.push(el('div', { class: 'mb-row' }, go));
+    out.push(...(toFly ? [this.steelLine()] : []), el('div', { class: 'mb-row' }, go));
     return out;
+  }
+  /** The steel a launch takes, and what the city has. */
+  private steelLine(): HTMLElement {
+    return el('p', { class: 'muted small', text: copy.market.launchSteel(GOODS.steel.fmt(LAUNCH_STEEL_T), GOODS.steel.fmt(this.state.stats?.steel?.t ?? 0)) });
   }
 
   /** One of my flights under way. */
@@ -1019,7 +1024,7 @@ export class LaunchPanel {
 
     // goods from the city's stock (goods.ts), as far as the base has room for them
     const base = this.state.myMoonBase ?? null;
-    for (const id of GOOD_IDS) {
+    for (const id of SPACE_GOOD_IDS) {
       const good = GOODS[id],
         have = Math.floor((this.state.stats?.he3?.kg ?? 0) + 1e-6),
         n = this.pack[id] ?? 0;
@@ -1131,7 +1136,7 @@ export class LaunchPanel {
       checkManifest(this.pack, this.crew, (id) => this.has(id)) ??
       (this.state.myMoonBase ? null : checkFirstLander(this.pack, this.crew)) ??
       this.crewProblem();
-    out.push(...this.waitLine());
+    out.push(this.steelLine(), ...this.waitLine());
     if (why) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
     else if (bad) out.push(el('p', { class: 'mb-hint muted', text: bad }));
     const go = el('button', { class: 'btn primary mb-go', type: 'button' }, copy.moonPanel.footer.launch(money(LAUNCH_COST)));

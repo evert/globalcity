@@ -9,4 +9,6 @@ import { config } from '../../src/config.ts';
 configureWorld(FIXTURE_W, FIXTURE_H);
 // (the tests' own Launches and MoonBases too: no countdown on the pad unless a test asks for one)
 config.countdownMs = 0;
+// (nor steel for the rocket)
+config.launchSteel = 0;
 afterAll(closeAll);

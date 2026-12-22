@@ -1,7 +1,7 @@
 // The goods market: opened from my seaport or Grand Central.
 export const market = {
   title: 'Market',
-  goods: { he3: 'Helium 3' },
+  goods: { he3: 'Helium 3', steel: 'Steel' },
   tabs: { market: 'Market', network: 'Network', transit: 'In transit' },
   inStock: (amount: string) => `In stock: ${amount}`,
   // the offers
@@ -11,9 +11,13 @@ export const market = {
   cancel: 'Cancel',
   yourOffer: 'Your offer',
   noOffers: 'Nothing for sale',
-  perKg: (price: string) => `${price} per kg`,
-  amount: 'Amount (kg)',
-  price: 'Price per kg ($)',
+  makes: (amount: string) => `Makes ${amount} a day`,
+  per: (price: string, unit: string) => `${price} per ${unit}`,
+  amountIn: (unit: string) => `Amount (${unit})`,
+  pricePer: (unit: string) => `Price per ${unit} ($)`,
+  // a launch's steel
+  launchSteel: (needs: string, have: string) => `Steel: ${needs}, ${have} in stock`,
+  launchNeedsSteel: (needs: string) => `A launch needs ${needs} of steel`,
   total: (cost: string) => `Total ${cost}`,
   travel: (time: string) => `${time} away`,
   // the network

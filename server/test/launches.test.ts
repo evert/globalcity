@@ -104,6 +104,21 @@ function fly(l: Launches, p: PlayerRecord, k: LaunchKind, at: number): number {
 }
 
 describe('launches', () => {
+  it('take steel, and don’t go without', () => {
+    const { l, p } = setup();
+    config.launchSteel = 50;
+    try {
+      p.goods = { steel: 49 };
+      expect(l.cantLaunch(p, 'probe')).toBe(copy.market.launchNeedsSteel('50 t'));
+      expect(l.launch(p, 'probe', T0)).not.toBeNull();
+      expect([p.goods.steel, p.funds]).toEqual([49, 50_000_000]);
+      p.goods = { steel: 70 };
+      expect(l.launch(p, 'probe', T0)).toBeNull();
+      expect(p.goods.steel).toBe(20);
+    } finally {
+      config.launchSteel = 0;
+    }
+  });
   it('places communications satellites from nearby cities apart in the ring, and old ones too', () => {
     const { l, p, players, site } = setup();
     const q = { ...p, id: 'p2', cityName: 'Nextdoor' } as unknown as PlayerRecord;

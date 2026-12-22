@@ -58,7 +58,7 @@ import {
   MODULE_IDS,
   cityHolds,
   GOODS,
-  GOOD_IDS,
+  SPACE_GOOD_IDS,
   addGood,
   type GoodId,
   type GoodsStock,
@@ -162,7 +162,7 @@ import {
   type NewsAt,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
-import { spend, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
+import { spend, steelShort, useSteel, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
 import type { Launches } from './launches.ts';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
@@ -965,7 +965,7 @@ export class MoonBases {
     const pad = b && b.cx !== null ? this.noPad(b) : null;
     if (pad) return pad;
     if (p.funds < LAUNCH_COST) return copy.moonEvents.cantLaunch.launchCosts(LAUNCH_COST);
-    return null;
+    return steelShort(p);
   }
 
   /** Launch for p: `manifest` and `crew` on the lander (the first goes into lunar orbit and waits there for p to pick
@@ -985,7 +985,7 @@ export class MoonBases {
     const first = b ? null : checkFirstLander(man, crew);
     if (first) return first;
     // goods come out of the city's stock, as far as the base's store has room for them
-    for (const id of GOOD_IDS) {
+    for (const id of SPACE_GOOD_IDS) {
       const kg = man[id] ?? 0;
       if (!kg) continue;
       const def = GOODS[id];
@@ -1012,7 +1012,8 @@ export class MoonBases {
       this.bases.set(b.id, b);
     }
     spend(p, 'construction', LAUNCH_COST);
-    for (const id of GOOD_IDS) if (man[id]) p.goods = addGood(p.goods, id, -man[id]!);
+    useSteel(p);
+    for (const id of SPACE_GOOD_IDS) if (man[id]) p.goods = addGood(p.goods, id, -man[id]!);
     this.earth.players.dirty = true;
     // (it counts down on the pad first: the flight is from its ignition)
     const ignite = now + config.countdownMs;
@@ -1140,7 +1141,7 @@ export class MoonBases {
     if (charge > 0 || SUPPLY_IDS.some((s) => (manifest[s] ?? 0) > 0)) b.suppliedAt = now;
     const modules = { ...manifest };
     for (const s of SUPPLY_IDS) delete modules[s];
-    for (const id of GOOD_IDS) {
+    for (const id of SPACE_GOOD_IDS) {
       if (modules[id]) b.goods = addGood(b.goods, id, modules[id]!);
       delete modules[id];
     }
@@ -2337,7 +2338,7 @@ export class MoonBases {
       ...this.info(b),
       stock: { ...b.stock },
       ...(b.goods ? { goods: { ...b.goods } } : {}),
-      goodsHeld: Object.fromEntries(GOOD_IDS.map((id) => [id, this.goodsHeld(b, id)])),
+      goodsHeld: Object.fromEntries(SPACE_GOOD_IDS.map((id) => [id, this.goodsHeld(b, id)])),
       inFlight: this.out(b).map((m) => this.flights.info(m)),
       homeward: this.homeward(b).map((h) => this.flights.info(h)),
       uniques: MODULE_IDS.filter((id) => MODULES[id].unique && this.has(b, id)),

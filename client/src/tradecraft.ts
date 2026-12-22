@@ -26,6 +26,8 @@ const CAR = 32,
   SHIP_Y = 3 * CAR;
 /** A train: the engine and its wagons (the sheet's rows; TRAIN_CARS of them). */
 const CARS = [0, 1, 2, 1, 2] as const;
+/** ...and the wagons under steel: coils, their row below the ship's. */
+const COILS_Y = SHIP_Y + SHIP;
 /** The container terminals' cranes (art/prototype/vehicles/terminal.py): a row for the quay to each side, the trolley at
  *  eight places from over the ship to over the yard, empty and then with a container; and the truck by the track, empty
  *  and loaded. A frame is the terminal with this much room round it (art px). */
@@ -208,7 +210,8 @@ export class TradeLayer {
       // the wagons follow the engine out of the station
       const cars = carsOf(leg.pts, at.d, CARS.length, CAR_GAP, toPx, tileAt);
       for (const c of cars) {
-        put(CARS[c.i], CAR, 0, c.x, c.y + 3 * k, c.vx, c.vy); // (its wheels on the rails)
+        if (s.good === 'steel' && c.i > 0) put(0, CAR, COILS_Y, c.x, c.y + 3 * k, c.vx, c.vy);
+        else put(CARS[c.i], CAR, 0, c.x, c.y + 3 * k, c.vx, c.vy); // (its wheels on the rails)
         hit(s, c.x, c.y, 0.8 * tile);
       }
       g.globalAlpha = 1;

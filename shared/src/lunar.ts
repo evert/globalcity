@@ -11,7 +11,7 @@
 // drawn in the space view, is flightplan.ts's.
 import { copy } from './copy/index.ts';
 import { LIFTOFF_MS, PAD_IGNITE_MS, climbAt, climbMs, liftoffMs } from './liftoff.ts';
-import { GOODS, GOOD_IDS, isGoodId, type GoodId, type GoodsStock } from './goods.ts';
+import { GOODS, SPACE_GOOD_IDS, isGoodId, type GoodId, type GoodsStock } from './goods.ts';
 import type { FlightInfo } from './missions.ts';
 import type { DustLook } from './lunardust.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
@@ -305,7 +305,7 @@ export const CABLE = { id: 'cable', name: copy.moonBuildings.cable.name, tonnesP
 /** Anything a lander carries: a module, a tonne of supplies, a kg of goods from the city's stock (goods.ts), or a tile's
  *  length of power cable. */
 export type CargoId = ModuleId | SupplyId | GoodId | 'cable';
-export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS, ...GOOD_IDS, 'cable'];
+export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS, ...SPACE_GOOD_IDS, 'cable'];
 const cargoTonnes = (id: CargoId): number =>
   id === 'cable' ? CABLE.tonnesPerTile : isGoodId(id) ? 0.001 : isSupplyId(id) ? SUPPLIES[id].tonnes : MODULES[id].tonnes;
 export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && v in MODULES;
@@ -366,7 +366,8 @@ export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => b
   if (!m || typeof m !== 'object') return copy.moonBuildings.checkManifest.packSomethingFirst;
   const counts = m as Record<string, unknown>;
   for (const [k, v] of Object.entries(counts)) {
-    if (k !== 'cable' && !isSupplyId(k) && !isGoodId(k) && (!isModuleId(k) || !MODULES[k].packable)) return copy.moonBuildings.checkManifest.cantBePacked(k);
+    if (k !== 'cable' && !isSupplyId(k) && !(isGoodId(k) && GOODS[k].baseMax > 0) && (!isModuleId(k) || !MODULES[k].packable))
+      return copy.moonBuildings.checkManifest.cantBePacked(k);
     if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > (k === 'cable' ? CABLE.maxTiles : 99)) return copy.moonBuildings.checkManifest.badCount;
     if (isGoodId(k) && (v as number) > GOODS[k].baseMax)
       return copy.moonBuildings.checkManifest.landerCarriesAtMostKg(GOODS[k].baseMax, GOODS[k].name.toLowerCase());
