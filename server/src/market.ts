@@ -36,6 +36,7 @@ import {
   type Shipment,
   type ShipmentLeg,
   type TradeLink,
+  railJoined,
 } from '@globalcity/shared';
 import { config } from './config.ts';
 import { waysFrom, type NetWorld, type Station, type Way, type WayLeg } from './goodsnet.ts';
@@ -129,6 +130,9 @@ export class GoodsMarket implements NetWorld {
   }
   track(x: number, y: number): number | undefined {
     return this.sim.trackAt(x, y);
+  }
+  joined(x: number, y: number, nx: number, ny: number): boolean {
+    return railJoined(this.world, x, y, nx, ny);
   }
   /** The ways from p's city to the others: worked out now (`fresh`: a purchase), or lately. */
   private waysOf(p: PlayerRecord, fresh = false, now = Date.now()): Way[] {

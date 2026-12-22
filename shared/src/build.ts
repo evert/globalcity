@@ -248,20 +248,21 @@ export function findZoneCenter(
 }
 
 /** Clear a building's footprint to `tile(dx,dy)`, dropping it from the custom layer if it is one. */
-export function clearFootprint(
-  world: Pick<BuildWorld, 'get' | 'set' | 'buildings'>,
-  z: { cx: number; cy: number; w: number; h: number },
-  tile: (dx: number, dy: number) => number,
-): void {
+export function clearFootprint(world: BuildWorld, z: { cx: number; cy: number; w: number; h: number }, tile: (dx: number, dy: number) => number): void {
   // (looked up at the footprint's top-left tile: (cx, cy) lies outside a 1x1's, a Moon base's supply canister)
-  const b = isCustomTile(world.get(z.cx - 1, z.cy - 1)) ? world.buildings.at(z.cx - 1, z.cy - 1) : undefined;
+  // (that tile may be a station's track: a terminal's with its quay to the south)
+  const top = world.buildings.at(z.cx - 1, z.cy - 1),
+    b = top && top.x === z.cx - 1 && top.y === z.cy - 1 ? top : undefined;
   const keepRow = b ? CUSTOM_BUILDINGS[b.kind]?.railRow : undefined; // a station's track outlives the station
   for (let dy = 0; dy < z.h; dy++)
     for (let dx = 0; dx < z.w; dx++) {
       if (dy === keepRow) continue;
       world.set(z.cx - 1 + dx, z.cy - 1 + dy, tile(dx, dy));
     }
-  if (b) world.buildings.remove(b);
+  if (b) {
+    world.buildings.remove(b);
+    fixStationTrack(world, b); // (plain track again)
+  }
 }
 
 // ---- neighbour classification for connection tables ----
@@ -327,6 +328,33 @@ function neighbourMask(world: BuildWorld, x: number, y: number, pred: (v: number
   return m;
 }
 
+/** What railJoined reads: the server's world, or the client's map and its buildings. */
+export interface RailMap {
+  readonly W: number;
+  get(x: number, y: number): number | undefined;
+  readonly buildings: { at(x: number, y: number): { kind: string; y: number } | undefined };
+}
+/** Is (x, y) the track of a station (a building's railRow)? */
+function stationTrack(world: RailMap, x: number, y: number): boolean {
+  if (!isRail(world.get(x, y) ?? 0)) return false;
+  const b = world.buildings.at(x, y),
+    row = b && CUSTOM_BUILDINGS[b.kind]?.railRow;
+  return row !== undefined && y === b!.y + row;
+}
+/** Are two rail tiles next to each other joined? They are, but for a station's track and one that runs alongside it: a
+ *  station is joined at its two ends, and by a line that comes straight up (or down) to it. */
+export function railJoined(world: RailMap, x: number, y: number, nx: number, ny: number): boolean {
+  if (y === ny) return true;
+  const rail = (tx: number, ty: number): boolean => tx >= 0 && tx < world.W && isRail(world.get(tx, ty) ?? 0);
+  const alongside = (tx: number, ty: number): boolean => rail(tx - 1, ty) || rail(tx + 1, ty);
+  return !((stationTrack(world, x, y) && alongside(nx, ny)) || (stationTrack(world, nx, ny) && alongside(x, y)));
+}
+/** Re-table the track of the station `b`, and what lies along it. */
+export function fixStationTrack(world: BuildWorld, b: { kind: string; x: number; y: number }): void {
+  const def = CUSTOM_BUILDINGS[b.kind];
+  if (def?.railRow !== undefined) for (let dx = 0; dx < def.w; dx++) fixZone(world, b.x + dx, b.y + def.railRow);
+}
+
 /** Re-table a plain road/rail/wire tile from its same-kind neighbours (Micropolis fixSingle). */
 export function fixTile(world: BuildWorld, x: number, y: number): void {
   if (!inWorld(x, y, world.W, world.H)) return;
@@ -337,8 +365,12 @@ export function fixTile(world: BuildWorld, x: number, y: number): void {
   // Traffic variants keep their level (and ANIMBIT, already in flags) while the shape follows the neighbours.
   if (isPlainRoadPiece(piece))
     world.set(x, y, trafficTile(ROAD_TABLE[neighbourMask(world, x, y, roadLike)] - ROADBASE, trafficLevel(id), 0, roadSetOf(id) as RoadSet) | flags);
-  else if (isPlainRail(id)) world.set(x, y, RAIL_TABLE[neighbourMask(world, x, y, railLike)] | flags);
-  else if (isPlainWire(id)) world.set(x, y, WIRE_TABLE[neighbourMask(world, x, y, wireLike)] | flags);
+  else if (isPlainRail(id)) {
+    let m = neighbourMask(world, x, y, railLike);
+    if (m & 1 && !railJoined(world, x, y, x, y - 1)) m &= ~1;
+    if (m & 4 && !railJoined(world, x, y, x, y + 1)) m &= ~4;
+    world.set(x, y, RAIL_TABLE[m] | flags);
+  } else if (isPlainWire(id)) world.set(x, y, WIRE_TABLE[neighbourMask(world, x, y, wireLike)] | flags);
   else if (isUnderwaterWireId(id)) {
     const uw = underwaterWire(neighbourMask(world, x, y, wireLike), id);
     if (uw !== id) world.set(x, y, uw | flags);
@@ -383,6 +415,8 @@ export function fixZone(world: BuildWorld, x: number, y: number): void {
   fixTile(world, x + 1, y);
   fixTile(world, x, y + 1);
   fixTile(world, x - 1, y);
+  // (whether a station's track is joined to the tile along it depends on the tiles beside that one)
+  for (const dx of [-1, 1]) for (const dy of [-1, 1]) if (stationTrack(world, x + dx, y + dy)) fixTile(world, x + dx, y + dy);
 }
 
 /** Extra cost to clear a tile for building, or -1 if the tile cannot be built on (incl. fire: wait for rubble). */
@@ -947,7 +981,7 @@ function placeCustom(world: BuildWorld, p: BuildPlayer, kind: string, baseCost: 
     }
   world.buildings.add(kind, x0, y0);
   // join the station's track to rail built up to either end (and any line running into it)
-  if (def.railRow !== undefined) for (let dx = 0; dx < def.w; dx++) fixZone(world, x0 + dx, y0 + def.railRow);
+  fixStationTrack(world, { kind, x: x0, y: y0 });
   return { ok: true, cost };
 }
 

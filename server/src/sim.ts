@@ -154,6 +154,7 @@ import {
   isIndZone,
   isComZone,
   findRoute,
+  railJoined,
   type RouteResult,
   type RouteZone,
   ROUTE_FAILS_TO_DECLINE,
@@ -1293,7 +1294,7 @@ export class Sim {
         const visit = (j: number): void => {
           const v = tiles[j];
           if (isRail(v)) {
-            if (total < RAIL_FILL_CAP && !this.railComp.has(j)) {
+            if (total < RAIL_FILL_CAP && !this.railComp.has(j) && railJoined(w, x, y, j % w.W, Math.floor(j / w.W))) {
               this.railComp.set(j, comp);
               queue[tail++] = j;
               total++;

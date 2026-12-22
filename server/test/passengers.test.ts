@@ -4,7 +4,7 @@ import type { PassengerStop } from '@globalcity/shared';
 import { PassengerTrains, passengerLines, type Track } from '../src/passengers.ts';
 
 /** Rows of track, each its own piece. */
-const track = (...rows: number[]): Track => ({ W: 500, H: 100, track: (x, y) => (x >= 0 && x < 400 && rows.includes(y) ? y : undefined) });
+const track = (...rows: number[]): Track => ({ W: 500, H: 100, track: (x, y) => (x >= 0 && x < 400 && rows.includes(y) ? y : undefined), joined: () => true });
 const at = (cityName: string, x: number, y: number): PassengerStop => ({ cityName, x, y });
 
 describe('passenger lines', () => {

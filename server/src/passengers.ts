@@ -13,6 +13,7 @@ export interface Track {
   W: number;
   H: number;
   track(x: number, y: number): number | undefined;
+  joined(x: number, y: number, nx: number, ny: number): boolean;
 }
 export function passengerLines(net: Track, stations: readonly PassengerStop[]): PassengerLine[] {
   const by = new Map<number, PassengerStop[]>();
