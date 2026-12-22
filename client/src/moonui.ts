@@ -773,7 +773,8 @@ export class LaunchPanel {
       this.render();
     };
     const M = copy.marsBase.manifest;
-    // (goods by the kg, a packing step at a time, up to Mars's cap: free from the Earth, or from the city's stock)
+    // (goods by the kg, a packing step at a time, up to Mars's cap: free from the Earth, or from the city's stock. The
+    // count by the tonne, as the weight beside it: kg don't fit)
     const row = (id: CargoId, about: string): HTMLElement => {
       const good = isGoodId(id) ? goodOn(id, W) : null,
         step = good?.packStep ?? 1;
@@ -785,7 +786,14 @@ export class LaunchPanel {
         cargoLabel(id),
         [about, W.prices[id] ? money(W.prices[id]) : ''].filter(Boolean).join(' · '),
         tonnes(t),
-        this.stepper(n, cargoLabel(id), { less: n > 0, more: t <= left + 1e-9 && n + step <= max }, (k) => set(id, k), step, good?.fmt),
+        this.stepper(
+          n,
+          cargoLabel(id),
+          { less: n > 0, more: t <= left + 1e-9 && n + step <= max },
+          (k) => set(id, k),
+          step,
+          good ? (kg) => String(kg / 1000) : undefined,
+        ),
       );
     };
     return [
