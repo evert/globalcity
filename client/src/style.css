@@ -3968,6 +3968,17 @@ body.on-venus #toasts {
 .mb-panel .mb-dose.bad {
   color: #ff6b5c;
 }
+#moonHud .mb-hud-dose,
+.mb-panel .mb-dose.mb-rad,
+.mb-panel .mb-state.mb-rad,
+#modulePanel .mb-rad {
+  color: #ff9f5a;
+  font-variant-numeric: tabular-nums;
+}
+/* an outside module's crew, called in from a storm or sent back out */
+#modulePanel .mb-toggle.mb-call {
+  flex-basis: 100%;
+}
 /* an outside module's storm setting: a row of its own under on and night */
 #modulePanel .mb-toggle.mb-storm-toggle {
   flex-basis: 100%;
