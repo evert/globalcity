@@ -8,22 +8,11 @@ import { hhmm } from './linkstatus.ts';
 import type { Panels } from './panels.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
+import { button, elc as el } from './dom.ts';
 
 const T = copy.marsRover.panel,
   R = T.report;
 
-function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  e.append(...kids);
-  return e;
-}
-function button(cls: string, text: string, on: () => void): HTMLButtonElement {
-  const b = el('button', cls, text) as HTMLButtonElement;
-  b.type = 'button';
-  b.onclick = on;
-  return b;
-}
 /** A day and time, for the report. */
 const when = (ms: number): string => `${new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${hhmm(ms)}`;
 

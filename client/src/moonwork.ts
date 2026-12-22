@@ -47,6 +47,7 @@ import {
   type MoonModuleInfo,
   copy,
 } from '@globalcity/shared';
+import { kw } from './dom.ts';
 
 /** The status colours (.mb-verdict) */
 export type StatusLevel = 'ok' | 'warn' | 'bad' | 'idle';
@@ -178,7 +179,6 @@ const FC_MODE_NAMES: Record<FuelCellMode, string> = {
   hydrogen: copy.moonModules.fcModeNames.hydrogen,
   power: copy.moonModules.fcModeNames.power,
 };
-const kw = (v: number): string => `${+v.toFixed(1)} kW`;
 /** An amount by the hour, in kg: "0.28 kg", "5.5 kg", "12.5 kg", "140 kg". */
 const kgh = (v: number): string => `${v >= 100 ? n(Math.round(v)) : String(+v.toFixed(v < 1 ? 2 : 1))} kg`;
 

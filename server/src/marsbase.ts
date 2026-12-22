@@ -131,7 +131,7 @@ const MIN = 60_000,
 /** The machines' batteries go by steps this long. */
 export const BASE_STEP_MS = 10 * MIN;
 /** Pages hear of a landing this long before it starts (the tick is a few seconds). */
-const LANDING_LEAD_MS = 10_000;
+export const LANDING_LEAD_MS = 10_000;
 /** A machine's log, tracks (tiles) and power readings kept; its log sent to its panel. */
 export const MACHINE_LOG_MAX = 120,
   MACHINE_TRACKS_MAX = 200,

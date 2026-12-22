@@ -2756,9 +2756,6 @@ a.btn {
   flex-wrap: wrap;
   margin-top: 8px;
 }
-#launchPanel .mb-ok {
-  color: #9be28f;
-}
 /* the missions to pick from, in the order they unlock (missions.ts) */
 #launchPanel .mb-missions {
   display: flex;
@@ -3301,18 +3298,6 @@ body.bare > :not(canvas) {
     width: 200px;
   }
 }
-/* a module's query on the Moon */
-#query .mb-q-switch,
-#query .mb-q-home {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--fg);
-}
-#query .mb-q-home .mb-n {
-  min-width: 14px;
-  text-align: center;
-}
 #launchPanel .mb-flight.home {
   border-color: rgba(150, 200, 255, 0.35);
   background: rgba(150, 200, 255, 0.07);
@@ -3386,11 +3371,6 @@ body.bare > :not(canvas) {
 #moonHud .mb-hud-idle {
   color: #ffd27a;
 }
-#query .mb-q-work .mb-n {
-  min-width: 1.4em;
-  text-align: center;
-  font-weight: 700;
-}
 
 /* the Moon dialogs' − n + on a touch screen: room for a finger */
 @media (pointer: coarse) {
@@ -3406,13 +3386,6 @@ body.bare > :not(canvas) {
 /* a fuel cell plant's mode: three ways, one picked */
 #modulePanel .mb-modes {
   margin-top: 8px;
-}
-#modulePanel .mb-mode-now {
-  margin: 6px 0 0;
-  color: var(--muted);
-}
-#modulePanel .mb-mode-now.on {
-  color: #9be28f;
 }
 #modulePanel .mb-modes .mb-toggle {
   min-width: 0;

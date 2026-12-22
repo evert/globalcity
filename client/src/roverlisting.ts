@@ -5,6 +5,7 @@
 // read as words (their text is the player's own, shown as text only). Its edits (roveredit.ts) keep the blocks whole.
 import { MAX_NUMBER, SPEC, blocks, copy, linePower, pieces, type Op, type Parsed, type Program } from '@globalcity/shared';
 import { lineWords, opIcon, regLabel, regTip, rich } from './roveryard.ts';
+import { elc as el } from './dom.ts';
 
 /** a row's height (px; style.css .ry-line) */
 export const ROW = 36;
@@ -13,13 +14,6 @@ const LANE = 7,
   LANES = 6;
 /** block colours (style.css .bk0 ...) */
 const BLOCK_COLOURS = 4;
-
-function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  e.append(...kids);
-  return e;
-}
 
 export interface ListingLook {
   /** the line picked (-1: none; the length: the end row) */

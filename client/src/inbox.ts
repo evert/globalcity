@@ -3,17 +3,7 @@
 // last opened it; opening it marks everything read (on the server, so their other devices hear too).
 import { INBOX_REPEAT_MS, newsPlace, type ClientMsg, type InboxItem, type Place, type ToastOpen, copy } from '@globalcity/shared';
 import type { Panels } from './panels.ts';
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'class') e.className = v;
-    else if (k === 'text') e.textContent = v;
-    else e.setAttribute(k, v);
-  }
-  for (const c of children) e.append(c);
-  return e;
-}
+import { el } from './dom.ts';
 
 /** How long ago, in words: "just now", "5 min ago", "3 h ago", "2 days ago". */
 export function ago(ms: number): string {

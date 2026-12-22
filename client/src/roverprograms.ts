@@ -5,15 +5,10 @@
 // theirs.
 import { MAX_PROGRAMS, copy, parse, programIndex, programNameOk, size, type RoverProgram } from '@globalcity/shared';
 import type { YardHost } from './roverhost.ts';
+import { elc as el } from './dom.ts';
 
 const T = copy.roverYard.programs;
 
-function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  e.append(...kids);
-  return e;
-}
 function button(cls: string, text: string, on: () => void, label = ''): HTMLButtonElement {
   const b = el('button', cls, text) as HTMLButtonElement;
   b.type = 'button';

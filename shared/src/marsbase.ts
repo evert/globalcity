@@ -18,8 +18,6 @@ import { MARS_BASE } from './baseworld.ts';
 
 /** Machines a base may have working (rovers, on the ground or on their way). */
 export const MACHINES_MAX = 8;
-/** Modules and crates (set down, packed, carried, on their way). */
-export const MODS_MAX = 40;
 /** Cargo rockets on their way or in orbit at once. */
 export const CARGO_FLYING_MAX = 3;
 /** Tiles a city may clear (rocks broken, sand filled), and all cities' kept at most (shared: everyone's ground, Dec 20). */

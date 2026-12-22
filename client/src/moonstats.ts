@@ -6,17 +6,7 @@ import type { AppState } from './state.ts';
 import type { Panels } from './panels.ts';
 import { fmtDuration } from './moonui.ts';
 import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'class') e.className = v;
-    else if (k === 'text') e.textContent = v;
-    else e.setAttribute(k, v);
-  }
-  for (const c of children) e.append(c);
-  return e;
-}
+import { el } from './dom.ts';
 
 const n = (v: number): string => v.toLocaleString('en-US');
 /** Time since a base's last supplies, to the hour once it's an hour: 2 d 13 h, 8 h, 12 min. */

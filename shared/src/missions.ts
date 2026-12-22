@@ -506,8 +506,6 @@ const PLANET_OF: Record<PlanetKind, MissionPlanet> = {
   venus: 'venus',
   ...(Object.fromEntries(RESEARCH_BODIES.map((id) => [researchProbe(id), id])) as Record<ResearchProbe, MissionPlanet>),
 };
-/** The missions that fly to Mars. */
-export const isMarsKind = (k: MissionKind): boolean => isPlanetKind(k) && PLANET_OF[k] === 'mars';
 export const isPlanetKind = (k: MissionKind): k is PlanetKind => Object.hasOwn(PLANET_OF, k);
 export const planetOf = (k: PlanetKind): MissionPlanet => PLANET_OF[k];
 /** How far the planet is when its mission takes its `flightMs` (km): Mars as on Dec 15 2026, Venus about its median. */
@@ -606,7 +604,6 @@ export const LAUNCH_KINDS = MISSION_KINDS.filter((k): k is LaunchKind => k !== '
 export const isLaunchKind = (v: unknown): v is LaunchKind => isMissionKind(v) && v !== 'lander';
 /** The satellites (each stays in place once there): the probes at other worlds too. */
 export type SatelliteKind = 'weather' | 'comms' | 'mars' | 'venusprobe' | 'sunprobe' | ResearchProbe;
-export const isSatelliteKind = (v: unknown): v is SatelliteKind => isMissionKind(v) && MISSIONS[v].satellite;
 
 /** A launch fails with this chance on a city's first try, less by FAIL_STEP for each of its launches that made it,
  *  down to FAIL_MIN. (The Moon base landers have their own risk: landing with no pad.) */

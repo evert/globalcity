@@ -54,33 +54,16 @@ import { PHOTO_W, SHIP_H, drawShip, paintFinding } from './venuspaint.ts';
 import type { VenusSquare } from './venuslanders.ts';
 import { venusOn } from './venussurface.ts';
 import { venusGroundLoader } from './venusviews.ts';
+import { bar, button, elc as el } from './dom.ts';
 
 const T = copy.venusMissions;
 
-function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  e.append(...kids);
-  return e;
-}
-const button = (cls: string, text: string, on: () => void, off = false): HTMLButtonElement => {
-  const b = el('button', cls, text) as HTMLButtonElement;
-  b.type = 'button';
-  b.onclick = on;
-  b.disabled = off;
-  return b;
-};
 const clock = (m: number): string => `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
 const km = (m: number): string => `${(Math.round(m / 100) / 10).toFixed(1).replace('-', '−')} km`;
 const tenth = (v: number): number => Math.round(v * 10) / 10;
 const span = (w: LanderSpan): string => `${clock(w.from)}–${clock(w.to)}`;
 const kv = (rows: (readonly [string, string])[]): HTMLElement => el('div', 'vp-kv', ...rows.flatMap(([a, b]) => [el('span', '', a), el('span', '', b)]));
 const row2 = (a: string, b: string, cls = ''): HTMLElement => el('div', `vp-row ${cls}`, el('span', 'muted', a), el('span', '', b));
-const bar = (share: number, warn = false): HTMLElement => {
-  const i = el('i', warn ? 'warn' : '');
-  i.style.width = `${Math.max(0, Math.min(100, share * 100))}%`;
-  return el('div', 'vp-bar', i);
-};
 /** The strip of venus-parts.png (art/prototype/venus/parts). */
 const ICONS = ['insulation', 'coolant', 'battery', 'antenna', 'ring', 'camera', 'drill', 'air', 'mic', 'wait'];
 const JOB_ICON: Record<LanderJobId, LanderPart | 'wait'> = { photo: 'camera', air: 'air', drill: 'drill', listen: 'mic', send: 'antenna', wait: 'wait' };
