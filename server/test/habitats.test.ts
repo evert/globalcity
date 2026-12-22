@@ -174,6 +174,9 @@ describe('habitats', () => {
     expect(toasts).toContain(copy.moonEvents.fitHoused.someYourMoonCrewMoved(3));
     // the lander they live in flies home only with them aboard
     expect(mb.sendHome(p, 0, undefined, NIGHT_T)).toBe(copy.moonEvents.sendHome.crewLiveInLanderS(4, 1, 4));
+    // (a Moon lander seats 4, as ever: Mars's 8 are Mars's)
+    expect(night.life!.seats).toBe(4);
+    expect(mb.sendHome(p, 5, undefined, NIGHT_T)).toBe(copy.moonEvents.sendHome.landerSeats(4, 4));
     expect(mb.sendHome(p, 4, undefined, NIGHT_T)).toBeNull();
     expect(mb.mine(p, NIGHT_T)!.crew).toBe(0);
   });

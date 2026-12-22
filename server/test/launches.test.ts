@@ -40,6 +40,8 @@ import {
   manifestPrice,
   missionPrice,
   MARS_BASE,
+  MARS_CREW_CARGO,
+  manifestTonnes,
   MARSBASE_MILESTONE,
   PAD_COUNTDOWN_MS,
   groundLegAt,
@@ -963,6 +965,30 @@ describe('the Mars rover mission', () => {
     p.marsBase = true;
     expect(unlockedOf(p)).toContain(MARSBASE_MILESTONE.id);
     expect(l.cantLaunch(p, 'marscrew', down), 'milestone earned').toBe(copy.marsBase.cant.habitat);
+    {
+      // (the base ready for 8 more, a pad free: the crew rocket seats 8 and carries its cargo allowance, priced on top)
+      const inside = mars.base as unknown as { crewReady: unknown; freePads: unknown };
+      const [ready, pads] = [inside.crewReady, inside.freePads];
+      inside.crewReady = () => null;
+      inside.freePads = () => ['0,0'];
+      expect(l.launch(p, 'marscrew', down, undefined, MARS_BASE.crewSeats + 1)).toBe(copy.marsBase.cant.seats(MARS_BASE.crewSeats));
+      const heavy = { solar: Math.floor(MARS_BASE.crewPayloadT / manifestTonnes({ solar: 1 }, 0, MARS_BASE)) + 1 };
+      expect(l.launch(p, 'marscrew', down, heavy, 8)).toBe(
+        copy.moonBuildings.checkManifest.tooHeavy(MARS_BASE.crewPayloadT, manifestTonnes(heavy, 0, MARS_CREW_CARGO)),
+      );
+      const funds = p.funds;
+      expect(l.launch(p, 'marscrew', down, { solar: 2 }, 8)).toBeNull();
+      expect(funds - p.funds).toBe(manifestPrice({ solar: 2 }, MARS_CREW_CARGO));
+      const c = l.list().find((x) => x.kind === 'marscrew')!;
+      expect(c.crew).toBe(8);
+      const coming = mars.base.mine(p, down)!.cargo.find((x) => x.crew)!;
+      expect(coming).toMatchObject({ crew: 8, manifest: { solar: 2 } });
+      // (gone again: the rest of this test as it was)
+      mars.base.cargoGone(p.id, c.id);
+      l.store.dropWhere((x) => x.id === c.id);
+      inside.crewReady = ready;
+      inside.freePads = pads;
+    }
     // (dev: a cargo rocket and a crew rocket in orbit at once, nothing paid, no spaceport needed)
     const before = p.funds;
     expect(l.devMarsOrbit(p, 'marscargo', { rover: 1, habitat: 1 })).toBe(true);

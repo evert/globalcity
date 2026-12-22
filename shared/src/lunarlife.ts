@@ -36,6 +36,13 @@ const STEP_H = LIFE_STEP_MS / 3_600_000;
 export const CREW_O2_KG_DAY = 0.84;
 export const CREW_WATER_KG_DAY = 0.5;
 export const CREW_FOOD_KG_DAY = 1.8;
+/** What `crew` use in `days`, kg of each (whole kg, rounded up): the supplies a crew rocket brings them (baseworld.ts
+ *  crewSupplyDays). */
+export const crewSupplies = (crew: number, days: number): Record<'water' | 'oxygen' | 'food', number> => ({
+  water: Math.ceil(crew * days * CREW_WATER_KG_DAY - 1e-9),
+  oxygen: Math.ceil(crew * days * CREW_O2_KG_DAY - 1e-9),
+  food: Math.ceil(crew * days * CREW_FOOD_KG_DAY - 1e-9),
+});
 
 // ---- the modules' output ----
 /** A clean solar array in sunlight, kW... */

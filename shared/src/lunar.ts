@@ -965,6 +965,8 @@ export interface MoonLife {
   toDry: number | null;
   /** landers parked there (each a lifeboat of LANDER_SEATS) */
   landers: number;
+  /** the seats home in them (a Mars cargo lander has none); absent from older servers: landers x LANDER_SEATS */
+  seats?: number;
   pads: number;
   /** pads with no lander on them or on its way */
   padsFree: number;

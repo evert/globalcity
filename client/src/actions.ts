@@ -152,7 +152,7 @@ export class Actions {
 
   /** Launch mission `kind` (missions.ts), not a lander. */
   launchMission(kind: Exclude<MissionKind, 'lander'>, cargo?: Manifest, crew?: number): boolean {
-    return this.net.send(cargo ? { t: 'launch', kind, cargo } : crew ? { t: 'launch', kind, crew } : { t: 'launch', kind });
+    return this.net.send({ t: 'launch', kind, ...(cargo && Object.keys(cargo).length ? { cargo } : {}), ...(crew ? { crew } : {}) });
   }
   /** Watch my Mars base's machine `id` in the Mars panel ('': none); answered with 'marsMachine' as it changes. */
   watchMachine(id: string): boolean {

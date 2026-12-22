@@ -24,6 +24,7 @@ import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
   cleanManifest,
   MARS_BASE,
+  MARS_CREW_CARGO,
   levelById,
   isWorldId,
   type MarsMapState,
@@ -1074,13 +1075,14 @@ export class Net {
         const cargo = cleanManifest(m.cargo, MARS_BASE);
         if (cargo) b.devLand(p!, cargo);
         if (m.fuel === true) b.devStock(p!.id, { methane: 2000, oxygen: 7500 });
-        if (isInt(m.crew) && m.crew >= 1 && m.crew <= 4) b.devLand(p!, {}, m.crew);
-        // (a rocket in orbit, as if flown: orbitCargo a manifest, orbitCrew 1..4 aboard; landed from the Mars panel)
+        const seats = MARS_BASE.crewSeats;
+        if (isInt(m.crew) && m.crew >= 1 && m.crew <= seats) b.devLand(p!, {}, m.crew);
+        // (a rocket in orbit, as if flown: orbitCargo a manifest, orbitCrew 1..crewSeats aboard; landed from the Mars panel)
         const orbit = cleanManifest(m.orbitCargo, MARS_BASE);
         if (orbit) this.moonBases?.launches?.devMarsOrbit(p!, 'marscargo', orbit);
         // (arriveIn: minutes till it gets to Mars, on its way till then)
         const arriveIn = isNum(m.arriveIn) && m.arriveIn > 0 && m.arriveIn <= 24 * 60 ? m.arriveIn * 60_000 : 0;
-        if (isInt(m.orbitCrew) && m.orbitCrew >= 1 && m.orbitCrew <= 4) this.moonBases?.launches?.devMarsOrbit(p!, 'marscrew', {}, m.orbitCrew, arriveIn);
+        if (isInt(m.orbitCrew) && m.orbitCrew >= 1 && m.orbitCrew <= seats) this.moonBases?.launches?.devMarsOrbit(p!, 'marscrew', {}, m.orbitCrew, arriveIn);
         if (m.setUp === true) b.devSetUp(p!.id);
         if (isNum(m.skip) && m.skip > 0 && m.skip <= 60 * 24 * 30) b.devSkip(p!.id, m.skip * 60_000);
         this.myMarsBaseChanged(p!.id);
@@ -2708,7 +2710,11 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
         const cargo = cleanManifest(m.cargo, MARS_BASE);
         return cargo ? { t: 'launch', kind, cargo } : null;
       }
-      if (kind === 'marscrew') return isInt(m.crew) ? { t: 'launch', kind, crew: m.crew } : null;
+      if (kind === 'marscrew') {
+        // (and what it carries besides its crew, if anything)
+        const cargo = cleanManifest(m.cargo, MARS_CREW_CARGO);
+        return isInt(m.crew) ? { t: 'launch', kind, crew: m.crew, ...(cargo ? { cargo } : {}) } : null;
+      }
       if (kind !== 'lander') return { t: 'launch', kind };
       if (typeof m.manifest !== 'object' || m.manifest === null || Array.isArray(m.manifest)) return null;
       const manifest: Record<string, number> = {};

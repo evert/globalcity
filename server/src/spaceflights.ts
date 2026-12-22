@@ -99,7 +99,7 @@ export interface FlightSteps {
   ended?(f: FlightRec, now: number): void;
   /** its city as everyone sees it now (and a lander's base's plot, and where on it the lander comes down
    *  or lifted off from; a Venus ship's landers) */
-  describe(f: FlightRec): Pick<FlightInfo, 'cityName' | 'mayor' | 'color' | 'cx' | 'cy' | 'land' | 'venus' | 'marsLand'>;
+  describe(f: FlightRec): Pick<FlightInfo, 'cityName' | 'mayor' | 'color' | 'cx' | 'cy' | 'land' | 'venus' | 'marsLand'> & { crew?: number };
 }
 
 /** News of flight `f`: a click follows it while it flies, else goes to where it came down (its capsule at sea) or
@@ -314,7 +314,7 @@ export class SpaceFlights {
       arriveAt: f.arriveAt,
       leaveAt: f.leaveAt,
       endAt: f.endAt,
-      crew: f.crew ?? (f.kind === 'lander' ? 0 : MISSIONS[f.kind].crew),
+      crew: f.crew ?? d.crew ?? (f.kind === 'lander' ? 0 : MISSIONS[f.kind].crew),
       ...(f.pad ? { pad: f.pad } : {}),
       ...(f.splash ? { splash: f.splash } : {}),
       ...(f.slot !== undefined ? { slot: f.slot } : {}),

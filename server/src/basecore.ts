@@ -26,7 +26,6 @@ import {
   isDirt,
   HABITAT_ROOM,
   LANDER_SCRAP,
-  LANDER_SEATS,
   LIFE_STEP_MS,
   LAB_SCIENCE_PER_RESEARCHER,
   RESOURCE_NAMES,
@@ -342,7 +341,7 @@ export abstract class BaseCore<B extends CoreRec> {
   }
   /** Seats home in parked lander `l`. */
   protected seatsIn(l: LanderRec): number {
-    return l.cargo ? 0 : LANDER_SEATS;
+    return l.cargo ? 0 : this.world.crewSeats;
   }
   /** Seats home in base `b`'s parked landers. */
   protected seats(b: B): number {
@@ -1238,7 +1237,8 @@ export abstract class BaseCore<B extends CoreRec> {
   sendHome(p: PlayerRecord, crew: number, at?: { x: number; y: number }, now = this.now(), take?: GoodsStock): string | null {
     const b = this.baseOf(p.id);
     if (!b || b.landers.length === 0) return copy.moonEvents.sendHome.yourBaseHasNoLander;
-    if (!Number.isInteger(crew) || crew < 0 || crew > Math.min(LANDER_SEATS, b.crew)) return copy.moonEvents.sendHome.landerSeats(LANDER_SEATS, b.crew);
+    const most = this.world.crewSeats;
+    if (!Number.isInteger(crew) || crew < 0 || crew > Math.min(most, b.crew)) return copy.moonEvents.sendHome.landerSeats(most, b.crew);
     const crewed = b.landers.filter((x) => this.seatsIn(x) > 0);
     const l = at ? this.landerAt(b, at) : (crewed.find((x) => x.pad !== null) ?? crewed[0] ?? b.landers[0]);
     if (typeof l === 'string') return l;
@@ -1271,7 +1271,7 @@ export abstract class BaseCore<B extends CoreRec> {
    *  seat if one went. */
   protected livingIn(b: B, now: number, l?: LanderRec): { inLander: number; must: number } {
     const { inLander } = this.flowsNow(b, now).f;
-    const seats = l ? this.seatsIn(l) : LANDER_SEATS;
+    const seats = l ? this.seatsIn(l) : this.world.crewSeats;
     return { inLander, must: Math.min(seats, inLander - (this.seats(b) - seats)) };
   }
 
@@ -1546,6 +1546,7 @@ export abstract class BaseCore<B extends CoreRec> {
       inLander: b.crew - housed,
       toDry: b.crew > 0 && !b.emergency ? fc.toDry : null,
       landers: b.landers.length,
+      seats: this.seats(b),
       pads,
       padsFree: this.freePads(b).length,
       stocks: { ...b.stocks },

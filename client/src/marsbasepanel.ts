@@ -44,7 +44,7 @@ export function baseBlock(base: MyMarsBase, now: number): HTMLElement {
   ];
   // the crew's fuel home: everyone's (on Mars, on the way, a full lander more)
   const f = MARS_BASE.returnFuel!;
-  const fly = base.crew + base.crewComing + 4;
+  const fly = base.crew + base.crewComing + MARS_BASE.crewSeats;
   parts.push(
     el('h3', '', B.crewFuel),
     el(
