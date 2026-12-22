@@ -159,10 +159,9 @@ import { CONTAINER_SHIP, PASSENGER_SHIP, drawPlaneMark, drawShipMark } from './s
 const START_RADIUS = 0.42;
 /** Zoomed in past this radius (in screen sides, as the flat map would draw it), this world hands over to the flat map. */
 const HANDOVER_RADIUS = 2.2;
-/** This world's ships and planes show on its globe while it is at least TRAFFIC_FULL CSS px in radius, fading out to
- *  none at TRAFFIC_GONE; on a small screen (a phone) while it is as big across as the screen, fading out to 60% of that. */
-const TRAFFIC_FULL = 600,
-  TRAFFIC_GONE = 350;
+/** This world's ships and planes show on its globe while it is at least TRAFFIC_FROM CSS px in radius (on a small screen,
+ *  a phone: 0.8 of its short side), and not at all below that. */
+const TRAFFIC_FROM = 475;
 /** Space closed to us (GlobeHost.spaceLocked): zooming out stops at this radius, in screen sides. */
 const LOCKED_RADIUS = 0.3;
 /** A zoom glides to where it is going with this time constant (ms). */
@@ -1215,17 +1214,13 @@ export class GlobeView {
 
   /**
    * This world's ships and planes (GlobeHost.traffic) where they are on its globe, as the zoomed-out flat map draws
-   * them and as big, on the side facing us; while the globe is big (TRAFFIC_FULL), fading out as it gets smaller.
+   * them and as big, on the side facing us (fading out towards its edge); while the globe is big (TRAFFIC_FROM).
    * Returns when they will have moved a CSS px (ms; Infinity: none drawn).
    */
   private drawTraffic(g: CanvasRenderingContext2D, dpr: number): number {
     const { w, h } = this.host.cssSize(),
-      side = Math.min(w, h),
-      full = Math.min(TRAFFIC_FULL, side),
-      gone = Math.min(TRAFFIC_GONE, 0.6 * side);
-    const radius = this.pageRadius(),
-      fade = ease((radius - gone) / (full - gone));
-    const ball = fade > 0 && this.host.traffic ? this.pageBall() : null;
+      radius = this.pageRadius();
+    const ball = radius >= Math.min(TRAFFIC_FROM, 0.8 * Math.min(w, h)) && this.host.traffic ? this.pageBall() : null;
     if (!ball) return Infinity;
     const { planes, ships, cargo } = this.host.traffic!();
     if (!planes.length && !ships.length && !cargo.length) return 2000; // (one may set off)
@@ -1250,7 +1245,7 @@ export class GlobeView {
     const place = (k: Craft): { x: number; y: number; vx: number; vy: number; alpha: number } | null => {
       const p = at(k.x, k.y, true),
         q = p && at(k.x + k.vx * 4, k.y + k.vy * 4, false);
-      return q ? { x: p.x * dpr, y: p.y * dpr, vx: q.x - p.x, vy: q.y - p.y, alpha: fade * Math.min(1, p.facing / 0.15) } : null;
+      return q ? { x: p.x * dpr, y: p.y * dpr, vx: q.x - p.x, vy: q.y - p.y, alpha: Math.min(1, p.facing / 0.15) } : null;
     };
     const px = Math.max(1, Math.round(dpr));
     let shown = 0,
