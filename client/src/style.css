@@ -3248,7 +3248,7 @@ body.bare > :not(canvas) {
   color: var(--muted);
 }
 #moonHud .mb-hud-power {
-  color: var(--muted);
+  font-size: 11px;
   white-space: nowrap;
 }
 @media (max-width: 760px) {

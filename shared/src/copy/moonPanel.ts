@@ -252,7 +252,8 @@ export const moonPanel = {
     hydrogen: (hydrogen: string, hydrogenText: string) => `Hydrogen: ${hydrogen} of ${hydrogenText}`,
     methane: (methane: string, methaneText: string) => `Methane: ${methane} of ${methaneText}`,
     helium3: (he3: string, he3Text: string) => `Helium 3: ${he3} of ${he3Text}. Flies home with the next lander`,
-    used: (load: string, made: string) => `⚡ ${load} used · ${made}`,
+    // (as the Earth's: in use / there to use, Dec 22, the user: "a consistent design for the power usage and demand")
+    used: (load: string, supply: string) => `⚡ ${load} / ${supply} kW`,
     crewIdle: (idle: number) => `👷 ${idle} crew idle`,
     crewCleaning: (idle: number) => `👷 ${idle} crew cleaning arrays`,
     splashdownAtSeaIn: (phase: string, arriveAt: string) => `${phase}: splashdown at sea in ${arriveAt}`,

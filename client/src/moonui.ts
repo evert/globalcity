@@ -1399,6 +1399,7 @@ export function baseCentre(b: MyMoonBase | null): { x: number; y: number } | nul
 
 const kg = (n: number): string => (n >= 10_000 ? `${(n / 1000).toFixed(1)} t` : `${Math.round(n).toLocaleString('en-US')} kg`);
 const kw = (n: number): string => `${+n.toFixed(1)} kW`;
+const kwNum = (n: number): string => `${+n.toFixed(1)}`;
 
 /** "2 modules without power" */
 const unpowered = (n: number): string => copy.moonPanel.unpowered.moduleSWithoutPower(n);
@@ -1825,6 +1826,11 @@ export class MoonHud {
         : (p.battery ?? 0) > 0
           ? copy.moonPanel.moonHud.fromBatteries(kw(p.battery ?? 0))
           : copy.moonPanel.moonHud.noSun;
+    // (there to use, as the Earth's capacity: the sun's now, the fuel cells', and the batteries' full output while
+    // they hold a charge)
+    const W = mars ? MARS_BASE : null;
+    const cells = W && stockOf(st, 'kwh' as keyof typeof st) > 0 ? life.modules.filter((m) => m.id === 'battery' && m.state !== 'dark').length * W.battery.kw : 0;
+    const supply = p.solar + p.fuelCell + Math.max(cells, p.battery ?? 0);
     const storm = life.crew > 0 ? stormLine(this.state) : null;
     this.box.replaceChildren(
       el('div', { class: `mb-hud-verdict ${v.level}`, text: v.text }),
@@ -1840,7 +1846,12 @@ export class MoonHud {
         : row('hydrogen', copy.moonPanel.moonHud.hydrogen(kg(st.hydrogen), kg(cap.hydrogen)), kg(st.hydrogen), !life.sunUp && low('hydrogen')),
       // (once the base mines it)
       ...(cap.he3 > 0 || st.he3 > 0 ? [row('he3', copy.moonPanel.moonHud.helium3(fmtHe3(st.he3), fmtHe3(cap.he3)), fmtHe3(st.he3), false)] : []),
-      el('div', { class: 'mb-hud-power', text: copy.moonPanel.moonHud.used(kw(p.load), made) }),
+      // (Earth's top-right box: ⚡ in use / there to use; where it comes from, on hover)
+      el('div', {
+        class: `mb-hud-power${p.load > supply + 0.05 ? ' bad' : ''}`,
+        title: made,
+        text: copy.moonPanel.moonHud.used(kwNum(p.load), kwNum(supply)),
+      }),
       // (the search for ice, till it's found; Mars': the survey found it)
       ...(b.ice || mars
         ? []
