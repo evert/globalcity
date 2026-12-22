@@ -24,6 +24,7 @@ import {
   RICH_BONUS,
   touches,
   MODULES,
+  MODULE_IDS,
   moduleMinWorkers,
   SHED_ORDER,
   TANK_KG,
@@ -40,6 +41,7 @@ import {
   type CanisterHolds,
   type TankHolds,
   type LifeBase,
+  type LifeModule,
   type LifeStocks,
   type ModuleId,
 } from '../src/index.ts';
@@ -52,7 +54,9 @@ const week = (crew: number): LifeStocks => ({
   oxygen: 7 * crew * CREW_O2_KG_DAY,
   food: 7 * crew * CREW_FOOD_KG_DAY,
 });
-const mods = (...ids: ModuleId[]) => ids.map(newLifeModule);
+/** The lab, the mines and the garage: off at night here, as their mayor would set them (they'd run on by default). */
+const DAY_ONLY: readonly ModuleId[] = ['lab', 'icemine', 'he3mine', 'garage'];
+const mods = (...ids: ModuleId[]) => ids.map((id): LifeModule => ({ ...newLifeModule(id), ...(DAY_ONLY.includes(id) ? { night: false } : {}) }));
 /** A base with its crew put to work, as few to a module as run it (one; a mine's shift of three), as far as they go:
  *  the fuel cell plants first, then the ice mines, hydroponics, labs and garages (the mayor's choice in the game). */
 const base = (crew: number, ...ids: ModuleId[]): LifeBase => {
@@ -217,6 +221,11 @@ describe('flows', () => {
     expect(workersAt(short, 2)).toEqual([0, 0, 2, ...Array(12).fill(0)]);
     expect(workersAt(short, 4), 'the mine stops').toEqual([0, 0, 3, ...Array(12).fill(0)]);
     expect(workersAt(short, 6)).toEqual([0, 3, 3, ...Array(12).fill(0)]);
+  });
+
+  it('starts every module that takes crew running at night', () => {
+    for (const id of MODULE_IDS) if (MODULES[id].workers) expect(newLifeModule(id), id).toMatchObject({ on: true, night: true });
+    expect(newLifeModule('dish').night).toBe(false);
   });
 
   it('switches modules off for the night by their setting', () => {

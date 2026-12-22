@@ -269,7 +269,9 @@ describe('a Moon base', () => {
 
   it('switches modules and the habitat, but not the fuel cell plant', async () => {
     const lab = (await mine(m)).base!.life!.modules.find((x) => x.id === 'lab')!;
-    expect(lab).toMatchObject({ on: true, night: false });
+    expect(lab, 'at night too, till switched').toMatchObject({ on: true, night: true });
+    m.send({ t: 'moonSwitch', x: lab.x, y: lab.y, night: false });
+    await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'lab')?.night === false, 'the lab is off at night');
     m.send({ t: 'moonSwitch', x: lab.x, y: lab.y, night: true });
     await waitFor(() => lastMine(m)?.base?.life?.modules.find((x) => x.id === 'lab')?.night, 'the lab runs at night');
     m.send({ t: 'moonSwitch', x: lab.x, y: lab.y, on: false });

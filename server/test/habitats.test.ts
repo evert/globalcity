@@ -110,6 +110,26 @@ describe('habitats', () => {
     expect(life().rates.water).toBeCloseTo((3 * ICE_KG_DAY - 4 * 0.5) / 24, 9);
   });
 
+  it('a new lab runs at night; one saved as off at night stays so', () => {
+    const { mb, p, build, life, file, open } = setup(4, 1, { habitat: 1, solar: 2, lab: 1 }, DAY_T);
+    expect(build('habitat', T(3, 3)).ok).toBe(true);
+    expect(build('solar', T(3, 6)).ok).toBe(true);
+    expect(build('solar', T(5, 6)).ok).toBe(true);
+    expect(build('lab', T(6, 3)).ok).toBe(true);
+    const lab = life().modules.find((m) => m.id === 'lab')!;
+    expect(lab.night).toBe(true);
+    // (put to work: its night setting is saved with it from then on)
+    expect(mb.setSwitch(p, lab.x, lab.y, undefined, undefined, 1, undefined, DAY_T)).toBeNull();
+    const saved = () => (JSON.parse(fs.readFileSync(file, 'utf8')) as { switches: Record<string, unknown> }[])[0].switches[`${lab.x},${lab.y}`];
+    expect(saved()).toMatchObject({ night: true, workers: 1 });
+    expect(mb.setSwitch(p, lab.x, lab.y, undefined, false, undefined, undefined, DAY_T)).toBeNull();
+    expect(saved()).toMatchObject({ night: false, workers: 1 });
+    const again = open()
+      .mine(p, DAY_T)!
+      .life!.modules.find((m) => m.id === 'lab')!;
+    expect(again).toMatchObject({ night: false, workers: 1 });
+  });
+
   it('a habitat the crew lives in goes only if they fit in the other habitats with power, or the landers', () => {
     const { build, life } = setup(8, 1, { habitat: 2, solar: 2 }, DAY_T);
     // habitat A 2..4 x 2..4, the arrays below; habitat B 5..7 x 2..4 beside A, later

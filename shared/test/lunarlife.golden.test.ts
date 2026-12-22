@@ -46,7 +46,9 @@ function round(v: unknown): unknown {
   return v;
 }
 
-const m = (id: ModuleId, more: Partial<LifeModule> = {}): LifeModule => ({ ...newLifeModule(id), ...more });
+/** The lab, the mines and the garage: off at night here, as their mayor would set them (they'd run on by default). */
+const DAY_ONLY: readonly ModuleId[] = ['lab', 'icemine', 'he3mine', 'garage'];
+const m = (id: ModuleId, more: Partial<LifeModule> = {}): LifeModule => ({ ...newLifeModule(id), ...(DAY_ONLY.includes(id) ? { night: false } : {}), ...more });
 const stocks = (s: Partial<LifeStocks>): LifeStocks => ({ ...NO_STOCKS, ...s });
 
 /** The bases: each with its stocks. */
