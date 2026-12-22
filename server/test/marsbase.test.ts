@@ -11,6 +11,9 @@ import {
   AHEAD,
   CARGO_LANDING_MS,
   CHUNK,
+  DOSE_IN,
+  NIGHT_DOSE,
+  type FlareInfo,
   LANDER_SCRAP,
   LANDER_SEATS,
   MOON_BASE,
@@ -52,6 +55,7 @@ import {
   type ToolId,
   type NewsAt,
 } from '@globalcity/shared';
+import { stormsFrom } from '../src/flares.ts';
 import { MarsRovers } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
 import { World } from '../src/world.ts';
@@ -1171,6 +1175,92 @@ describe('the crew', () => {
     expect(w.r.base.sendHome(a, 2, undefined, down)).toBeNull();
     expect(b.crew).toBe(1);
     expect(b.stocks.methane).toBeCloseTo(0, 3);
+  });
+
+  describe('solar storms', () => {
+    /** a flare flashed at `at`, its storm on `world` from an hour later for 6 h */
+    const flare = (world: 'earth' | 'mars', at: number): FlareInfo => ({
+      id: 1,
+      at,
+      lon: 0,
+      lat: 0,
+      half: 20,
+      hits: [{ world, start: at + H, end: at + 7 * H }],
+    });
+    /** crewBase with four down, one of them growing food */
+    function farm() {
+      const { w, a, t } = crewBase(8);
+      const down = crewDown(w, a, 4, t);
+      const m = w.r.base.mine(a, down)!.life!.modules.find((q) => q.id === 'hydroponics')!;
+      expect(w.r.base.setSwitch(a, m.x, m.y, true, true, 1, undefined, down)).toBeNull();
+      w.news.length = 0;
+      return { w, a, down };
+    }
+    const doses = (w: W) => (rec(w, 'a') as unknown as { dose?: number[] }).dose ?? [];
+    const run = (w: W, from: number, hours: number) => {
+      for (let q = 1; q <= hours * 4; q++) w.r.tick(from + q * 15 * MIN);
+    };
+    const title = (w: W) => w.news.filter((n) => n.playerId === 'a' && n.msg.startsWith('☀')).map((n) => n.msg);
+
+    it('one at Mars: the crew at work take a dose, those in the habitat none; their mayor hears of it, once each', () => {
+      const { w, a, down } = farm();
+      w.r.base.flares = () => [flare('mars', down)];
+      run(w, down, 2);
+      expect(w.r.base.mine(a, down + 2 * H)!.life!.storm).toMatchObject({ outside: 0, modules: 1, landers: 0 });
+      run(w, down + 2 * H, 6);
+      const d = [...doses(w)].sort((p, q) => q - p);
+      expect(d[0], 'half by night, whole by day').toBeGreaterThan(6 * DOSE_IN * NIGHT_DOSE - 5);
+      expect(d[0]).toBeLessThanOrEqual(6 * DOSE_IN);
+      expect(d.slice(1)).toEqual([0, 0, 0]);
+      expect(title(w)).toEqual([copy.marsBase.events.stormIn(0, 30), copy.marsBase.events.stormFor(6)]);
+    });
+
+    it('with the solar watch probe, heard of at the flare', () => {
+      const { w, down } = farm();
+      w.r.base.watching = () => true;
+      w.r.base.flares = () => [flare('mars', down)];
+      w.r.base.flaresChanged(down);
+      expect(title(w)).toEqual([copy.marsBase.events.stormIn(0, 60)]);
+    });
+
+    it('one at the Earth only: nothing', () => {
+      const { w, a, down } = farm();
+      w.r.base.flares = () => [flare('earth', down)];
+      run(w, down, 8);
+      expect(doses(w)).toEqual([]);
+      expect(w.r.base.mine(a, down + 3 * H)!.life!.storm).toBeUndefined();
+      expect(title(w)).toEqual([]);
+    });
+
+    it('with no crew: no news; its machines and mine go on, its ice mine with no storm switch', () => {
+      const go = (storm: boolean) => {
+        const { w, a, t, plot } = crewBase(4);
+        put(w, 'a', 'icemine', plot.x + 1, plot.y + 8, t);
+        w.r.base.watching = () => true;
+        if (storm) w.r.base.flares = () => [flare('mars', t)];
+        run(w, t, 3);
+        return { w, a, t };
+      };
+      const { w, a, t } = go(true),
+        calm = go(false).w;
+      expect(title(w)).toEqual([]);
+      expect(rec(w, 'a').stocks).toEqual(rec(calm, 'a').stocks);
+      expect(rec(w, 'a').machines.map((m) => m.m.regs)).toEqual(rec(calm, 'a').machines.map((m) => m.m.regs));
+      const mine = w.r.base.mine(a, t + 3 * H)!.life!.modules.find((m) => m.id === 'icemine')!;
+      expect(mine.storm).toBeUndefined();
+      expect(w.r.base.setSwitch(a, mine.x, mine.y, undefined, undefined, undefined, undefined, t + 3 * H, 'shelter')).not.toBeNull();
+    });
+
+    it('one over before the server started: no dose as the base catches up', () => {
+      const { w, down } = farm();
+      const boot = down + 9 * H;
+      const all = [flare('mars', down)];
+      w.r.base.flares = () => stormsFrom(all, boot);
+      w.r.tick(boot);
+      expect(doses(w)).toEqual([]);
+      // (one still on is taken from where the base's life had got to)
+      expect(stormsFrom(all, down + 3 * H)).toEqual(all);
+    });
   });
 });
 

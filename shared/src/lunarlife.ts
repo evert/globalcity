@@ -144,11 +144,12 @@ export interface LifeModule {
 }
 export type StormSwitch = 'work' | 'shelter';
 export const isStormSwitch = (v: unknown): v is StormSwitch => v === 'work' || v === 'shelter';
-/** Does module `m` have the storm switch? */
-export const hasStormSwitch = (id: ModuleId): boolean => (STORM_OUTSIDE as readonly ModuleId[]).includes(id);
+/** Does module `m` have the storm switch on `world`? (Mars' ice mine digs with no crew: none.) */
+export const hasStormSwitch = (id: ModuleId, world: BaseWorld = MOON_BASE): boolean =>
+  (STORM_OUTSIDE as readonly ModuleId[]).includes(id) && defOf(id, world).workers > 0;
 /** Does module `m` stand still in a solar storm, its crew in a habitat? */
-export const shelters = (m: Pick<LifeModule, 'id' | 'storm'>): boolean =>
-  hasStormSwitch(m.id) && (m.storm ?? (STORM_WORK_DEFAULT ? 'work' : 'shelter')) === 'shelter';
+export const shelters = (m: Pick<LifeModule, 'id' | 'storm'>, world?: BaseWorld): boolean =>
+  hasStormSwitch(m.id, world) && (m.storm ?? (STORM_WORK_DEFAULT ? 'work' : 'shelter')) === 'shelter';
 /** A module of `id` as it's placed: on, with its kind's night setting. */
 export const newLifeModule = (id: ModuleId): LifeModule => ({ id, on: true, night: MODULES[id].nightOn, workers: 0 });
 /** ... on `world`, with its night setting there. */
@@ -482,7 +483,7 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | numbe
   const mods = base.modules;
   // (a habitat that's off draws nothing and houses no one; on, it runs by night too. A fuel cell plant is always on)
   // (in a storm, a module set to shelter stands still, as one off for the night)
-  const wants = mods.map((m) => m.id === 'fuelcell' || (m.on && (m.id === 'habitat' || sunUp || m.night) && !(storm && shelters(m))));
+  const wants = mods.map((m) => m.id === 'fuelcell' || (m.on && (m.id === 'habitat' || sunUp || m.night) && !(storm && shelters(m, world))));
   // (the crew walks to any grid)
   const staffed = mods.map((m, i) => defOf(m.id, world).workers === 0 || workers[i] > 0);
   const run = mods.map((_, i) => wants[i] && staffed[i]);

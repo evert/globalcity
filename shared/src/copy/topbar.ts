@@ -118,6 +118,7 @@ export const topbar = {
     abandon: 'Abandon…',
     landerOrbitingMoon: (count: undefined | number) => `Lander ${count} is orbiting the Moon: pick its plot`,
     moonBase: (text: string) => `Moon base: ${text}`,
+    marsBase: (text: string) => `Mars base: ${text}`,
     base: 'Base ›',
   },
   stats: {
