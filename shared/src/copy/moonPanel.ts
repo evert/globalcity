@@ -290,6 +290,8 @@ export const moonPanel = {
   tank: {
     itHolds: (v: string) => `It holds ${v}`,
     holdInstead: (v: string, swText: string) => `Hold ${v} instead. ${swText}`,
+    // a button's tooltip, nothing picked yet
+    hold: (v: string) => `Hold ${v}`,
     holds: 'Holds',
     basesStocks: 'the base’s stocks, all stores',
   },

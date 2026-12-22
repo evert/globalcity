@@ -148,10 +148,13 @@ describe('supply canisters', () => {
   });
 
   it('go when a store with room for them is placed', () => {
-    const { mb, build, count, life } = base({ tank: 1 }, {}, { water: 10 });
+    const { mb, p, build, count, life } = base({ tank: 1 }, {}, { water: 10 });
     mb.tick(DAY_T + H);
     expect(count('water', DAY_T + H)).toBe(3);
     expect(build('tank', T(20, 3), DAY_T + H).ok).toBe(true);
+    expect(count('water', DAY_T + H), 'a tank holds nothing till picked').toBe(3);
+    const tank = life(DAY_T + H).modules.find((m) => m.id === 'tank')!;
+    expect(mb.setTank(p, tank.x, tank.y, 'water', DAY_T + H)).toBeNull();
     expect(count('water', DAY_T + H)).toBe(0);
     expect(life(DAY_T + H).caps.water).toBe(1500);
   });

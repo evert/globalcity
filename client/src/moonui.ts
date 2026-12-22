@@ -1647,7 +1647,7 @@ export class BasePanel {
             level: 'idle',
           }
         : m.id === 'tank'
-          ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds ?? 'water', life))
+          ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds, life))
           : m.id === 'control'
             ? { icon: '', text: copy.moonPanel.moduleRow.notInUseYet, level: 'idle' }
             : def.kw || def.workers
@@ -2133,8 +2133,8 @@ export class ModulePanel {
    *  switching would vent, said before. */
   private tank(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
     if (m.id !== 'tank') return [];
-    const holds = m.holds ?? 'water';
-    const sw = tankSwitchLine(holds, life, this.state.here.world === 'mars' ? MARS_BASE : undefined);
+    const holds = m.holds;
+    const sw = holds ? tankSwitchLine(holds, life, this.state.here.world === 'mars' ? MARS_BASE : undefined) : null;
     const btn = (v: TankHolds): HTMLElement => {
       const { icon, name } = TANK_NAMES[v];
       const pct = stockOf(life.caps, v) > 0 ? Math.min(100, (stockOf(life.stocks, v) / stockOf(life.caps, v)) * 100) : 0;
@@ -2144,7 +2144,7 @@ export class ModulePanel {
           class: `btn mb-toggle${v === holds ? ' primary' : ''}`,
           type: 'button',
           'aria-pressed': String(v === holds),
-          title: v === holds ? copy.moonPanel.tank.itHolds(v) : copy.moonPanel.tank.holdInstead(v, sw.text),
+          title: v === holds ? copy.moonPanel.tank.itHolds(v) : sw ? copy.moonPanel.tank.holdInstead(v, sw.text) : copy.moonPanel.tank.hold(v),
         },
         el('span', { class: 'mb-holds-name' }, el('span', { class: 'mb-holds-ico', text: icon }), ' ', name),
         el('span', { class: 'mb-holds-fill', text: stockFill(v, life) }),
@@ -2160,7 +2160,7 @@ export class ModulePanel {
         { class: 'mb-switches mb-modes mb-holds', role: 'group', 'aria-label': copy.moonPanel.tank.holds },
         ...(this.state.here.world === 'mars' ? MARS_BASE.tankHolds : TANK_HOLDS).map(btn),
       ),
-      el('p', { class: `mb-free${sw.vents ? ' none' : ''}`, text: `${sw.vents ? '⚠' : '💨'} ${sw.text}` }),
+      ...(sw ? [el('p', { class: `mb-free${sw.vents ? ' none' : ''}`, text: `${sw.vents ? '⚠' : '💨'} ${sw.text}` })] : []),
     ];
   }
 
@@ -2210,7 +2210,7 @@ export class ModulePanel {
           : m.id === 'lander'
             ? { icon: '🚀', text: copy.moonPanel.status.parkedSeats(LANDER_SEATS), level: 'ok' }
             : m.id === 'tank'
-              ? tankStatus(m.holds ?? 'water', life)
+              ? tankStatus(m.holds, life)
               : m.id === 'canister' && m.contents
                 ? canisterStatus(m.contents, life)
                 : m.id === 'fuelcell' && m.state === 'running'

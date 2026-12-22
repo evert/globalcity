@@ -166,6 +166,8 @@ export const moonModules = {
   },
   tankStatus: {
     holdsBaseHas: (holds: string, holdsText: string) => `Holds ${holds}: the base has ${holdsText}`,
+    // a new tank, nothing picked yet
+    empty: 'Empty',
   },
   canisterNames: {
     water: {

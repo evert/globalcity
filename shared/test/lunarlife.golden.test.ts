@@ -96,7 +96,7 @@ const FIXTURES: Record<string, { base: LifeBase; stocks: LifeStocks }> = {
         m('fuelcell', { workers: 1, mode: 'hydrogen' }),
         m('tank', { holds: 'hydrogen' }),
         m('tank', { holds: 'oxygen' }),
-        m('tank'),
+        m('tank', { holds: 'water' }),
         m('solar'),
         m('solar'),
         m('solar'),

@@ -160,7 +160,8 @@ export interface CoreRec {
   /** landers parked there */
   landers: LanderRec[];
   /** the placed modules' switches (by the module's key, padKey); absent: on, with its kind's night setting. A solar
-   *  array's: its dust (lunardust.ts; absent: clean, as all in saves from before dust) */
+   *  array's: its dust (lunardust.ts; absent: clean, as all in saves from before dust). A storage tank's `holds`:
+   *  absent, none picked yet (tanksHoldWater: saves from before, Dec 22, said water) */
   switches: Record<string, { on: boolean; night: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds; dust?: number; storm?: StormSwitch }>;
   /** the solar array its crew is cleaning (its key) */
   cleaning?: string;
@@ -1197,23 +1198,37 @@ export abstract class BaseCore<B extends CoreRec> {
       return copy.moonEvents.tank.storageTankHolds(this.world.tankHolds.join(', ').replace(/, (?=[^,]*$)/, ' or '));
     this.live(b, now);
     const sw = b.switches[mod.key],
-      was = sw?.holds ?? 'water';
+      was = sw?.holds;
     if (holds === was) return null;
-    const vented = this.ventTank(b, mod.key);
-    b.switches[mod.key] = { on: sw?.on ?? true, night: sw?.night ?? this.def('tank').nightOn, ...(holds !== 'water' ? { holds } : {}) };
+    const vented = was ? this.ventTank(b, mod.key) : 0;
+    b.switches[mod.key] = { on: sw?.on ?? true, night: sw?.night ?? this.def('tank').nightOn, holds };
     this.stow(b, mod); // (room for what supply canisters hold: they go)
     this.fitHoused(b, now); // (hydrogen vented: by night the habitats may be short of power)
     this.save();
     this.hooks.changedFor(p.id);
-    if (vented) this.hooks.toast({ playerId: p.id, kind: 'info', msg: `💨 ${ventText(vented, was)}`, ...this.onWorld({ x, y }) });
+    if (vented && was) this.hooks.toast({ playerId: p.id, kind: 'info', msg: `💨 ${ventText(vented, was)}`, ...this.onWorld({ x, y }) });
     return null;
+  }
+
+  /** Base b's storage tanks from a save before a new one held nothing till its mayor picked (Dec 22), when one with
+   *  none picked held water: water, said now. Once, as the save's world has it (moonbases.ts, marsbase.ts). How many. */
+  protected tanksHoldWater(b: B): number {
+    let n = 0;
+    for (const p of this.placed(b)) {
+      const sw = b.switches[p.key];
+      if (p.id !== 'tank' || sw?.holds) continue;
+      b.switches[p.key] = { ...sw, on: sw?.on ?? true, night: sw?.night ?? this.def('tank').nightOn, holds: 'water' };
+      n++;
+    }
+    return n;
   }
 
   /** What the storage tank at `k` holds, as far as the other stores can't take it, vented now (it's switched or taken
    *  up): kg. */
   protected ventTank(b: B, k: string): number {
     const lb = this.lifeBase(b);
-    const holds = lb.modules[lb.keys.indexOf(k)]?.holds ?? 'water';
+    const holds = lb.modules[lb.keys.indexOf(k)]?.holds;
+    if (!holds) return 0;
     const kg = tankVent(b.stocks, lifeCaps(lb.modules, true, this.world), holds, this.world);
     b.stocks[holds] -= kg;
     return kg;
@@ -1366,9 +1381,9 @@ export abstract class BaseCore<B extends CoreRec> {
       const dark = this.darkModules(b);
       // (a tank's or a supply canister's contents: what the other stores can't take is vented, as when it's switched)
       const contents = at ? canisterOfKind(at.kind) : null;
-      const holds = at && mod === 'tank' ? (b.switches[key(at.x, at.y)]?.holds ?? 'water') : contents;
+      const holds = at && mod === 'tank' ? b.switches[key(at.x, at.y)]?.holds : contents;
       const caps = holds ? lifeCaps(this.lifeBase(b).modules, true, this.world) : null;
-      const vent = !holds || !caps ? 0 : contents ? canisterVent(b.stocks, caps, contents) : tankVent(b.stocks, caps, holds as TankHolds);
+      const vent = !holds || !caps ? 0 : contents ? canisterVent(b.stocks, caps, contents) : tankVent(b.stocks, caps, holds as TankHolds, this.world);
       const r = applyBuildRules(world, this.builder(b), 'bulldozer', x, y, this.rules);
       if (r.ok && (mod || cable)) {
         if (cable) b.stock = addManifest(b.stock, { cable: 1 });
@@ -1575,7 +1590,7 @@ export abstract class BaseCore<B extends CoreRec> {
         if (!free && m.id === 'fuelcell' && m.workers < this.def('fuelcell').workers && !this.cantWork(b, k, m.workers + 1, now)) info.hire = true;
         if (m.id === 'habitat') info.crew = home[i];
         if (m.id === 'fuelcell') info.mode = m.mode ?? 'auto';
-        if (m.id === 'tank') info.holds = m.holds ?? 'water';
+        if (m.id === 'tank' && m.holds) info.holds = m.holds;
         if (hasStormSwitch(m.id) && this.stormSwitches(b)) info.storm = shelters(m) ? 'shelter' : 'work';
         const doses = dose.flatMap((d, c) => (lb.jobs?.[c] === i ? [Math.round(d)] : []));
         if (doses.length) info.dose = doses.sort((p, q) => p - q);

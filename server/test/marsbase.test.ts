@@ -767,6 +767,50 @@ describe('kits and milestone steps (Dec 22)', () => {
   });
 });
 
+describe('storage tanks hold nothing till picked (Dec 22)', () => {
+  it('a new one adds no room till picked; in a save from before (v 3) one with none picked holds water, once', () => {
+    const w = setup();
+    const a = mayor('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    inOrbit(w, a, 'f1', { rover: 1 }, t);
+    clearPlot(w, 'a');
+    const plot = plotOf(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f1', plot.x + 40, plot.y + 40, t);
+    const y = plot.y + 56;
+    const xs = [plot.x + 1, plot.x + 1 + put(w, 'a', 'tank', plot.x + 1, y, t)];
+    const life = (ww: W) => ww.r.base.mine(a, t)!.life!;
+    const tanks = (ww: W) => life(ww).modules.filter((m) => m.id === 'tank');
+    expect(tanks(w).map((m) => m.holds)).toEqual([undefined]);
+    const none = { ...life(w).caps };
+    expect(none).toMatchObject({ water: 0, oxygen: 0, methane: 0 });
+    for (const k of MARS_BASE.tankHolds) {
+      expect(w.r.base.setTank(a, xs[0], y, k, t)).toBeNull();
+      expect(tanks(w)[0].holds).toBe(k);
+      expect(life(w).caps[k], k).toBe(none[k]! + MARS_BASE.tankKg[k]!);
+    }
+    expect(w.r.base.setTank(a, xs[0], y, 'water', t)).toBeNull();
+    put(w, 'a', 'tank', xs[1], y, t);
+    w.r.flush();
+    // (as saved before: v 3, a tank with none picked held water)
+    const file = path.join(path.dirname(w.file), 'marsbase.json');
+    const f = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(f.v).toBe(4);
+    for (const sw of Object.values(f.bases[0].switches as Record<string, { holds?: string }>)) delete sw.holds;
+    f.v = 3;
+    fs.writeFileSync(file, JSON.stringify(f));
+    const w2 = setup(w.file, w.world);
+    expect(tanks(w2).map((m) => m.holds)).toEqual(['water', 'water']);
+    expect(life(w2).caps.water).toBe(2 * MARS_BASE.tankKg.water!);
+    w2.r.flush();
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(4);
+    // (a new one after: nothing, across a restart)
+    put(w2, 'a', 'tank', xs[1] + defOf('tank', MARS_BASE).w, y, t);
+    w2.r.flush();
+    const w3 = setup(w.file, w.world);
+    expect(tanks(w3).map((m) => m.holds ?? null)).toEqual(['water', 'water', null]);
+  });
+});
+
 describe('the drilled site becomes a landing zone (Dec 22)', () => {
   type Z = { zone?: string | null };
   const zoneOf = (w: W, id: string): string | null | undefined => (rec(w, id) as unknown as Z).zone;
@@ -1167,7 +1211,7 @@ describe('supplies are goods (Dec 22)', () => {
     // (as saved before: v 2, supplies in 1 t units)
     const file = path.join(path.dirname(w.file), 'marsbase.json');
     const f = JSON.parse(fs.readFileSync(file, 'utf8'));
-    expect(f.v).toBe(3);
+    expect(f.v).toBe(4);
     f.v = 2;
     f.bases[0].cargo.f1.manifest = { rover: 1, solar: 1, water: 1, oxygen: 2, food: 10 };
     fs.writeFileSync(file, JSON.stringify(f));
@@ -1175,7 +1219,7 @@ describe('supplies are goods (Dec 22)', () => {
     const cargo = () => (rec(w2, 'a') as unknown as { cargo: Record<string, { manifest: object }> }).cargo.f1.manifest;
     expect(cargo()).toEqual({ rover: 1, solar: 1, water: 1_000, oxygen: 2_000, food: 10_000 });
     w2.r.flush();
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(3);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(4);
     // (saved as kg: not again)
     const w3 = setup(w.file);
     expect((rec(w3, 'a') as unknown as { cargo: Record<string, { manifest: object }> }).cargo.f1.manifest).toEqual({
