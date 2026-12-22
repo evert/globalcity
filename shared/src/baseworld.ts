@@ -212,3 +212,5 @@ export const MARS_BASE: BaseWorld = {
 
 export const BASE_WORLDS: Record<BaseWorldId, BaseWorld> = { moon: MOON_BASE, mars: MARS_BASE };
 export const isBaseWorldId = (v: unknown): v is BaseWorldId => v === 'moon' || v === 'mars';
+/** World w's base def: the Moon's for a world with none of its own. */
+export const baseWorldOf = (w: unknown): BaseWorld => (isBaseWorldId(w) ? BASE_WORLDS[w] : MOON_BASE);

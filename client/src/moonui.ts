@@ -92,7 +92,6 @@ import {
   type MoonModuleInfo,
   type FuelCellMode,
   type TankHolds,
-  TANK_HOLDS,
   type Resource,
   type ModuleId,
   type ToolId,
@@ -102,6 +101,8 @@ import {
   type SplashInfo,
   copy,
   MARS_BASE,
+  baseWorldOf,
+  type BaseWorld,
   MARS_CREW_CARGO,
   crewSupplies,
   manifestCount,
@@ -187,6 +188,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
   return e;
 }
 const money = (n: number): string => `$${n.toLocaleString('en-US')}`;
+/** The base def of the world I'm on (the Moon's off the Moon and Mars). */
+const baseWorldHere = (state: AppState): BaseWorld => baseWorldOf(state.here.world);
 /** What a rocket carries is called: the Moon's names (lunar.ts cargoName, goods.ts GOODS, CABLE), and the rover's. */
 export function cargoLabel(id: string): string {
   if (isModuleId(id)) return cargoName(id);
@@ -1643,7 +1646,7 @@ export class BasePanel {
   private moduleRow(r: ModuleRow, life: MoonLife): HTMLElement {
     const m = r.open,
       n = r.members.length;
-    const def = defOf(m.id, this.state.here.world === 'mars' ? MARS_BASE : undefined);
+    const def = defOf(m.id, baseWorldHere(this.state));
     // (solar arrays and pads need no power or crew: what they do instead)
     const make = m.id === 'solar' ? arraysMake(r.members.filter((q) => !moduleTrouble(q))) : null;
     const dust = make?.lost ? ` · ${copy.moonPanel.moduleRow.dust(make.lost)}` : '';
@@ -1671,14 +1674,14 @@ export class BasePanel {
           }
         : m.id === 'tank'
           ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds, life))
-          : m.id === 'store' && MARS_BASE.storeHolds[0]
-            ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(storeStatus(MARS_BASE.storeHolds[0], life))
+          : m.id === 'store' && baseWorldHere(this.state).storeHolds[0]
+            ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(storeStatus(baseWorldHere(this.state).storeHolds[0], life))
             : m.id === 'control'
               ? { icon: '', text: copy.moonPanel.moduleRow.notInUseYet, level: 'idle' }
               : def.kw || def.workers
                 ? moduleStatus(m, life, this.state.here.world === 'mars')
                 : { icon: '', text: '', level: 'idle' };
-    const draw = def.kw && m.state === 'running' ? kw(moduleKw(m.id, Math.max(1, m.workers), this.state.here.world === 'mars' ? MARS_BASE : undefined)) : '';
+    const draw = def.kw && m.state === 'running' ? kw(moduleKw(m.id, Math.max(1, m.workers), baseWorldHere(this.state))) : '';
     // (what its workers make, for those that make something)
     const made = m.state === 'running' && m.workers && def.workers > 1 ? workOutput(m.id, m.workers, life.modules, m.rich).total : '';
     // (in a storm, its crew's doses)
@@ -1887,7 +1890,7 @@ export class MoonHud {
           ? copy.moonPanel.moonHud.fromBatteries(kw(p.battery ?? 0))
           : copy.moonPanel.moonHud.noSun;
     // (there to use, as the Earth's capacity: baseenergy.ts)
-    const supply = baseSupply(life, mars ? MARS_BASE : null);
+    const supply = baseSupply(life, baseWorldHere(this.state));
     const storm = life.crew > 0 ? stormLine(this.state) : null;
     this.box.replaceChildren(
       el('div', { class: `mb-hud-verdict ${v.level}`, text: v.text }),
@@ -2038,7 +2041,7 @@ export class ModulePanel {
   private render(): void {
     const at = this.at;
     if (!at || this.root.classList.contains('hidden')) return;
-    const def = defOf(at.id, this.state.here.world === 'mars' ? MARS_BASE : undefined);
+    const def = defOf(at.id, baseWorldHere(this.state));
     const art = artOf(at.kind, this.state.here.world);
     this.pic.src = art === at.kind ? (CUSTOM_BUILDINGS[at.kind]?.image ?? '') : `/assets/buildings/${art}.png`;
     // (a supply canister: by what it holds)
@@ -2159,7 +2162,7 @@ export class ModulePanel {
   private tank(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
     if (m.id !== 'tank') return [];
     const holds = m.holds;
-    const sw = holds ? tankSwitchLine(holds, life, this.state.here.world === 'mars' ? MARS_BASE : undefined) : null;
+    const sw = holds ? tankSwitchLine(holds, life, baseWorldHere(this.state)) : null;
     const btn = (v: TankHolds): HTMLElement => {
       const { icon, name } = TANK_NAMES[v];
       const pct = stockOf(life.caps, v) > 0 ? Math.min(100, (stockOf(life.stocks, v) / stockOf(life.caps, v)) * 100) : 0;
@@ -2183,7 +2186,7 @@ export class ModulePanel {
       el(
         'div',
         { class: 'mb-switches mb-modes mb-holds', role: 'group', 'aria-label': copy.moonPanel.tank.holds },
-        ...(this.state.here.world === 'mars' ? MARS_BASE.tankHolds : TANK_HOLDS).map(btn),
+        ...baseWorldHere(this.state).tankHolds.map(btn),
       ),
       ...(sw ? [el('p', { class: `mb-free${sw.vents ? ' none' : ''}`, text: `${sw.vents ? '⚠' : '💨'} ${sw.text}` })] : []),
     ];
@@ -2208,9 +2211,9 @@ export class ModulePanel {
 
   /** Someone else's module: whose, and what one is. */
   private notMine(id: ModuleId, whose: string): HTMLElement[] {
-    const def = defOf(id, this.state.here.world === 'mars' ? MARS_BASE : undefined);
+    const def = defOf(id, baseWorldHere(this.state));
     const facts = [
-      def.workers ? `👷 ${workersText(def.workers, moduleMinWorkers(id, this.state.here.world === 'mars' ? MARS_BASE : undefined))}` : '',
+      def.workers ? `👷 ${workersText(def.workers, moduleMinWorkers(id, baseWorldHere(this.state)))}` : '',
       id === 'solar' ? copy.moonPanel.notMine.makesInSunlight(kw(SOLAR_KW)) : def.kw ? copy.moonPanel.notMine.drawsWorker(kw(def.kw), def.workers) : '',
       def.tonnes ? copy.moonPanel.notMine.weighsPacked(tonnes(def.tonnes)) : '',
     ].filter(Boolean);
@@ -2222,7 +2225,7 @@ export class ModulePanel {
 
   /** What it's doing, in a coloured line, and the sun when the sun matters to it. */
   private status(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
-    const def = defOf(m.id, this.state.here.world === 'mars' ? MARS_BASE : undefined);
+    const def = defOf(m.id, baseWorldHere(this.state));
     const v =
       m.id === 'solar'
         ? (moduleNow(m, life) ?? { icon: '🌑', text: copy.moonPanel.status.darkLunarNight, level: 'idle' })
@@ -2233,11 +2236,11 @@ export class ModulePanel {
               ? { icon: '🛬', text: copy.moonPanel.status.landerComingIn, level: 'ok' }
               : { icon: '🛬', text: copy.moonPanel.status.free, level: 'idle' }
           : m.id === 'lander'
-            ? { icon: '🚀', text: copy.moonPanel.status.parkedSeats(this.state.here.world === 'mars' ? MARS_BASE.crewSeats : LANDER_SEATS), level: 'ok' }
+            ? { icon: '🚀', text: copy.moonPanel.status.parkedSeats(baseWorldHere(this.state).crewSeats), level: 'ok' }
             : m.id === 'tank'
               ? tankStatus(m.holds, life)
-              : m.id === 'store' && MARS_BASE.storeHolds[0]
-                ? storeStatus(MARS_BASE.storeHolds[0], life)
+              : m.id === 'store' && baseWorldHere(this.state).storeHolds[0]
+                ? storeStatus(baseWorldHere(this.state).storeHolds[0], life)
                 : m.id === 'canister' && m.contents
                   ? canisterStatus(m.contents, life)
                   : m.id === 'fuelcell' && m.state === 'running'
@@ -2247,7 +2250,8 @@ export class ModulePanel {
                         return { icon: now.on ? '✅' : '⏸', text: now.text, sub: now.sub, level: now.on ? 'ok' : 'idle' };
                       })()
                     : // (running: what it makes now, and why the base's stock still falls; else why it doesn't run)
-                      (moduleNow(m, life, this.roverShort(m, life)) ?? (def.kw || def.workers ? moduleStatus(m, life, this.state.here.world === 'mars') : null));
+                      (moduleNow(m, life, this.roverShort(m, life)) ??
+                      (def.kw || def.workers ? moduleStatus(m, life, this.state.here.world === 'mars') : null));
     // (the fuel cell plant's has a second line in the box: what goes in and comes out an hour)
     const sub = v && 'sub' in v ? v.sub : undefined;
     const out: HTMLElement[] = v
@@ -2279,11 +2283,11 @@ export class ModulePanel {
 
   /** Its workers: one seat each, filled or empty, a − n + to set them, and what they make. */
   private workers(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
-    const most = defOf(m.id, this.state.here.world === 'mars' ? MARS_BASE : undefined).workers;
+    const most = defOf(m.id, baseWorldHere(this.state)).workers;
     if (!most) return [];
     const w = m.workers;
     // (a mine runs with a shift of `min` or more: those seats are marked)
-    const min = moduleMinWorkers(m.id, this.state.here.world === 'mars' ? MARS_BASE : undefined);
+    const min = moduleMinWorkers(m.id, baseWorldHere(this.state));
     // (more than the free crew allows: said at once, as the server would refuse it. Fewer is always fine)
     const set = (n: number): void => {
       const why = n > w ? cantAddWorker(m, life, n - w) : null;
@@ -2416,7 +2420,9 @@ export class ModulePanel {
     if (m.id === 'store')
       return [
         sect(copy.moonPanel.tank.holds, copy.moonPanel.stores.wholeBases),
-        ...MARS_BASE.storeHolds.flatMap((k) => bar(life.stocks[k], life.caps[k], copy.moonPanel.stores.food(kg(life.stocks[k]), kg(life.caps[k])), k)),
+        ...baseWorldHere(this.state).storeHolds.flatMap((k) =>
+          bar(life.stocks[k], life.caps[k], copy.moonPanel.stores.food(kg(life.stocks[k]), kg(life.caps[k])), k),
+        ),
       ];
     if (m.id === 'he3mine')
       return [
@@ -2429,7 +2435,7 @@ export class ModulePanel {
 
   /** What it draws, and its switches. */
   private power(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
-    const def = defOf(m.id, this.state.here.world === 'mars' ? MARS_BASE : undefined);
+    const def = defOf(m.id, baseWorldHere(this.state));
     if (m.id === 'solar') {
       const { kw: made, lost } = arraysMake([m]);
       return [
@@ -2489,13 +2495,7 @@ export class ModulePanel {
     const draw = el('p', {
       class: 'mb-line',
       text: copy.moonPanel.power.drawsWhenRunning(
-        kw(
-          moduleKw(
-            m.id,
-            Math.max(1, moduleMinWorkers(m.id, this.state.here.world === 'mars' ? MARS_BASE : undefined), m.workers),
-            this.state.here.world === 'mars' ? MARS_BASE : undefined,
-          ),
-        ),
+        kw(moduleKw(m.id, Math.max(1, moduleMinWorkers(m.id, baseWorldHere(this.state)), m.workers), baseWorldHere(this.state))),
         m.state === 'running',
         each,
       ),
@@ -2565,9 +2565,10 @@ export class ModulePanel {
   private flyHome(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
     if (m.lander !== 'parked') return [];
     // (on Mars: a cargo lander never flies home; a crew lander burns the tanks' fuel, so much a crew member, Dec 21)
-    const fuel = this.state.here.world === 'mars' ? MARS_BASE.returnFuel : null;
+    const W = baseWorldHere(this.state),
+      fuel = W.returnFuel;
     if (fuel && this.cargoLander(m)) return [];
-    const lander = fuel ? MARS_BASE.crewSeats : LANDER_SEATS;
+    const lander = W.crewSeats;
     const most = Math.min(lander, life.crew);
     this.homeCrew = Math.min(this.homeCrew, most);
     const n = this.homeCrew;
