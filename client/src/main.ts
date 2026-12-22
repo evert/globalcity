@@ -403,6 +403,18 @@ async function boot(): Promise<void> {
     globe.flyTo(w);
   };
   setWorldGoer((w, home, at) => goTo(w, true, home, at));
+  // a solar storm's line in Needs you: the Sun from the world it hits
+  if (globe.supported)
+    ui.stormLook = (from) => {
+      if (spaceLocked(true)) return;
+      journey.letGo();
+      stayHere();
+      if (!globe.isShown) {
+        globe.show(renderer.cam.x, renderer.cam.y, renderer.cam.zoom);
+        globeShown(true);
+      }
+      globe.flyToStorm(from);
+    };
   window.addEventListener('popstate', () => {
     const w = worldOf(location.search);
     if (w !== state.here.world || net.asked || noPushFor) goTo(w, false); // (or on the way back to another, in space)
