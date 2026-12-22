@@ -1,22 +1,6 @@
 {
-  "moonPanel.canisterRows.inThem": {
-    "text": "{icon} {inCans} in them: used first, then they go",
-    "new": "{icon} {inCans} in them: used up first"
-  },
-  "moonPanel.flightCard.roundMars": {
-    "text": "round Mars, at work",
-    "new": "in orbit of Mars"
-  },
   "moonPanel.power.notNow": {
     "text": "Idle",
     "comment": "check how this is used"
-  },
-  "static.rover.description": {
-    "text": "Program a Mars rover in your browser: drive it past rocks and sand, level by level.",
-    "new": "Program a Mars rover in your browser"
-  },
-  "static.rover.imageAlt": {
-    "text": "A pixel-art Mars rover among rocks and sand",
-    "new": "A pixel-art Mars rover"
   }
 }
