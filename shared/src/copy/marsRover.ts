@@ -50,6 +50,8 @@ export const marsRover = {
     sLanded: (city: string) => `${city}'s rover has landed on Mars.`,
     goal: (goal: string) => `Your Mars rover: ${goal} done.`,
     lost: 'Your Mars rover is lost.',
+    // a lander came down on it
+    crushed: 'A lander crushed your Mars rover.',
     // all its goals done: it parks, and its report opens from the news
     surveyDone: 'Your Mars rover has finished its survey.',
     surveyTitle: 'Survey complete',
@@ -242,6 +244,7 @@ export const marsRover = {
     stop: 'Stopped from Earth',
     steep: 'Stopped: too steep',
     lost: 'Lost',
+    crushed: 'Crushed',
   },
   // the milestone 10 minutes after the city's first rover lifts off: it unlocks the Rover Test Yard (Milestones panel)
   milestone: {

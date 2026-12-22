@@ -107,6 +107,11 @@ function survey(r: MarsRovers, p: PlayerRecord, x0: number, y: number, t: number
   t += lightMs(t) + ROVER_LANDING_MS + MIN;
   r.tick(t);
   expect(r.devDone(p.id, t)).toBe(true);
+  // (parked off the site's middle, out from under a first lander landed there: it would be crushed)
+  const q = r as unknown as { rovers: Map<string, { m: { pose: { x: number; y: number } } }>; parked: { ownerId: string; x: number; y: number }[] };
+  const pose = q.rovers.get(p.id)!.m.pose;
+  pose.y += 4;
+  for (const k of q.parked) if (k.ownerId === p.id) k.y = pose.y;
   return t;
 }
 /** Mayor p's rocket `fid` with `manifest` (and a crew), in orbit. */
@@ -1006,5 +1011,230 @@ describe('supplies are goods (Dec 22)', () => {
       oxygen: 2_000,
       food: 10_000,
     });
+  });
+});
+
+describe('rovers in each other’s way (Dec 22)', () => {
+  type Survey = { id: string; lost: boolean; parked?: boolean; m: { pose: { x: number; y: number; dir: Dir }; regs: Record<string, number> } };
+  const surveyRover = (w: W, id: string): Survey => (w.r as unknown as { rovers: Map<string, Survey> }).rovers.get(id)!;
+  /** Mayor p's rover lands near (x0, 2000) and drills its base site only: claimed, the survey still going on. */
+  function siteOnly(w: W, p: PlayerRecord, x0: number, t: number): number {
+    let at: { x: number; y: number } | null = null;
+    for (let x = x0; x < x0 + 800 && !at; x++)
+      if (landable(flat, x, 2000) && groundAt(flat, x + 1, 2000) === AHEAD.clear && landingGoals(flat, x, 2000)) at = { x, y: 2000 };
+    expect(w.r.land(p, at!.x, at!.y, t)).toBeNull();
+    t += lightMs(t) + ROVER_LANDING_MS + MIN;
+    w.r.tick(t);
+    expect(w.r.devDone(p.id, t, ['site'])).toBe(true);
+    return t;
+  }
+  function putSurvey(w: W, id: string, x: number, y: number, dir: Dir): Survey {
+    const r = surveyRover(w, id);
+    r.m.pose = { x, y, dir };
+    Object.assign(r.m.regs, { X: x, Y: y, H: dir, P: 600 });
+    return r;
+  }
+  /** a's base (its first cargo, one rover, on the bare ground) with its survey rover still at work */
+  function withSurvey() {
+    const w = setup();
+    const a = mayor('a');
+    let t = siteOnly(w, a, 200, T0);
+    inOrbit(w, a, 'f1', { rover: 1 }, t);
+    clearPlot(w, 'a');
+    const plot = plotOf(w.r.claimedSite('a')!);
+    t = landAt(w, a, 'f1', plot.x + 40, plot.y + 40, t);
+    expect(surveyRover(w, 'a').parked).toBeUndefined();
+    return { w, a, t, plot, base: rec(w, 'a').machines[0] };
+  }
+  const run = (w: W, t: number): number => {
+    t += lightMs(t) + 10 * MIN;
+    w.r.tick(t);
+    return t;
+  };
+
+  it('a survey rover and a base rover stop safely at each other, and LOOK sees each other as a rock', () => {
+    const { w, a, plot, base, ...o } = withSurvey();
+    let t = o.t;
+    const x = plot.x + 5,
+      y = plot.y + 55;
+    place(w, 'a', base.id, x, y, 1);
+    const s = putSurvey(w, 'a', x + 1, y, 3);
+    // the base rover drives east into the survey rover
+    expect(w.r.base.uplink(a, base.id, 'LOOK\nFWD', t)).toBeNull();
+    t = run(w, t);
+    expect(base.m.pose).toMatchObject({ x, y });
+    expect(base.m.regs.L).toBe(AHEAD.rock);
+    expect(w.r.base.machine(a, base.id, t)!.last).toMatchObject({ op: 'FWD', why: 'rock' });
+    // the survey rover drives west into the base rover
+    expect(w.r.uplink(a, 'LOOK\nFWD', t)).toBeNull();
+    t = run(w, t);
+    expect(s.m.pose).toMatchObject({ x: x + 1, y });
+    expect(s.m.regs.L).toBe(AHEAD.rock);
+    expect(w.r.mine(a, t)!.last).toMatchObject({ op: 'FWD', why: 'rock' });
+    // with nothing in its way, it drives on
+    putSurvey(w, 'a', x + 3, y, 1);
+    expect(w.r.base.uplink(a, base.id, 'FWD', t)).toBeNull();
+    t = run(w, t);
+    expect(base.m.pose).toMatchObject({ x: x + 1, y });
+  });
+
+  it('base rovers of two cities, and a wreck, are in each other’s way', () => {
+    const w = setup();
+    const a = mayor('a'),
+      b = mayor('b');
+    let t = survey(w.r, a, 200, 2000, T0);
+    t = survey(w.r, b, 600, 2000, t);
+    inOrbit(w, a, 'f1', { rover: 1 }, t);
+    inOrbit(w, b, 'g1', { rover: 1 }, t);
+    clearPlot(w, 'a');
+    clearPlot(w, 'b');
+    const pa = plotOf(w.r.baseSite('a')!),
+      pb = plotOf(w.r.baseSite('b')!);
+    t = landAt(w, a, 'f1', pa.x + 40, pa.y + 40, t);
+    t = landAt(w, b, 'g1', pb.x + 40, pb.y + 40, t);
+    const ra = rec(w, 'a').machines.find((m) => m.n === 2)!,
+      rb = rec(w, 'b').machines.find((m) => m.n === 2)!;
+    const x = pa.x + 5,
+      y = pa.y + 55;
+    place(w, 'a', ra.id, x, y, 1);
+    place(w, 'b', rb.id, x + 1, y, 3);
+    expect(w.r.base.uplink(a, ra.id, 'FWD', t)).toBeNull();
+    expect(w.r.base.uplink(b, rb.id, 'LOOK\nFWD', t)).toBeNull();
+    t = run(w, t);
+    expect(ra.m.pose).toMatchObject({ x, y });
+    expect(rb.m.pose).toMatchObject({ x: x + 1, y });
+    expect(rb.m.regs.L).toBe(AHEAD.rock);
+    // a survey rover's wreck too
+    (w.r as unknown as { wrecks: { x: number; y: number }[] }).wrecks.push({
+      ...{ ownerId: 'b', cityName: 'b', color: '#fff', dir: 1, at: t, seen: t },
+      x,
+      y: y + 1,
+    });
+    place(w, 'a', ra.id, x, y, 2);
+    expect(w.r.base.uplink(a, ra.id, 'FWD', t)).toBeNull();
+    t = run(w, t);
+    expect(ra.m.pose).toMatchObject({ x, y });
+  });
+});
+
+describe('a lander crushes the rovers it comes down on (Dec 22)', () => {
+  const wrecksOf = (w: W, id: string): { x: number; y: number }[] => (rec(w, id) as unknown as { wrecks: { x: number; y: number }[] }).wrecks;
+  const name = (n: number): string => copy.marsBase.machine.rover(n);
+
+  it('on the bare ground: any city’s base rover a wreck, its crate back as cargo; its mayor told; also when it crashes', () => {
+    for (const roll of [0.5, 0.01]) {
+      const w = setup();
+      const a = mayor('a'),
+        b = mayor('b');
+      let t = survey(w.r, a, 200, 2000, T0);
+      t = survey(w.r, b, 600, 2000, t);
+      inOrbit(w, a, 'f1', { rover: 2, solar: 1 }, t);
+      inOrbit(w, b, 'g1', { rover: 1 }, t);
+      clearPlot(w, 'a');
+      clearPlot(w, 'b');
+      const pa = plotOf(w.r.baseSite('a')!),
+        pb = plotOf(w.r.baseSite('b')!);
+      t = landAt(w, a, 'f1', pa.x + 40, pa.y + 40, t);
+      t = landAt(w, b, 'g1', pb.x + 40, pb.y + 40, t);
+      const mine = rec(w, 'a').machines,
+        [r1, r2] = mine.filter((m) => m.n > 1),
+        rb = rec(w, 'b').machines.find((m) => m.n === 2)!;
+      // (a crate in r1's arm)
+      (r1 as { carry?: string }).carry = 'solar';
+      const stock = rec(w, 'a').stock.solar ?? 0;
+      const x = pa.x + 10,
+        y = pa.y + 10;
+      place(w, 'a', r1.id, x + 1, y + 1, 1);
+      place(w, 'b', rb.id, x + 2, y, 1);
+      place(w, 'a', r2.id, x + 3, y, 1); // (beside it: whole)
+      (w.r.base as unknown as { rand: () => number }).rand = () => roll;
+      inOrbit(w, a, 'f2', { rover: 1 }, t);
+      const before = w.news.length;
+      t = landAt(w, a, 'f2', x, y, t);
+      expect(rec(w, 'a').machines.map((m) => m.id)).not.toContain(r1.id);
+      expect(rec(w, 'a').machines.map((m) => m.id)).toContain(r2.id);
+      expect(rec(w, 'b').machines.map((m) => m.id)).not.toContain(rb.id);
+      expect(wrecksOf(w, 'a')).toContainEqual(expect.objectContaining({ x: x + 1, y: y + 1 }));
+      expect(wrecksOf(w, 'b')).toContainEqual(expect.objectContaining({ x: x + 2, y }));
+      expect(rec(w, 'a').stock.solar).toBe(stock + 1);
+      const news = w.news.slice(before);
+      expect(news).toContainEqual(expect.objectContaining({ playerId: 'a', kind: 'error', msg: copy.marsBase.news.crushed(name(r1.n)) }));
+      expect(news).toContainEqual(expect.objectContaining({ playerId: 'b', kind: 'error', msg: copy.marsBase.news.crushed(name(rb.n)) }));
+      expect(news.some((n) => n.msg === copy.marsBase.news.crushed(name(r2.n)))).toBe(false);
+      // (the wreck is in the way after)
+      expect(w.r.base.machineAt(x + 1, y + 1)).toBe(true);
+    }
+  });
+
+  it('on a pad: what stands under the lander, not on the pad’s edge', () => {
+    const w = setup();
+    const a = mayor('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    inOrbit(w, a, 'f1', { rover: 2 }, t);
+    clearPlot(w, 'a');
+    const plot = plotOf(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f1', plot.x + 50, plot.y + 50, t);
+    put(w, 'a', 'pad', plot.x + 1, plot.y + 20, t);
+    const [r1, r2] = rec(w, 'a').machines.filter((m) => m.n > 1);
+    place(w, 'a', r1.id, plot.x + 4, plot.y + 23, 1); // (the pad's middle 3x3: x+2..x+4)
+    place(w, 'a', r2.id, plot.x + 5, plot.y + 23, 1); // (its edge)
+    inOrbit(w, a, 'f2', { rover: 1 }, t);
+    t = landAt(w, a, 'f2', plot.x + 3, plot.y + 22, t);
+    expect(rec(w, 'a').landers).toContainEqual({ pad: `${plot.x + 1},${plot.y + 20}`, cargo: true });
+    const ids = rec(w, 'a').machines.map((m) => m.id);
+    expect(ids).not.toContain(r1.id);
+    expect(ids).toContain(r2.id);
+    expect(wrecksOf(w, 'a')).toContainEqual(expect.objectContaining({ x: plot.x + 4, y: plot.y + 23 }));
+    expect(w.news).toContainEqual(expect.objectContaining({ playerId: 'a', msg: copy.marsBase.news.crushed(name(r1.n)) }));
+  });
+
+  it('a survey rover at work is lost (the next goes on with its survey); another city’s parked one a wreck', () => {
+    const w = setup();
+    const a = mayor('a'),
+      b = mayor('b');
+    // (b's survey done, parked; a's still going on)
+    let t = survey(w.r, b, 600, 2000, T0);
+    let at: { x: number; y: number } | null = null;
+    for (let x = 200; x < 1000 && !at; x++)
+      if (landable(flat, x, 2000) && groundAt(flat, x + 1, 2000) === AHEAD.clear && landingGoals(flat, x, 2000)) at = { x, y: 2000 };
+    expect(w.r.land(a, at!.x, at!.y, t)).toBeNull();
+    t += lightMs(t) + ROVER_LANDING_MS + MIN;
+    w.r.tick(t);
+    expect(w.r.devDone('a', t, ['site'])).toBe(true);
+    inOrbit(w, a, 'f1', { rover: 1 }, t);
+    clearPlot(w, 'a');
+    const plot = plotOf(w.r.claimedSite('a')!);
+    type S = { m: { pose: { x: number; y: number; dir: Dir } } };
+    const rovers = (w.r as unknown as { rovers: Map<string, S>; parked: { ownerId: string; x: number; y: number }[] }).rovers;
+    const parked = (w.r as unknown as { parked: { ownerId: string; x: number; y: number; dir: Dir }[] }).parked;
+    const x = plot.x + 20,
+      y = plot.y + 20;
+    rovers.get('a')!.m.pose = { x: x + 1, y: y + 2, dir: 1 };
+    // (b's parked rover there, as if it had driven in)
+    rovers.get('b')!.m.pose = { x: x + 2, y: y + 1, dir: 1 };
+    parked[parked.findIndex((q) => q.ownerId === 'b')]!.x = x + 2;
+    parked[parked.findIndex((q) => q.ownerId === 'b')]!.y = y + 1;
+    const before = w.news.length;
+    t = landAt(w, a, 'f1', x, y, t);
+    expect(w.r.mine(a, t)).toMatchObject({ stage: 'lost', last: { op: 'LOST', why: 'crushed' } });
+    expect(w.r.hasRover('a')).toBe(false);
+    expect(w.r.surveyDone('a')).toBe(false);
+    expect(w.r.mine(b, t)).toMatchObject({ stage: 'lost' });
+    expect(w.r.surveyDone('b')).toBe(true);
+    const map = w.r.map(t);
+    expect(map.wrecks).toEqual(expect.arrayContaining([expect.objectContaining({ x: x + 1, y: y + 2 }), expect.objectContaining({ x: x + 2, y: y + 1 })]));
+    expect(map.rovers.some((q) => q.ownerId === 'b' && q.parked)).toBe(false);
+    const news = w.news.slice(before);
+    for (const id of ['a', 'b']) expect(news.filter((n) => n.playerId === id && n.msg === copy.marsRover.news.crushed)).toHaveLength(1);
+    // (told once, not again as lost)
+    w.r.tick(t + MIN);
+    expect(w.news.some((n) => n.msg === copy.marsRover.news.lost)).toBe(false);
+    // (the base has no survey rover to join)
+    expect(rec(w, 'a').machines.map((m) => m.n)).toEqual([1]);
+    // a's next rover goes on with the survey
+    const old = (w.r as unknown as { rovers: Map<string, { goals: unknown; id: string }> }).rovers.get('a')!;
+    w.r.hooks.flight = () => ({ arriveAt: 0, arrived: true });
+    expect(w.r.land(a, at!.x + 3, at!.y, t + MIN)).toBeNull();
+    expect((w.r as unknown as { rovers: Map<string, { id: string }> }).rovers.get('a')!.id).toBe(old.id);
   });
 });

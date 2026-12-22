@@ -241,6 +241,11 @@ export interface MarsBaseHooks {
   adopt(id: string, t: number): { x: number; y: number; dir: Dir; P: number; wear: number; tracks: number[] } | null;
   /** mayor `id`'s labs on Mars did this much science */
   science(id: string, amount: number): void;
+  /** a survey rover (any city's: at work, parked or a wreck; marsrovers.ts) on (x, y), but rover `not`: in a machine's
+   *  way as a base's machines are */
+  roverAt(x: number, y: number, not?: string): boolean;
+  /** a lander came down on `at` at t: the survey rovers under it are crushed (marsrovers.ts) */
+  crush(at: Rect, t: number): void;
   /** mayor `id`'s base can take a crew for the first time: the Mars base milestone */
   milestone(id: string): void;
   /** mayor `id`'s base reached step `k` of those before it (marsmilestone.ts MARS_STEPS), with those before */
@@ -270,6 +275,8 @@ export class MarsBases extends BaseCore<MarsRec> {
     site: () => null,
     adopt: () => null,
     science: () => {},
+    roverAt: () => false,
+    crush: () => {},
     milestone: () => {},
     step: () => {},
   };
@@ -440,13 +447,13 @@ export class MarsBases extends BaseCore<MarsRec> {
   private groundBlocked(x: number, y: number): boolean {
     return offMap(y) || (!!this.heights && groundAt(this.heights, x, y) !== AHEAD.clear) || this.machineAt(x, y);
   }
-  /** A machine of any base (or a wreck) on (x, y), but `not`. */
-  private machineAt(x: number, y: number, not?: string): boolean {
+  /** A machine of any base (or a wreck), or any city's survey rover (marsrovers.ts), on (x, y), but `not`. */
+  machineAt(x: number, y: number, not?: string): boolean {
     for (const b of this.bases.values()) {
       for (const r of b.machines) if (!r.lost && r.id !== not && r.m.pose.x === wrapX(x) && r.m.pose.y === y) return true;
       for (const w of b.wrecks) if (w.x === wrapX(x) && w.y === y) return true;
     }
-    return false;
+    return this.marsHooks.roverAt(wrapX(x), y, not);
   }
   /** What a machine sees ahead at (x, y): a building (but a landing pad and power line, flat) or a machine is in its
    *  way as a rock is; else the ground. */
@@ -736,7 +743,8 @@ export class MarsBases extends BaseCore<MarsRec> {
       buildings: { at: (tx, ty) => w.buildings.at(tx, ty), add: () => {}, remove: () => {} },
     };
     const c = clickFor(3, 3, x, y);
-    return applyBuildRules(dry, this.builder(b), 'mars_lander', c.x, c.y, this.rules).ok;
+    // (machines under it not minded: crushed, touchdown, Dec 22)
+    return applyBuildRules(dry, this.builder(b), 'mars_lander', c.x, c.y, this.cableRules).ok;
   }
   /** A cargo lander coming down with no pad crashes: it and its cargo are lost (the Moon's crash). */
   private crash(b: MarsRec, l: { x: number; y: number }, t: number): void {
@@ -995,6 +1003,8 @@ export class MarsBases extends BaseCore<MarsRec> {
     delete b.cargo[fid];
     this.marsHooks.landed(fid);
     this.live(b, t);
+    // (any rover under it, any city's, is crushed: Dec 22, the user)
+    this.crush({ x: l.x, y: l.y, w: 3, h: 3 }, t);
     if (l.bare && this.rand() < MARS_BASE.bareCrashOdds) return this.crash(b, l, t);
     const world = this.surface?.world;
     let at: Rect = { x: l.x, y: l.y, w: 3, h: 3 };
@@ -1356,13 +1366,24 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.checkLost(b, r, t);
   }
 
-  /** Worn out: it stops for good where it is, a wreck; what it held goes back into the base's cargo, a crate. */
+  /** The machines under a lander come down on `at` at t, every base's, and the survey rovers: wrecks. */
+  private crush(at: Rect, t: number): void {
+    const under = (x: number, y: number): boolean => wrapX(x - at.x) < at.w && y >= at.y && y < at.y + at.h;
+    for (const b of this.bases.values()) for (const r of [...b.machines]) if (!r.lost && under(r.m.pose.x, r.m.pose.y)) this.wreck(b, r, t, true);
+    this.marsHooks.crush(at, t);
+  }
+  /** Worn out: it stops for good where it is, a wreck. */
   private checkLost(b: MarsRec, r: Mach, t: number): void {
     if (r.wear < ROVER_WORN || r.lost) return;
+    this.wreck(b, r, t, false);
+  }
+  /** Machine r stops for good where it is, a wreck (worn out, or `crushed` by a lander); what it held goes back into
+   *  the base's cargo, a crate. */
+  private wreck(b: MarsRec, r: Mach, t: number, crushed: boolean): void {
     r.lost = true;
     r.running = false;
     r.uplink = r.stop = null;
-    this.entry(r, t, 'LOST', -1, 0, { why: 'lost' });
+    this.entry(r, t, 'LOST', -1, 0, { why: crushed ? 'crushed' : 'lost' });
     b.wrecks.push({ x: r.m.pose.x, y: r.m.pose.y, dir: r.m.pose.dir, at: t });
     if (b.wrecks.length > BASE_WRECKS_MAX) b.wrecks.splice(0, b.wrecks.length - BASE_WRECKS_MAX);
     if (r.carry) {
@@ -1372,9 +1393,17 @@ export class MarsBases extends BaseCore<MarsRec> {
     }
     b.machines.splice(b.machines.indexOf(r), 1);
     this.save();
-    if (b.ownerId) this.marsHooks.toast({ playerId: b.ownerId, kind: 'error', msg: copy.marsBase.news.lost(machineName(r.n)), ...this.onWorld(r.m.pose) });
+    const name = machineName(r.n);
+    if (b.ownerId)
+      this.marsHooks.toast({
+        playerId: b.ownerId,
+        kind: 'error',
+        msg: crushed ? copy.marsBase.news.crushed(name) : copy.marsBase.news.lost(name),
+        ...this.onWorld(r.m.pose),
+      });
+    if (crushed && b.ownerId) this.marsHooks.mine(b.ownerId);
     this.marsHooks.bases();
-    log(`${b.cityName}'s Mars rover ${r.n} is lost at ${r.m.pose.x},${r.m.pose.y}`);
+    log(`${b.cityName}'s Mars rover ${r.n} is ${crushed ? 'crushed' : 'lost'} at ${r.m.pose.x},${r.m.pose.y}`);
   }
 
   private entry(r: Mach, at: number, op: RoverLogEntry['op'], line: number, ms: number, more: Partial<RoverLogEntry> = {}): void {

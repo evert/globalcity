@@ -68,7 +68,7 @@ export function roverKit(solved: Iterable<number>): Kit {
 export const unlockedBy = (op: Op): number => LEVELS.find((l) => l.adds.includes(op))?.id ?? 0;
 
 /** Why a rover stopped, on top of the machine's: Stop from the Earth, a slope too steep, lost. */
-export type RoverWhy = Why | 'stop' | 'steep' | 'lost';
+export type RoverWhy = Why | 'stop' | 'steep' | 'lost' | 'crushed';
 
 /** Something the rover did, as the Earth sees it: an instruction (only those that do something out there, and the
  *  last one of a run), or what happened to it ('LAND', 'UP' a program arrived, 'STOP' arrived, 'DONE' a run ended without an instruction (an End is the instruction), 'CHARGE' too little
