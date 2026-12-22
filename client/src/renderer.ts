@@ -71,7 +71,7 @@ import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
 import { TradeLayer, type Terminal } from './tradecraft.ts';
 import { PassengerLayer } from './passengertrain.ts';
-import { PASSENGER_SHIP, drawShipMark } from './shipmark.ts';
+import { PASSENGER_SHIP, drawPlaneMark, drawShipMark } from './shipmark.ts';
 import { drawTile, proceduralMinimap, versioned } from './assets.ts';
 import { ANI_TILE, isAnimatedId } from './anim.ts';
 import { TileMap, DIRTY_ALL } from './map.ts';
@@ -1636,20 +1636,7 @@ export class Renderer extends Emitter<RendererEvents> {
       for (const f of flights) {
         const at = toPx(f.x, f.y);
         if (!at) continue;
-        // plane: a white arrowhead pointing where it flies
-        const len = Math.hypot(f.vx, f.vy) || 1,
-          ux = f.vx / len,
-          uy = f.vy / len;
-        g.fillStyle = '#ffffff';
-        g.strokeStyle = 'rgba(0,0,0,0.75)';
-        g.beginPath();
-        g.moveTo(at.x + ux * r * 1.6, at.y + uy * r * 1.6);
-        g.lineTo(at.x - ux * r + uy * r, at.y - uy * r - ux * r);
-        g.lineTo(at.x - ux * r * 0.4, at.y - uy * r * 0.4);
-        g.lineTo(at.x - ux * r - uy * r, at.y - uy * r + ux * r);
-        g.closePath();
-        g.fill();
-        g.stroke();
+        drawPlaneMark(g, at.x, at.y, f.vx, f.vy, r);
       }
       for (const v of ships) {
         const at = toPx(v.x, v.y);
