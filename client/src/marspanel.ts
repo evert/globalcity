@@ -166,7 +166,6 @@ export class MarsPanel {
   private readonly listingBox = el('div', 'ry-listing');
   private readonly editorBox = el('div', '');
   private readonly paletteBox = el('div', 'ry-palette');
-  private readonly logBox = el('div', 'mr-log');
   private readonly text = el('textarea', 'ry-text') as HTMLTextAreaElement;
   private readonly textErr = el('div', 'ry-texterr hidden');
   private readonly textBox = numberedText(this.text);

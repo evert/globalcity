@@ -84,11 +84,15 @@ import {
   type RoverStep,
 } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
-import { DRIVE_MS, MarsBases, type Step } from './marsbase.ts';
+import { DRIVE_MS, LANDING_LEAD_MS, MarsBases, type Step } from './marsbase.ts';
 import type { World } from './world.ts';
 import type { PlayerRecord } from './players.ts';
 import type { MoonBaseHooks } from './moonbases.ts';
 import { log, warn } from './util.ts';
+
+/** Pages hear of a landing this long before it is seen starting, so they show it from its start (the tick is a few
+ *  seconds); they draw nothing of it till then (marsbase.ts). */
+export { LANDING_LEAD_MS };
 
 const MIN = 60_000,
   H = 3_600_000;
@@ -100,9 +104,6 @@ const NIGHT_GAP_MS = 12 * H;
 export const LOG_MAX = 200,
   POWER_MAX = 12,
   TRACKS_MAX = 300;
-/** Pages hear of a landing this long before it is seen starting, so they show it from its start (the tick is a few
- *  seconds); they draw nothing of it till then. */
-export const LANDING_LEAD_MS = 10_000;
 /** A rover on the map is sent its steps (MarsRoverInfo.path) that ended this recently, and the one before: at most
  *  PATH_MAX. */
 export const PATH_MS = 4_000,

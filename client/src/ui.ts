@@ -569,7 +569,6 @@ export class UI {
   private query!: HTMLElement;
   private queryPos = { x: 0, y: 0 };
   private queryTimer: ReturnType<typeof setTimeout> | null = null;
-  private queryPending = false;
   private welcome!: HTMLElement;
   private welcomeStatus!: HTMLElement;
   private welcomeDismissed = false;
@@ -695,7 +694,6 @@ export class UI {
   /** Another world is on the screen: its tools and buttons, and nothing left open of the last one's map. */
   private newWorld(): void {
     this.closePanels();
-    this.queryPending = false;
     this.setOverlay('none');
     this.fireCycle = this.powerCycle = 0;
     this.landerSeen = { n: 0, newest: 0 };
@@ -4509,11 +4507,9 @@ export class UI {
   // ---------- query popover ----------
   queryPendingAt(cssX: number, cssY: number): void {
     this.queryPos = { x: cssX, y: cssY };
-    this.queryPending = true;
   }
 
   showQuery(info: QueryInfo): void {
-    this.queryPending = false;
     // the City history dialog follows the Query tool to the city clicked
     if (info.owner && !this.historyPanel.classList.contains('hidden')) this.askCityHistory(info.owner.id);
     // a university opens the research panel, with that university (and its funding) on top
@@ -4843,7 +4839,6 @@ export class UI {
   /** Where a plane or ship is going, where from, and what it carries (cargo is cosmetic, the same for everyone). */
   showVehicle(v: Extract<Hit, { kind: 'plane' | 'ship' }>, cssX: number, cssY: number): void {
     this.queryPos = { x: cssX, y: cssY };
-    this.queryPending = false;
     const city = (x: number, y: number): { text: string; color: string } => {
       const { cx, cy } = chunkOf(((Math.round(x) % WORLD_W) + WORLD_W) % WORLD_W, Math.round(y));
       const c = this.state.here.claims.get(chunkKey(cx, cy));
@@ -4894,7 +4889,6 @@ export class UI {
   /** A card of something on the map (flightcard.ts) as the Query tool's, at (cssX, cssY). */
   showCard(card: FlightCard, cssX: number, cssY: number): void {
     this.queryPos = { x: cssX, y: cssY };
-    this.queryPending = false;
     const name = el('div', { class: 'qname', text: card.title });
     name.style.color = card.color;
     this.query.replaceChildren(name, ...card.rows.map((r) => el('div', { class: `qrow${r.muted ? ' muted' : ''}`, text: r.text })));
