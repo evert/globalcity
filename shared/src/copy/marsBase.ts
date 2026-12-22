@@ -48,6 +48,8 @@ export const marsBase = {
     sDown: (city: string) => `${city}'s cargo has landed on Mars.`,
     clean: 'New instructions: Break rock, Fill sand.',
     lost: (name: string) => `${name} is lost.`,
+    // a lander came down on it
+    crushed: (name: string) => `A lander crushed ${name}.`,
     // the crew
     crewDown: (k: number) => `Your crew of ${n(k)} has landed on Mars.`,
     sCrewDown: (city: string) => `${city}'s crew has landed on Mars.`,
