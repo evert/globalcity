@@ -1,6 +1,8 @@
 # Goods market
 
-Mayors sell goods to each other on the Earth. The goods: helium 3 and steel; `shared/src/goods.ts` lists them all.
+Mayors sell goods to each other on the Earth. The goods: helium 3, steel and hydrogen; `shared/src/goods.ts` lists them
+all, with water, oxygen and food, which are free on the Earth (`free`): no city keeps them, a launch packs them for
+nothing, and they aren't sold there. Off the Earth they are a base's supplies.
 
 - **Opening it**: click your own seaport, Grand Central or container terminal. Tabs: Market, Network, In transit.
 - **Who you see**: cities a train or ship can reach from yours, directly or through others (`server/src/goodsnet.ts`).
@@ -12,8 +14,13 @@ Mayors sell goods to each other on the Earth. The goods: helium 3 and steel; `sh
 - **Buying**: all or part of an offer. The buyer pays and the seller is paid at once. Anyone may buy, with a use for it or not.
 - **Shipping**: the goods arrive when the train or ship does (`Shipment` in `shared/src/trade.ts`: timed legs, so every
   client draws it in the same place). The first bought helium 3 to arrive unlocks the fusion plant.
-- **Goods in space**: a lander carries goods as cargo (`Manifest`). They stay in the base's store until a lander takes
-  them home; the player picks how much. The base's limit (`baseMax`) counts what is mined, brought and on the way.
+- **Goods in space**: a lander carries goods as cargo (`Manifest`, kg of each), at most `landerMax` (100 kg of each
+  supply, 25 kg of helium 3). A base's supplies (`supply`: water, oxygen, food, hydrogen) go into the stocks it lives on
+  (`lunarlife.ts` LifeStocks); what its stores can't hold goes into supply canisters. Other goods stay in the base's
+  store until a lander takes them home; the player picks how much. The base's limit (`baseMax`) counts what is mined,
+  brought and on the way.
+- **Saves from before Dec 21** had a lander's supplies by the packed unit, 100 kg each: `flights.json` without `v`
+  is converted as it loads (`manifestFromUnits`), and saved with `v: 2`.
 - **Saved** in `market.json`. `TRADE_SPEED` speeds up trains and ships.
 - **Art**: `art/prototype/vehicles/trade.py` renders the train and the ship in eight headings.
 
@@ -25,9 +32,18 @@ Mayors sell goods to each other on the Earth. The goods: helium 3 and steel; `sh
   1,000, also while its mayor is away, until the city is full (500 t, 1,500 t with a container terminal; what it has on
   offer or on its way counts).
 - **Used** by every rocket: `LAUNCH_STEEL_T` (50 t; the server's `LAUNCH_STEEL`), a failed launch's too.
-- **At the start** (Dec 21 2026) every city with a spaceport got 500 t, once (`market.json` `steel`).
+- **At the start** (Dec 21 2026) every city with a spaceport got 500 t, once (`market.json` `steel`, now `stocked`).
 - It isn't taken into space (`baseMax` 0).
 - **Looks**: flat wagons with coils, and coils in the terminal's yard from 100 t (`stacksOf`, the strip's second half).
+
+## Hydrogen
+
+For the fuel cells on a base. Made like steel (`GOODS.hydrogen`):
+
+- **Made** by every city's industry: 50 kg a real day for each 1,000 (`perInd`), until the city holds 1,000 kg (3,000 kg
+  with a container terminal).
+- **Used** when packed on a lander, out of the city's stock, 100 kg at most a lander.
+- **At the start** (Dec 21 2026) every city with a spaceport got 500 kg, once (`market.json` `stocked`).
 
 ## Container terminal
 
@@ -54,4 +70,5 @@ Mayors sell goods to each other on the Earth. The goods: helium 3 and steel; `sh
 ## Adding a good
 
 Add its id to `GoodId`, an entry to `GOODS`, and its name to `copy/market.ts` `goods`. Then give it a source and a use.
-The fly-home dialog and the packing list's stock (`moonui.ts`) read helium 3's figures and need the new good's too.
+One made by industry (`perInd`) is made in `market.ts` and shown in `PlayerStats.made`. The fly-home dialog reads helium
+3's figures and needs the new good's too.

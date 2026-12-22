@@ -2,7 +2,7 @@
 // do, the network we trade over, and what is on its way (shared/src/trade.ts, server/src/market.ts).
 import {
   GOODS,
-  GOOD_IDS,
+  MARKET_GOOD_IDS,
   configuredSize,
   copy,
   shipmentArrives,
@@ -101,8 +101,8 @@ export class MarketPanel {
       this.tabBtns.set(t, b);
       tabs.append(b);
     }
-    this.sellGood.append(...GOOD_IDS.map((id) => new Option(GOODS[id].name, id)));
-    this.sellGood.classList.toggle('hidden', GOOD_IDS.length < 2);
+    this.sellGood.append(...MARKET_GOOD_IDS.map((id) => new Option(GOODS[id].name, id)));
+    this.sellGood.classList.toggle('hidden', MARKET_GOOD_IDS.length < 2);
     this.sellGood.onchange = () => this.refreshSell();
     for (const f of [this.sellKg.input, this.sellPrice.input]) f.oninput = () => this.refreshSell();
     const sell = el('form', 'mk-form', this.sellGood, this.sellKg.row, this.sellPrice.row, el('button', 'btn primary', T.offer), this.sellTotal);
@@ -176,9 +176,9 @@ export class MarketPanel {
 
   // ---- buying and selling ----
   private renderMarket(m: MarketInfo): void {
-    const steel = this.host.state.stats?.steel;
+    const made = this.host.state.stats?.made;
     this.stock.replaceChildren(
-      ...GOOD_IDS.map((id) =>
+      ...MARKET_GOOD_IDS.map((id) =>
         el(
           'div',
           '',
@@ -187,7 +187,7 @@ export class MarketPanel {
           el(
             'span',
             'muted',
-            [T.inStock(GOODS[id].fmt(m.stock[id] ?? 0)), ...(id === 'steel' && steel?.day ? [T.makes(GOODS.steel.fmt(steel.day))] : [])].join(' · '),
+            [T.inStock(GOODS[id].fmt(m.stock[id] ?? 0)), ...(made?.[id]?.day ? [T.makes(GOODS[id].fmt(made[id]!.day))] : [])].join(' · '),
           ),
         ),
       ),
@@ -221,7 +221,7 @@ export class MarketPanel {
       `lb-row mk-row${mine ? ' me' : ''}`,
       lbSwatch(o.color),
       name,
-      el('span', 'mk-amt', `${GOOD_IDS.length > 1 ? `${good.icon} ` : ''}${good.fmt(o.kg)}`),
+      el('span', 'mk-amt', `${MARKET_GOOD_IDS.length > 1 ? `${good.icon} ` : ''}${good.fmt(o.kg)}`),
       el('span', 'mk-price', T.per(money(o.price), good.unit)),
       go,
     );

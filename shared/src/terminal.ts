@@ -2,7 +2,7 @@
 // track running through it as Grand Central's does, and with open water beside it a port for container ships too: a quay
 // on that side, where a ship lies while the crane works it. The five kinds are one building: four with their quay to
 // the north, south, east or west, and one inland without.
-import { GOODS, GOOD_IDS, type GoodId, type GoodsStock } from './goods.ts';
+import { GOODS, MARKET_GOOD_IDS, type GoodId, type GoodsStock } from './goods.ts';
 import { copy } from './copy/index.ts';
 
 /** The milestone it comes with: goods bought or sold, and delivered (PlayerRecord.traded). */
@@ -78,7 +78,7 @@ export const STACK_LEVELS = 5,
   STACK_FRAMES = 2 * STACK_LEVELS;
 const COILS_FROM_T = 100;
 export function stacksOf(goods: GoodsStock | undefined): number {
-  const full = Math.max(0, ...GOOD_IDS.map((g) => (goods?.[g] ?? 0) / GOODS[g].terminalMax));
+  const full = Math.max(0, ...MARKET_GOOD_IDS.map((g) => (goods?.[g] ?? 0) / GOODS[g].terminalMax));
   return Math.min(STACK_LEVELS - 1, Math.ceil(full * (STACK_LEVELS - 1))) + ((goods?.steel ?? 0) >= COILS_FROM_T ? STACK_LEVELS : 0);
 }
 /** Goods change between a train and a ship here in this long; and a train or ship stands this long as it loads before

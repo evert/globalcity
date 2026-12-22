@@ -67,7 +67,7 @@ describe('mining the first helium 3, on a server', () => {
     a.sendRaw({ t: 'devSpace', done: ['probe', 'crewed'] });
     m = await TestClient.connect('Digger on the Moon', { world: 'moon', earth: { id: a.id, token: a.token } });
     const n = m.toasts.length;
-    m.send({ t: 'launch', manifest: { habitat: 1, solar: 5, water: 1, oxygen: 1, food: 1 }, crew: 4 });
+    m.send({ t: 'launch', manifest: { habitat: 1, solar: 5, water: 100, oxygen: 100, food: 100 }, crew: 4 });
     await m.toastAfter(n, /orbiting the Moon/, 15_000);
     await m.subscribe([[2, 1]]);
     m.send({ t: 'moonSite', cx: 2, cy: 1 });

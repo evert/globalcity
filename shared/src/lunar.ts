@@ -11,7 +11,7 @@
 // drawn in the space view, is flightplan.ts's.
 import { copy } from './copy/index.ts';
 import { LIFTOFF_MS, PAD_IGNITE_MS, climbAt, climbMs, liftoffMs } from './liftoff.ts';
-import { GOODS, SPACE_GOOD_IDS, isGoodId, type GoodId, type GoodsStock } from './goods.ts';
+import { GOODS, SPACE_GOOD_IDS, SUPPLY_IDS, isGoodId, type GoodId, type GoodsStock } from './goods.ts';
 import type { FlightInfo } from './missions.ts';
 import type { DustLook } from './lunardust.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
@@ -287,27 +287,16 @@ export const EXTRA_LANDER = copy.moonBuildings.modules.lander.extra;
 /** What a module is called as cargo: packed, or waiting at the base to be placed. */
 export const cargoName = (id: ModuleId): string => (id === 'lander' ? EXTRA_LANDER : MODULES[id].name);
 
-/** Supplies a lander can carry, by the tonne: for the base's stocks (lunarlife.ts). */
-export type SupplyId = 'water' | 'oxygen' | 'food' | 'hydrogen';
-/** Supplies by the packed unit (`tonnes` each), at most `max` units a lander: 100 kg of each (Dec 14), so a base has
- *  to make its own soon. */
-export const SUPPLIES: Record<SupplyId, { id: SupplyId; name: string; tonnes: number; max: number }> = {
-  water: { id: 'water', name: copy.moonBuildings.supplies.water.name, tonnes: 0.1, max: 1 },
-  oxygen: { id: 'oxygen', name: copy.moonBuildings.supplies.oxygen.name, tonnes: 0.1, max: 1 },
-  food: { id: 'food', name: copy.moonBuildings.supplies.food.name, tonnes: 0.1, max: 1 },
-  // (for the fuel cells, which burn it with 8 times its weight of oxygen)
-  hydrogen: { id: 'hydrogen', name: copy.moonBuildings.supplies.hydrogen.name, tonnes: 0.1, max: 1 },
-};
-export const SUPPLY_IDS = Object.keys(SUPPLIES) as SupplyId[];
-export const isSupplyId = (v: unknown): v is SupplyId => typeof v === 'string' && v in SUPPLIES;
 /** Power cable, by the tile (laid on the Moon with the power line tool; modules that touch share power without it). */
 export const CABLE = { id: 'cable', name: copy.moonBuildings.cable.name, tonnesPerTile: 0.05, maxTiles: 600 } as const;
-/** Anything a lander carries: a module, a tonne of supplies, a kg of goods from the city's stock (goods.ts), or a tile's
- *  length of power cable. */
-export type CargoId = ModuleId | SupplyId | GoodId | 'cable';
-export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS, ...SPACE_GOOD_IDS, 'cable'];
+/** Anything a lander carries: a module, a kg (the good's unit) of goods (goods.ts: the base's supplies among them), or a
+ *  tile's length of power cable. */
+export type CargoId = ModuleId | GoodId | 'cable';
+export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SPACE_GOOD_IDS, 'cable'];
 const cargoTonnes = (id: CargoId): number =>
-  id === 'cable' ? CABLE.tonnesPerTile : isGoodId(id) ? 0.001 : isSupplyId(id) ? SUPPLIES[id].tonnes : MODULES[id].tonnes;
+  id === 'cable' ? CABLE.tonnesPerTile : isGoodId(id) ? (GOODS[id].unit === 't' ? 1 : 0.001) : MODULES[id].tonnes;
+/** The most of `id` a lander carries. */
+const cargoMax = (id: CargoId): number => (id === 'cable' ? CABLE.maxTiles : isGoodId(id) ? GOODS[id].landerMax : 99);
 export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && v in MODULES;
 /** A module's kind in the custom-building layer (CUSTOM_BUILDINGS) and its tool. */
 export const moduleKind = (id: ModuleId): string => `moon_${id}`;
@@ -344,8 +333,16 @@ export const MOONBASE_MILESTONE = {
   ],
 } as const;
 
-/** How many of each module (and tonnes of each supply), packed on a lander or waiting on the Moon. */
+/** How many of each module, and kg of each good, packed on a lander or waiting on the Moon. */
 export type Manifest = Partial<Record<CargoId, number>>;
+/** Before supplies were goods (Dec 21), a manifest had them by the packed unit: this many kg each. */
+export const OLD_SUPPLY_UNIT_KG = 100;
+/** A manifest saved before then, as one now: its supplies in kg. */
+export function manifestFromUnits(m: Manifest): Manifest {
+  const out: Manifest = { ...m };
+  for (const id of SUPPLY_IDS) if (out[id]) out[id] = out[id]! * OLD_SUPPLY_UNIT_KG;
+  return out;
+}
 /** What a lander packed with `m` and `crew` aboard weighs, tonnes. */
 export const manifestTonnes = (m: Manifest, crew = 0): number =>
   Math.round(CARGO_IDS.reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id), crew * CREW_TONNES) * 100) / 100;
@@ -366,14 +363,12 @@ export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => b
   if (!m || typeof m !== 'object') return copy.moonBuildings.checkManifest.packSomethingFirst;
   const counts = m as Record<string, unknown>;
   for (const [k, v] of Object.entries(counts)) {
-    if (k !== 'cable' && !isSupplyId(k) && !(isGoodId(k) && GOODS[k].baseMax > 0) && (!isModuleId(k) || !MODULES[k].packable))
+    if (k !== 'cable' && !(isGoodId(k) && GOODS[k].landerMax > 0) && (!isModuleId(k) || !MODULES[k].packable))
       return copy.moonBuildings.checkManifest.cantBePacked(k);
-    if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > (k === 'cable' ? CABLE.maxTiles : 99)) return copy.moonBuildings.checkManifest.badCount;
-    if (isGoodId(k) && (v as number) > GOODS[k].baseMax)
-      return copy.moonBuildings.checkManifest.landerCarriesAtMostKg(GOODS[k].baseMax, GOODS[k].name.toLowerCase());
-    const sup = isSupplyId(k) ? SUPPLIES[k] : null;
-    if (sup && (v as number) > sup.max)
-      return copy.moonBuildings.checkManifest.landerCarriesAtMostKg(Math.round(sup.max * sup.tonnes * 1000), sup.name.toLowerCase());
+    if (!Number.isInteger(v) || (v as number) < 0) return copy.moonBuildings.checkManifest.badCount;
+    if (isGoodId(k) && (v as number) > GOODS[k].landerMax)
+      return copy.moonBuildings.checkManifest.landerCarriesAtMostKg(GOODS[k].landerMax, GOODS[k].name.toLowerCase());
+    if ((v as number) > cargoMax(k as CargoId)) return copy.moonBuildings.checkManifest.badCount;
   }
   if (!Number.isInteger(crew) || crew < 0 || crew > LANDER_SEATS) return copy.moonBuildings.checkManifest.landerSeats(LANDER_SEATS);
   const man = m as Manifest;
