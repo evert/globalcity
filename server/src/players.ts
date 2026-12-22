@@ -64,6 +64,8 @@ import {
   SCIENCE_MILESTONE,
   MOONBASE_MILESTONE,
   MARSBASE_MILESTONE,
+  MARS_STEPS,
+  marsStepIds,
   MISSION_IND_TAX_BOOST,
   HELIUM3_MILESTONE,
   FUSION_MILESTONE,
@@ -71,7 +73,7 @@ import {
   DEPOT_MILESTONE,
   TRADE_MILESTONE,
   stacksOf,
-  depotOf,
+  DEPOT_OLD_GOALS,
   type MarsGoalKind,
   fireHelicopters,
   venusDone,
@@ -115,6 +117,8 @@ export interface PlayerRecord {
   /** its Mars base could first take a crew (marsmilestone.ts: the Mars base milestone), for good: whatever becomes of
    *  the base's fuel and habitats */
   marsBase?: boolean;
+  /** how many of the steps before it its Mars base reached (marsmilestone.ts MARS_STEPS), for good */
+  marsSteps?: number;
   /** its Moon base has mined helium 3 (helium3.ts: the helium 3 milestone, which unlocks the fusion plant), for good:
    *  whatever becomes of the base, its stock or its plants */
   helium3?: boolean;
@@ -132,6 +136,9 @@ export interface PlayerRecord {
   /** the goals its Mars rovers have done (marsrovers.ts doneOf, as seen from the Earth): the depot's milestone and what
    *  its crews do (depot.ts depotOf); till a fresh start */
   marsDone?: MarsGoalKind[];
+  /** its Mars rover's survey is complete: the repair depot's milestone (depot.ts), for good, till a fresh start. False
+   *  (not missing) on every record since Dec 22: a save from before keeps it for the cities that had it then */
+  marsDepot?: boolean;
   /** the bodies of the solar system the mayor has flown to in space (double-clicked) (solar.ts ids): named from then on; the mayor's,
    *  kept through a fresh start */
   bodiesSeen?: string[];
@@ -445,12 +452,13 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...((p.citySci ?? 0) >= SCIENCE_MILESTONE.need ? [SCIENCE_MILESTONE.id] : []),
       ...(p.discovered ?? []),
       ...(p.moonBase ? [MOONBASE_MILESTONE.id] : []),
+      ...marsStepIds(p.marsSteps ?? 0, p.marsBase),
       ...(p.marsBase ? [MARSBASE_MILESTONE.id] : []),
       ...(p.helium3 ? [HELIUM3_MILESTONE.id] : []),
       ...(p.traded ? [TRADE_MILESTONE.id] : []),
       ...(p.fusionPower ? [FUSION_MILESTONE.id] : []),
       ...(p.roverLaunched ? [ROVER_LAUNCH_MILESTONE.id] : []),
-      ...(depotOf(p.marsDone).depot ? [DEPOT_MILESTONE.id] : []),
+      ...(p.marsDepot ? [DEPOT_MILESTONE.id] : []),
       ...(venusDone(p.fireLevel ?? 0) ? [VENUS_MILESTONE.id] : []),
       ...(fireHelicopters(p.fireLevel ?? 0) ? ['helibase'] : []),
       ...(p.sunWatch ? ['groundstation'] : []),
@@ -500,6 +508,16 @@ export function grantMarsBase(p: PlayerRecord): boolean {
   p.marsBase = true;
   refreshMilestoneStats(p);
   return true;
+}
+
+/** p's Mars base reached step `k` (marsmilestone.ts MARS_STEPS, from 0), with those before it: those milestones, for
+ *  good. The steps newly reached (none when p had them, or is a monument). */
+export function grantMarsStep(p: PlayerRecord, k: number): number[] {
+  const had = p.marsBase ? MARS_STEPS.length : (p.marsSteps ?? 0);
+  if (p.monument || k < had || k >= MARS_STEPS.length) return [];
+  p.marsSteps = k + 1;
+  refreshMilestoneStats(p);
+  return Array.from({ length: k + 1 - had }, (_, i) => had + i);
 }
 
 export function refreshMilestoneStats(p: PlayerRecord): void {
@@ -593,6 +611,7 @@ export class Players {
       lastSeen: now,
       active: false,
       yearIncome: 0,
+      marsDepot: false,
     };
     this.players.set(id, p);
     this.dirty = true;
@@ -839,6 +858,7 @@ export class Players {
     p.railLinked = false;
     delete p.moonBase; // (its base stays on the Moon: moonbases.ts)
     delete p.marsBase; // (its Mars base goes with the city: marsbase.ts cityEnded)
+    delete p.marsSteps;
     delete p.helium3;
     delete p.traded;
     delete p.fusionPower;
@@ -846,6 +866,7 @@ export class Players {
     delete p.roverLiftoffAt; // (its space program goes with the city: launches.ts cityEnded)
     delete p.roverLaunched;
     delete p.marsDone; // (its Mars records go with the city: marsrovers.ts cityEnded)
+    p.marsDepot = false;
     delete p.goods; // (its helium 3 would say it had mined some)
     delete p.bikeSet; // the next city decides its own
     delete p.fireLevel;
@@ -901,6 +922,7 @@ export class Players {
     if (p.chunks.length) this.cityEnded(p, null);
     delete p.moonBase;
     delete p.marsBase;
+    delete p.marsSteps;
     const out: { cx: number; cy: number }[] = [];
     for (const key of p.chunks) {
       if (this.claims.get(key) === p.id) this.claims.delete(key);
@@ -1150,6 +1172,9 @@ export class Players {
       if ((old.he3 ?? 0) > 0) p.goods = addGood(p.goods, 'he3', old.he3!);
       delete old.he3;
       if ((p.goods?.he3 ?? 0) > 0 || p.grandfathered?.includes('fusion')) p.helium3 = true;
+      // (saves from before Dec 22, when a drive goal unlocked the repair depot: the cities that had it keep it; every
+      // record has it set from then on, so this is once)
+      p.marsDepot ??= !!p.marsDone?.some((k) => DEPOT_OLD_GOALS.includes(k));
       loadInbox(p, now);
       this.players.set(p.id, p);
       if (!p.cityName && p.chunks.length > 0) unnamed.push(p);

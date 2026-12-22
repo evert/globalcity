@@ -2,9 +2,9 @@
 // side: marsbase.test.ts), and kept; it unlocks the Mars crew rocket (launches.test.ts, client launchpanel.test.ts) and
 // Mars mission control on the Earth, one per city, whose city's industry pays MISSION_IND_TAX_BOOST more tax.
 import { describe, expect, it } from 'vitest';
-import { MARSBASE_MILESTONE, MISSION_IND_TAX_BOOST, SPECIAL_MILESTONES, TOOLS, TAX_PARTS, indBuildingCenter, type TaxBy } from '@globalcity/shared';
+import { MARSBASE_MILESTONE, MARS_STEPS, MISSION_IND_TAX_BOOST, SPECIAL_MILESTONES, TOOLS, TAX_PARTS, indBuildingCenter, type TaxBy } from '@globalcity/shared';
 import { World } from '../src/world.ts';
-import { Players, grantMarsBase, taxParts, unlockedOf } from '../src/players.ts';
+import { Players, grantMarsBase, grantMarsStep, taxParts, unlockedOf } from '../src/players.ts';
 import { Places } from '../src/places.ts';
 import { Sim } from '../src/sim.ts';
 import { applyBuild } from '../src/tools.ts';
@@ -31,6 +31,26 @@ describe('the Mars base milestone', () => {
     expect(p.stats.unlocked).toContain(MARSBASE_MILESTONE.id);
     expect(grantMarsBase(p), 'once').toBe(false);
     expect(p.stats.unlocked.filter((u) => u === MARSBASE_MILESTONE.id)).toHaveLength(1);
+  });
+
+  it('comes after three steps, milestones of their own: each once, a later one with those before it', () => {
+    const { p } = city();
+    const ids: string[] = MARS_STEPS.map((m) => m.id);
+    expect(SPECIAL_MILESTONES.slice(SPECIAL_MILESTONES.indexOf(ids[0]), SPECIAL_MILESTONES.indexOf(MARSBASE_MILESTONE.id) + 1)).toEqual([
+      ...ids,
+      MARSBASE_MILESTONE.id,
+    ]);
+    expect(grantMarsStep(p, 0)).toEqual([0]);
+    expect(grantMarsStep(p, 0), 'once').toEqual([]);
+    expect(p.stats.unlocked.filter((u) => ids.includes(u))).toEqual(ids.slice(0, 1));
+    expect(grantMarsStep(p, 2), 'with the one before').toEqual([1, 2]);
+    expect(p.stats.unlocked.filter((u) => ids.includes(u))).toEqual(ids);
+    expect(grantMarsStep(p, 1)).toEqual([]);
+    // (a city with the Mars base milestone from before the steps has them all)
+    const q = city().p;
+    grantMarsBase(q);
+    expect(unlockedOf(q)).toEqual(expect.arrayContaining([...ids, MARSBASE_MILESTONE.id]));
+    expect(grantMarsStep(q, 2)).toEqual([]);
   });
 
   it('unlocks Mars mission control: 6×4, one per city', () => {

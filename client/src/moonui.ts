@@ -52,6 +52,8 @@ import {
   PHASE_NAMES,
   MISSIONS,
   MISSION_KINDS,
+  missionKit,
+  missionPrice,
   flightMsAt,
   planetKm,
   planetOf,
@@ -200,6 +202,10 @@ function thumb(id: ModuleId, kind = moduleKind(id), world = 'moon'): HTMLElement
   paintMoonToolIcon(c, id);
   return c;
 }
+
+/** A Mars cargo item's picture, small. */
+const marsThumb = (id: CargoId): HTMLElement =>
+  isModuleId(id) ? thumb(id, id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleKind(id)) : cargoThumb(id);
 
 /** What each supply is for: how much of it a crew member uses a day. */
 const SUPPLY_USE: Record<SupplyId, { perDay: number }> = {
@@ -599,7 +605,7 @@ export class LaunchPanel {
       const have = lock.milestone === MARSBASE_MILESTONE.id ? this.crewHave() : null;
       return { text: lock.text, cls: 'locked', why: have ? `${lock.why}. ${have}` : lock.why };
     }
-    return { text: money(m.price), cls: '' };
+    return { text: money(missionPrice(k)), cls: '' };
   }
 
   /** The missions, in the order they unlock. */
@@ -711,7 +717,7 @@ export class LaunchPanel {
   /** What mission k is: what it brings, where it goes, how long it takes, and the odds. */
   private missionAbout(k: MissionKind): HTMLElement[] {
     const m = MISSIONS[k];
-    const fail = this.state.space?.failChance ?? 0;
+    const fail = m.kit !== undefined ? 0 : (this.state.space?.failChance ?? 0); // (a Base Building rocket never fails)
     const over = isPlanetKind(k) && this.finished(k); // (nothing more to send: nothing more about flying there)
     const facts = over ? [m.where] : [m.where, copy.moonPanel.missionAbout.getThere(fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED))];
     if (isPlanetKind(k) && !over) {
@@ -749,6 +755,7 @@ export class LaunchPanel {
       ...(k === 'venus' ? this.venusWork() : []),
       ...(k === 'marsrover' ? this.marsWork() : []),
       ...(k === 'marscargo' ? this.marsCargo() : []),
+      ...this.marsKit(k),
       ...(k === 'marscrew' ? this.crewFuel() : []),
       ...science,
       el('p', { class: 'muted small', text: facts.join(' · ') }),
@@ -784,7 +791,7 @@ export class LaunchPanel {
         n = this.marsPack[id] ?? 0,
         max = good?.landerMax ?? Infinity;
       return this.row(
-        isModuleId(id) ? thumb(id, id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleKind(id)) : cargoThumb(id),
+        marsThumb(id),
         cargoLabel(id),
         [about, W.prices[id] ? money(W.prices[id]) : ''].filter(Boolean).join(' · '),
         tonnes(t),
@@ -813,6 +820,33 @@ export class LaunchPanel {
       row('cable', ''),
       el('div', { class: 'mb-sect' }, el('h3', { text: M.supplies })),
       ...W.goods.map((id) => row(id, '')),
+    ];
+  }
+  /** A Base Building rocket's fixed load (missionKit): what it carries, its weight, and the payload. */
+  private marsKit(k: MissionKind): HTMLElement[] {
+    const W = MARS_BASE,
+      kit = missionKit(k);
+    if (!kit) return [];
+    const M = copy.marsBase.manifest;
+    return [
+      el(
+        'div',
+        { class: 'mb-sect' },
+        el('h3', { text: M.payload }),
+        el('span', { class: 'muted small', text: `${tonnes(manifestTonnes(kit, 0, W))} / ${tonnes(W.payloadT)}` }),
+      ),
+      ...cargoIdsOf(W)
+        .filter((id) => kit[id])
+        .map((id) => {
+          const n = kit[id]!;
+          return this.row(
+            marsThumb(id),
+            cargoLabel(id),
+            '',
+            tonnes(manifestTonnes({ [id]: n }, 0, W)),
+            el('span', { class: 'mb-count', text: `× ${isGoodId(id) ? n / 1000 : n}` }),
+          );
+        }),
     ];
   }
   /** The crew rocket: its seats; the fuel to fly everyone home (on Mars, on the way, aboard) against what my base's
@@ -882,7 +916,7 @@ export class LaunchPanel {
     const toFly = !(mine && m.satellite) && !this.finished(k);
     const out: HTMLElement[] = toFly ? this.waitLine() : [];
     if (why && toFly) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
-    const price = cargo ? manifestPrice(this.marsPack, MARS_BASE) : m.price;
+    const price = cargo ? manifestPrice(this.marsPack, MARS_BASE) : missionPrice(k);
     const go = el('button', { class: 'btn primary mb-go', type: 'button' }, copy.moonPanel.missionFooter.launch(money(price)));
     go.disabled = !!why || !!this.waiting;
     go.title = why ?? (this.waiting || copy.moonPanel.missionFooter.getThere(m.name, fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED)));

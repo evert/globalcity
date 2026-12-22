@@ -130,7 +130,7 @@ describe('a lander to Mars', () => {
     expect(checkManifest({ battery: 1 }, 0)).not.toBe(null);
     expect(checkManifest({ rover: 1 }, 0)).not.toBe(null);
     expect(checkManifest({ he3mine: 1 }, 0, undefined, MARS_BASE)).not.toBe(null);
-    expect(checkManifest({ icemine: 3 }, 0, undefined, MARS_BASE)).not.toBe(null); // (24 t)
+    expect(checkManifest({ icemine: 4 }, 0, undefined, MARS_BASE)).not.toBe(null); // (32 t)
     expect(manifestTonnes({ icemine: 1, tank: 2, rover: 1 }, 0, MARS_BASE)).toBe(12);
     expect(manifestPrice({ rover: 2, cable: 50 }, MARS_BASE)).toBe(4_000_000 + 1_000_000 + 50_000);
     expect(manifestPrice({ habitat: 1 }, MOON_BASE)).toBe(MOON_BASE.launchPrice);

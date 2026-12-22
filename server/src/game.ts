@@ -3,10 +3,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, copy, scienceNews, type FlareInfo, type FlareWorld, type WorldId } from '@globalcity/shared';
+import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, MARS_STEPS, copy, scienceNews, type FlareInfo, type FlareWorld, type WorldId } from '@globalcity/shared';
 import { settings } from './settings.ts';
 import type { WorldMap } from './worldmap.ts';
-import { Players, grantMarsBase } from './players.ts';
+import { Players, grantMarsBase, grantMarsStep } from './players.ts';
 import { marsRewards } from './depots.ts';
 import { Places } from './places.ts';
 import { Sim, type SimOptions } from './sim.ts';
@@ -226,6 +226,7 @@ export class Game {
         if (p) sim.creditScience(p, amount);
       },
       milestone: (id: string) => this.marsBaseMilestone(id),
+      step: (id: string, k: number) => this.marsStep(id, k),
     });
     // (the rewards of what the cities' rovers had done: no news)
     for (const p of players.players.values()) if (mars.doneOf(p.id).length || p.marsDone) this.marsRewards(p.id, false);
@@ -268,12 +269,26 @@ export class Game {
     this.net.moonBaseChangedFor(p.id); // (its crew rocket unlocks: the Launch panel)
   }
 
+  /** Mayor id's Mars base reached step k (marsmilestone.ts MARS_STEPS), with those before it: those milestones. */
+  private marsStep(id: string, k: number): void {
+    const p = this.players.players.get(id);
+    if (!p) return;
+    const got = grantMarsStep(p, k);
+    if (!got.length) return;
+    this.players.dirty = true;
+    const at = this.mars?.base.newsAt(p.id) ?? {};
+    for (const i of got) {
+      log(`${p.name} (${p.cityName}) reached the ${MARS_STEPS[i].id} milestone`);
+      this.net.deliverToast({ playerId: p.id, kind: 'success', msg: copy.marsBase.steps.news(MARS_STEPS[i].name), ...at });
+    }
+  }
+
   /** Mayor id's city's Mars goals done, as Mars knows them: the repair depot's milestone, and what its crews do
    *  (depot.ts), with news of each when it comes (`news`). */
   private marsRewards(id: string, news: boolean): void {
     const p = this.players.players.get(id);
     if (!p || !this.mars || p.monument) return;
-    const got = marsRewards(p, this.mars.doneOf(id));
+    const got = marsRewards(p, this.mars.doneOf(id), this.mars.surveyDone(id));
     if (!got) return;
     this.players.dirty = true;
     if (!news) return;

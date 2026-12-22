@@ -13,6 +13,7 @@ import {
   TANK_KG,
   type CargoId,
   type MachineId,
+  type Manifest,
   type ModuleDef,
   type ModuleId,
   type TankHolds,
@@ -72,6 +73,9 @@ export interface BaseWorld {
   goodCaps: Partial<Record<GoodId, Pick<GoodDef, 'landerMax' | 'packStep'>>>;
   /** the machines a lander brings (marsbase.ts) */
   machines: readonly MachineId[];
+  /** fixed loads for a lander, in the order a base needs them (missions.ts MissionDef.kit: the Base Building
+   *  rockets); each within payloadT */
+  kits?: readonly Manifest[];
 }
 
 /** When power runs short on the Moon, modules are shut down in this order; habitats only after them all (lunarlife.ts). */
@@ -148,8 +152,9 @@ export const MARS_BASE: BaseWorld = {
   // (1 in 10: Dec 21, the user, so a base with no pad yet can still be supplied)
   bareCrashOdds: 0.1,
   evac: { days: 3, batch: 4 },
-  // (a cargo rocket: 20 t for $4M, what it carries on top; a first useful base, ~34 t, two rockets, ~$13.5M: Dec 20)
-  payloadT: 20,
+  // (a cargo rocket: 30 t for $4M, what it carries on top (20 t till Dec 22, the user: a base that fills a crew's fuel
+  // home fits in two); a first useful base, ~34 t, two rockets, ~$13.5M: Dec 20)
+  payloadT: 30,
   launchPrice: 4_000_000,
   prices: {
     // (Dec 21: the one machine, the robot's price)
@@ -170,6 +175,12 @@ export const MARS_BASE: BaseWorld = {
   goods: ['water', 'oxygen', 'food'],
   goodCaps: { water: MARS_SUPPLY_CAP, oxygen: MARS_SUPPLY_CAP, food: MARS_SUPPLY_CAP },
   machines: ['rover'],
+  kits: [
+    // (Dec 22, the user: what makes the crew's fuel, first, on the bare ground; then on its pad, power for the night and
+    // the crew's habitat. The survey rover joins the first as a second)
+    { rover: 1, icemine: 1, fuelplant: 1, solar: 6, tank: 2, pad: 1 },
+    { rover: 1, battery: 1, habitat: 1, solar: 2, cable: 20, water: 3_000, oxygen: 3_000, food: 3_000 },
+  ],
 };
 
 export const BASE_WORLDS: Record<BaseWorldId, BaseWorld> = { moon: MOON_BASE, mars: MARS_BASE };

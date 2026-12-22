@@ -19,6 +19,7 @@ import {
   ROVER_LANDING_MS,
   GOODS,
   applyBuildRules,
+  checkManifest,
   cleanManifest,
   clearFootprint,
   copy,
@@ -30,6 +31,7 @@ import {
   landingGoals,
   lightMs,
   manifestPrice,
+  manifestTonnes,
   moduleOfKind,
   moduleTool,
   plotOf,
@@ -145,7 +147,7 @@ const internals = (w: W) => w.r.base as unknown as Base;
 const rec = (w: W, id: string): Rec => [...internals(w).bases.values()].find((b) => (b as unknown as { ownerId: string }).ownerId === id)!;
 /** Every tile of mayor id's plot clear (as if its machines had cleared them). */
 function clearPlot(w: W, id: string): void {
-  const p = plotOf(w.r.baseSite(id)!);
+  const p = plotOf(w.r.claimedSite(id)!);
   for (let y = p.y; y < p.y + CHUNK; y++) for (let x = p.x; x < p.x + CHUNK; x++) internals(w).cleared.add(tileKey(x, y));
 }
 const toolOf = (id: ModuleId): ToolId => (id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleTool(id));
@@ -181,7 +183,7 @@ describe('the Mars base', () => {
     const a = mayor('a');
     const t = survey(w.r, a, 200, 2000, T0);
     expect(w.r.base.cantCargo(a, {})).not.toBeNull();
-    expect(w.r.base.cantCargo(a, { icemine: 3 })).not.toBeNull(); // (24 t of 20)
+    expect(w.r.base.cantCargo(a, { icemine: 4 })).toBe(copy.moonBuildings.checkManifest.tooHeavy(MARS_BASE.payloadT, 32));
     expect(w.r.base.cantCargo(a, { rover: MACHINES_MAX + 1 })).not.toBeNull();
     inOrbit(w, a, 'f1', { rover: 6 }, t);
     expect(w.r.base.cantCargo(a, { rover: 3 })).toBe(copy.marsBase.cant.machines(MACHINES_MAX));
@@ -659,6 +661,135 @@ describe('blueprints', () => {
   });
 });
 
+describe('kits and milestone steps (Dec 22)', () => {
+  it('each kit fits a cargo rocket', () => {
+    expect(MARS_BASE.kits).toHaveLength(2);
+    for (const k of MARS_BASE.kits!) {
+      expect(manifestTonnes(k, 0, MARS_BASE)).toBeLessThanOrEqual(MARS_BASE.payloadT);
+      expect(checkManifest(k, 0, () => false, MARS_BASE)).toBeNull();
+    }
+  });
+
+  it('two kits: Power on, First fuel, Return fuel, then the Mars base, each told once, kept across a restart', () => {
+    const w = setup();
+    const a = mayor('a');
+    const [k1, k2] = MARS_BASE.kits!;
+    let t = survey(w.r, a, 200, 2000, T0);
+    const told: (number | 'base')[] = [];
+    w.r.base.marsHooks.step = (id, k) => id === 'a' && told.push(k);
+    w.r.base.marsHooks.milestone = (id) => id === 'a' && told.push('base');
+    // kit 1 on the bare ground
+    inOrbit(w, a, 'f1', k1, t);
+    clearPlot(w, 'a');
+    const plot = plotOf(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f1', plot.x + 40, plot.y + 40, t);
+    expect(told).toEqual([]);
+    // (a row of modules, touching: one grid) solar arrays and the ice mine: power on, by day
+    let x = plot.x + 1;
+    const y = plot.y + 1;
+    for (let i = 0; i < k1.solar!; i++) x += put(w, 'a', 'solar', x, y, t);
+    x += put(w, 'a', 'icemine', x, y, t);
+    const until = (what: () => boolean, hours: number): void => {
+      for (let h = 0; h < hours && !what(); h++) w.r.tick((t += H));
+    };
+    until(() => told.length > 0, 30);
+    expect(told, 'power on').toEqual([0]);
+    // the fuel plant and tanks: its first methane, then a crew member's fuel home
+    x += put(w, 'a', 'fuelplant', x, y, t);
+    const tanks = [x];
+    x += put(w, 'a', 'tank', x, y, t);
+    tanks.push(x);
+    x += put(w, 'a', 'tank', x, y, t);
+    expect(w.r.base.setTank(a, tanks[0], y, 'methane', t)).toBeNull();
+    expect(w.r.base.setTank(a, tanks[1], y, 'oxygen', t)).toBeNull();
+    until(() => told.length > 1, 30);
+    expect(told, 'first fuel').toEqual([0, 1]);
+    expect(rec(w, 'a').stocks.methane).toBeLessThan(MARS_BASE.returnFuel!.methane);
+    until(() => told.length > 2, 72);
+    expect(told, 'return fuel').toEqual([0, 1, 2]);
+    // kit 2 on kit 1's pad: a powered habitat, and the Mars base
+    put(w, 'a', 'pad', plot.x + 1, plot.y + 20, t);
+    inOrbit(w, a, 'f2', k2, t);
+    t = landAt(w, a, 'f2', plot.x + 3, plot.y + 22, t);
+    expect(rec(w, 'a').landers.filter((l) => l.pad)).toHaveLength(1);
+    x += put(w, 'a', 'battery', x, y, t);
+    for (let i = 0; i < k2.solar!; i++) x += put(w, 'a', 'solar', x, y, t);
+    put(w, 'a', 'habitat', x, y, t);
+    until(() => told.length > 3, 30);
+    expect(told).toEqual([0, 1, 2, 'base']);
+    w.r.tick((t += H));
+    expect(told, 'told once').toEqual([0, 1, 2, 'base']);
+    // kept across a restart
+    w.r.flush();
+    const w2 = setup(w.file, w.world);
+    const again: unknown[] = [];
+    w2.r.base.marsHooks.step = (id, k) => again.push(k);
+    w2.r.base.marsHooks.milestone = (id) => again.push(id);
+    w2.r.tick(t + H);
+    expect(again).toEqual([]);
+  });
+
+  it('a step reached with those before it untold tells the last (they come with it), once, across a restart', () => {
+    const w = setup();
+    const a = mayor('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    inOrbit(w, a, 'f1', { rover: 1, tank: 2 }, t);
+    clearPlot(w, 'a');
+    const plot = plotOf(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f1', plot.x + 40, plot.y + 40, t);
+    const told: number[] = [];
+    w.r.base.marsHooks.step = (_id, k) => told.push(k);
+    w.r.base.devStock('a', { methane: 500, oxygen: 1750 });
+    w.r.tick((t += MIN));
+    expect(told).toEqual([2]);
+    w.r.flush();
+    const w2 = setup(w.file, w.world);
+    const again: number[] = [];
+    w2.r.base.marsHooks.step = (_id, k) => again.push(k);
+    w2.r.tick(t + H);
+    expect(again).toEqual([]);
+  });
+});
+
+describe('a base before the survey is complete (Dec 22)', () => {
+  it('lands by the claimed site; the survey goes on; the survey rover joins once it is complete', () => {
+    const w = setup();
+    const a = mayor('a');
+    // (the rover lands, and drills its base site only: claimed, the survey not complete)
+    let at: { x: number; y: number } | null = null;
+    for (let x = 200; x < 1000 && !at; x++)
+      if (landable(flat, x, 2000) && groundAt(flat, x + 1, 2000) === AHEAD.clear && landingGoals(flat, x, 2000)) at = { x, y: 2000 };
+    expect(w.r.land(a, at!.x, at!.y, T0)).toBeNull();
+    let t = T0 + lightMs(T0) + ROVER_LANDING_MS + MIN;
+    w.r.tick(t);
+    expect(w.r.base.cantCargo(a, MARS_BASE.kits![0])).toBe(copy.marsBase.cant.noSite);
+    expect(w.r.devDone('a', t, ['site'])).toBe(true);
+    expect(w.r.surveyDone('a')).toBe(false);
+    expect(w.r.baseSite('a')).toBeNull();
+    const site = w.r.claimedSite('a')!;
+    expect(site).not.toBeNull();
+    expect(w.r.base.cantCargo(a, MARS_BASE.kits![0])).toBeNull();
+    inOrbit(w, a, 'f1', MARS_BASE.kits![0], t);
+    // (the site pinned: no other claimed now)
+    expect(w.r.claim(a, 'elsewhere', t)).not.toBeNull();
+    clearPlot(w, 'a');
+    const plot = plotOf(site);
+    expect(rec(w, 'a')).toMatchObject({ cx: plot.cx, cy: plot.cy });
+    t = landAt(w, a, 'f1', plot.x + 40, plot.y + 40, t);
+    // its own rover only: the survey rover still at work, not joined
+    expect(rec(w, 'a').machines.map((m) => m.n)).toEqual([1]);
+    expect(w.r.mine(a, t)!.joined).toBeUndefined();
+    expect(w.r.mine(a, t)!.stage).toBe('ground');
+    expect(w.r.surveyDone('a')).toBe(false);
+    // its survey complete: it joins
+    expect(w.r.devDone('a', (t += MIN))).toBe(true);
+    expect(w.r.surveyDone('a')).toBe(true);
+    expect(w.r.mine(a, t)!.joined).toBe(true);
+    expect(rec(w, 'a').machines).toHaveLength(2);
+    expect(w.r.baseSite('a')).toEqual(site);
+  });
+});
+
 describe('the crew', () => {
   /** a powered base with a pad and a habitat, its tanks holding fuel for `fuel` crew (the second lander on the pad) */
   function crewBase(fuel: number) {
@@ -832,7 +963,9 @@ describe('supplies are goods (Dec 22)', () => {
     expect(w.r.base.cantCargo(a, { water: 10_000, oxygen: 5_000 })).toBeNull();
     expect(w.r.base.cantCargo(a, { food: 10_001 })).toBe(copy.moonBuildings.checkManifest.landerCarriesAtMostKg(10_000, GOODS.food.name.toLowerCase()));
     expect(w.r.base.cantCargo(a, { hydrogen: 100 })).toBe(copy.moonBuildings.checkManifest.cantBePacked('hydrogen'));
-    expect(w.r.base.cantCargo(a, { water: 10_000, oxygen: 10_000, food: 1_000 })).not.toBeNull(); // (21 t of 20)
+    expect(w.r.base.cantCargo(a, { water: 10_000, oxygen: 10_000, food: 10_000, rover: 1 })).toBe(
+      copy.moonBuildings.checkManifest.tooHeavy(MARS_BASE.payloadT, 31),
+    );
     expect(cleanManifest({ water: 10_000, rover: 1 }, MARS_BASE)).toEqual({ water: 10_000, rover: 1 });
     // (they land into the stocks the base lives on)
     a.funds = 1e9;

@@ -133,6 +133,10 @@ import {
 } from '@globalcity/shared';
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import {
+  CUSTOM_BUILDINGS,
+  MARS_STEPS,
+  moduleKind,
+  type ModuleId,
   MARSBASE_MILESTONE,
   MISSION_IND_TAX_BOOST,
   MOONBASE_MILESTONE,
@@ -157,7 +161,8 @@ import { VenusStats } from './venusstats.ts';
 import { MarsStats } from './marsstats.ts';
 import { SurveyPanel, surveyDone } from './marssurvey.ts';
 import { nextLander, type LanderSeen } from './venuslanders.ts';
-import { moonToolName, paintMoonToolIcon } from './moontools.ts';
+import { moonToolName, paintArtIcon, paintMoonToolIcon } from './moontools.ts';
+import { artOf } from './custom.ts';
 import { paintLanderIcon } from './venuspaint.ts';
 import { venusProgress } from './venusmilestone.ts';
 import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
@@ -3717,8 +3722,9 @@ export class UI {
     const mars = rover || has(ROVER_LAUNCH_MILESTONE.id) ? [tag(this.roverRow(), ROVER_LAUNCH_MILESTONE.id)] : [];
     if (has(DEPOT_MILESTONE.id)) mars.push(tag(this.depotRow(), DEPOT_MILESTONE.id)); // (no word of it till then)
     // the Mars base: once its crew rocket shows in the Launch panel (or the city has the milestone)
+    // (its steps before it, in order, with it)
     if ((this.state.space?.cant && 'marscrew' in this.state.space.cant) || has(MARSBASE_MILESTONE.id))
-      mars.push(tag(this.marsBaseRow(), MARSBASE_MILESTONE.id));
+      mars.push(...MARS_STEPS.map((m, i) => tag(this.marsStepRow(i), m.id)), tag(this.marsBaseRow(), MARSBASE_MILESTONE.id));
     rows.unshift(...moon, ...mars, ...(venus ? [tag(venus, VENUS_MILESTONE.id)] : []));
     // the discoveries: hidden until reached (they count towards the city's milestones all the same)
     for (const d of DISCOVERIES) if (st?.unlocked?.includes(d.id)) rows.unshift(tag(this.discoveryRow(d), d.id));
@@ -3848,6 +3854,19 @@ export class UI {
       el('div', { class: 'ms-meta muted', text: copy.progress.milestones.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
       el('div', { class: `ms-status ${status.cls}`, text: status.text }),
     ]);
+  }
+  /** A Mars step's row (marsmilestone.ts MARS_STEPS): an achievement, as Fusion power's, shown by the module it's about. */
+  private marsStepRow(i: number): HTMLDivElement {
+    const M = MARS_STEPS[i],
+      mod = (['solar', 'fuelplant', 'tank'] as const satisfies readonly ModuleId[])[i];
+    const done = this.state.stats?.unlocked?.includes(M.id) ?? false;
+    const parts = !done
+      ? [el('div', { class: 'ms-status locked', text: M.unlock })]
+      : [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })];
+    const kind = moduleKind(mod),
+      art = artOf(kind, 'mars');
+    const image = art !== kind ? art : (CUSTOM_BUILDINGS[kind]?.image.match(/([^/]+)\.png$/)?.[1] ?? kind);
+    return this.goalRow((c) => paintArtIcon(c, image, 72), M.name, copy.marsRover.milestone.chip, done ? 'done' : 'locked', parts);
   }
   /** The helium 3 milestone's row (helium3.ts). What it unlocks, the fusion plant, only once it's earned: a secret till
    *  then. */

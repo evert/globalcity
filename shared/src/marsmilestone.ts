@@ -15,6 +15,18 @@ export interface MissionMilestone {
 }
 
 const M = copy.marsBase.milestone;
+const S = copy.marsBase.steps;
+/** The steps before it (Dec 22, the user), in order, each a milestone of its own: a module at the base runs on solar
+ *  power; the fuel plant made its first methane; the tanks hold one crew member's fuel home (MARS_BASE.returnFuel).
+ *  Earned once each, a later one with those before it (server marsbase.ts), and kept (PlayerRecord.marsSteps: how many),
+ *  as the Mars base milestone, which comes with them all. Like Fusion power, they unlock nothing. */
+export const MARS_STEPS = [
+  { id: 'marspower', name: S.power.name, unlock: S.power.unlock },
+  { id: 'marsfuel', name: S.fuel.name, unlock: S.fuel.unlock },
+  { id: 'marsreturnfuel', name: S.returnFuel.name, unlock: S.returnFuel.unlock },
+] as const satisfies readonly MissionMilestone[];
+/** A city's Mars steps reached, of `n` (PlayerRecord.marsSteps; all of them with the Mars base milestone). */
+export const marsStepIds = (n: number, base = false): string[] => MARS_STEPS.slice(0, base ? MARS_STEPS.length : n).map((s) => s.id);
 export const MARSBASE_MILESTONE = {
   id: 'marsbase',
   name: M.name,

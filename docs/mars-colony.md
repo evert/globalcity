@@ -32,7 +32,7 @@ Decided by the user Dec 20 2026:
 
 6. **One rover survey, then the base.** No more survey rovers once the survey is complete. A rover lost before its
    survey was complete can still be replaced. The finished survey rover joins the base with its first cargo.
-7. **The cargo rocket** (`marscargo`) is the next launch from Earth. The mayor packs a 20 t manifest. In orbit, the
+7. **The cargo rocket** (`marscargo`) is the next launch from Earth. The mayor packs a 30 t manifest (20 t till Dec 22). In orbit, the
    mayor picks where it lands, with the light delay.
 8. **The crew rocket** (`marscrew`) is shown from the start. It stays locked until the tanks hold the fuel to fly
    everyone home.
@@ -69,7 +69,12 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 1. The rover's survey is complete; its claimed site sets the city's first Mars plot (outlined in the city's colour).
 2. The Launch panel shows the Mars cargo rocket, and the crew rocket locked. The mayor packs the cargo rocket from
    machines, the Moon's modules (with the battery and fuel plant), cable and supplies, each with its weight and price,
-   up to 20 t.
+   up to 30 t. Before it in the list, two fixed loads (Dec 22), each its own mission, once a city, gone once launched,
+   never failing, and open as soon as the rover has claimed a base site (its survey complete or not; launching pins the
+   site): **Base Building 1/2** (rover, ice mine, fuel plant, 6 solar arrays, 2 tanks, landing pad: 30 t) and, once
+   that has lifted off, **Base Building 2/2** (rover, battery, habitat, 2 solar arrays, 20 tiles of cable, 3 t each of
+   water, oxygen and food: 27 t). They fly as cargo rockets. One down before the survey is complete starts the base;
+   the survey rover joins it once its survey is complete. The custom cargo and crew rockets wait for the survey.
 3. The rocket flies to Mars and waits in orbit. The Mars panel's base block shows it in orbit; the mayor picks the
    spot on the map and sends Land. Land reaches it a light time later, then the lander comes down over 30 s, drawn on
    everyone's map. The first comes down on the bare ground there; the rest on the free landing pad nearest the spot
@@ -89,6 +94,9 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 6. With no crew the base runs on (no standby): solar arrays and batteries power their grids, the ice mine digs water,
    the fuel plant makes methane and oxygen into the storage tanks (each set to hold water, oxygen or methane in its
    module panel). The Moon's base panel, module panels and HUD show it all.
+   On the way there, three milestone steps (Dec 22), each once per city and kept: **Power on** (a module runs on solar
+   power), **First fuel** (the fuel plant's first methane), **Return fuel** (the tanks hold one crew member's fuel home:
+   500 kg methane, 1,750 kg oxygen).
 7. The first time the tanks hold everyone's fuel home (on Mars, on the way, aboard) and a powered habitat has room,
    the city wins the **Mars base milestone** (shared/src/marsmilestone.ts), kept for good. It unlocks the crew rocket
    (its Launch-panel row reads "🔒 Mars base" till then, its tooltip the fuel and room held and needed) and **Mars
@@ -115,7 +123,7 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 
 | What                | Default                                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Cargo rocket        | $4M plus what it carries, 20 t payload, at most 3 rockets on their way at once                               |
+| Cargo rocket        | $4M plus what it carries, 30 t payload, at most 3 rockets on their way at once                               |
 | Rover               | 1 t, $0.5M; the arm (GRAB, DROP, CABLE), no sensors; the survey rover's 600 Wh battery (Dec 21: one kind)    |
 | Modules             | the Moon's sizes, weights and power; prices in `MARS_BASE.prices`; the ice mine 5x5, 8 t, 10 kW, no workers  |
 | Battery             | 200 kWh, 50 kW in or out                                                                                     |

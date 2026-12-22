@@ -128,13 +128,15 @@ const ZONE_OF: Partial<Record<ReturnType<typeof zoneKind>, RepairLay>> = { res: 
 
 /** City p's Mars goals done are `done` now (marsrovers.ts doneOf): kept, its milestones with them. What it newly got
  *  (the depot, its crews rebuilding zones), null if nothing changed. */
-export function marsRewards(p: PlayerRecord, done: MarsGoalKind[]): { depot: boolean; zones: boolean; science: number } | null {
-  if (done.length === (p.marsDone?.length ?? 0) && done.every((k) => p.marsDone!.includes(k))) return null;
-  const before = depotOf(p.marsDone),
-    after = depotOf(done);
+export function marsRewards(p: PlayerRecord, done: MarsGoalKind[], surveyed = false): { depot: boolean; zones: boolean; science: number } | null {
+  const same = done.length === (p.marsDone?.length ?? 0) && done.every((k) => p.marsDone!.includes(k));
+  if (same && (!surveyed || p.marsDepot)) return null;
+  const before = depotOf(p.marsDone, !!p.marsDepot),
+    after = depotOf(done, !!p.marsDepot || surveyed);
   // (the photo's and the air samples' science, the first time each is done)
   const science = done.reduce((n, k) => n + (p.marsDone?.includes(k) ? 0 : (MARS_GOAL_SCIENCE[k] ?? 0)), 0);
   p.marsDone = done;
+  p.marsDepot = after.depot;
   if (after.depot !== before.depot) refreshMilestoneStats(p);
   return { depot: after.depot && !before.depot, zones: after.zones && !before.zones, science };
 }

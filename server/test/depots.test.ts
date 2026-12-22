@@ -40,6 +40,7 @@ function city(depot: [number, number] | null = [20, 6], powered = true) {
   const p = players.create('Fixit');
   p.funds = 10_000_000;
   p.marsDone = ['rim'];
+  p.marsDepot = true;
   for (let cx = 0; cx < 4; cx++) expect(players.claim(p, cx, 0).ok).toBe(true);
   const build = (tool: ToolId, x: number, y: number): void =>
     void expect(applyBuild({ world, players } as never, p, tool, x, y, { ignoreMilestones: true }), `${tool} at ${x},${y}`).toMatchObject({ ok: true });
@@ -70,22 +71,44 @@ const still = () => vi.spyOn(Math, 'random').mockReturnValue(0.999);
 afterEach(() => void vi.restoreAllMocks());
 
 describe('the repair depot', () => {
-  it('comes with one of the Mars rover drive goals; its crews rebuild zones once the ice is drilled', () => {
+  it('comes with the Mars rover survey complete (Dec 22), not a drive goal; a few a city', () => {
     const c = city(null);
     c.p.marsDone = undefined;
+    c.p.marsDepot = false;
     expect(unlockedOf(c.p)).not.toContain(DEPOT_MILESTONE.id);
-    c.p.marsDone = ['photo', 'air'];
+    expect(marsRewards(c.p, ['site', 'rim', 'river', 'shield', 'far'])!.depot, 'drive goals: no more').toBe(false);
     expect(unlockedOf(c.p)).not.toContain(DEPOT_MILESTONE.id);
-    for (const k of ['rim', 'river', 'shield', 'far'] as const) {
-      c.p.marsDone = [k];
-      expect(unlockedOf(c.p), k).toContain(DEPOT_MILESTONE.id);
-    }
+    expect(marsRewards(c.p, ['site', 'rim', 'river', 'shield', 'far', 'photo', 'air'], true)).toMatchObject({ depot: true, zones: true });
+    expect(unlockedOf(c.p)).toContain(DEPOT_MILESTONE.id);
     // (not without it; a few a city)
-    c.p.marsDone = undefined;
+    c.p.marsDepot = false;
     expect(applyBuild({ world: c.world, players: c.players } as never, c.p, 'depot', 41, 7)).toMatchObject({ ok: false });
-    c.p.marsDone = ['rim'];
+    c.p.marsDepot = true;
     for (let k = 0; k < DEPOTS_MAX; k++) expect(applyBuild({ world: c.world, players: c.players } as never, c.p, 'depot', 41 + 5 * k, 7).ok).toBe(true);
     expect(applyBuild({ world: c.world, players: c.players } as never, c.p, 'depot', 41 + 5 * DEPOTS_MAX, 7)).toMatchObject({ ok: false });
+  });
+
+  it('a save from before Dec 22: a city that had it by a drive goal keeps it; new cities and later goals don’t', () => {
+    const world = new World(64, 64);
+    const old = new Players(world, new Places());
+    const had = old.create('Had'),
+      not = old.create('Not');
+    had.marsDone = ['photo', 'rim'];
+    not.marsDone = ['photo'];
+    for (const p of [had, not]) delete p.marsDepot; // (records from before the field)
+    const fresh = old.create('Fresh');
+    fresh.marsDone = ['rim']; // (after Dec 22: a drive goal alone)
+    const players = new Players(world, new Places());
+    players.load(JSON.parse(JSON.stringify(old.serialize())));
+    expect(unlockedOf(players.players.get(had.id)!)).toContain(DEPOT_MILESTONE.id);
+    expect(unlockedOf(players.players.get(not.id)!)).not.toContain(DEPOT_MILESTONE.id);
+    expect(unlockedOf(players.players.get(fresh.id)!)).not.toContain(DEPOT_MILESTONE.id);
+    // (once: a goal after that gives nothing)
+    const q = players.players.get(not.id)!;
+    q.marsDone = ['photo', 'shield'];
+    const again = new Players(world, new Places());
+    again.load(JSON.parse(JSON.stringify(players.serialize())));
+    expect(unlockedOf(again.players.get(not.id)!)).not.toContain(DEPOT_MILESTONE.id);
   });
 
   it('brings science for the first photo and the first air samples', () => {
@@ -98,13 +121,14 @@ describe('the repair depot', () => {
   it("follows the city's Mars goals: what it newly gets, once, and its milestone with it", () => {
     const c = city(null);
     c.p.marsDone = undefined;
+    c.p.marsDepot = false;
     expect(marsRewards(c.p, [])).toBeNull();
     expect(marsRewards(c.p, ['photo'])).toEqual({ depot: false, zones: false, science: MARS_GOAL_SCIENCE.photo });
     expect(c.p.unlockOrder ?? []).not.toContain(DEPOT_MILESTONE.id);
-    expect(marsRewards(c.p, ['photo', 'shield'])).toEqual({ depot: true, zones: false, science: 0 });
+    expect(marsRewards(c.p, ['photo', 'shield'], true)).toEqual({ depot: true, zones: false, science: 0 });
     expect(c.p.unlockOrder).toContain(DEPOT_MILESTONE.id);
-    expect(marsRewards(c.p, ['photo', 'shield']), 'no news twice').toBeNull();
-    expect(marsRewards(c.p, ['photo', 'shield', 'site'])).toEqual({ depot: false, zones: true, science: 0 });
+    expect(marsRewards(c.p, ['photo', 'shield'], true), 'no news twice').toBeNull();
+    expect(marsRewards(c.p, ['photo', 'shield', 'site'], true)).toEqual({ depot: false, zones: true, science: 0 });
     // (the shallow ice, scrapped Dec 20: a city that did it keeps the zones)
     c.p.marsDone = ['shield'];
     expect(marsRewards(c.p, ['shield', 'ice'])).toEqual({ depot: false, zones: true, science: 0 });

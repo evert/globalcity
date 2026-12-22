@@ -699,7 +699,7 @@ export class Sim {
           const p = this.players.players.get(id);
           if (!p) return null;
           const frozen = this.frozen.has(id);
-          return { working: !frozen && !p.monument && p.chunks.length > 0, frozen, funds: p.funds, zones: depotOf(p.marsDone).zones };
+          return { working: !frozen && !p.monument && p.chunks.length > 0, frozen, funds: p.funds, zones: depotOf(p.marsDone, !!p.marsDepot).zones };
         },
         build: (id, lay, x, y) => {
           const p = this.players.players.get(id);

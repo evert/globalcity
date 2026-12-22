@@ -2577,6 +2577,12 @@ a.btn {
   gap: 4px 10px;
   padding: 4px 0;
 }
+/* a Base Building rocket's fixed load: its count where a stepper would be */
+#launchPanel .mb-pack > .mb-count {
+  min-width: 5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 #launchPanel .mb-pack.sent {
   opacity: 0.5;
 }

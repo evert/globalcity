@@ -19,7 +19,8 @@
 import type { GoodsStock } from './goods.ts';
 import type { VenusDropInfo } from './venusdrop.ts';
 import { copy } from './copy/index.ts';
-import { ENTRY_H, FLIGHT_H, FLIGHT_MS, LAUNCH_COST } from './lunar.ts';
+import { ENTRY_H, FLIGHT_H, FLIGHT_MS, LAUNCH_COST, manifestPrice, type Manifest } from './lunar.ts';
+import { MARS_BASE } from './baseworld.ts';
 import { MARSBASE_MILESTONE, type MissionMilestone } from './marsmilestone.ts';
 import { hasTech, techById, techUnlocks, type TechDef } from './science.ts';
 import { BODIES, BODY, bodyAt, type BodyId } from './solar.ts';
@@ -37,6 +38,8 @@ export type MissionKind =
   | 'comms'
   | 'mars'
   | 'marsrover'
+  | 'marsbuild1'
+  | 'marsbuild2'
   | 'marscargo'
   | 'marscrew'
   | 'venusprobe'
@@ -84,6 +87,9 @@ export interface MissionDef {
   stormLoss: number;
   /** brings science and nothing else, and opens nothing: the panel says so, and lists these apart */
   researchOnly?: true;
+  /** a Mars cargo rocket with a fixed load (baseworld.ts MARS_BASE.kits[kit]): flown as `marscargo`, once a city, its
+   *  row gone once launched, and it never fails (Dec 22, the user) */
+  kit?: number;
 }
 
 const MIN = 60_000,
@@ -270,6 +276,50 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 0,
     stormLoss: 0,
   },
+  // (the Mars base's first two cargo rockets, their loads fixed (Dec 22, the user): what makes the crew's fuel, then on
+  // its pad the habitat and power for the night; each once, never failing, before the cargo rockets the mayor packs)
+  marsbuild1: {
+    kind: 'marsbuild1',
+    name: copy.missions.missions.marsbuild1.name,
+    emoji: '🔴',
+    where: copy.missions.missions.marscargo.where,
+    does: copy.missions.missions.marsbuild1.does,
+    needs: 'marsrover', // (no row till the city's survey is complete: launches.ts knows)
+    tech: null,
+    science: 0,
+    price: 4_000_000, // (the rocket; its load on top: lunar.ts manifestPrice)
+    legs: ['climb'],
+    flightMs: 30 * DAY,
+    stayMs: null,
+    homeMs: 0,
+    crew: 0,
+    satellite: false,
+    earthOrbit: false,
+    altKm: 0,
+    stormLoss: 0,
+    kit: 0,
+  },
+  marsbuild2: {
+    kind: 'marsbuild2',
+    name: copy.missions.missions.marsbuild2.name,
+    emoji: '🔴',
+    where: copy.missions.missions.marscargo.where,
+    does: copy.missions.missions.marsbuild2.does,
+    needs: 'marsbuild1', // (no row till the first has lifted off: launches.ts knows)
+    tech: null,
+    science: 0,
+    price: 4_000_000,
+    legs: ['climb'],
+    flightMs: 30 * DAY,
+    stayMs: null,
+    homeMs: 0,
+    crew: 0,
+    satellite: false,
+    earthOrbit: false,
+    altKm: 0,
+    stormLoss: 0,
+    kit: 1,
+  },
   // (the Mars base, docs/mars-colony.md stage 3: once the city's rover survey is complete, cargo rockets bring
   // rovers and modules to its base site; the price is the rocket's, what it carries comes on top: marsbase.ts)
   marscargo: {
@@ -426,12 +476,25 @@ export const MISSION_KINDS = Object.keys(MISSIONS) as MissionKind[];
 export const FIRST_LANDING_SCIENCE = 150_000; // (Dec 16; was 300,000)
 export const isMissionKind = (v: unknown): v is MissionKind => typeof v === 'string' && Object.hasOwn(MISSIONS, v);
 
+/** Mission k's fixed load (MissionDef.kit: a Base Building rocket's), or null. */
+export const missionKit = (k: MissionKind): Manifest | null => {
+  const i = MISSIONS[k].kit;
+  return i === undefined ? null : (MARS_BASE.kits?.[i] ?? null);
+};
+/** What mission k costs: a fixed load's on top of its rocket. */
+export const missionPrice = (k: MissionKind): number => {
+  const kit = missionKit(k);
+  return kit ? manifestPrice(kit, MARS_BASE) : MISSIONS[k].price;
+};
+
 /** The worlds missions fly to (planets, their moons), and the missions that do (planetflight.ts), each to its own. */
 export type MissionPlanet = Exclude<BodyId, 'earth' | 'sun'>;
-export type PlanetKind = 'mars' | 'marsrover' | 'marscargo' | 'marscrew' | 'venusprobe' | 'venus' | ResearchProbe;
+export type PlanetKind = 'mars' | 'marsrover' | 'marsbuild1' | 'marsbuild2' | 'marscargo' | 'marscrew' | 'venusprobe' | 'venus' | ResearchProbe;
 const PLANET_OF: Record<PlanetKind, MissionPlanet> = {
   mars: 'mars',
   marsrover: 'mars',
+  marsbuild1: 'mars',
+  marsbuild2: 'mars',
   marscargo: 'mars',
   marscrew: 'mars',
   venusprobe: 'venus',

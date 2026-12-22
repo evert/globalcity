@@ -44,6 +44,7 @@ import {
   DISCOVERIES,
   MOONBASE_MILESTONE,
   MARSBASE_MILESTONE,
+  MARS_STEPS,
   HELIUM3_MILESTONE,
   VENUS_MILESTONE,
   FUSION_MILESTONE,
@@ -85,6 +86,7 @@ describe('milestones', () => {
       'science',
       ...DISCOVERIES.map((d) => d.id),
       MOONBASE_MILESTONE.id,
+      ...MARS_STEPS.map((m) => m.id),
       MARSBASE_MILESTONE.id,
       HELIUM3_MILESTONE.id,
       FUSION_MILESTONE.id,
@@ -115,6 +117,7 @@ describe('milestones', () => {
       'science',
       ...DISCOVERIES.map((d) => d.id),
       MOONBASE_MILESTONE.id,
+      ...MARS_STEPS.map((m) => m.id),
       MARSBASE_MILESTONE.id,
       HELIUM3_MILESTONE.id,
       FUSION_MILESTONE.id,
@@ -125,17 +128,17 @@ describe('milestones', () => {
     const gated = MILESTONE_LADDER.filter((b) => techFor(b));
     expect(gated).toEqual(['bikelane', 'nuclear', 'offshore', 'buried']);
     // (buried power lines are a secret till researched: not counted at all before then)
-    expect(milestonePercent(all, 0), 'no research: 19 of 22').toBe(Math.round((100 * 19) / 22));
-    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 20 of 22').toBe(Math.round((100 * 20) / 22));
-    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 21 of 22').toBe(Math.round((100 * 21) / 22));
+    expect(milestonePercent(all, 0), 'no research: 22 of 25').toBe(Math.round((100 * 22) / 25));
+    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 23 of 25').toBe(Math.round((100 * 23) / 25));
+    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 24 of 25').toBe(Math.round((100 * 24) / 25));
     expect(milestonePercent(all, techFor('offshore')!.cost)).toBe(100);
     expect(
       milestonePercent(
         all.filter((b) => b !== 'buried'),
         techFor('buried')!.cost,
       ),
-      'buried lines researched: 22 of 23',
-    ).toBe(Math.round((100 * 22) / 23));
+      'buried lines researched: 25 of 26',
+    ).toBe(Math.round((100 * 25) / 26));
     expect(milestonePercent(all, techFor('buried')!.cost)).toBe(100);
   });
 });

@@ -27,6 +27,15 @@ export const missions = {
       where: 'Mars',
       does: 'Land and remotely control a Mars rover',
     },
+    // the Mars base's first two cargo rockets, their loads fixed
+    marsbuild1: {
+      name: 'Base Building 1/2',
+      does: 'An ice mine, a fuel plant, solar arrays, storage tanks, a landing pad and a rover for your Mars base',
+    },
+    marsbuild2: {
+      name: 'Base Building 2/2',
+      does: 'A habitat, a battery, solar arrays, power lines, a rover and supplies for your Mars base',
+    },
     marscargo: {
       name: 'Mars cargo rocket',
       where: 'Your Mars base site',

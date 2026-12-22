@@ -6,20 +6,22 @@
 import { copy } from './copy/index.ts';
 import type { MarsGoalKind } from './marsground.ts';
 
-/** The milestone the depot comes with: the city's Mars rover's drive done (the crater rim's photo, the old riverbed's
- *  drill, the heat shield's photo, or an old rover's long drive). Kept for good (PlayerRecord.marsDone), till a fresh
- *  start. */
+/** The milestone the depot comes with: the city's Mars rover's survey complete (Dec 22; till then, any one of the
+ *  drive's goals: DEPOT_OLD_GOALS, and cities that had it so keep it). Kept for good (PlayerRecord.marsDepot), till a
+ *  fresh start. */
 export const DEPOT_MILESTONE = {
   id: 'marsdepot',
   name: copy.depot.milestone.name,
 } as const;
-/** The goals that unlock the depot (any one), and those that let its crews rebuild zones too (any one: the base site;
- *  the shallow ice, scrapped Dec 20, for the cities that did it). */
-export const DEPOT_GOALS: readonly MarsGoalKind[] = ['rim', 'river', 'shield', 'far'];
+/** The goals that unlocked the depot till Dec 22 (any one): a save from before then keeps it for the cities that did
+ *  one (server players.ts). */
+export const DEPOT_OLD_GOALS: readonly MarsGoalKind[] = ['rim', 'river', 'shield', 'far'];
+/** The goals that let its crews rebuild zones too (any one: the base site; the shallow ice, scrapped Dec 20, for the
+ *  cities that did it). */
 export const DEPOT_ZONES_GOALS: readonly MarsGoalKind[] = ['site', 'ice'];
-/** What a city's Mars goals done give it: the depot, and its crews rebuilding zones. */
-export function depotOf(done: readonly MarsGoalKind[] | undefined): { depot: boolean; zones: boolean } {
-  const depot = !!done?.some((k) => DEPOT_GOALS.includes(k));
+/** What a city with the depot's milestone or not (`depot`) and these Mars goals done gets: the depot, and its crews
+ *  rebuilding zones. */
+export function depotOf(done: readonly MarsGoalKind[] | undefined, depot: boolean): { depot: boolean; zones: boolean } {
   return { depot, zones: depot && !!done?.some((k) => DEPOT_ZONES_GOALS.includes(k)) };
 }
 

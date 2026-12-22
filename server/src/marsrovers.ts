@@ -285,7 +285,7 @@ export class MarsRovers {
     const cleared = new Set<number>();
     this.heights = heights && (Object.assign(Object.create(heights) as Heights, { cleared }) satisfies Heights);
     this.base = new MarsBases(path.join(path.dirname(file), 'marsbase.json'), mars, this.heights, cleared);
-    this.base.marsHooks.site = (id) => this.baseSite(id);
+    this.base.marsHooks.site = (id) => this.claimedSite(id);
     this.base.marsHooks.adopt = (id, t) => this.adopt(id, t);
     try {
       if (fs.existsSync(file)) {
@@ -368,7 +368,10 @@ export class MarsRovers {
    *  stage opens then (marsbase.ts), and no more rovers go to survey (Dec 20, the user). */
   surveyDone(id: string): boolean {
     const c = this.cities.get(id);
-    return !!c?.claim && !!c.reports?.find((q) => q.id === c.claim!.id)?.done;
+    if (!c?.claim) return false;
+    // (with a base on the site already (a Base Building rocket, Dec 22), its rover lost before its survey was complete:
+    // the next rover's survey completes it, the site staying where it is)
+    return !!c.reports?.find((q) => q.id === c.claim!.id)?.done || (this.base.has(id) && !!c.reports?.some((q) => q.done));
   }
   /** Mayor id's survey rover, parked, joins their base at t (marsbase.ts hooks.adopt): its place and state; off this
    *  map's parked ones from now. */
@@ -392,9 +395,13 @@ export class MarsRovers {
   }
   /** Mayor id's base site, once their survey is complete; null before. */
   baseSite(id: string): { x: number; y: number; w: number; h: number; plot?: [number, number] } | null {
-    if (!this.surveyDone(id)) return null;
-    const c = this.cities.get(id)!;
-    const s = c.reports?.find((q) => q.id === c.claim!.id)?.site;
+    return this.surveyDone(id) ? this.claimedSite(id) : null;
+  }
+  /** Mayor id's claimed base site, its survey complete or not (the Base Building rockets go by it, Dec 22; launched,
+   *  a base pins it: claim); null: none claimed. */
+  claimedSite(id: string): { x: number; y: number; w: number; h: number; plot?: [number, number] } | null {
+    const c = this.cities.get(id);
+    const s = c?.claim && c.reports?.find((q) => q.id === c.claim!.id)?.site;
     return s ? { x: s.x, y: s.y, w: s.w, h: s.h, ...(c.claim!.plot ? { plot: c.claim!.plot } : {}) } : null;
   }
 
@@ -743,7 +750,10 @@ export class MarsRovers {
       if (r.tracks.length > TRACKS_MAX * 3) r.tracks.splice(0, r.tracks.length - TRACKS_MAX * 3);
     }
     this.checkLost(r, t);
-    if (surveying && !r.lost && r.goals.every((g) => r.met?.[g.kind] !== undefined)) this.park(r, t);
+    if (surveying && !r.lost && r.goals.every((g) => r.met?.[g.kind] !== undefined)) {
+      this.park(r, t);
+      this.base.surveyParked(r.ownerId, t);
+    }
   }
 
   /** Rover r's survey report (made if it has none: a rover from before them, from what its log still has). */
@@ -1289,8 +1299,8 @@ export class MarsRovers {
     return true;
   }
   /** devRover: mayor id's rover has done all its goals at once, as if it had (its report filled as they would): its
-   *  survey complete, parked. */
-  devDone(id: string, now = Date.now()): boolean {
+   *  survey complete, parked. `only`: just those goals (its survey complete, parked, once all are done). */
+  devDone(id: string, now = Date.now(), only?: readonly MarsGoalKind[]): boolean {
     const r = this.rovers.get(id),
       h = this.heights;
     if (!r || r.lost || r.parked || !h || now < r.landedAt) return false;
@@ -1298,7 +1308,7 @@ export class MarsRovers {
     this.cities.set(id, city);
     const met = (r.met ??= {});
     for (const g of r.goals) {
-      if (met[g.kind] !== undefined) continue;
+      if (met[g.kind] !== undefined || (only && !only.includes(g.kind))) continue;
       met[g.kind] = now;
       city.done[g.kind] ??= now;
       const { x, y } = g.kind === 'air' ? r.m.pose : g;
@@ -1312,8 +1322,11 @@ export class MarsRovers {
         this.survey(r, 'AIR', now, x, y, undefined, null, ['air']);
       } else this.survey(r, g.kind === 'photo' || g.kind === 'rim' || g.kind === 'shield' ? 'PIC' : 'DRL', now, x, y, undefined, null, [g.kind]);
     }
-    this.entry(r, now, 'DONE', -1, 0, { goals: r.goals.map((g) => g.kind) });
-    this.park(r, now);
+    this.entry(r, now, 'DONE', -1, 0, { goals: r.goals.filter((g) => !only || only.includes(g.kind)).map((g) => g.kind) });
+    if (r.goals.every((g) => met[g.kind] !== undefined)) {
+      this.park(r, now);
+      this.base.surveyParked(r.ownerId, now);
+    }
     r.told = Math.min(r.told, now - 1); // (told of now too)
     this.tick(now);
     this.save();

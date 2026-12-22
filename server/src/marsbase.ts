@@ -1,7 +1,8 @@
 // The cities' Mars bases (docs/mars-colony.md, stage 3; docs/base-engine.md): the Moon's base engine (basecore.ts) on
 // Mars (baseworld.ts MARS_BASE). A base stands in the Mars world's tiles as a Moon base stands in the Moon's: its modules
 // are custom buildings, its power lines wire tiles, its plot the CHUNK x CHUNK plot its claimed site is in. Once a city's
-// rover survey is complete (marsrovers.ts), its cargo rockets (launches.ts `marscargo`) wait in orbit till the mayor sends
+// rover survey is complete (marsrovers.ts; its Base Building rockets once the site is claimed: missions.ts), its cargo
+// rockets (launches.ts `marscargo`) wait in orbit till the mayor sends
 // Land, which reaches Mars a light time later: the first comes down on the bare ground, the rest on a free landing pad.
 // What a lander brings comes off round it: rovers drive off, modules stay packed as crates (moon_crate_<id>, the
 // base's cargo), cable and supplies go to the stock. Each rover runs its own program on the rover's machine (rovervm.ts),
@@ -33,6 +34,7 @@ import {
   MACHINES_MAX,
   MARS_BASE,
   MARS_CREW_LANDER_KIND,
+  MARS_STEPS,
   MINE,
   PLANS_MAX,
   TOOLS,
@@ -92,6 +94,7 @@ import {
   type Dir,
   type Ground,
   type Heights,
+  type LifeResult,
   type Machine,
   type MachineSummary,
   type Manifest,
@@ -198,6 +201,8 @@ interface MarsRec extends CoreRec {
   trip: number;
   /** it could first take a crew: its city has the Mars base milestone (marsmilestone.ts), told once */
   ready?: true;
+  /** the steps before it (marsmilestone.ts MARS_STEPS) it reached, told once each: how many */
+  steps?: number;
   /** its blueprints (Dec 21): modules placed as ghosts by its mayor, for its rovers to build (at most PLANS_MAX) */
   plans?: MarsPlan[];
 }
@@ -238,6 +243,8 @@ export interface MarsBaseHooks {
   science(id: string, amount: number): void;
   /** mayor `id`'s base can take a crew for the first time: the Mars base milestone */
   milestone(id: string): void;
+  /** mayor `id`'s base reached step `k` of those before it (marsmilestone.ts MARS_STEPS), with those before */
+  step(id: string, k: number): void;
 }
 
 export class MarsBases extends BaseCore<MarsRec> {
@@ -264,6 +271,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     adopt: () => null,
     science: () => {},
     milestone: () => {},
+    step: () => {},
   };
   /** every tile cleared, and by whom (key: tileKey): everyone's ground, clear now (the heights' `cleared`, read by
    *  groundAt) */
@@ -606,13 +614,56 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (all > room) return C.room(room);
     return null;
   }
-  /** The first time base b can take a crew: its city's Mars base milestone, for good. */
+  /** Base b reached Mars step k (MARS_STEPS), and those before it: its city's milestones, told once. */
+  private reach(b: MarsRec, k: number): void {
+    if (b.ready || !b.ownerId || (b.steps ?? 0) > k) return;
+    b.steps = k + 1;
+    this.dirty = true;
+    log(`Mars base ${b.cityName}: step ${k + 1} of ${MARS_STEPS.length} (${MARS_STEPS[k].id})`);
+    this.marsHooks.step(b.ownerId, k);
+  }
+  /** A module that draws power runs on a grid with a solar array in the sun. */
+  private solarRuns(b: MarsRec, now: number): boolean {
+    const { lb, f } = this.flowsNow(b, now);
+    if (!f.sunUp || f.solarKw <= 0) return false;
+    const sunny = new Set(lb.modules.filter((m) => m.id === 'solar').map((m) => m.grid));
+    return f.running.some((i) => this.def(lb.modules[i].id).kw > 0 && sunny.has(lb.modules[i].grid));
+  }
+  /** (the fuel plant's first methane: Mars step 2) */
+  protected override lifeMade(b: MarsRec, r: LifeResult): void {
+    if ((b.steps ?? 0) < 2 && stockOf(r.stocks, 'methane') > stockOf(b.stocks, 'methane')) this.reach(b, 1);
+  }
+  /** Mars steps as base b reaches them; the first time it can take a crew, its city's Mars base milestone, for good
+   *  (with the steps it skipped). */
   private checkMilestone(b: MarsRec, now: number): void {
-    if (b.ready || !b.ownerId || this.crewReady(b, 1, now)) return;
+    if (b.ready || !b.ownerId) return;
+    if ((b.steps ?? 0) < 1 && this.solarRuns(b, now)) this.reach(b, 0);
+    if ((b.steps ?? 0) < 3 && this.fuelFor(b) >= 1) this.reach(b, 2);
+    if (this.crewReady(b, 1, now)) return;
+    this.reach(b, MARS_STEPS.length - 1);
     b.ready = true;
     this.dirty = true;
     log(`Mars base ${b.cityName}: ready for a crew (the Mars base milestone)`);
     this.marsHooks.milestone(b.ownerId);
+  }
+  /** Mayor id's survey rover, parked (its survey complete), joins their base at t as one of its rovers. Whether it did. */
+  private join(b: MarsRec, id: string, t: number): boolean {
+    const a = this.marsHooks.adopt(id, t);
+    if (!a) return false;
+    const r = this.addMachine(b, a.x, a.y, a.dir, t);
+    r.m.regs.P = Math.min(ROVER_CAP, a.P);
+    r.wear = a.wear;
+    for (let i = 0; i + 1 < a.tracks.length && r.tracks.length < MACHINE_TRACKS_MAX * 3; i += 2) r.tracks.push(a.tracks[i], a.tracks[i + 1], t);
+    return true;
+  }
+  /** Mayor id's survey is complete, its rover parked at t (marsrovers.ts): with a cargo already down at their base (a
+   *  Base Building rocket's, sent before the survey was complete), it joins it now. */
+  surveyParked(id: string, t: number): void {
+    const b = this.baseOf(id);
+    if (!b?.clean || !this.join(b, id, t)) return;
+    this.saveNow();
+    this.marsHooks.mine(id);
+    this.marsHooks.map();
   }
   /** Rocket `fid` of mayor `id` is gone before it landed (it failed on its climb). */
   cargoGone(id: string, fid: string): void {
@@ -960,17 +1011,10 @@ export class MarsBases extends BaseCore<MarsRec> {
       b.landers.push({ pad: null, ...(c.crew ? {} : { cargo: true as const }) });
     }
     this.blast(b, l.pad ?? null, l);
-    // (the first cargo down: the survey rover, parked, joins the base as its first rover, Dec 20)
+    // (the first cargo down: the survey rover, parked, joins the base as its first rover, Dec 20; still surveying (a
+    // Base Building rocket, Dec 22), once its survey is complete: surveyParked)
     const first = !b.clean;
-    if (first) {
-      const a = this.marsHooks.adopt(id, t);
-      if (a) {
-        const r = this.addMachine(b, a.x, a.y, a.dir, t);
-        r.m.regs.P = Math.min(ROVER_CAP, a.P);
-        r.wear = a.wear;
-        for (let i = 0; i + 1 < a.tracks.length && r.tracks.length < MACHINE_TRACKS_MAX * 3; i += 2) r.tracks.push(a.tracks[i], a.tracks[i + 1], t);
-      }
-    }
+    if (first) this.join(b, id, t);
     // the crew, with their days of supplies
     if (c.crew) {
       b.crew += c.crew;

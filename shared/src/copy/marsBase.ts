@@ -134,6 +134,14 @@ export const marsBase = {
     // the crew rocket's tooltip while locked: what the base holds and needs (the Launch panel's figures)
     have: (methane: string, oxygen: string, room: string) => `Methane ${methane}, oxygen ${oxygen}, habitat room ${room}`,
   },
+  // the milestones before the Mars base, in order: a name, and what earns it
+  steps: {
+    power: { name: 'Power on', unlock: 'A module at your Mars base runs on solar power' },
+    fuel: { name: 'First fuel', unlock: 'Your Mars base’s fuel plant makes methane' },
+    returnFuel: { name: 'Return fuel', unlock: 'Fuel in your Mars base’s tanks to fly one crew member home' },
+    // its news, to the mayor
+    news: (name: string) => `🔴 Mars milestone: ${name}`,
+  },
   // the cargo rocket's manifest (the Launch panel)
   manifest: {
     machines: 'Machines',
