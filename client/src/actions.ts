@@ -52,11 +52,17 @@ export class Actions {
     const seq = this.predictor.next();
     const extra = { ...(opts.fill ? { fill: true } : {}), ...(opts.variant !== undefined ? { variant: opts.variant } : {}) };
     if (!this.net.send({ t: 'build', tool, x, y, seq, ...extra })) return false;
-    // (on Mars before crew a click places a blueprint, and Pick up on one takes it away: nothing to show ahead)
+    // (on Mars before crew a click places a blueprint, and Pick up on one takes it away, or a wreck: nothing to show
+    // ahead)
     const base = this.state.here.world === 'mars' ? this.state.myBase : null;
-    if (base && (!base.crew || (tool === 'bulldozer' && planAt(base.plans, x, y)))) return true;
+    if (base && (!base.crew || (tool === 'bulldozer' && (planAt(base.plans, x, y) || this.wreckAt(x, y))))) return true;
     this.predictor.predict(seq, tool, x, y, opts);
     return true;
+  }
+
+  /** A wreck on Mars on (x, y): a lost machine's tile, a crashed lander's 3x3. */
+  private wreckAt(x: number, y: number): boolean {
+    return this.state.marsWrecks.some((w) => (w.lander ? x >= w.x && x < w.x + 3 && y >= w.y && y < w.y + 3 : w.x === x && w.y === y));
   }
 
   /** Ask for my Moon base and whether I can launch (answered with 'myMoonBase'). */

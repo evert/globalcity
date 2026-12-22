@@ -1,6 +1,7 @@
 // The Energy panel on the Moon and Mars: a base's power as the Earth's Energy panel shows a city's (ui.ts
 // energyDetails): what's in use of what there is, what makes it, what it's stored as, what draws it, and its separate
 // power grids when it has more than one. Opened from the ⚡ line in the base's box (moonui.ts MoonHud), or Shift+E.
+// A row of modules, or a grid's, clicked: the map flies there (a kind's modules one after another), the panel open.
 // Everything from the base as its mayor hears it (MyMoonBase.life).
 import {
   copy,
@@ -51,14 +52,35 @@ export function baseSupply(life: Pick<MoonLife, 'power' | 'modules' | 'stocks'>,
   return p.solar + Math.max(cells, p.fuelCell) + Math.max(bats, p.battery ?? 0);
 }
 
+/** A module's middle, tiles. */
+const middle = (m: MoonModuleInfo, world: BaseWorld | null): { x: number; y: number } => {
+  const d = defOf(m.id, world ?? undefined);
+  return { x: m.x + d.w / 2, y: m.y + d.h / 2 };
+};
+/** Where a click on a row of `list` flies to: its `turn`th module's middle, or (`all`) the middle of them all. */
+export function rowSpot(list: readonly MoonModuleInfo[], world: BaseWorld | null, turn: number, all: boolean): { x: number; y: number } | null {
+  if (!list.length) return null;
+  if (!all) return middle(list[turn % list.length], world);
+  const at = list.map((m) => middle(m, world));
+  const xs = at.map((p) => p.x),
+    ys = at.map((p) => p.y);
+  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+}
+/** A row clicked: fly to its modules (`key`: the row, its clicks counted; `all`: their middle, not one by one). */
+type Go = (key: string, list: readonly MoonModuleInfo[], all?: boolean) => void;
+
 export class BaseEnergy {
   readonly root: HTMLElement;
   private readonly title = el('h2', { text: copy.common.ui.energy });
   private readonly close = el('button', { class: 'btn ghost round close', title: T.close }, '×');
+  /** each row's clicks so far (its modules flown to in turn) */
+  private readonly turns = new Map<string, number>();
 
   constructor(
     private readonly state: AppState,
     private readonly panels: Panels,
+    /** fly the map to tile (x, y), to `aside` screen px right of the middle */
+    private readonly fly: (x: number, y: number, aside: number) => void = () => {},
   ) {
     this.close.onclick = () => this.panels.close(this.root);
     this.root = el('div', { id: 'baseEnergyPanel', class: 'panel card hidden' }, this.close, this.title);
@@ -82,12 +104,35 @@ export class BaseEnergy {
     if (!life) return void this.panels.close(this.root);
     const world = this.state.here.world === 'mars' ? MARS_BASE : null;
     const now = Date.now() + this.state.serverOffset;
-    this.root.replaceChildren(this.close, this.title, ...details(life, world, now));
+    const go: Go = (key, list, all = false) => {
+      const n = this.turns.get(key) ?? 0;
+      this.turns.set(key, n + 1);
+      const at = rowSpot(list, world, n, all);
+      if (at) this.fly(at.x, at.y, this.aside());
+    };
+    this.root.replaceChildren(this.close, this.title, ...details(life, world, now, go));
   }
+  /** Where beside the panel what a row flies to is seen (screen px right of the middle): the middle of the wider side
+   *  of the screen it leaves free; 0 with no room beside it. */
+  private aside(): number {
+    const r = this.root.getBoundingClientRect(),
+      w = window.innerWidth;
+    const left = r.left,
+      right = w - r.right;
+    if (Math.max(left, right) < 160) return 0;
+    return (left > right ? left / 2 : r.right + right / 2) - w / 2;
+  }
+}
+/** Row `tr` flies to `list` when clicked (none: left as it is). */
+function goes(tr: HTMLElement, go: Go, key: string, list: readonly MoonModuleInfo[], all = false): HTMLElement {
+  if (!list.length) return tr;
+  tr.classList.add('en-go');
+  tr.onclick = () => go(key, list, all);
+  return tr;
 }
 
 /** The panel's content for a base's life. */
-function details(life: MoonLife, world: BaseWorld | null, now: number): HTMLElement[] {
+function details(life: MoonLife, world: BaseWorld | null, now: number, go: Go): HTMLElement[] {
   const p = life.power;
   const W = world ?? undefined;
   const mods = life.modules;
@@ -123,41 +168,56 @@ function details(life: MoonLife, world: BaseWorld | null, now: number): HTMLElem
     const dust = arraysMake(arrays).lost;
     const sun = p.sun ?? (life.sunUp ? 1 : 0);
     sources.push(
-      el(
-        'tr',
-        {},
-        el('td', {}, `${T.solar} `, ...(dust ? [tag(T.dust(dust), 'bad')] : [])),
-        num(String(arrays.length)),
-        num(kw(p.solar), T.sunNow(Math.round(sun * 100))),
-        num(kw(arrays.length * SOLAR_KW)),
-        num(pct(p.solar, made)),
+      goes(
+        el(
+          'tr',
+          {},
+          el('td', {}, `${T.solar} `, ...(dust ? [tag(T.dust(dust), 'bad')] : [])),
+          num(String(arrays.length)),
+          num(kw(p.solar), T.sunNow(Math.round(sun * 100))),
+          num(kw(arrays.length * SOLAR_KW)),
+          num(pct(p.solar, made)),
+        ),
+        go,
+        'solar',
+        arrays,
       ),
     );
   }
   const cells = of('fuelcell');
   if (cells.length)
     sources.push(
-      el(
-        'tr',
-        {},
-        el('td', { text: T.fuelCells }),
-        num(String(cells.length)),
-        num(kw(p.fuelCell)),
-        num(kw(cells.length * FC_OUT_KW)),
-        num(pct(p.fuelCell, made)),
+      goes(
+        el(
+          'tr',
+          {},
+          el('td', { text: T.fuelCells }),
+          num(String(cells.length)),
+          num(kw(p.fuelCell)),
+          num(kw(cells.length * FC_OUT_KW)),
+          num(pct(p.fuelCell, made)),
+        ),
+        go,
+        'fuelcell',
+        cells,
       ),
     );
   const bats = of('battery');
   if (bats.length && world)
     sources.push(
-      el(
-        'tr',
-        {},
-        el('td', { text: T.batteries }),
-        num(String(bats.length)),
-        num(kw(p.battery ?? 0)),
-        num(kw(bats.length * world.battery.kw)),
-        num(pct(p.battery ?? 0, made)),
+      goes(
+        el(
+          'tr',
+          {},
+          el('td', { text: T.batteries }),
+          num(String(bats.length)),
+          num(kw(p.battery ?? 0)),
+          num(kw(bats.length * world.battery.kw)),
+          num(pct(p.battery ?? 0, made)),
+        ),
+        go,
+        'battery',
+        bats,
       ),
     );
   const sourceTable = sources.length ? table([T.source, T.count, T.output, T.max, T.share], sources) : null;
@@ -202,19 +262,27 @@ function details(life: MoonLife, world: BaseWorld | null, now: number): HTMLElem
     const running = list.filter((m) => m.state === 'running');
     if (running.length) {
       const draw = running.reduce((t, m) => t + moduleKw(id, Math.max(1, m.workers), W), 0);
-      users.push(el('tr', {}, el('td', { text: defOf(id, W).name }), num(String(running.length)), num(kw(draw)), num(pct(draw, made))));
+      users.push(
+        goes(el('tr', {}, el('td', { text: defOf(id, W).name }), num(String(running.length)), num(kw(draw)), num(pct(draw, made))), go, `use:${id}`, running),
+      );
     }
     for (const state of ['shed', 'dark'] as const) {
-      const n = list.filter((m) => m.state === state).length;
+      const these = list.filter((m) => m.state === state),
+        n = these.length;
       if (n)
         users.push(
-          el(
-            'tr',
-            {},
-            el('td', {}, `${defOf(id, W).name} `, tag(state === 'shed' ? copy.moonModules.troubleWords.shed : copy.moonModules.troubleWords.dark, 'bad')),
-            num(String(n)),
-            num('–'),
-            num('–'),
+          goes(
+            el(
+              'tr',
+              {},
+              el('td', {}, `${defOf(id, W).name} `, tag(state === 'shed' ? copy.moonModules.troubleWords.shed : copy.moonModules.troubleWords.dark, 'bad')),
+              num(String(n)),
+              num('–'),
+              num('–'),
+            ),
+            go,
+            `${state}:${id}`,
+            these,
           ),
         );
     }
@@ -230,7 +298,7 @@ function details(life: MoonLife, world: BaseWorld | null, now: number): HTMLElem
 
   // ---- separate power grids: each one's made and used, when there are more than one
   const grids = p.grids ?? [];
-  const gridTable = grids.length > 1 ? gridsTable(grids, mods) : null;
+  const gridTable = grids.length > 1 ? gridsTable(grids, mods, go) : null;
 
   // ---- facts
   const facts: [string, string][] = [
@@ -264,12 +332,12 @@ function store(name: string, full: number, text: string, rate: (HTMLElement | st
 }
 
 /** The grids, numbered as the server sends them (the first, the one with most on it, is usually the base's own). */
-function gridsTable(grids: readonly GridKw[], mods: readonly MoonModuleInfo[]): HTMLElement {
+function gridsTable(grids: readonly GridKw[], mods: readonly MoonModuleInfo[], go: Go): HTMLElement {
   const rows = grids.map((g, k) => {
     const on = mods.filter((m) => m.grid === k);
     const makes = g.solar + g.fuelCell + g.battery;
     const names = [...new Set(on.map((m) => defOf(m.id).name))];
-    return el(
+    const row = el(
       'tr',
       {},
       el('td', {}, `${k + 1} `, ...(g.lit ? [] : [tag(T.noPower, 'bad')])),
@@ -277,6 +345,7 @@ function gridsTable(grids: readonly GridKw[], mods: readonly MoonModuleInfo[]): 
       num(kw(makes)),
       num(kw(g.load + g.split + g.charge)),
     );
+    return goes(row, go, `grid:${k}`, on, true);
   });
   return table([T.grid, T.modules, T.made, T.used], rows);
 }

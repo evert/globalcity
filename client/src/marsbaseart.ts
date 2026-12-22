@@ -7,6 +7,7 @@
 import {
   CARGO_LANDING_MS,
   DX,
+  LANDER_UP_MS,
   DY,
   MARS_BASE,
   MARS_CREW_LANDER_KIND,
@@ -16,9 +17,10 @@ import {
   plotOf,
   type Dir,
   type MarsBaseInfo,
+  type MarsWreck,
   type ModuleId,
 } from '@globalcity/shared';
-import { flame, partsOf } from './landings.ts';
+import { drawAloft, flame, liftOf, partsOf } from './landings.ts';
 import type { RoverView } from './rovers.ts';
 
 /** A lander's footprint (tiles a side): on its pad's middle, or on the bare ground. */
@@ -36,8 +38,7 @@ const ENGINE: Record<LanderKind, { bells: { x: number; y: number }[]; ground: { 
   crew: { bells: [{ x: 23, y: 33 }], ground: { x: 24, y: 43 } },
 };
 /** How high a lander is as it comes into view (art px); its dust flies from this low on. */
-const HIGH_PX = 200,
-  DUST_PX = 40;
+const DUST_PX = 40;
 
 type Img = (name: string) => HTMLImageElement | null;
 
@@ -141,10 +142,108 @@ function crate(): HTMLCanvasElement {
   px(g, DARK, 6, 8, 4, 2);
   return c;
 }
+/** A line of art px from (x0, y0) to (x1, y1), `w` px thick. */
+function line(g: CanvasRenderingContext2D, c: string, x0: number, y0: number, x1: number, y1: number, w = 1): void {
+  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+  for (let i = 0; i <= n; i++) px(g, c, Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), w, w);
+}
+/** A cargo lander that crashed, 48 x 48 art px over its 3x3, from its sprite's own pixels (`craft`: landings.ts
+ *  partsOf): tipped over on the scorched ground, its west end dug in, its east legs in the air, one leg torn off and
+ *  lying by it, its cargo burst, bits of it strewn about. */
+function landerWreck(craft: HTMLCanvasElement): HTMLCanvasElement {
+  const [c, g] = canvas(48, 48);
+  const src = craft.getContext('2d')!.getImageData(0, 0, 48, 48).data;
+  const at = (x: number, y: number): string | null => {
+    const i = (y * 48 + x) * 4;
+    return src[i + 3] === 255 ? `rgb(${src[i]},${src[i + 1]},${src[i + 2]})` : null;
+  };
+  // (the same bits each time)
+  let seed = 7;
+  const rnd = (): number => (seed = (seed * 1_103_515_245 + 12_345) & 0x7fffffff) / 0x7fffffff;
+  // the scorch: dark in the middle, out to its ragged edge
+  for (let y = 0; y < 48; y++)
+    for (let x = 0; x < 48; x++) {
+      const d = Math.hypot((x - 23) / 22, (y - 35) / 12) + 0.16 * Math.sin(x * 0.9 + y * 0.4) * Math.cos(y * 0.7 - x * 0.3);
+      // (blast streaks out from it)
+      const ray = Math.cos(Math.atan2((y - 35) * 1.8, x - 23) * 7) > 0.6 ? 0.25 : 0;
+      if (d < 0.5) px(g, 'rgba(24,12,6,0.62)', x, y);
+      else if (d < 0.8) px(g, 'rgba(24,12,6,0.45)', x, y);
+      else if (d < 1.05 + ray && (x + y) % 2 === 0) px(g, 'rgba(24,12,6,0.32)', x, y);
+    }
+  // bits strewn about: panels, grey scraps, the cargo's orange
+  for (let i = 0; i < 40; i++) {
+    const a = rnd() * 2 * Math.PI,
+      r = 0.45 + rnd() * 0.6;
+    const x = Math.round(23 + Math.cos(a) * r * 22),
+      y = Math.round(35 + Math.sin(a) * r * 11);
+    if (x < 1 || x > 46 || y < 22 || y > 46) continue;
+    const k = rnd();
+    const col = k < 0.3 ? WHITE : k < 0.55 ? LIGHT : k < 0.75 ? GREY : k < 0.88 ? ORANGE : DARK;
+    const big = rnd() < 0.3;
+    px(g, SHADOW, x + 1, y, 1, 1);
+    px(g, col, x, y, big ? 2 : 1, 1);
+  }
+  // the hull tipped over: the sprite turned (its west end down), dug into the ground; the shadow east
+  const TOP = 26,
+    BOTTOM = 44,
+    GROUND = 41,
+    TURN = -0.45;
+  // (the leg at the front left torn off: drawn lying apart)
+  const torn = (x: number, y: number): boolean => x < 11 && y > 32;
+  const cos = Math.cos(TURN),
+    sin = Math.sin(TURN),
+    mx = 24,
+    my = GROUND - 9;
+  const from = (X: number, Y: number): string | null => {
+    // (where (X, Y) comes from: turned back)
+    const x = Math.round(mx + (X - mx) * cos + (Y - my) * sin),
+      y = Math.round(my - (X - mx) * sin + (Y - my) * cos) + (BOTTOM - GROUND);
+    if (x < 0 || x > 47 || y < TOP || y > BOTTOM || torn(x, y)) return null;
+    return at(x, y);
+  };
+  const hull: [number, number, string][] = [];
+  for (let Y = 0; Y < 48; Y++)
+    for (let X = 0; X < 48; X++) {
+      const col = from(X, Y);
+      if (col) hull.push([X, Y, col]);
+    }
+  // (its lowest part a pixel into the ground)
+  const sink = GROUND + 2 - Math.max(...hull.map((q) => q[1]));
+  for (const [X, Y] of hull) px(g, SHADOW, X + 3, Math.max(Y + sink + 2, GROUND - 3 + ((X + Y) % 3)));
+  for (const [X, Y, col] of hull) px(g, col, X, Y + sink);
+  // (burnt: soot over its west end, dug in; a gash torn in its side)
+  for (const [X, Y] of hull) if (Math.imul(X * 73 + Y * 151, 2_654_435_761) >>> 28 < (26 - X) / 2) px(g, 'rgba(20,12,8,0.55)', X, Y + sink);
+  line(g, '#1c1c1c', 18, GROUND - 2, 23, GROUND - 7);
+  line(g, DARK, 19, GROUND - 2, 24, GROUND - 7);
+  // the torn-off leg, lying on the ground to the west
+  for (let y = 33; y <= BOTTOM; y++)
+    for (let x = 0; x < 11; x++) {
+      const col = at(x, y);
+      if (!col) continue;
+      // (on its side: turned a quarter)
+      const lx = 2 + (BOTTOM - y),
+        ly = 46 - (10 - x);
+      px(g, SHADOW, lx + 1, ly + 1);
+      px(g, col, lx, ly);
+    }
+  // the burst cargo: a crate on its side, split, its straps orange
+  box(g, 36, 44, 7, 4, 3, LIGHT, WHITE, MID);
+  px(g, ORANGE, 40, 41, 1, 4);
+  px(g, '#1c1c1c', 41, 42, 2, 1);
+  px(g, ORANGE, 44, 46, 2, 1);
+  return c;
+}
 /** the sprites drawn here, made once (the Rover Test Yard's modules) */
 let made: { plant: [HTMLCanvasElement, HTMLCanvasElement]; battery: [HTMLCanvasElement, HTMLCanvasElement]; crate: HTMLCanvasElement } | null = null;
 function own(): NonNullable<typeof made> {
   return (made ??= { plant: [fuelPlant(false), fuelPlant(true)], battery: [battery(false), battery(true)], crate: crate() });
+}
+/** The crashed lander's picture (landerWreck), made once lander sprite `im` is in. */
+const wrecks = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+export function landerWreckImage(im: HTMLImageElement): HTMLCanvasElement {
+  let c = wrecks.get(im);
+  if (!c) wrecks.set(im, (c = landerWreck(partsOf(im).craft)));
+  return c;
 }
 export const crateImage = (): HTMLCanvasElement => own().crate;
 
@@ -249,7 +348,14 @@ export function drawMarsBases(
         continue;
       }
       next = 0;
-      list.push({ y: c.y + LANDER, f: () => drawDescent(g, v, img, c.crew ? 'crew' : 'cargo', c.x + dxw, c.y, left / CARGO_LANDING_MS, now) });
+      list.push({ y: c.y + LANDER, f: () => drawDescent(g, v, img, c.crew ? 'crew' : 'cargo', c.x + dxw, c.y, { down: 1 - left / CARGO_LANDING_MS }) });
+    }
+    // landers lifting off: the way down backwards, for LANDER_UP_MS
+    for (const q of b.leaving ?? []) {
+      const l = liftoffNow(q, now);
+      if (!l) continue;
+      next = 0;
+      list.push({ y: q.y + LANDER, f: () => drawDescent(g, v, img, q.crew ? 'crew' : 'cargo', q.x + dxw, q.y, l) });
     }
     list.sort((a, q) => a.y - q.y);
     for (const d of list) d.f();
@@ -313,46 +419,172 @@ function flameImage(n: number): HTMLCanvasElement {
   flames.set(n, (c = cv));
   return c;
 }
-/** How high a lander coming down is (art px), `left` of its way still to go (1 .. 0): fast at first, then slower and
- *  slower, set down gently. */
-export const descentLift = (left: number): number => Math.round(HIGH_PX * left * left);
+/** How high a lander coming down is (art px), `left` of its way still to go (1 .. 0): as the Moon's (landings.ts). */
+export const descentLift = (left: number): number => liftOf(1 - left);
 /** How far a lander coming down is drawn from its spot (tiles): up the oblique view's up, to the right. */
 export const descentOffset = (left: number): { x: number; y: number } => ({ x: descentLift(left) / 16, y: -descentLift(left) / 16 });
-/** Lander `kind` coming down over the 3x3 from (x, y), `left` of its way still to go (1 .. 0), as the Moon's
- *  (landings.ts): its own sprite, upright, coming down the oblique view's up to just where it then stands; on its
- *  engine all the way, its shadow (the sprite's own) closing in from the east, darker as it nears; low down the dust
- *  its engine blows up, under it, thinning as it sets down. `t` (ms): for the flame. */
-export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number, left: number, t: number): void {
+/** A lander on its way down or up: `down` of its way down done (0 .. 1); `up`: lifting off, the way down backwards
+ *  (`down` then the share of its way up still to go), `age` ms since it lit its engines. As the Moon's LanderNow. */
+type Aloft = { down: number; up?: true; age?: number };
+/** Lander q of a base lifting off, at `now`: on its way up, or null (not yet, or gone). */
+const liftoffNow = (q: { up: number }, now: number): Aloft | null => {
+  const age = now - q.up;
+  return age >= 0 && age < LANDER_UP_MS ? { down: 1 - age / LANDER_UP_MS, up: true, age } : null;
+};
+/** Lander `kind` over the 3x3 from (x, y), on its way down or up (`l`), as the Moon's (landings.ts drawAloft): its own
+ *  sprite, upright, on the oblique view's up, just where it stands at the bottom; its shadow closing in from the east,
+ *  darker as it nears; low down the dust its engine blows up, under it, thinning as it sets down (lifting off: the
+ *  other way round). Its engine's flame: flamesOf, over the night's shade. */
+export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number, l: Aloft): void {
   const im = img(LANDER_IMAGE[kind]);
   if (!im) return;
-  const { craft, shadow } = partsOf(im);
   const u = v.tile / 16,
-    up = descentLift(left),
-    w = Math.round(im.naturalWidth * u),
-    h = Math.round(im.naturalHeight * u),
+    up = liftOf(l.down);
+  const dusty = up < DUST_PX ? () => dust(g, v, img, kind, x, y, up > 24 ? 0 : up > 10 ? 1 : up > 3 ? 2 : 3, Math.min(1, (DUST_PX - up) / 10, up / 3)) : undefined;
+  // (it comes into view, not out of nothing; lifting off, it goes out of it)
+  drawAloft(g, im, Math.round(v.dx(x)), Math.round(v.dy(y + LANDER)) - Math.round(im.naturalHeight * u), u, up, Math.min(1, l.down / 0.05), dusty);
+}
+/** The flames of lander `kind` over the 3x3 from (x, y), on its way down or up (`l`: drawDescent), on its engine all
+ *  the way: bright by night too (drawn over the night's shade, as the Moon's). `t` (ms): they flicker. */
+function flamesOf(g: CanvasRenderingContext2D, v: RoverView, kind: LanderKind, x: number, y: number, l: Aloft, t: number): void {
+  const up = liftOf(l.down);
+  // (lifting off: lit a moment after, from as it stood)
+  if (l.up ? (l.age ?? 0) < 100 : up <= 0) return;
+  const u = v.tile / 16,
     x0 = Math.round(v.dx(x)),
-    y0 = Math.round(v.dy(y + LANDER)) - h;
-  // (it comes into view, not out of nothing)
-  const fade = Math.min(1, (1 - left) / 0.05);
+    y0 = Math.round(v.dy(y + LANDER)) - Math.round(LANDER * 16 * u);
   g.imageSmoothingEnabled = false;
-  g.globalAlpha = fade * (0.35 + 0.65 * (1 - up / HIGH_PX) ** 2);
-  g.drawImage(shadow, x0 + Math.round(up * 0.6 * u), y0, w, h);
-  g.globalAlpha = 1;
-  if (up < DUST_PX) dust(g, v, img, kind, x, y, up > 24 ? 0 : up > 10 ? 1 : up > 3 ? 2 : 3, Math.min(1, (DUST_PX - up) / 10, up / 3));
-  const lift = Math.round(up * u);
-  g.globalAlpha = fade;
-  if (up > 0) {
-    // (its flames flicker each its own way; never past the ground)
-    const e = ENGINE[kind];
-    for (const [k, bell] of e.bells.entries()) {
-      const n = Math.min(up + e.ground.y - bell.y, 7 + (Math.floor((t + k * 110) / 70) % 3)),
-        f = flameImage(n);
-      g.drawImage(f, x0 + Math.round((bell.x + up - n - 1) * u), y0 + Math.round((bell.y - up - 1) * u), Math.round(f.width * u), Math.round(f.height * u));
-    }
+  g.globalAlpha = Math.min(1, l.down / 0.05);
+  // (each flickers its own way; never past the ground)
+  const e = ENGINE[kind];
+  for (const [k, bell] of e.bells.entries()) {
+    const n = Math.min(up + e.ground.y - bell.y, 7 + (Math.floor((t + k * 110) / 70) % 3)),
+      f = flameImage(n);
+    g.drawImage(f, x0 + Math.round((bell.x + up - n - 1) * u), y0 + Math.round((bell.y - up - 1) * u), Math.round(f.width * u), Math.round(f.height * u));
   }
-  g.drawImage(craft, x0 + lift, y0 - lift, w, h);
   g.globalAlpha = 1;
 }
+// ---- a cargo lander crashed (its wreck: MarsWreck lander) ----
+
+/** How long its crash goes on (ms): the flash, then the dust settling. */
+const FLASH_MS = 1_200,
+  CRASH_MS = 2_400;
+/** A crash heard of this long after it (ms), or later, is not shown going on: its wreck alone. */
+const CRASH_HEARD_MS = 5_000;
+/** When each crash heard of in time is shown from (ms; a crash by its spot and time): as it is first drawn. */
+const crashes = new Map<string, number>();
+/** How far into its crash wreck w is shown (ms; null: none, or over). */
+function crashAge(w: Pick<MarsWreck, 'x' | 'y' | 'at'>, now: number): number | null {
+  const k = `${w.x},${w.y},${w.at}`;
+  let from = crashes.get(k);
+  if (from === undefined) {
+    if (now - w.at > CRASH_HEARD_MS) return null;
+    crashes.set(k, (from = Math.max(now, w.at)));
+    // (forget those over)
+    for (const [q, t] of crashes) if (now - t > CRASH_MS) crashes.delete(q);
+  }
+  const age = now - from;
+  return age < CRASH_MS ? Math.max(0, age) : null;
+}
+/** Crashed lander w's wreck on the 3x3 from (x, y) (w.x as near the view as it wraps): its picture over the scorch it
+ *  left, the dust it blew up round it thinning. Returns ms till it needs drawing again (Infinity: once over). */
+export function drawLanderWreck(g: CanvasRenderingContext2D, v: RoverView, img: Img, w: MarsWreck, x: number, now: number): number {
+  const im = img(MARS_LANDER_KIND);
+  if (!im) return Infinity;
+  const pic = landerWreckImage(im);
+  const u = v.tile / 16,
+    size = Math.round(48 * u);
+  g.imageSmoothingEnabled = false;
+  const age = crashAge(w, now);
+  // (it comes out of the flash)
+  if (age !== null && age < FLASH_MS / 3) g.globalAlpha = age / (FLASH_MS / 3);
+  g.drawImage(pic, Math.round(v.dx(x)), Math.round(v.dy(w.y + LANDER)) - size, size, size);
+  g.globalAlpha = 1;
+  if (age === null) return Infinity;
+  // the dust thrown up, growing, then thinning
+  const f = age / CRASH_MS;
+  dust(g, v, img, 'cargo', x, w.y, Math.min(3, Math.floor(f * 6)), Math.min(1, (1 - f) * 2.5));
+  return 0;
+}
+/** Bits flung from a crash: (angle, speed, colour) each. */
+const SPARKS: [number, number, string][] = Array.from({ length: 16 }, (_, i) => [
+  Math.PI * (1.05 + (i / 16) * 0.9) + 0.2 * Math.sin(i * 7.3),
+  0.5 + 0.5 * Math.abs(Math.sin(i * 3.7)),
+  i % 3 ? YELLOW : ORANGE,
+]);
+/** Crashed lander w's flash, in its first moments, on the 3x3 from (x, y): a ball of fire out of its middle, white to red
+ *  out to its edge, burning down; bits flung out of it. Bright by night (over the night's shade). Whether it's on. */
+function crashFlash(g: CanvasRenderingContext2D, v: RoverView, w: MarsWreck, x: number, now: number): boolean {
+  const age = crashAge(w, now);
+  if (age === null) return false;
+  const u = v.tile / 16,
+    s = Math.max(1, Math.round(u)),
+    cx = v.dx(x) + 24 * u,
+    cy = v.dy(w.y) + 36 * u;
+  const dot = (ax: number, ay: number, c: string): void => {
+    g.fillStyle = c;
+    g.fillRect(Math.round(cx + ax * u), Math.round(cy + ay * u), s, s);
+  };
+  const p = age / FLASH_MS;
+  if (p < 1) {
+    const r = 7 + 15 * Math.sqrt(p);
+    for (let ay = -Math.ceil(r); ay <= Math.ceil(r * 0.4); ay++)
+      for (let ax = -Math.ceil(r); ax <= Math.ceil(r); ax++) {
+        const d = Math.hypot(ax, ay / 0.8) / r + 0.08 * Math.sin(ax * 1.7 + ay * 2.3);
+        if (d > 1) continue;
+        // (burning down: its middle goes from white to red, and it thins out from the edge in)
+        const k = d * (0.7 + 0.3 * p) + p * 0.8;
+        if (k > 1.15 || (k > 0.9 && (ax + ay) % 2 === 0)) continue;
+        dot(ax, ay, k < 0.3 ? WHITE : k < 0.6 ? YELLOW : k < 0.9 ? ORANGE : RED);
+      }
+  }
+  // the bits flung out: up and out and down again
+  const t = age / 1000;
+  if (t < 1.2)
+    for (const [a, sp, c] of SPARKS) {
+      const ax = Math.cos(a) * sp * 40 * t,
+        ay = Math.sin(a) * sp * 34 * t + 60 * t * t;
+      if (ay < 6) dot(Math.round(ax), Math.round(ay), c);
+    }
+  return true;
+}
+/** What of the landers on Mars shines, over the night's shade: the flames of those coming down or lifting off
+ *  (drawDescent), and the flash of one that just crashed. Returns ms till it needs drawing again (0: every frame; Infinity: nothing on). */
+export function drawMarsLit(
+  g: CanvasRenderingContext2D,
+  v: RoverView,
+  close: boolean,
+  now: number,
+  bases: readonly MarsBaseInfo[],
+  wrecks: readonly MarsWreck[],
+): number {
+  if (!close) return Infinity;
+  let next = Infinity;
+  for (const b of bases)
+    for (const c of b.coming ?? []) {
+      const left = c.down - now;
+      if (left <= 0 || left > CARGO_LANDING_MS) continue;
+      const x = near(c.x, v);
+      if (!inView(x, c.y - 13, LANDER + 13, LANDER + 13, v)) continue;
+      flamesOf(g, v, c.crew ? 'crew' : 'cargo', x, c.y, { down: 1 - left / CARGO_LANDING_MS }, now);
+      next = 0;
+    }
+  for (const b of bases)
+    for (const q of b.leaving ?? []) {
+      const l = liftoffNow(q, now);
+      const x = near(q.x, v);
+      if (!l || !inView(x, q.y - 13, LANDER + 13, LANDER + 13, v)) continue;
+      flamesOf(g, v, q.crew ? 'crew' : 'cargo', x, q.y, l, now);
+      next = 0;
+    }
+  for (const w of wrecks) {
+    if (!w.lander || now - w.at > CRASH_HEARD_MS + CRASH_MS) continue;
+    const x = near(w.x, v);
+    if (inView(x - 2, w.y - 3, LANDER + 4, LANDER + 4, v) && crashFlash(g, v, w, x, now)) next = 0;
+  }
+  return next;
+}
+
 /** Land on its way: white dashes round the 3x3 it lands on. */
 function dashes(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number): void {
   g.strokeStyle = 'rgba(255,255,255,0.8)';

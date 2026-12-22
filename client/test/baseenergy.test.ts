@@ -2,7 +2,7 @@
 // and the fuel cells' and the batteries' full output while they have something to give.
 import { describe, expect, it } from 'vitest';
 import { FC_OUT_KW, MARS_BASE, type MoonModuleInfo } from '@globalcity/shared';
-import { baseSupply } from '../src/baseenergy.ts';
+import { baseSupply, rowSpot } from '../src/baseenergy.ts';
 
 const mod = (id: MoonModuleInfo['id'], state: MoonModuleInfo['state'] = 'running', extra: Partial<MoonModuleInfo> = {}): MoonModuleInfo => ({
   id,
@@ -31,5 +31,21 @@ describe('a base’s power to use', () => {
     const modules = [mod('solar'), mod('battery'), mod('battery')];
     expect(baseSupply({ power: power({ solar: 3 }), modules, stocks: stocks({ kwh: 20 }) }, MARS_BASE)).toBe(3 + 2 * MARS_BASE.battery.kw);
     expect(baseSupply({ power: power({ solar: 3 }), modules, stocks: stocks({ kwh: 0 }) }, MARS_BASE), 'empty').toBe(3);
+  });
+});
+
+describe('a row of the Energy panel clicked', () => {
+  const a = mod('solar', 'running', { x: 10, y: 20 }),
+    b = mod('solar', 'running', { x: 30, y: 40 });
+  const sx = (m: MoonModuleInfo) => m.x + 1,
+    sy = (m: MoonModuleInfo) => m.y + 1; // (a 2x2 array's middle)
+  it('flies to its modules one after another', () => {
+    expect(rowSpot([a, b], null, 0, false)).toEqual({ x: sx(a), y: sy(a) });
+    expect(rowSpot([a, b], null, 1, false)).toEqual({ x: sx(b), y: sy(b) });
+    expect(rowSpot([a, b], null, 2, false), 'round again').toEqual({ x: sx(a), y: sy(a) });
+  });
+  it('a grid: to the middle of its modules', () => {
+    expect(rowSpot([a, b], null, 0, true)).toEqual({ x: (sx(a) + sx(b)) / 2, y: (sy(a) + sy(b)) / 2 });
+    expect(rowSpot([], null, 0, true)).toBeNull();
   });
 });

@@ -274,6 +274,8 @@ export interface MarsWreck {
   dir: Dir;
   /** lost when (ms) */
   at: number;
+  /** a base's cargo lander that crashed, on the 3x3 from (x, y) (not a rover) */
+  lander?: true;
 }
 
 // --- the claimed base site (Phase 3) ------------------------------------------------------------------------------------

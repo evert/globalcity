@@ -28,6 +28,7 @@ import { LANDING_SHOWN_MS, REVEAL_MS, drawMarsLanding, drawShield, drawShieldFal
 import { DRAWN_BEHIND_MS, drawnPose } from './marsprogram.ts';
 import { chevron, doingOver, doingUnder, type Doing, type Dot } from './roverpaint.ts';
 import { drawDrill } from './yardrover.ts';
+import { drawLanderWreck } from './marsbaseart.ts';
 
 /** The rover's frames (MARS_ROVER): facing east, then west; ROVER_W x ROVER_H art pixels; the wreck's WRECK frames on;
  *  the half-size ones (MINI). */
@@ -90,6 +91,7 @@ export function drawMars(
   shields: readonly MarsShield[] = [],
   shieldImg: CanvasImageSource | null = null,
   sites: readonly MarsSite[] = [],
+  imgs: ((name: string) => HTMLImageElement | null) | null = null,
 ): number {
   const u = v.tile / 16;
   let next = Infinity;
@@ -114,9 +116,16 @@ export function drawMars(
       else covers.push(x - MID_X / 16 - 0.25, y - MID_Y / 16 - 0.25, x + (ROVER_W - MID_X) / 16 + 0.25, y + (ROVER_H - MID_Y) / 16 + 0.25);
     }
   if (mine && close) goals(g, v, mine, u, 'under', sites);
-  // wrecks: dusty, the mast snapped off (the sprite's own frames)
+  // wrecks: dusty, the mast snapped off (the sprite's own frames); a crashed lander's (marsbaseart.ts)
   for (const w of wrecks) {
     const x = near(w.x, v);
+    if (w.lander) {
+      if (!inView(x + 1.5, w.y + 1.5, v, 3)) continue;
+      if (close && imgs) next = Math.min(next, drawLanderWreck(g, v, imgs, w, x, now));
+      else dot(g, v, x + 1.5, w.y + 1.5, '#777', u, close);
+      v.hits?.around('tile', null, v.dx(x + 1.5), v.dy(w.y + 1.5), close ? 20 * u : 6, w.x + 1, w.y + 1);
+      continue;
+    }
     if (!inView(x, w.y, v, 1)) continue;
     if (close && img) sprite(g, v, img, x + 0.5, w.y + 0.5, WRECK + (w.dir === 3 ? 1 : 0), u);
     else dot(g, v, x + 0.5, w.y + 0.5, '#777', u, close);
