@@ -2,7 +2,7 @@
 // fire less of a chore there (sim.ts outbreak, fireStep and sendHelis): the city's fire level, 0 to VENUS_LANDERS.length,
 // kept on its mayor's record (players.ts fireLevel) and sent with its plots (ClaimInfo).
 import { copy } from './copy/index.ts';
-import { FIRE_STATION_RANGE } from './constants.ts';
+import { FIRE_STATION_RANGE, HELIPORT_EXTRA_RANGE } from './constants.ts';
 
 export interface VenusLander {
   /** what the science led to: its name */
@@ -14,6 +14,8 @@ export interface VenusLander {
 }
 /** How far a city's fire stations reach at most (tiles; fireStationRange). */
 export const FIRE_STATION_RANGE_MAX = FIRE_STATION_RANGE + 2;
+/** ...and anything that covers a city against fire (heliportRange). */
+export const FIRE_COVER_RANGE_MAX = FIRE_STATION_RANGE_MAX + HELIPORT_EXTRA_RANGE;
 
 const { gear, sensors, pumps, helicopters } = copy.venus.landers,
   { helibase } = copy.buildings.tools;
@@ -23,7 +25,7 @@ export const VENUS_LANDERS: readonly VenusLander[] = [
   { name: sensors.name, news: sensors.news, does: sensors.does },
   { name: pumps.name, news: pumps.news, does: pumps.does(FIRE_STATION_RANGE_MAX) },
   // (as the toolbar has it)
-  { name: helibase.name, news: helicopters.news, does: helibase.tradeoff },
+  { name: helibase.name, news: helicopters.news, does: helibase.tradeoff(FIRE_COVER_RANGE_MAX) },
 ];
 
 /** The milestone of Venus, for good: all of a city's requests answered. In the percentage of its milestones each request is
@@ -39,6 +41,8 @@ export const wildfireGear = (level: number): boolean => level >= 1;
 export const fireSensors = (level: number): boolean => level >= 2;
 /** How far a city's fire stations reach (tiles): further with the pumps (lander 3). */
 export const fireStationRange = (level: number): number => (level >= 3 ? FIRE_STATION_RANGE_MAX : FIRE_STATION_RANGE);
+/** How far its fire heliports cover (tiles): each is a fire station too, with a little more reach. */
+export const heliportRange = (level: number): number => fireStationRange(level) + HELIPORT_EXTRA_RANGE;
 /** The city can build bases for fire helicopters (fireheli.ts), with the last of them (lander 4). */
 export const fireHelicopters = (level: number): boolean => level >= 4;
 

@@ -12,6 +12,8 @@
 // GET /admin/settings, POST /admin/settings {name: value}: server settings (settings.ts), kept across restarts.
 // GET /admin/mayors: every mayor, most recently seen first, with the browser they last played from (User-Agent).
 // Tell one mayor: POST /admin/tell {name | id (prefix) | city, msg}: into their inbox, and a toast now or on their next visit.
+// Build in a city: POST /admin/build {tool, x, y}: one click of a build tool (not the bulldozer) on the Earth, for the
+// mayor who owns the plot, free, by the same rules as theirs.
 // A solar flare by hand: POST /admin/flare {aim: 'earth' | 'mars' | 'none' | degrees (heliocentric longitude), half?}:
 // it flashes now, its storm comes as any flare's (flares.ts; the solarFlares setting fires them by themselves).
 // Only from the machine itself (loopback, and never through the Cloudflare tunnel, which also connects
@@ -36,6 +38,7 @@ export type ResetCityResult = { ok: true; id: string; name: string; cityName: st
 export type TellResult = { ok: true; id: string; name: string; cityName: string; shown: boolean } | { ok: false; error: string };
 /** id and name: the mayor credited; absent for a grant to the world's pool alone ({ world: true }) */
 export type ScienceResult = { ok: true; id?: string; name?: string; science?: number; pool: number } | { ok: false; error: string };
+export type AdminBuildResult = { ok: true; id: string; name: string; cityName: string; msg?: string } | { ok: false; error: string };
 export type Who = { id?: string; name?: string; city?: string };
 /** the flare fired: its id, where it's aimed, how wide, and the worlds it hits when */
 export type FlareResult =
@@ -61,6 +64,7 @@ export class Admin {
     private readonly onScience: (who: Who | null, amount: number) => ScienceResult = () => ({ ok: false, error: 'science grants not available' }),
     private readonly onTell: (who: Who, msg: string) => TellResult = () => ({ ok: false, error: 'messages not available' }),
     private readonly onFlare: (aim: 'earth' | 'mars' | 'none' | number, half?: number) => FlareResult = () => ({ ok: false, error: 'flares not available' }),
+    private readonly onBuild: (tool: string, x: number, y: number) => AdminBuildResult = () => ({ ok: false, error: 'builds not available' }),
   ) {
     this.versionFile = path.join(clientDist, 'version.json');
     this.readVersion();
@@ -361,6 +365,31 @@ export class Admin {
         const r = this.onFlare(aim, half);
         if (r.ok)
           log(`admin: solar flare #${r.id} at ${r.lon}°, ${r.half}° each side${r.hits.length ? `, hits ${r.hits.map((h) => h.world).join(', ')}` : ''}`);
+        reply(r.ok ? 200 : 400, r);
+      });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/admin/build') {
+      let body = '';
+      req.on('data', (c) => {
+        body += c;
+        if (body.length > 4096) req.destroy();
+      });
+      req.on('end', () => {
+        let j: { tool?: unknown; x?: unknown; y?: unknown } | null;
+        try {
+          j = JSON.parse(body);
+        } catch {
+          reply(400, { error: 'invalid JSON' });
+          return;
+        }
+        const { tool, x, y } = j ?? {};
+        if (typeof tool !== 'string' || !Number.isInteger(x) || !Number.isInteger(y)) {
+          reply(400, { error: 'tool, and x and y as whole numbers, required' });
+          return;
+        }
+        const r = this.onBuild(tool, x as number, y as number);
+        if (r.ok) log(`admin: built ${tool} at ${x},${y} for ${r.name} (${r.id.slice(0, 8)}, ${r.cityName || 'no city'})`);
         reply(r.ok ? 200 : 400, r);
       });
       return true;

@@ -67,7 +67,18 @@ import {
   type MarsBaseInfo,
 } from '@globalcity/shared';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
-import { BURST_MS, dropId, groundLegAt, MODULES, fireStationRange, onPad, type FlightInfo, type PassengerLine, type Shipment } from '@globalcity/shared';
+import {
+  BURST_MS,
+  dropId,
+  groundLegAt,
+  MODULES,
+  fireStationRange,
+  heliportRange,
+  onPad,
+  type FlightInfo,
+  type PassengerLine,
+  type Shipment,
+} from '@globalcity/shared';
 import { DX, DY, MARS_BASE, moduleKind, planAt } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
@@ -637,6 +648,17 @@ export class Renderer extends Emitter<RendererEvents> {
     this.overlay.windAt = (x, y) => this.sky.windAt(x, y);
     this.overlay.buildingKindAt = (x, y) => this.customs.at(x, y)?.kind;
     this.overlay.parkBuildingAt = (x, y) => PARK_BUILDINGS.has(this.customs.at(x, y)?.kind ?? '');
+    // a powered fire heliport covers what's around it as a fire station does
+    this.overlay.heliports = () => {
+      const out: { x: number; y: number; range: number }[] = [];
+      for (const b of this.customs.ofKind('helibase')) {
+        const x = b.x + 1,
+          y = b.y + 1,
+          owner = this.overlay.ownerAt(x, y);
+        if ((this.map.get(x, y) ?? 0) & PWRBIT) out.push({ x, y, range: heliportRange((owner && this.fireLevels().get(owner)) || 0) });
+      }
+      return out;
+    };
     // a powered Christmas tree raises land value around it: the overlay asks where the lit ones stand
     this.overlay.xmasTrees = () => {
       const out: { x: number; y: number }[] = [];

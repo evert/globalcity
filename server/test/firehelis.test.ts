@@ -11,6 +11,8 @@ import {
   RUBBLE,
   UPKEEP_HELIBASE,
   HELIPORTS_MAX,
+  FIRE_SPREAD_P,
+  heliportRange,
   TOOLS,
   copy,
   heliNow,
@@ -269,6 +271,30 @@ describe('the fire helicopters', () => {
 });
 
 describe('the helicopter base', () => {
+  it('covers what is around it as a fire station does, 2 tiles further', () => {
+    expect([3, 4].map(heliportRange)).toEqual([16, 16]);
+    /** Does a fire `d` tiles from the base spread to the park below it, on a roll that a station in reach stops? */
+    const spreads = (d: number, powered = true): boolean => {
+      const c = city(4, [[40, 20]], false);
+      if (powered) {
+        c.build('coal', 40, 12);
+        for (let y = 15; y < 19; y++) c.build('wire', 40, y);
+      }
+      c.build('park', 40 + d, 20);
+      c.build('park', 40 + d, 21);
+      c.sim.tick();
+      expect(c.p.stats.fireStations).toBe(powered ? 1 : 0);
+      expect(c.sim.ignite(40 + d, 20)).toBe(true);
+      const inside = c.sim as unknown as { fireStep(): void };
+      inside.fireStep(); // (a fire burns for a tick before it spreads)
+      vi.spyOn(Math, 'random').mockReturnValue(FIRE_SPREAD_P * 0.75);
+      inside.fireStep();
+      vi.restoreAllMocks();
+      return c.burning(40 + d, 21);
+    };
+    expect([15, 16, 17].map((d) => spreads(d))).toEqual([false, false, true]);
+    expect(spreads(10, false), 'without power').toBe(true);
+  });
   it('can be built from the fourth lander on, up to HELIPORTS_MAX; before it the server knows of none', () => {
     const c = city(3, []);
     const build = (x: number) => applyBuild({ world: c.world, players: c.players } as never, c.p, 'helibase', x, 10, {});

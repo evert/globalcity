@@ -29,7 +29,7 @@ import {
   TIDAL_PEAK,
   TIDAL_TYPICAL_SHARE,
 } from './weatherpower.ts';
-import { VENUS_LANDERS } from './venus.ts';
+import { FIRE_COVER_RANGE_MAX, VENUS_LANDERS } from './venus.ts';
 import { FUSION_BURN_KG_DAY, FUSION_MILESTONE, HELIUM3_MILESTONE } from './helium3.ts';
 
 export type ToolId =
@@ -291,7 +291,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     custom: 'helibase',
     hotkey: '',
     icon: T.CUSTOMCENTRE,
-    tradeoff: copy.buildings.tools.helibase.tradeoff,
+    tradeoff: copy.buildings.tools.helibase.tradeoff(FIRE_COVER_RANGE_MAX),
   },
   // the solar watch probe's (sunwatch.ts): hidden until it is in place
   groundstation: {

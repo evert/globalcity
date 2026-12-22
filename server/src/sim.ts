@@ -67,10 +67,11 @@ import {
   FACILITY_WARN_AHEAD,
   FIRE_BURNOUT_P,
   FIRE_BURNOUT_P_COVERED,
-  FIRE_STATION_RANGE_MAX,
+  FIRE_COVER_RANGE_MAX,
   fireHelicopters,
   fireSensors,
   fireStationRange,
+  heliportRange,
   wildfireGear,
   FIRE_OUTBREAK_BASE_P,
   FIRE_OWNER_ONLINE_MS,
@@ -533,7 +534,7 @@ const roadLike = (v: number): boolean => {
 };
 /** Transport access for zone growth, as in Micropolis' RoadTest: any road or rail tile (power lines don't count). */
 const transportLike = (v: number): boolean => isRoad(v) || isRail(v);
-/** A powered fire station: its centre (tile index), and how far it reaches (tiles). */
+/** A powered fire station (or fire heliport, which covers as one): its centre (tile index), and how far it reaches (tiles). */
 interface FireStation {
   i: number;
   range: number;
@@ -700,6 +701,13 @@ export class Sim {
           if (!p) return null;
           const frozen = this.frozen.has(id);
           return { working: !frozen && !p.monument && p.chunks.length > 0, frozen, funds: p.funds, zones: depotOf(p.marsDone, !!p.marsDepot).zones };
+        },
+        bounds: (id) => {
+          const plots = (this.players.players.get(id)?.chunks ?? []).map(parseChunkKey);
+          if (!plots.length) return null;
+          const xs = plots.map((c) => c.cx),
+            ys = plots.map((c) => c.cy);
+          return { x0: Math.min(...xs) * CHUNK, y0: Math.min(...ys) * CHUNK, x1: (Math.max(...xs) + 1) * CHUNK - 1, y1: (Math.max(...ys) + 1) * CHUNK - 1 };
         },
         build: (id, lay, x, y) => {
           const p = this.players.players.get(id);
@@ -1941,7 +1949,11 @@ export class Sim {
         }
         if (mb === 'helibase') {
           c.upkeep.heliports += UPKEEP_HELIBASE;
-          if (powered) this.heliBases.push(i);
+          if (powered) {
+            this.heliBases.push(i);
+            c.stations++;
+            this.stations.push({ i, range: heliportRange(p.fireLevel ?? 0) });
+          }
         }
         if (mb && isTerminal(mb)) {
           c.built.terminal = (c.built.terminal ?? 0) + 1;
@@ -2330,7 +2342,7 @@ export class Sim {
    */
   private fireStep(): void {
     const tiles = this.world.tiles;
-    const R = FIRE_STATION_RANGE_MAX;
+    const R = FIRE_COVER_RANGE_MAX;
     const firesByPlayer = new Map<string, number>();
     const countFor = (x: number, y: number, n: number): void => {
       const owner = this.players.ownerOf(Math.floor(x / CHUNK), Math.floor(y / CHUNK));

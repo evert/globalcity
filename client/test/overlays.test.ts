@@ -71,6 +71,28 @@ describe('the fire view', () => {
   });
 });
 
+describe('a fire heliport in the fire view', () => {
+  it('covers as far as it reaches, from when it has power until it is gone', () => {
+    const map = new TileMap(),
+      overlay = new OverlayLayer(map);
+    let on = false,
+      tile = 64;
+    overlay.heliports = () => (on ? [{ x: 20, y: 20, range: 16 }] : []);
+    map.setChunk(0, 0, new Uint32Array(CHUNK * CHUNK));
+    const covered = (x: number): boolean => {
+      map.applyTiles([60, 60, tile++]); // (any change to the map)
+      overlay.canvasFor(0, 0);
+      return drawn![(20 * CHUNK + x) * 4 + 3] > 0;
+    };
+    overlay.setMode('fire');
+    expect(covered(36)).toBe(false);
+    on = true;
+    expect([covered(36), covered(37)]).toEqual([true, false]);
+    on = false;
+    expect(covered(36)).toBe(false);
+  });
+});
+
 describe('the land value view', () => {
   let map: TileMap, overlay: OverlayLayer, own: boolean;
   beforeEach(() => {

@@ -187,7 +187,8 @@ the fire level, at a fresh start. (For some hours the helicopters were the fire 
 Each powered base has one helicopter. A blaze anywhere in the city, however far, is the base's nearest its middle, and
 only that base's helicopter goes. If it is out the blaze waits for it. It sees to its blazes one tile at a time, the
 nearest first, and flies home when none is left. So fires close together get one helicopter, and fires in different parts
-of town one each. Fire stations send none, and a base protects nothing around it.
+of town one each. Fire stations send none. A powered base also covers what is around it
+as a fire station does, 2 tiles further (`heliportRange`: 16 tiles; Dec 22).
 
 - What burns within 6 tiles of something burning is one blaze (`LINK`). It goes by its middle, but stays with the
   helicopter already at it or on its way, so it doesn't change hands as it grows. One that breaks into far pieces midway

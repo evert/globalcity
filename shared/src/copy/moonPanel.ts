@@ -77,7 +77,7 @@ export const moonPanel = {
     reachesMarsIn: (arriveAt: string) => `reaches Mars in ${arriveAt}`,
     reachesVenusIn: (arriveAt: string) => `reaches Venus in ${arriveAt}`,
     inOrbitIn: (arriveAt: string) => `in orbit in ${arriveAt}`,
-    roundMars: 'round Mars, at work',
+    roundMars: 'in orbit of Mars',
     roundVenus: 'in orbit of Venus',
     atVenusFor: (now: string) => `at Venus for ${now}`,
     inOrbitAtWork: 'in orbit, at work',
@@ -193,7 +193,7 @@ export const moonPanel = {
   canisterRows: {
     clickForFirstOnesDialog: (canisterName: string, blurb: string) => `${canisterName}s: ${blurb}. Click for the first one’s dialog`,
     supplyCanisterS: (count: number, k: string) => `${count} supply canister${count === 1 ? '' : 's'} of ${k}`,
-    inThem: (icon: string, inCans: string) => `${icon} ${inCans} in them: used first, then they go`,
+    inThem: (icon: string, inCans: string) => `${icon} ${inCans} in them: used up first`,
   },
   moduleRow: {
     making: (solarKw: string) => `Making ${solarKw}`,
