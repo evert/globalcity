@@ -13,6 +13,11 @@ export const marsBase = {
     robot: (k: number) => `Robot ${k}`,
     rover: (k: number) => `Rover ${k}`,
   },
+  // a rocket's lander in orbit or coming down, the Mars panel's title (numbered when there are more: 0 none)
+  lander: {
+    cargo: (k: number) => (k ? `Cargo lander ${k}` : 'Cargo lander'),
+    crew: (k: number) => (k ? `Crew lander ${k}` : 'Crew lander'),
+  },
   // why the server refused
   cant: {
     noSite: 'No base site claimed',
@@ -80,9 +85,6 @@ export const marsBase = {
     // the Mars panel's title once the city has a base
     title: 'Mars base',
     base: 'Base',
-    // its machines, each a row that opens its own panel
-    machines: 'Machines',
-    cargo: 'Cargo',
     water: 'Water',
     methane: 'Methane',
     oxygen: 'Oxygen',
@@ -98,13 +100,8 @@ export const marsBase = {
     tiles: (v: number) => `${n(v)} tiles`,
     // the crew rocket's fuel: held / needed
     crewFuel: 'Crew rocket fuel',
-    // a cargo rocket: on its way, in orbit, landing
-    flying: (t: string) => `Reaches Mars in ${t}`,
-    orbit: 'In orbit',
-    landing: 'Landing',
-    // its Land: the spot picked on the map
+    // a rocket in orbit (the Missions panel's card): its landing still to pick, on the map
     pickLanding: 'Choose where it lands',
-    cancel: 'Cancel',
     // what its arm holds
     holds: (what: string) => `Holds: ${what}`,
     // crew on Mars / room in powered habitats

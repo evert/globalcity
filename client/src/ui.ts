@@ -3013,7 +3013,6 @@ export class UI {
     base.extra = () => (this.state.here.world === 'mars' ? this.mars.baseSection() : []);
     base.onOpen = () => this.mars.close();
     this.mars.onOpen = () => this.panels.close(base.root);
-    this.mars.onBase = () => base.render();
     const hud = new MoonHud(this.state, () => base.toggle());
     this.dateStat.after(...hud.stats);
     this.root.append(

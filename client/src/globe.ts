@@ -467,6 +467,8 @@ export interface GlobeHost {
   arrived?(id: BodyId): void;
   /** the camera follows this flight from now on (null: no flight any more) */
   followed?(key: string | null): void;
+  /** a flight was clicked: whether the page took it (my lander in orbit opens its panel), else its card shows */
+  picked?(key: string): boolean;
   /** the flight followed is over: true when its way goes on on a flat map (journey.ts calls toGround), the camera
    *  waiting where it is */
   landed?(key: string): boolean;
@@ -3988,7 +3990,7 @@ export class GlobeView {
       }
       if (this.inCockpit) return; // (no cards in there)
       const craft = this.flightAt(e.clientX, e.clientY);
-      if (craft) return this.select({ kind: 'flight', key: craft });
+      if (craft) return void (this.host.picked?.(craft) || this.select({ kind: 'flight', key: craft }));
       const body = bodyPick(e.clientX, e.clientY, touch);
       if (body) return this.select({ kind: 'body', id: body });
       const star = this.bodyAt(e.clientX, e.clientY, false) ? -1 : this.starAt(e.clientX, e.clientY, touch);
