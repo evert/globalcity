@@ -12,8 +12,12 @@ import {
   CARGO_LANDING_MS,
   CHUNK,
   LANDER_SCRAP,
+  LANDER_SEATS,
+  MOON_BASE,
   MACHINES_MAX,
   MARS_BASE,
+  MARS_CREW_CARGO,
+  MISSIONS,
   PLANS_MAX,
   ROVER_CAP,
   ROVER_LANDING_MS,
@@ -24,6 +28,7 @@ import {
   clearFootprint,
   copy,
   crateKind,
+  crewSupplies,
   crateOfKind,
   defOf,
   groundAt,
@@ -502,7 +507,7 @@ describe('the Mars base', () => {
     expect(w.r.base.cantCrew(a, 4, t)).not.toBeNull();
     put(w, 'a', 'pad', plot.x + 1, plot.y + 20, t);
     expect(w.r.base.cantCrew(a, 4, t)).toBeNull();
-    expect(w.r.base.cantCrew(a, 5, t)).toBe(copy.marsBase.cant.seats);
+    expect(w.r.base.cantCrew(a, MARS_BASE.crewSeats + 1, t)).toBe(copy.marsBase.cant.seats(MARS_BASE.crewSeats));
     // the Mars base milestone: the first time the base can take a crew, once
     w.r.tick((t += MIN));
     expect(earned).toEqual(['a']);
@@ -1017,11 +1022,63 @@ describe('the crew', () => {
     const b = rec(w, 'a');
     expect(b.crew).toBe(4);
     expect(b.landers).toContainEqual({ pad: `${plot.x + 1},${plot.y + 20}` });
-    expect(b.stocks.food).toBeGreaterThan(100);
+    expect(b.stocks.food).toBeCloseTo(crewSupplies(4, MARS_BASE.crewSupplyDays).food, 0);
     expect(w.r.base.mine(a, down)!.delay).toBe(0);
     const rover = b.machines.at(-1)!;
     expect(w.r.base.uplink(a, rover.id, 'FWD', down)).toBeNull();
     expect((b.machines.find((m) => m.id === rover.id) as unknown as { uplink: { arrives: number } }).uplink.arrives).toBe(down);
+  });
+
+  it('seats 8: fuel and room for all of them; their days of supplies into the stores; 8 fly home in one lander', () => {
+    expect(MARS_BASE.crewSeats).toBe(8);
+    // (the Moon's as it was)
+    expect(MOON_BASE.crewSeats).toBe(LANDER_SEATS);
+    expect(LANDER_SEATS).toBe(4);
+    expect(MOON_BASE.crewSupplyDays).toBe(0);
+    {
+      const { w, a, t } = crewBase(7);
+      expect(w.r.base.cantCrew(a, 7, t)).toBeNull();
+      expect(w.r.base.cantCrew(a, 8, t)).toBe(copy.marsBase.cant.crewFuel);
+    }
+    const { w, a, t } = crewBase(8);
+    expect(w.r.base.cantCrew(a, 8, t)).toBeNull();
+    expect(w.r.base.cantCrew(a, 9, t)).toBe(copy.marsBase.cant.seats(8));
+    expect(w.r.base.cantCrew(a, 0, t)).toBe(copy.marsBase.cant.seats(8));
+    const b = rec(w, 'a');
+    const before = { ...b.stocks };
+    const down = crewDown(w, a, 8, t);
+    expect(b.crew).toBe(8);
+    expect(b.landers.filter((l) => !l.cargo)).toHaveLength(1);
+    const brought = crewSupplies(8, MARS_BASE.crewSupplyDays);
+    for (const k of ['water', 'oxygen', 'food'] as const) {
+      expect(brought[k], k).toBeGreaterThan(0);
+      expect(b.stocks[k] - before[k], k).toBeCloseTo(brought[k], 0);
+    }
+    expect(w.r.base.sendHome(a, 9, undefined, down)).not.toBeNull();
+    expect(w.r.base.sendHome(a, 8, undefined, down)).toBeNull();
+    expect(b.crew).toBe(0);
+  });
+
+  it('a crew rocket carries up to its crew cargo allowance besides them; it lands as crates, the lander a crew lander', () => {
+    const { w, a, t } = crewBase(4);
+    const W = MARS_CREW_CARGO;
+    expect(W.payloadT).toBe(MARS_BASE.crewPayloadT);
+    expect(W.payloadT).toBeLessThan(MARS_BASE.payloadT);
+    // (the most solar arrays that fit, and one more)
+    const most = Math.floor(W.payloadT / manifestTonnes({ solar: 1 }, 0, MARS_BASE));
+    expect(w.r.base.cantCrew(a, 4, t, { solar: most + 1 })).toBe(
+      copy.moonBuildings.checkManifest.tooHeavy(W.payloadT, manifestTonnes({ solar: most + 1 }, 0, W)),
+    );
+    expect(w.r.base.cantCrew(a, 4, t, { solar: most })).toBeNull();
+    expect(manifestPrice({ solar: most }, W)).toBe(MISSIONS.marscrew.price + most * MARS_BASE.prices.solar!);
+    const b = rec(w, 'a');
+    const stocked = b.stock.solar ?? 0;
+    inOrbit(w, a, 'c1', { solar: most }, t, 4);
+    const site = siteMid(w.r.baseSite('a')!);
+    landAt(w, a, 'c1', site.x, site.y, t);
+    expect(b.crew).toBe(4);
+    expect(b.stock.solar).toBe(stocked + most);
+    expect(b.landers.filter((l) => !l.cargo)).toHaveLength(1);
   });
 
   it('builds by click with crew there only, using up a crate (before: a blueprint)', () => {

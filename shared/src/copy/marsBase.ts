@@ -32,7 +32,7 @@ export const marsBase = {
     // the crew rocket: not enough fuel in the tanks to fly everyone home
     crewFuel: 'Not enough fuel',
     // the crew rocket: seats, habitats
-    seats: '1 to 4 seats',
+    seats: (most: number) => `1 to ${most} seats`,
     habitat: 'No powered habitat',
     room: (n: number) => `Room for ${n}`,
     // building by click: only with crew there
@@ -163,5 +163,10 @@ export const marsBase = {
     // what a crew needs: room in powered habitats
     room: 'Room',
     supplies: 'Supplies',
+    // the crew rocket: the supplies it brings its crew, free (days), and how much of each
+    crewSupplies: (days: number) => `Supplies for ${n(days)} days`,
+    kg: (kg: number) => `${n(kg)} kg`,
+    // what the crew rocket carries besides its crew
+    cargo: 'Cargo',
   },
 };

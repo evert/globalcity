@@ -427,6 +427,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 20,
           "runsOut": null,
+          "seats": 8,
           "stocks": {
             "food": 800,
             "he3": 0,
@@ -879,6 +880,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 0,
           "runsOut": null,
+          "seats": 4,
           "stocks": {
             "food": 800,
             "he3": 0,
@@ -1399,6 +1401,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 20,
           "runsOut": null,
+          "seats": 4,
           "stocks": {
             "food": 777.95,
             "he3": 0,
@@ -1977,6 +1980,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 20,
           "runsOut": null,
+          "seats": 12,
           "stocks": {
             "food": 778.4,
             "he3": 0,
@@ -2574,6 +2578,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 20,
           "runsOut": null,
+          "seats": 4,
           "stocks": {
             "food": 777.95,
             "he3": 0,
@@ -3176,6 +3181,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 20,
           "runsOut": null,
+          "seats": 8,
           "stocks": {
             "food": 777.95,
             "he3": 0,
@@ -3765,6 +3771,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 20,
           "runsOut": null,
+          "seats": 8,
           "stocks": {
             "food": 800,
             "he3": 0,
@@ -4358,6 +4365,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "at": 1802357010000,
             "resource": "oxygen",
           },
+          "seats": 4,
           "stocks": {
             "food": 635.45,
             "he3": 0,
@@ -4953,6 +4961,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 20,
           "runsOut": null,
+          "seats": 12,
           "stocks": {
             "food": 778.4,
             "he3": 0,

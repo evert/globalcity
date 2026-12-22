@@ -7,6 +7,7 @@ import { lunarSurface, marsSubsolarPoint, sunElevation } from './sun.ts';
 import { copy } from './copy/index.ts';
 import {
   BARE_CRASH_ODDS,
+  LANDER_SEATS,
   LAUNCH_COST,
   MODULE_IDS,
   PAYLOAD_PER_LAUNCH,
@@ -63,6 +64,12 @@ export interface BaseWorld {
   evac: { days: number; batch: number } | null;
   /** a lander's (a cargo rocket's) payload, tonnes */
   payloadT: number;
+  /** a crew lander's seats (one flying home seats as many) */
+  crewSeats: number;
+  /** what a crew rocket carries besides its crew, tonnes (the Moon's: none, its crew ride in a cargo lander) */
+  crewPayloadT: number;
+  /** days of water, oxygen and food a crew rocket brings each crew member, free and besides its payload */
+  crewSupplyDays: number;
   /** a launch's price, and what each thing it carries adds (cable: by the tile). Goods come from the city's stock, or
    *  free (goods.ts) */
   launchPrice: number;
@@ -102,6 +109,9 @@ export const MOON_BASE: BaseWorld = {
   bareCrashOdds: BARE_CRASH_ODDS,
   evac: null,
   payloadT: PAYLOAD_PER_LAUNCH,
+  crewSeats: LANDER_SEATS,
+  crewPayloadT: 0,
+  crewSupplyDays: 0,
   launchPrice: LAUNCH_COST,
   prices: {},
   goods: SPACE_GOOD_IDS,
@@ -151,10 +161,15 @@ export const MARS_BASE: BaseWorld = {
   returnFuel: { methane: 500, oxygen: 1_750 },
   // (1 in 10: Dec 21, the user, so a base with no pad yet can still be supplied)
   bareCrashOdds: 0.1,
-  evac: { days: 3, batch: 4 },
+  // (a full crew lander at a time: one flying home with fewer would leave the rest without one)
+  evac: { days: 3, batch: 8 },
   // (a cargo rocket: 30 t for $4M, what it carries on top (20 t till Dec 22, the user: a base that fills a crew's fuel
   // home fits in two); a first useful base, ~34 t, two rockets, ~$13.5M: Dec 20)
   payloadT: 30,
+  // (Dec 22, the user: a crew rocket seats 8, brings 14 days of supplies for them (a week first) and 10 t of cargo)
+  crewSeats: 8,
+  crewPayloadT: 10,
+  crewSupplyDays: 14,
   launchPrice: 4_000_000,
   prices: {
     // (Dec 21: the one machine, the robot's price)

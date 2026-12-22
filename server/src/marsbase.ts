@@ -32,10 +32,12 @@ import {
   DY,
   GRID_CHARGE_WH,
   HEAT_PER_H,
-  LANDER_SEATS,
   MACHINES_MAX,
   MARS_BASE,
+  MARS_CREW_CARGO,
   MARS_CREW_LANDER_KIND,
+  crewSupplies,
+  manifestCount,
   MARS_STEPS,
   MINE,
   PLANS_MAX,
@@ -141,8 +143,6 @@ const NIGHT_GAP_MS = 12 * H;
 const SAVE_MS = 30_000;
 /** At most this many instructions a machine runs in one go. */
 const STEPS_A_TICK = 5_000;
-/** A crew brings this many days of food, water and oxygen (into the base's stores; what they can't hold, canisters). */
-export const CREW_BRINGS_DAYS = 30;
 /** A crew rocket's flight, when its own isn't known (a dev crew). */
 const TRIP_MS = 30 * 24 * H;
 /** Crews on their way home kept (the oldest let go). */
@@ -535,16 +535,25 @@ export class MarsBases extends BaseCore<MarsRec> {
 
   /** Why p can't send a cargo rocket with `manifest` now (the launch's own checks are launches.ts'), or null. */
   cantCargo(p: PlayerRecord, manifest: Manifest): string | null {
+    if (!this.marsHooks.site(p.id)) return copy.marsBase.cant.noSite;
+    return this.cantLoad(p, manifest, MARS_BASE);
+  }
+  /** Why `manifest` can't fly to p's base on a rocket that carries as `world` says (MARS_BASE: a cargo rocket's;
+   *  missions.ts MARS_CREW_CARGO: a crew rocket's), or null. */
+  private cantLoad(p: PlayerRecord, manifest: Manifest, world: typeof MARS_CREW_CARGO): string | null {
     const C = copy.marsBase.cant;
-    if (!this.marsHooks.site(p.id)) return C.noSite;
     const b = this.baseOf(p.id);
-    const why = checkManifest(manifest, 0, (id) => !!b && this.hasModule(b, id), MARS_BASE);
-    if (why) return why;
+    // (a crew rocket may fly with nothing but its crew)
+    const crew = world !== MARS_BASE;
+    if (!crew || manifestCount(manifest, world)) {
+      const why = checkManifest(manifest, 0, (id) => !!b && this.hasModule(b, id), world);
+      if (why) return why;
+    }
     const coming = Object.values(b?.cargo ?? {});
     if (coming.length >= CARGO_FLYING_MAX) return C.tooMany;
     const machines = (b?.machines.filter((r) => !r.lost).length ?? 0) + coming.reduce((a, c) => a + (c.manifest.rover ?? 0), 0);
     if (machines + (manifest.rover ?? 0) > MACHINES_MAX) return C.machines(MACHINES_MAX);
-    const price = manifestPrice(manifest, MARS_BASE);
+    const price = manifestPrice(manifest, world);
     if (p.funds < price) return copy.launchEvents.cantLaunch.thisLaunchCosts(price);
     return null;
   }
@@ -599,19 +608,24 @@ export class MarsBases extends BaseCore<MarsRec> {
   private crewOf(b: MarsRec): { here: number; coming: number } {
     return { here: b.crew, coming: Object.values(b.cargo).reduce((a, c) => a + (c.crew ?? 0), 0) };
   }
-  /** Why p can't send a crew rocket with `n` aboard now, or null: the tanks hold the fuel to fly everyone home (on Mars,
-   *  on the way, aboard), and the habitats with power have room for them all. */
-  cantCrew(p: PlayerRecord, n: number, now = this.now()): string | null {
+  /** Why p can't send a crew rocket with `n` aboard (and `cargo`: missions.ts MARS_CREW_CARGO) now, or null: the tanks
+   *  hold the fuel to fly everyone home (on Mars, on the way, aboard), and the habitats with power have room for them
+   *  all. */
+  cantCrew(p: PlayerRecord, n: number, now = this.now(), cargo: Manifest = {}): string | null {
     const C = copy.marsBase.cant;
     const b = this.baseOf(p.id);
     if (!b || b.cx === null) return C.crewFuel;
-    if (!Number.isInteger(n) || n < 1 || n > LANDER_SEATS) return C.seats;
+    if (!Number.isInteger(n) || n < 1 || n > MARS_BASE.crewSeats) return C.seats(MARS_BASE.crewSeats);
     const why = this.crewReady(b, n, now);
     if (why) return why;
     if (Object.keys(b.cargo).length >= CARGO_FLYING_MAX) return C.tooMany;
     // (and a free landing pad: a crew never comes down on the bare ground, Dec 21, the user)
     if (!this.freePads(b).length) return this.noPad(b) ?? copy.moonEvents.noPad.yourBaseHasNoLanding;
-    return null;
+    return this.cantLoad(p, cargo, MARS_CREW_CARGO);
+  }
+  /** The crew aboard mayor id's rocket `fid` on its way (a crew rocket's), if any. */
+  crewAboard(id: string, fid: string): number | undefined {
+    return this.baseOf(id)?.cargo[fid]?.crew;
   }
   /** Rocket `fid` of mayor id's has reached Mars (launches.ts): with its pad still free for it, it comes down there by
    *  itself, no Land needed; else it waits in orbit for one. Whether it is landing. */
@@ -1030,11 +1044,11 @@ export class MarsBases extends BaseCore<MarsRec> {
     }
     return r;
   }
-  /** p sends a lander of crew home (up to four, as the tanks' fuel goes). Why not, or null. */
+  /** p sends a lander of crew home (as many as it seats, as the tanks' fuel goes). Why not, or null. */
   marsSendHome(p: PlayerRecord, now = this.now()): string | null {
     const b = this.baseOf(p.id);
     if (!b?.crew) return copy.marsBase.cant.noCrew;
-    return this.sendHome(p, Math.min(LANDER_SEATS, b.crew, Math.max(1, this.fuelFor(b))), undefined, now);
+    return this.sendHome(p, Math.min(MARS_BASE.crewSeats, b.crew, Math.max(1, this.fuelFor(b))), undefined, now);
   }
 
   private machineOf(p: PlayerRecord, mid: string): { b: MarsRec; r: Mach } | null {
@@ -1195,18 +1209,15 @@ export class MarsBases extends BaseCore<MarsRec> {
     // Base Building rocket, Dec 22), once its survey is complete: surveyParked)
     const first = !b.clean;
     if (first) this.join(b, id, t);
-    // the crew, with their days of supplies
+    // the crew
     if (c.crew) {
       b.crew += c.crew;
       b.trip = c.trip ?? b.trip;
       this.seat(b);
-      const days = c.crew * CREW_BRINGS_DAYS;
-      b.stocks.food += days * 1.2;
-      b.stocks.water += days * 3;
-      b.stocks.oxygen += days * 0.84;
     }
-    // what it brought: machines drive off; modules stay packed, crates round it; cable and supplies to the stock
-    const m = c.manifest;
+    // what it brought (a crew rocket: its crew's days of supplies too): machines drive off; modules stay packed, crates
+    // round it; cable and supplies to the stock (what the stores can't hold: canisters, stow)
+    const m = c.crew ? addManifest(c.manifest, crewSupplies(c.crew, MARS_BASE.crewSupplyDays)) : c.manifest;
     const spots = this.aroundLander(b, at);
     let machines = 0,
       crates = 0;

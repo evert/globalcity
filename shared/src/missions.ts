@@ -359,8 +359,9 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     flightMs: 30 * DAY,
     stayMs: null,
     homeMs: 0,
-    crew: 4,
+    crew: MARS_BASE.crewSeats, // (at most: its mayor picks how many, FlightRec.crew)
     satellite: false,
+    repeatable: true, // (a crew after a crew, as the cargo rockets: the server never held it to one)
     earthOrbit: false,
     altKm: 0,
     stormLoss: 0,
@@ -482,6 +483,10 @@ export const missionKit = (k: MissionKind): Manifest | null => {
   return i === undefined ? null : (MARS_BASE.kits?.[i] ?? null);
 };
 /** What mission k costs: a fixed load's on top of its rocket. */
+/** The Mars crew rocket's cargo, as a world's cargo rules see it (lunar.ts checkManifest, manifestPrice): MARS_BASE's
+ *  goods and prices, its crewPayloadT, the rocket's own price. */
+export const MARS_CREW_CARGO = { ...MARS_BASE, payloadT: MARS_BASE.crewPayloadT, launchPrice: MISSIONS.marscrew.price };
+
 export const missionPrice = (k: MissionKind): number => {
   const kit = missionKit(k);
   return kit ? manifestPrice(kit, MARS_BASE) : MISSIONS[k].price;
