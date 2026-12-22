@@ -39,7 +39,7 @@ export const marsRover = {
     memory: (n: number) => `Max ${n} instructions`,
     // claiming a surveyed base site
     noSite: 'No base site there',
-    tooClose: (city: string) => `Too close to ${city}'s base site`,
+    tooClose: (city: string) => `In ${city}'s plot`,
   },
   // news, as it happens on Mars
   news: {
@@ -50,6 +50,8 @@ export const marsRover = {
     sLanded: (city: string) => `${city}'s rover has landed on Mars.`,
     goal: (goal: string) => `Your Mars rover: ${goal} done.`,
     lost: 'Your Mars rover is lost.',
+    // a lander came down on it
+    crushed: 'A lander crushed your Mars rover.',
     // all its goals done: it parks, and its report opens from the news
     surveyDone: 'Your Mars rover has finished its survey.',
     surveyTitle: 'Survey complete',
@@ -61,9 +63,15 @@ export const marsRover = {
   panel: {
     title: 'Mars rover',
     open: 'Your Mars rover',
+    // the ‹ › beside a machine's name: the base's other machines, one at a time
+    prev: 'Previous machine',
+    next: 'Next machine',
     // the dock's button (H)
     dock: 'Rover',
     dockHelp: 'Your Mars rover (H)',
+    // the dock's Survey: the survey reports, in a window of their own
+    survey: 'Survey',
+    surveyHelp: 'Your survey report',
     reachesMars: (t: string) => `Reaches Mars in ${t}`,
     pickSpot: 'Choose landing site',
     // the sun where it would land, when it lands, and how long from now till sunset or sunrise there
@@ -71,8 +79,6 @@ export const marsRover = {
     landNight: (t: string) => `Night · sunrise in ${t}`,
     tile: (x: number, y: number) => `X ${x} · Y ${y}`,
     lost: 'Lost',
-    // its survey done, parked for good
-    parked: 'Survey complete',
     battery: 'Battery',
     // the battery's charge, of how much it holds
     batteryWh: (wh: number, of: number) => `${wh} / ${of} Wh`,
@@ -145,6 +151,12 @@ export const marsRover = {
     devOrbit: 'Dev: new rover in orbit',
     devSkip: (m: number) => `Dev: +${m} min`,
     devDone: 'Dev: goals done',
+    devCargo: 'Dev: cargo down',
+    devFuel: 'Dev: tanks full',
+    devCrew: 'Dev: crew down',
+    devOrbitCargo: 'Dev: cargo in orbit',
+    devOrbitCrew: 'Dev: crew in orbit',
+    devOrbitCargoAsk: 'Manifest (kind count, ...)',
     // the survey reports, a column a landing site, folded under their head as the log is
     report: {
       title: 'Report',
@@ -195,6 +207,10 @@ export const marsRover = {
     rover: 'Rover',
     goals: 'Goals',
     sites: 'Sites',
+    base: 'Base',
+    // a base's machines at work, its crew on Mars
+    machines: (k: number) => `${k} 🤖`,
+    crew: (k: number) => `${k} 🧑‍🚀`,
     none: 'No rovers yet',
     // its newest rover
     stage: { flying: 'On its way', orbit: 'In orbit', landing: 'Landing', working: 'Working', parked: 'Complete', lost: 'Lost' },
@@ -220,12 +236,15 @@ export const marsRover = {
     NIGHT: 'Battery empty at night',
     LOST: 'Lost',
     PARK: 'Survey complete',
+    // the survey rover joins the base (its first cargo down)
+    JOIN: 'Joined the base',
   },
   // why it stopped, beside the yard's reasons
   why: {
     stop: 'Stopped from Earth',
     steep: 'Stopped: too steep',
     lost: 'Lost',
+    crushed: 'Crushed',
   },
   // the milestone 10 minutes after the city's first rover lifts off: it unlocks the Rover Test Yard (Milestones panel)
   milestone: {

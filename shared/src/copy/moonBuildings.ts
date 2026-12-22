@@ -40,6 +40,8 @@ export const moonBuildings = {
       blurb: (water: number, oxygen: number, hydrogen: number) =>
         `Holds ${n(water)} kg of water, ${n(oxygen)} kg of oxygen or ${hydrogen} kg of hydrogen: you pick which`,
     },
+    tankMethane: (water: number, oxygen: number, methane: number) =>
+      `Holds ${n(water)} kg of water, ${n(oxygen)} kg of oxygen or ${n(methane)} kg of methane: you pick which`,
     canister: {
       name: 'Supply canister',
       blurb: 'Supplies that didn’t fit the stores. Used up first, then removed',
@@ -59,6 +61,14 @@ export const moonBuildings = {
     solar: {
       name: 'Solar array',
       blurb: 'Makes power in daylight',
+    },
+    battery: {
+      name: 'Battery',
+      blurb: (kwh: number) => `Stores ${n(kwh)} kWh of spare power`,
+    },
+    fuelplant: {
+      name: 'Fuel plant',
+      blurb: 'Makes methane and oxygen from water',
     },
   },
   supplies: {

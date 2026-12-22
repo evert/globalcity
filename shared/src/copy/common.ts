@@ -23,6 +23,7 @@ export const common = {
     ind: 'Industrial',
     civic: 'Civic jobs',
     port: 'Seaport exports',
+    mission: 'Mars mission control',
     hall: 'City hall',
     comms: 'Comms satellite',
     crime: 'Lost to crime',

@@ -5,7 +5,8 @@
 import { versioned } from './assets.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
 import { CROP } from './rovercrop.ts';
-import type { Dir, Level, YardRun, YardTest } from '@globalcity/shared';
+import { DX, DY, planBuilt, yardPlanAt, type Dir, type Level, type YardRun, type YardTest } from '@globalcity/shared';
+import { crateImage, drawPlan, yardModImage } from './marsbaseart.ts';
 export const CELL = 16;
 /** the margin for the numbers: left, top */
 export const ML = 9,
@@ -294,6 +295,7 @@ export class Painter {
   private readonly worn: HTMLCanvasElement;
   private readonly wq: CanvasRenderingContext2D;
   private laid = 0;
+  private readonly plain: string;
 
   constructor(
     readonly level: Level,
@@ -329,6 +331,22 @@ export class Painter {
           this.base[y * gw + x] = c;
         }
     }
+    // (the ground's own colour, for sand filled in: the mean of the tiles with no sand)
+    const sand = new Set(test.sand);
+    let rr = 0,
+      gg = 0,
+      bb = 0,
+      k = 0;
+    for (let y = 0; y < gh; y += 3)
+      for (let x = 0; x < gw; x += 3) {
+        if (sand.has(Math.floor(y / CELL) * test.w + Math.floor(x / CELL))) continue;
+        const c = this.base[y * gw + x];
+        rr += (c >> 16) & 255;
+        gg += (c >> 8) & 255;
+        bb += c & 255;
+        k++;
+      }
+    this.plain = k ? `rgb(${Math.round(rr / k)},${Math.round(gg / k)},${Math.round(bb / k)})` : '#b06a40';
     // the ground with its tracks
     [this.worn, this.wq] = canvas(gw, gh);
     this.img = this.wq.createImageData(gw, gh);
@@ -395,11 +413,55 @@ export class Painter {
     const shot = this.level.goal === 'photo' && m.m.end === 'pass';
     for (const i of t.marks) this.mark(g, i % t.w, Math.floor(i / t.w), m.drilled.has(i) || shot);
     if (pick >= 0) this.corners(g, pick % t.w, Math.floor(pick / t.w));
-    for (const i of t.rocks) this.rock(g, i % t.w, Math.floor(i / t.w), i);
+    // (the base levels: ground cleared, cable laid, modules set down, crates not yet taken up)
+    for (const i of m.cleared) if (!t.rocks.has(i)) this.filled(g, i % t.w, Math.floor(i / t.w));
+    for (const i of t.rocks) if (!m.cleared.has(i)) this.rock(g, i % t.w, Math.floor(i / t.w), i);
+    for (const i of m.cables) this.cable(g, i % t.w, Math.floor(i / t.w), m);
+    // (blueprints not yet built: lit while the rover faces one holding a crate for it)
+    const ax = Math.floor((a.x - ML) / CELL) + DX[a.dir],
+      ay = Math.floor((a.y - MT) / CELL) + DY[a.dir];
+    const facing = m.carry ? yardPlanAt(t, m, ax, ay) : null;
+    for (const p of t.plans ?? []) {
+      if (planBuilt(m, p)) continue;
+      const lit = p === facing && m.carry![0] === p.w && m.carry![1] === p.h;
+      drawPlan(g, yardModImage(p.w, p.h), ML + p.x * CELL, MT + p.y * CELL, p.w * CELL, p.h * CELL, 1, lit);
+    }
+    for (const p of m.placed) {
+      const im = yardModImage(p.w, p.h);
+      if (im) g.drawImage(im, ML + p.x * CELL, MT + (p.y + p.h) * CELL - (im as HTMLCanvasElement).height);
+    }
+    for (const [i] of t.crates ?? []) if (!m.taken.has(i)) g.drawImage(crateImage(), ML + (i % t.w) * CELL, MT + Math.floor(i / t.w) * CELL);
+    for (const [i] of m.dropped) g.drawImage(crateImage(), ML + (i % t.w) * CELL, MT + Math.floor(i / t.w) * CELL);
     for (const [i, ice] of m.drilled) this.hole(g, i % t.w, Math.floor(i / t.w), ice);
     if (t.flag >= 0) this.flag(g, t.flag % t.w, Math.floor(t.flag / t.w), now);
     if (t.target >= 0) this.target(g, t.target % t.w, Math.floor(t.target / t.w));
     this.rover(g, a, now);
+  }
+
+  /** a sand tile filled in: the ground's own colour over the dunes */
+  private filled(g: CanvasRenderingContext2D, x: number, y: number): void {
+    g.fillStyle = this.plain;
+    g.fillRect(ML + x * CELL - 1, MT + y * CELL - 1, CELL + 2, CELL + 2);
+  }
+  /** cable on tile (x, y), joined to the cable next to it and the modules it touches */
+  private cable(g: CanvasRenderingContext2D, x: number, y: number, m: YardRun): void {
+    const t = this.test;
+    const link = (dx: number, dy: number): boolean => {
+      const tx = x + dx,
+        ty = y + dy;
+      if (tx < 0 || ty < 0 || tx >= t.w || ty >= t.h) return false;
+      return m.cables.has(ty * t.w + tx) || m.placed.some((p) => tx >= p.x && ty >= p.y && tx < p.x + p.w && ty < p.y + p.h);
+    };
+    const r = (ax: number, ay: number, w: number, h: number, c: string): void => {
+      g.fillStyle = c;
+      g.fillRect(ML + x * CELL + ax, MT + y * CELL + ay, w, h);
+    };
+    if (link(0, -1)) r(7, 0, 2, 9, '#1c1c1c');
+    if (link(0, 1)) r(7, 8, 2, 8, '#1c1c1c');
+    if (link(-1, 0)) r(0, 8, 9, 2, '#1c1c1c');
+    if (link(1, 0)) r(7, 8, 9, 2, '#1c1c1c');
+    r(6, 7, 4, 4, '#1c1c1c');
+    r(7, 8, 2, 1, '#f0c020');
   }
 
   /** Tile (x, y) of its map as a picture (a sandbox tool's): its ground (and sand), and a rock or the rover on it. */

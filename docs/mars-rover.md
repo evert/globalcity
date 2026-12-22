@@ -342,8 +342,9 @@ The user hasn't answered the Phase 2 questions yet. It is built with these:
   datum; temperature from the sun and the latitude; dust; each varies a little by place and sol, `marsground.ts
   airAt`). Facts only, no verdicts. Once a rover has done all its goals its survey is complete: it parks where it is
   for good (drawn as a rover, not a wreck, with its tracks; the last 3 a city, 100 in all), the news opens the
-  report, and the city can launch another rover to survey another site (the launch rule: no rover at work). Phase 3
-  can let the mayor claim a surveyed site (`SurveyReport.site`) as the Mars base's.
+  report. One survey a city (Dec 20): once complete, no more survey rovers; a rover lost before its survey was
+  complete can still be replaced. The site it claimed is the city's first Mars plot, and its cargo rockets open
+  (docs/mars-colony.md, stage 3). With the base's first cargo down, the parked survey rover joins the base as Rover 1.
 
 ### Goals (proposed)
 
@@ -485,11 +486,12 @@ Built with these defaults, to confirm:
 
 Built with these defaults, to confirm:
 
-- **Unlocked by the rover's drive**: any one of the far goals (crater rim, old riverbed, heat shield, or the old
-  rovers' long drive `far`) gives the city the milestone "Rover drive" (`DEPOT_MILESTONE`, `marsdepot`), which
-  unlocks the **Repair Depot**; news "You can build a Repair Depot now.". Before that there is no word of it (no
-  toolbar button, no milestone row), as for the helicopter base. The goal's done stays the city's
-  (`PlayerRecord.marsDone`, from `MarsRovers.doneOf`), till a fresh start. It counts in the milestones' share like the
+- **Unlocked by the rover's survey**: the survey complete (Dec 22; till then any one of the far goals: crater rim,
+  old riverbed, heat shield, or the old rovers' long drive `far`, and the cities that had it so keep it) gives the city
+  the milestone "Rover drive" (`DEPOT_MILESTONE`, `marsdepot`), which unlocks the **Repair Depot**; news "You can build
+  a Repair Depot now.". Before that there is no word of it (no toolbar button, no milestone row), as for the
+  helicopter base. It stays the city's (`PlayerRecord.marsDepot`; its goals in `marsDone`, from `MarsRovers.doneOf`),
+  till a fresh start. It counts in the milestones' share like the
   other space milestones (one more, so a city at 100% drops a little till it has it).
 - **Zones with the base site**: once the city's rover has drilled all of its base site too, the crews rebuild zones as
   well; news "Repair crews rebuild zones now.". (Dec 20: the shallow ice goal, drill the shallowest tile of a 3x3

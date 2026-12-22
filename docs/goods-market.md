@@ -15,12 +15,14 @@ nothing, and they aren't sold there. Off the Earth they are a base's supplies.
 - **Shipping**: the goods arrive when the train or ship does (`Shipment` in `shared/src/trade.ts`: timed legs, so every
   client draws it in the same place). The first bought helium 3 to arrive unlocks the fusion plant.
 - **Goods in space**: a lander carries goods as cargo (`Manifest`, kg of each), at most `landerMax` (100 kg of each
-  supply, 25 kg of helium 3). A base's supplies (`supply`: water, oxygen, food, hydrogen) go into the stocks it lives on
+  supply, 25 kg of helium 3; another world's own in `BaseWorld.goodCaps`: Mars takes 10,000 kg of water, oxygen and
+  food, 1,000 kg a step, and no hydrogen). A base's supplies (`supply`: water, oxygen, food, hydrogen) go into the stocks it lives on
   (`lunarlife.ts` LifeStocks); what its stores can't hold goes into supply canisters. Other goods stay in the base's
   store until a lander takes them home; the player picks how much. The base's limit (`baseMax`) counts what is mined,
   brought and on the way.
 - **Saves from before Dec 21** had a lander's supplies by the packed unit, 100 kg each: `flights.json` without `v`
-  is converted as it loads (`manifestFromUnits`), and saved with `v: 2`.
+  is converted as it loads (`manifestFromUnits`), and saved with `v: 2`. Mars rockets had them by the tonne:
+  `marsbase.json` `v: 2` is converted the same way and saved with `v: 3`.
 - **Saved** in `market.json`. `TRADE_SPEED` speeds up trains and ships.
 - **Art**: `art/prototype/vehicles/trade.py` renders the train and the ship in eight headings.
 

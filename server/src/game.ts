@@ -3,10 +3,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, copy, scienceNews, type FlareInfo, type FlareWorld, type WorldId } from '@globalcity/shared';
+import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, MARS_STEPS, copy, scienceNews, type FlareInfo, type FlareWorld, type WorldId } from '@globalcity/shared';
 import { settings } from './settings.ts';
 import type { WorldMap } from './worldmap.ts';
-import { Players } from './players.ts';
+import { Players, grantMarsBase, grantMarsStep } from './players.ts';
 import { marsRewards } from './depots.ts';
 import { Places } from './places.ts';
 import { Sim, type SimOptions } from './sim.ts';
@@ -15,6 +15,7 @@ import { History } from './history.ts';
 import { GoodsMarket } from './market.ts';
 import { PassengerTrains } from './passengers.ts';
 import { MoonBases, type MoonBaseHooks } from './moonbases.ts';
+import { cityOf } from './basecore.ts';
 import { Launches } from './launches.ts';
 import { VenusMissions } from './venusmissions.ts';
 import { MarsRovers, readMarsPlaces } from './marsrovers.ts';
@@ -199,6 +200,7 @@ export class Game {
           path.join(saveDir, 'marsrovers.json'),
           marsMap?.elevation.available ? { at: (x, y) => marsMap.elevation.at(x, y) } : null,
           marsMap ? readMarsPlaces(path.join(marsMap.dir, 'places.json')) : [],
+          marsMap ?? null,
         ));
     mars.hooks = {
       toast: hooks.toast,
@@ -210,6 +212,22 @@ export class Game {
       sites: () => net.marsSitesChanged(),
       goals: (id) => this.marsRewards(id, true),
     };
+    Object.assign(mars.base.marsHooks, {
+      toast: hooks.toast,
+      mine: (id: string) => net.myMarsBaseChanged(id),
+      machine: (id: string, mid: string) => net.marsMachineChanged(id, mid),
+      bases: () => net.marsBasesChanged(),
+      map: () => net.marsRoversChanged(),
+      flights: (id: string) => launches.marsCargoFlights(id),
+      landed: (fid: string) => launches.marsCargoLanded(fid, true),
+      landing: (fid: string) => launches.marsCargoLanded(fid, false),
+      science: (id: string, amount: number) => {
+        const p = players.players.get(id);
+        if (p) sim.creditScience(p, amount);
+      },
+      milestone: (id: string) => this.marsBaseMilestone(id),
+      step: (id: string, k: number) => this.marsStep(id, k),
+    });
     // (the rewards of what the cities' rovers had done: no news)
     for (const p of players.players.values()) if (mars.doneOf(p.id).length || p.marsDone) this.marsRewards(p.id, false);
     this.watchVenus();
@@ -237,12 +255,40 @@ export class Game {
     };
   }
 
+  /** Mayor id's Mars base can take a crew for the first time: the Mars base milestone (marsmilestone.ts), for good. */
+  private marsBaseMilestone(id: string): void {
+    const p = this.players.players.get(id);
+    if (!p || !grantMarsBase(p)) return;
+    this.players.dirty = true;
+    log(`${p.name} (${p.cityName}) reached the Mars base milestone`);
+    const M = copy.marsBase.milestone;
+    // (its news goes to the base)
+    const at = this.mars?.base.newsAt(p.id) ?? {};
+    this.net.deliverToast({ playerId: p.id, kind: 'success', big: true, msg: M.news, ...at });
+    this.net.deliverToast({ playerId: '*', except: p.id, kind: 'info', msg: M.sNews(cityOf(p.cityName, p.name), p.name), space: true, ...at });
+    this.net.moonBaseChangedFor(p.id); // (its crew rocket unlocks: the Launch panel)
+  }
+
+  /** Mayor id's Mars base reached step k (marsmilestone.ts MARS_STEPS), with those before it: those milestones. */
+  private marsStep(id: string, k: number): void {
+    const p = this.players.players.get(id);
+    if (!p) return;
+    const got = grantMarsStep(p, k);
+    if (!got.length) return;
+    this.players.dirty = true;
+    const at = this.mars?.base.newsAt(p.id) ?? {};
+    for (const i of got) {
+      log(`${p.name} (${p.cityName}) reached the ${MARS_STEPS[i].id} milestone`);
+      this.net.deliverToast({ playerId: p.id, kind: 'success', msg: copy.marsBase.steps.news(MARS_STEPS[i].name), ...at });
+    }
+  }
+
   /** Mayor id's city's Mars goals done, as Mars knows them: the repair depot's milestone, and what its crews do
    *  (depot.ts), with news of each when it comes (`news`). */
   private marsRewards(id: string, news: boolean): void {
     const p = this.players.players.get(id);
     if (!p || !this.mars || p.monument) return;
-    const got = marsRewards(p, this.mars.doneOf(id));
+    const got = marsRewards(p, this.mars.doneOf(id), this.mars.surveyDone(id));
     if (!got) return;
     this.players.dirty = true;
     if (!news) return;

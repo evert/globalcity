@@ -63,6 +63,8 @@ import {
   ROUNDABOUT_REACH,
   windShare,
   copy,
+  MARS_W,
+  type MarsBaseInfo,
 } from '@globalcity/shared';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
 import {
@@ -77,6 +79,7 @@ import {
   type PassengerLine,
   type Shipment,
 } from '@globalcity/shared';
+import { DX, DY, MARS_BASE, moduleKind, planAt } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
@@ -103,6 +106,8 @@ import { GROUND_STEPS, VenusViews, isGroundMode, venusGroundLoader, venusViews }
 import {
   CustomLayer,
   DUSTY_SOLAR,
+  MARS_DUSTY_SOLAR,
+  artOf,
   HELI_PARKED,
   OFFSHORE_ROTOR,
   OFFSHORE_ROTOR_FRAMES,
@@ -129,6 +134,7 @@ import { CleanerLayer, ShelterLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
+import { drawMarsBases, drawMarsPlots, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { CREW_IMAGE, CREW_MIN_TILE, CrewLayer, drawParked } from './crews.ts';
 import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
@@ -954,7 +960,7 @@ export class Renderer extends Emitter<RendererEvents> {
       if (img && t.pad) {
         const night = this.nightAtChunk(Math.floor(t.pad.x / CHUNK), Math.floor(t.pad.y / CHUNK)) >= LIGHTS_ON;
         if (!this.isTileMode()) this.drawFarTrail(g, t.pad, x, y, night);
-        drawTail(g, x, y, Math.PI / 4, s, t.pad.since(this.wall), night);
+        drawTail(g, x, y, Math.PI / 4, s, t.pad.since(this.wall), night, 0, 1, r.baseY / 2);
       }
       // (under the night's shade at its pad, as the map has it now: dimmed zoomed in)
       const shade = t.pad ? this.shadeAtTile(t.pad.x, t.pad.y) * (this.isTileMode() ? NIGHT_CITY_DIM : 1) : 0;
@@ -1829,9 +1835,11 @@ export class Renderer extends Emitter<RendererEvents> {
     const rovers = this.state.here.def.home === 'base' ? this.moonRoverBases() : null;
     if (rovers) this.rovers.drawIce(g, rovers, this.roverView());
     const landings = this.landingLayer.now(this.wall);
-    // (on the Moon: the dust on every base's solar arrays, and the modules standing still)
-    const dusty = new Map(rovers?.flatMap((b) => (b.dust ?? []).map(([x, y, look]) => [`${x},${y}`, look] as const)));
-    const stopped = rovers ? this.stoppedModules() : null;
+    // (on the Moon and Mars: the dust on every base's solar arrays, and the modules standing still)
+    const onMars = this.state.here.world === 'mars';
+    const bases = rovers ?? (onMars ? this.marsBasesHere() : null);
+    const dusty = new Map(bases?.flatMap((b) => (b.dust ?? []).map(([x, y, look]) => [`${x},${y}`, look] as const)));
+    const stopped = bases ? this.stoppedModules(bases) : null;
     {
       const v = this.viewRect();
       g.imageSmoothingEnabled = false;
@@ -1841,7 +1849,10 @@ export class Renderer extends Emitter<RendererEvents> {
       for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
         const at = stopped && (`${b.x},${b.y}` as const);
         const look = at && b.kind === 'moon_solar' ? dusty.get(at) : undefined;
-        const img = (look && this.customs.ready(DUSTY_SOLAR[look])) || this.customs.ready(b.kind);
+        const img =
+          (look && this.customs.ready((onMars ? MARS_DUSTY_SOLAR : DUSTY_SOLAR)[look])) ||
+          (onMars && this.customs.ready(artOf(b.kind, 'mars'))) ||
+          this.customs.ready(b.kind);
         const x0 = this.dx(b.x),
           y0 = this.dy(b.y),
           x1 = this.dx(b.x + b.w),
@@ -1910,7 +1921,7 @@ export class Renderer extends Emitter<RendererEvents> {
         if (mod && !(mod.lander === 'coming' && landings.some((l) => l.x === b.x + 1 && l.y === b.y + 1)))
           this.drawModuleState(g, mod, img, x0, y0, x1, y1, life!);
         // (another base's module standing still: greyed as mine are, without the chip that says why)
-        else if (!mod && still && img) g.drawImage(this.dimmedImage(b.kind, img), x0, y0, x1 - x0, y1 - y0);
+        else if (!mod && still && img) g.drawImage(this.dimmedImage(artOf(b.kind, this.state.here.world), img), x0, y0, x1 - x0, y1 - y0);
         const cv = this.map.get(b.x + 1, b.y + 1);
         if (
           !def?.noPower &&
@@ -1963,6 +1974,8 @@ export class Renderer extends Emitter<RendererEvents> {
     if (this.trackedFar && this.track!.look === 'lander') this.drawTracked(g, true);
     // Mars' rovers, their tracks, wrecks and heat shields, and my rover's goals: on the ground, as its rocks
     if (this.state.here.world === 'mars' && this.state.marsSites.length) drawMarsSites(g, this.roverView(), this.isTileMode(), this.state.marsSites);
+    if (this.state.here.world === 'mars') this.syncMarsCleared();
+    if (this.state.here.world === 'mars' && (this.state.marsBases.length || this.marsGhosts?.land)) this.drawMarsBases(g);
     if (this.state.here.world === 'mars') this.drawMarsRovers(g);
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
     lap('r.customs');
@@ -2005,7 +2018,8 @@ export class Renderer extends Emitter<RendererEvents> {
           if (!def || !this.lightsOnAt(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK))) continue;
           if (!def.noPower && !((this.map.get(b.x + 1, b.y + 1) ?? 0) & PWRBIT)) continue; // no power, no lights
           if (stopped?.has(`${b.x},${b.y}`)) continue;
-          const frames = lights.forCustom(def.image, def.nightFrames ?? 1);
+          const art = this.state.here.world === 'mars' ? artOf(b.kind, 'mars') : b.kind;
+          const frames = lights.forCustom(art === b.kind ? def.image : `/assets/buildings/${art}.png`, def.nightFrames ?? 1);
           if (!frames) continue;
           // blinking lights: every player sees the same frame (wall clock); draw again when the next one is due
           let f = 0;
@@ -2770,6 +2784,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const w = x1 - x0,
       h = y1 - y0;
     if (m.id === 'pad' && m.lander) {
+      if (this.state.here.world === 'mars') return;
       const lander = this.customs.ready('moon_lander');
       if (lander) {
         g.globalAlpha = m.lander === 'coming' ? 0.4 : 1;
@@ -2779,8 +2794,9 @@ export class Renderer extends Emitter<RendererEvents> {
       return;
     }
     const def = MODULES[m.id];
-    if (m.state === 'running' || !(def.kw || def.workers)) return;
-    if (img) g.drawImage(this.dimmedImage(`moon_${m.id}`, img), x0, y0, w, h);
+    // (a fuel plant whose tanks are full stands ready, as one running)
+    if (m.state === 'running' || m.state === 'full' || !(def.kw || def.workers)) return;
+    if (img) g.drawImage(this.dimmedImage(artOf(`moon_${m.id}`, this.state.here.world), img), x0, y0, w, h);
     if (m.state === 'dark') {
       // nothing that makes power is linked to it: the Earth's own sign for that, the bolt, on its middle tile
       const t = this.tilePx() * this.dpr;
@@ -2938,6 +2954,59 @@ export class Renderer extends Emitter<RendererEvents> {
         this.invalidate();
       }, ms);
   }
+  /** what of my own Mars base is drawn besides (marsbaseart.ts): set by the Mars panel */
+  marsGhosts: BaseGhosts | null = null;
+  /** the bases as last drawn: their cleared tiles given to the rocks once they change */
+  private marsBasesSeen: readonly MarsBaseInfo[] | null = null;
+  private marsBaseTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The tiles cleared on Mars given to the rocks, as the bases' message changes: by a base's machines, or by a survey
+   *  rover before there is any base (Dec 21). */
+  private syncMarsCleared(): void {
+    const bases = this.state.marsBases;
+    if (bases === this.marsBasesSeen) return;
+    this.marsBasesSeen = bases;
+    const c = this.state.marsCleared,
+      cleared = new Set<number>();
+    for (let i = 0; i < c.length; i += 2) cleared.add(c[i + 1] * MARS_W + c[i]);
+    this.marsRocks.setCleared(cleared);
+  }
+  /** The Mars bases (marsbaseart.ts): under the machines; again while a lander comes down. */
+  private drawMarsBases(g: CanvasRenderingContext2D): void {
+    const bases = this.state.marsBases;
+    if (this.isTileMode()) drawMarsPlots(g, this.roverView(), bases, this.state.me?.id ?? null, this.dpr, this.overlayInset);
+    const ms = drawMarsBases(
+      g,
+      this.roverView(),
+      this.isTileMode(),
+      Date.now() + this.state.serverOffset,
+      bases,
+      (n) => this.customs.ready(n),
+      this.marsGhosts,
+      this.state.me?.id,
+      this.marsPlans(),
+    );
+    if (ms <= 0) this.invalidate();
+    else if (ms < Infinity && this.animated && !this.marsBaseTimer)
+      this.marsBaseTimer = setTimeout(() => {
+        this.marsBaseTimer = null;
+        this.invalidate();
+      }, ms);
+  }
+  /** My blueprints on Mars (only mine: no one else sees them), each lit while a rover of mine holding a crate for it
+   *  faces it. */
+  private marsPlans(): PlanGhost[] {
+    const plans = this.state.myBase?.plans;
+    if (!plans?.length) return [];
+    const me = this.state.me?.id;
+    const ahead = this.state.marsRovers.flatMap((r) => (r.ownerId === me && r.carry ? [{ id: r.carry, x: r.x + DX[r.dir], y: r.y + DY[r.dir] }] : []));
+    return plans.map((q) => ({
+      id: q.id,
+      image: artOf(MARS_BASE.kinds[q.id] ?? moduleKind(q.id), 'mars'),
+      x: q.x,
+      y: q.y,
+      lit: ahead.some((a) => a.id === q.id && planAt([q], a.x, a.y)),
+    }));
+  }
   /** The Moon's bases as this page knows them: my own from its fresher message. */
   moonRoverBases(): MoonBaseInfo[] {
     const mine = this.state.myMoonBase;
@@ -2947,15 +3016,24 @@ export class Renderer extends Emitter<RendererEvents> {
   }
   /** The Moon's modules standing still (MoonBaseInfo.stopped), "x,y": every base's, mine from its own message. Kept
    *  till either news changes. */
-  private stoppedModules(): ReadonlySet<string> {
-    const { moonBases, myMoonBase } = this.state,
+  private stoppedModules(list: readonly MoonBaseInfo[] = this.moonRoverBases()): ReadonlySet<string> {
+    const onMars = this.state.here.world === 'mars';
+    const bases = onMars ? this.state.marsBases : this.state.moonBases,
+      mine = onMars ? this.state.myBase : this.state.myMoonBase,
       was = this.stoppedFrom;
-    if (was?.bases === moonBases && was.mine === myMoonBase) return was.set;
-    const set = new Set(this.moonRoverBases().flatMap((b) => (b.stopped ?? []).map(([x, y]) => `${x},${y}`)));
-    this.stoppedFrom = { bases: moonBases, mine: myMoonBase, set };
+    if (was?.bases === bases && was.mine === mine) return was.set;
+    const set = new Set(list.flatMap((b) => (b.stopped ?? []).map(([x, y]) => `${x},${y}`)));
+    this.stoppedFrom = { bases, mine, set };
     return set;
   }
   private stoppedFrom: { bases: readonly MoonBaseInfo[]; mine: MyMoonBase | null | undefined; set: ReadonlySet<string> } | null = null;
+  /** The Mars bases as this page knows them: my own from its fresher message. */
+  private marsBasesHere(): MoonBaseInfo[] {
+    const mine = this.state.myBase;
+    const all = this.state.marsBases;
+    if (!mine) return all;
+    return all.some((b) => b.id === mine.id) ? all.map((b) => (b.id === mine.id ? mine : b)) : [...all, mine];
+  }
   private roverView(): RoverView {
     const v = this.viewRect();
     return { ...v, dx: (tx) => this.dx(tx), dy: (ty) => this.dy(ty), tile: this.tilePx() * this.dpr, hits: this.hits };

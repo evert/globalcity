@@ -1,6 +1,9 @@
 // Pure rules from shared/: plot prices and land rules, Santa's route, and the build rules on a small world.
 import { describe, it, expect } from 'vitest';
 import {
+  crateKind,
+  crateOfKind,
+  moduleOfKind,
   copy,
   CHUNK,
   WORLD_W,
@@ -40,6 +43,8 @@ import {
   BIG_PARKS,
   DISCOVERIES,
   MOONBASE_MILESTONE,
+  MARSBASE_MILESTONE,
+  MARS_STEPS,
   HELIUM3_MILESTONE,
   VENUS_MILESTONE,
   FUSION_MILESTONE,
@@ -81,6 +86,8 @@ describe('milestones', () => {
       'science',
       ...DISCOVERIES.map((d) => d.id),
       MOONBASE_MILESTONE.id,
+      ...MARS_STEPS.map((m) => m.id),
+      MARSBASE_MILESTONE.id,
       HELIUM3_MILESTONE.id,
       FUSION_MILESTONE.id,
       ROVER_LAUNCH_MILESTONE.id,
@@ -110,6 +117,8 @@ describe('milestones', () => {
       'science',
       ...DISCOVERIES.map((d) => d.id),
       MOONBASE_MILESTONE.id,
+      ...MARS_STEPS.map((m) => m.id),
+      MARSBASE_MILESTONE.id,
       HELIUM3_MILESTONE.id,
       FUSION_MILESTONE.id,
       ROVER_LAUNCH_MILESTONE.id,
@@ -119,17 +128,17 @@ describe('milestones', () => {
     const gated = MILESTONE_LADDER.filter((b) => techFor(b));
     expect(gated).toEqual(['bikelane', 'nuclear', 'offshore', 'buried']);
     // (buried power lines are a secret till researched: not counted at all before then)
-    expect(milestonePercent(all, 0), 'no research: 18 of 21').toBe(Math.round((100 * 18) / 21));
-    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 19 of 21').toBe(Math.round((100 * 19) / 21));
-    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 20 of 21').toBe(Math.round((100 * 20) / 21));
+    expect(milestonePercent(all, 0), 'no research: 22 of 25').toBe(Math.round((100 * 22) / 25));
+    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 23 of 25').toBe(Math.round((100 * 23) / 25));
+    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 24 of 25').toBe(Math.round((100 * 24) / 25));
     expect(milestonePercent(all, techFor('offshore')!.cost)).toBe(100);
     expect(
       milestonePercent(
         all.filter((b) => b !== 'buried'),
         techFor('buried')!.cost,
       ),
-      'buried lines researched: 20 of 21',
-    ).toBe(Math.round((100 * 20) / 21));
+      'buried lines researched: 25 of 26',
+    ).toBe(Math.round((100 * 25) / 26));
     expect(milestonePercent(all, techFor('buried')!.cost)).toBe(100);
   });
 });
@@ -225,6 +234,23 @@ describe('build rules', () => {
     expect(r).toMatchObject({ ok: false, msg: copy.buildRules.applyBuildRules.youCanOnlyBuildOn });
     // a zone whose footprint pokes out of the plot
     expect(applyBuildRules(new World(), player(1e6), 'residential', X0, Y0 + 5, {}, rng).ok).toBe(false);
+  });
+
+  it('a base on Mars: its landers, pads and crates; nothing on ground that is blocked', () => {
+    const w = new World();
+    const blocked = (x: number, y: number) => x === X0 + 20 && y === Y0 + 20;
+    const on = { moonBase: true, blocked };
+    expect(applyBuildRules(w, player(0), 'mars_pad', X0 + 10, Y0 + 10, on, rng).ok).toBe(true);
+    const pad = w.buildings.at(X0 + 10, Y0 + 10)!;
+    expect([pad.w, pad.h, moduleOfKind(pad.kind)]).toEqual([5, 5, 'pad']);
+    expect(moduleOfKind('mars_lander_crew')).toBe('lander');
+    expect(applyBuildRules(w, player(0), crateKind('habitat'), X0 + 30, Y0 + 30, on, rng).ok).toBe(true);
+    expect(crateOfKind(w.buildings.at(X0 + 30, Y0 + 30)!.kind)).toBe('habitat');
+    expect(moduleOfKind(crateKind('habitat'))).toBe(null);
+    // (a 3x3 over the blocked tile, and a power line on it)
+    expect(applyBuildRules(w, player(0), 'moon_lab', X0 + 21, Y0 + 21, on, rng).ok).toBe(false);
+    expect(applyBuildRules(w, player(0), 'wire', X0 + 20, Y0 + 20, on, rng).ok).toBe(false);
+    expect(applyBuildRules(w, player(0), 'wire', X0 + 20, Y0 + 21, on, rng).ok).toBe(true);
   });
 
   it('charges the tool cost and refuses without the funds', () => {

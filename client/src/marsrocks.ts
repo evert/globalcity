@@ -36,6 +36,8 @@ const CELL = 16,
 const LOADING = 0;
 /** Mars' heights (m) as the server has them (its elevation.bin), a chunk at a time, the most recently used kept. */
 export class MarsHeights implements Heights {
+  /** the tiles cleared at the Mars bases (MarsRockLayer.setCleared): clear ground to groundAt */
+  cleared?: ReadonlySet<number>;
   /** chunk cy * CX + cx: its heights, LOADING, or when to ask again after a failure */
   private readonly chunks = new Map<number, Int16Array | number>();
   private fetching = 0;
@@ -239,7 +241,8 @@ export function paintBlock(h: Heights, bx: number, by: number, out: Uint32Array)
   for (let j = 0; j < W; j++) {
     const ty = by * BLOCK + j - 1;
     for (let i = 0; i < W; i++) {
-      const k = ty < 0 || ty >= MARS_H ? AHEAD.edge : groundAt(h, bx * BLOCK + i - 1, ty);
+      const tx = bx * BLOCK + i - 1;
+      const k = ty < 0 || ty >= MARS_H ? AHEAD.edge : groundAt(h, tx, ty);
       what[j * W + i] = k;
       if (k === AHEAD.rock || k === AHEAD.sand) any = true;
     }
@@ -284,6 +287,40 @@ export class MarsRockLayer {
 
   constructor(arrived: () => void, url = (cx: number, cy: number): string => `/map/mars/heights/${cx}/${cy}`) {
     this.heights = new MarsHeights(url, arrived);
+  }
+
+  /** The tiles cleared at the Mars bases now (y * MARS_W + x: clear ground for groundAt, the heights' `cleared`): the
+   *  blocks round those that changed drawn anew. */
+  setCleared(next: ReadonlySet<number>): void {
+    const was = this.heights.cleared ?? new Set<number>();
+    const changed: number[] = [];
+    for (const k of next) if (!was.has(k)) changed.push(k);
+    for (const k of was) if (!next.has(k)) changed.push(k);
+    this.heights.cleared = next;
+    for (const k of changed) {
+      const x = k % MARS_W,
+        y = Math.floor(k / MARS_W);
+      for (const [dx, dy] of [
+        [0, 0],
+        [-1, -1],
+        [1, 1],
+        [-1, 1],
+        [1, -1],
+      ]) {
+        const bx = Math.floor(((((x + dx) % MARS_W) + MARS_W) % MARS_W) / BLOCK),
+          by = Math.floor((y + dy) / BLOCK);
+        for (const half of [0, 1]) this.drop((by * BX + bx) * 2 + half);
+      }
+    }
+  }
+  private drop(key: number): void {
+    const b = this.blocks.get(key);
+    if (!b) return;
+    this.blocks.delete(key);
+    if (b.canvas) {
+      this.kept -= b.canvas.width * b.canvas.width;
+      b.canvas.width = b.canvas.height = 0;
+    }
   }
 
   /** Draws the blocks in view: tiles x0..x1, y0..y1, `s` device px each, tile (0, 0)'s corner at (ox, oy). Returns how

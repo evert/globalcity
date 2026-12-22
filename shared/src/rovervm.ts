@@ -45,7 +45,12 @@ export type Op =
   | 'CALL'
   | 'RET'
   | 'STOP'
-  | 'NOTE';
+  | 'NOTE'
+  | 'GRAB'
+  | 'DROP'
+  | 'CABLE'
+  | 'SMASH'
+  | 'FILL';
 /** an operand: a register the program writes, a value (a number or any register it may read), a comparison, a label,
  *  a comment's text */
 export type Arg = 'reg' | 'val' | 'cmp' | 'label' | 'text';
@@ -91,6 +96,14 @@ export const SPEC: Readonly<Record<Op, OpSpec>> = {
   STOP: { args: [], power: 0, secs: 0 },
   // (a comment: skipped as a label is, for nothing)
   NOTE: { args: ['text'], power: 0, secs: 0 },
+  // (the Mars base's (marsbase.ts): a base rover's arm picks up what is ahead, sets it down ahead, lays a cable where it
+  // stands; once its city's first cargo is down, a machine breaks up the rock ahead or fills the sand ahead. What each
+  // does is its runner's: Ground.act)
+  GRAB: { args: [], power: 5, secs: 60 },
+  DROP: { args: [], power: 20, secs: 600 },
+  CABLE: { args: [], power: 2, secs: 60 },
+  SMASH: { args: [], power: 25, secs: 900 },
+  FILL: { args: [], power: 15, secs: 600 },
 };
 /** Every instruction, in the order the keys show them. */
 export const OPS: readonly Op[] = [
@@ -119,7 +132,15 @@ export const OPS: readonly Op[] = [
   'RET',
   'STOP',
   'NOTE',
+  'GRAB',
+  'DROP',
+  'CABLE',
+  'SMASH',
+  'FILL',
 ];
+/** The instructions a base rover's arm and its clean-up run (Ground.act), none of the survey rover's. */
+export const ACTS: readonly Op[] = ['GRAB', 'DROP', 'CABLE', 'SMASH', 'FILL'];
+export const isAct = (o: Op): boolean => ACTS.includes(o);
 /** The instructions only the text has (and the listing shows): Jump if, Call, Return, Stop, comments. */
 export const TEXT_ONLY: readonly Op[] = ['JMPIF', 'CALL', 'RET', 'STOP', 'NOTE'];
 /** The instructions with a key, in OPS order: all but End, which comes with each If and While, and those only the
@@ -278,6 +299,10 @@ const ALIASES: Readonly<Record<string, string>> = {
   RETURN: 'RET',
   HALT: 'STOP',
   EXIT: 'STOP',
+  PICK: 'GRAB',
+  PUT: 'DROP',
+  CBL: 'CABLE',
+  BREAK: 'SMASH',
 };
 /** A program's text in the pieces parse() reads, a line of the program each, and the row of the text (0 on) each is
  *  on: its rows split by ;, blank pieces left out, but a # and what follows it on its row one piece (a comment). */
@@ -399,6 +424,9 @@ export interface Ground {
   ice(x: number, y: number): number;
   /** what a WAIT charges the battery with, now (m.secs on) */
   sun(m: Machine): number;
+  /** an arm's or clean-up instruction (ACTS) done by machine m: why it couldn't (the run stops there), or null.
+   *  Without it they stop the run ('act'). */
+  act?(op: Op, m: Machine): Why | null;
 }
 
 /** Why a run stopped: the machine's own ('end' of the listing, or a Return with no Call to go back to; a 'label'
@@ -589,6 +617,15 @@ export function step(p: Program, m: Machine, g: Ground, maxCycles = MAX_CYCLES):
     case 'RET':
       m.pc = m.stack!.pop()!;
       break;
+    case 'GRAB':
+    case 'DROP':
+    case 'CABLE':
+    case 'SMASH':
+    case 'FILL': {
+      const why = g.act ? g.act(ins.op, m) : 'act';
+      if (why) halt(m, why);
+      break;
+    }
     case 'LABEL':
     case 'LAND':
     case 'STOP':

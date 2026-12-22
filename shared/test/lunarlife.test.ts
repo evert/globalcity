@@ -70,7 +70,7 @@ const base = (crew: number, ...ids: ModuleId[]): LifeBase => {
 };
 const plus = (a: LifeStocks, b: Partial<LifeStocks>): LifeStocks => ({
   ...a,
-  ...Object.fromEntries(Object.entries(b).map(([k, v]) => [k, a[k as keyof LifeStocks] + v!])),
+  ...Object.fromEntries(Object.entries(b).map(([k, v]) => [k, a[k as keyof LifeStocks]! + v!])),
 });
 
 /** The first sunrise at (0, 0) after Jan 1 2027, on the step grid. */
@@ -601,7 +601,7 @@ describe('living in the lander', () => {
       at = r.at;
     }
     expect(at).toBe(dusk + DAY);
-    for (const k of Object.keys(st) as (keyof LifeStocks)[]) expect(st[k], k).toBeCloseTo(whole.stocks[k], 9);
+    for (const k of Object.keys(st) as (keyof LifeStocks)[]) expect(st[k], k).toBeCloseTo(whole.stocks[k]!, 9);
     // without the seats it's the power running out at dusk
     const none = { ...apart, seats: 0 };
     const end = advanceLife(none, s, dusk - DAY, dusk + DAY);

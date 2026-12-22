@@ -22,6 +22,7 @@ import type { YardBoard, YardInfo } from './roveryard.ts';
 import type { MarsCityInfo, MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMarsRover } from './marsrover.ts';
 import type { RoverProgram, SandboxMap } from './roversandbox.ts';
 import type { MarsMapDelta, MyMarsDelta } from './marsdelta.ts';
+import type { MarsBaseInfo, MyMarsBase } from './marsbase.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -247,9 +248,9 @@ export const EXPENSE_LINES = [
 export type IncomeLine = (typeof INCOME_LINES)[number];
 export type ExpenseLine = (typeof EXPENSE_LINES)[number];
 export type MoneyLine = IncomeLine | ExpenseLine;
-/** Where the taxes come from: each zone's base tax (homes, shop and factory jobs, civic jobs, a seaport's exports),
- *  then what the city hall and the comms satellite add and crime costs. */
-export const TAX_PARTS = ['res', 'com', 'ind', 'civic', 'port', 'hall', 'comms', 'crime'] as const;
+/** Where the taxes come from: each zone's base tax (homes, shop and factory jobs, civic jobs, a seaport's exports,
+ *  Mars mission control's share of industry's), then what the city hall and the comms satellite add and crime costs. */
+export const TAX_PARTS = ['res', 'com', 'ind', 'civic', 'port', 'mission', 'hall', 'comms', 'crime'] as const;
 export type TaxPart = (typeof TAX_PARTS)[number];
 /** A year's taxes by part, signed (crime is negative): they add up to the year's taxes line. */
 export type TaxBy = Partial<Record<TaxPart, number>>;
@@ -451,7 +452,7 @@ export type ClientMsg =
   /** launch mission `kind` (missions.ts; a Moon base lander unless said): a lander carries `manifest` and `crew`
    *  (lunar.ts: the first goes into lunar orbit and waits for its mayor to pick a plot, 'moonSite'; later ones land at
    *  the base) */
-  | { t: 'launch'; kind?: MissionKind; manifest?: Manifest; crew?: number }
+  | { t: 'launch'; kind?: MissionKind; manifest?: Manifest; crew?: number; cargo?: Manifest }
   /** my first lander, waiting in lunar orbit: land it on plot (cx, cy), my base's (Moon page) */
   | { t: 'moonSite'; cx: number; cy: number }
   /** switch my base's module at (x, y) (its top-left tile) on or off, and whether it runs at night */
@@ -465,18 +466,20 @@ export type ClientMsg =
       mode?: FuelCellMode;
       holds?: TankHolds;
       storm?: 'work' | 'shelter';
+      /** a Mars base's (else the Moon's) */
+      world?: 'mars';
     }
   /** send one of my base's parked landers home (freeing its pad), with `crew` of the crew aboard (0..LANDER_SEATS):
    *  the one on the pad, or the lander module, whose top-left tile is (x, y); without them, any. `goods`: how much it
    *  takes; absent: all that was mined there, and none of what came from the Earth */
-  | { t: 'moonSendHome'; crew: number; x?: number; y?: number; goods?: GoodsStock }
+  | { t: 'moonSendHome'; crew: number; x?: number; y?: number; goods?: GoodsStock; world?: 'mars' }
   /** the goods market (answered with 'market'); offer goods from my stock, take an offer back, buy from one */
   | { t: 'market' }
   | { t: 'marketOffer'; good: GoodId; kg: number; price: number }
   | { t: 'marketCancel'; id: string }
   | { t: 'marketBuy'; id: string; kg: number }
   /** scrap the parked lander on the pad, or the lander module, whose top-left tile is (x, y), for LANDER_SCRAP */
-  | { t: 'moonScrap'; x: number; y: number }
+  | { t: 'moonScrap'; x: number; y: number; world?: 'mars' }
   /** my work on Venus (answered with 'myVenus'; venuslander.ts) */
   | { t: 'myVenus' }
   /** when my ship is overhead at a tile of Venus, for a plan (answered with 'venusSpot') */
@@ -514,6 +517,16 @@ export type ClientMsg =
   | { t: 'roverStop' }
   /** claim the base site of my survey report `id` as my city's on Mars (marsrover.ts MarsSite) */
   | { t: 'marsClaim'; id: string }
+  /** my Mars base (answered with 'marsBase'; marsbase.ts) */
+  | { t: 'marsBase' }
+  /** watch my base's machine `id` in its panel (answered with 'marsMachine', and again as it changes; '': none) */
+  | { t: 'marsMachine'; id: string }
+  /** send my base's machine `id` a program; Stop it (each reaches it a light time later) */
+  | { t: 'baseUplink'; id: string; program: string }
+  | { t: 'baseStop'; id: string }
+  /** land my rocket `id`, in orbit round Mars, by tile (x, y) (its lander's top-left): on the free pad nearest it, or
+   *  (the first) on the bare ground there */
+  | { t: 'cargoLand'; id: string; x: number; y: number }
   /** bodies of the solar system I have flown to in space (double-clicked; solar.ts ids): from then on they are named, with their orbits */
   | { t: 'bodiesSeen'; ids: string[] }
   /** I opened the inbox: everything up to `time` (the newest item's) is read */
@@ -660,6 +673,12 @@ export type ServerMsg =
   | ({ t: 'marsRoversDelta'; now: number } & MarsMapDelta)
   /** every city's claimed base site on Mars: for those watching its map */
   | { t: 'marsSites'; sites: MarsSite[] }
+  /** every city's Mars base (marsbase.ts): for those watching its map */
+  | { t: 'marsBases'; bases: MarsBaseInfo[]; now: number; cleared: number[] }
+  /** my Mars base as the Earth sees it (null: none) */
+  | { t: 'marsBase'; base: MyMarsBase | null; now: number }
+  /** my base's machine `id` that this page watches, as its panel shows it (null: gone) */
+  | { t: 'marsMachine'; id: string; mine: MyMarsRover | null; now: number }
   /** every city with a rover on Mars or on its way, and what it did there (on asking: the Mars stats) */
   | { t: 'marsStats'; cities: MarsCityInfo[] }
   /** (known: the times my city has recorded that matter there: eruptions; minutes after a touchdown) */

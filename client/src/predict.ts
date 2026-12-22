@@ -44,8 +44,8 @@ export interface PredictState {
   readonly stats: PlayerStats | null;
   /** the world's research (absent: not known yet) */
   readonly science?: { pool: number } | null;
-  /** my Moon base: its pads' landers */
-  readonly myMoonBase?: Pick<MyMoonBase, 'life'> | null;
+  /** my base on the world on the screen: its pads' landers */
+  readonly baseHere?: Pick<MyMoonBase, 'life'> | null;
   /** the plots on the world built on (worldview.ts) */
   readonly here: {
     ownsChunk(cx: number, cy: number): boolean;
@@ -154,17 +154,19 @@ export class Predictor {
    */
   /** a Moon base is built here (lunar.ts): only its modules */
   moonBase = false;
+  /** ground no base module goes on (Mars' rocks and sand) */
+  blocked: ((x: number, y: number) => boolean) | undefined = undefined;
   private rules(world: ScratchWorld, tool: ToolId, x: number, y: number, opts: BuildOpts, rng: BuildRng): BuildResult {
     const p = this.player(world);
     // (an extra lander goes on a free pad)
-    if (this.moonBase && tool === 'moon_lander') {
-      const mods = this.state.myMoonBase?.life?.modules;
+    if (this.moonBase && (tool === 'moon_lander' || tool === 'mars_lander')) {
+      const mods = this.state.baseHere?.life?.modules;
       return parkLanderRules(world, p, x, y, (pad) => mods?.find((m) => m.x === pad.x && m.y === pad.y)?.lander);
     }
-    return applyBuildRules(world, p, tool, x, y, this.moonBase ? { ...opts, moonBase: true } : opts, rng);
+    return applyBuildRules(world, p, tool, x, y, this.moonBase ? { ...opts, moonBase: true, ...(this.blocked ? { blocked: this.blocked } : {}) } : opts, rng);
   }
   canPlace(tool: ToolId, x: number, y: number, opts: BuildOpts = {}): boolean | null {
-    const key = `${tool}|${x}|${y}|${opts.variant ?? ''}|${this.map.revision}|${this.state.funds}|${this.pending.length}|${this.state.stats?.unlocked?.length ?? 0}|${this.state.myMoonBase?.life?.padsFree ?? 0}`;
+    const key = `${tool}|${x}|${y}|${opts.variant ?? ''}|${this.map.revision}|${this.state.funds}|${this.pending.length}|${this.state.stats?.unlocked?.length ?? 0}|${this.state.baseHere?.life?.padsFree ?? 0}`;
     if (key === this.placeKey) return this.placeOk;
     const world = new ScratchWorld(this.map, this.customs);
     const r = this.rules(world, tool, x, y, opts, () => 0);

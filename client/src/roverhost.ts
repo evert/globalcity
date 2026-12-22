@@ -18,6 +18,8 @@ export interface YardBoards {
 export interface YardHost {
   /** where the programs being written are kept in the browser (localStorage) */
   readonly draftsKey: string;
+  /** the base levels shown (a city's yard; not the rover levels' own page: their solves need a city) */
+  readonly baseLevels: boolean;
   /** the levels solved and the sandbox's map (null: not heard yet) */
   yard(): YardInfo | null;
   /** the stored programs (null: not heard yet) */
@@ -42,6 +44,7 @@ export function gameYard(state: AppState, actions: Actions): YardHost {
   const event = { yard: 'roverYard', board: 'roverBoard', programs: 'roverPrograms' } as const;
   return {
     draftsKey: 'globalcity.roverYard',
+    baseLevels: true,
     yard: () => state.roverYard,
     programs: () => state.roverPrograms,
     boards: {

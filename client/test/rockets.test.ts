@@ -102,6 +102,8 @@ describe('a launch counts down on the pad', () => {
   it('flies its own rocket: the same as the pad’s, or one swapped in, half way through the fade', () => {
     ordered('probe');
     expect(rocketOf('probe')).toBe(ROCKET);
+    expect(rocketOf('marscargo').image, 'the Mars rockets: their own').toBe('marscargo-rocket');
+    expect(rocketOf('marscrew').image).toBe('marscrew-rocket');
     expect(padRocket(5, 5, T - 1000)).toBe(ROCKET);
     ROCKETS.lander = big;
     try {

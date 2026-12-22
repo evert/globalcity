@@ -16,7 +16,7 @@ export class WorldView {
 
   constructor(
     readonly world: WorldId,
-    private readonly game: { me: PlayerPublic | null },
+    private readonly game: { me: PlayerPublic | null; myBase?: { cx: number | null; cy: number | null } | null },
   ) {
     this.def = WORLD_DEFS[world];
   }
@@ -26,7 +26,10 @@ export class WorldView {
   }
   ownsChunk(cx: number, cy: number): boolean {
     const c = this.claimAt(cx, cy);
-    return !!c && !!this.game.me && c.ownerId === this.game.me.id;
+    if (c) return !!this.game.me && c.ownerId === this.game.me.id;
+    // (my Mars base's plot isn't a claim: it is its base's, Dec 20)
+    const b = this.world === 'mars' ? this.game.myBase : null;
+    return !!b && b.cx === cx && b.cy === cy;
   }
   /** May I build on this plot (one of mine; the server has the final say). */
   canBuildOn(cx: number, cy: number): boolean {

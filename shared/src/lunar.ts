@@ -11,11 +11,12 @@
 // drawn in the space view, is flightplan.ts's.
 import { copy } from './copy/index.ts';
 import { LIFTOFF_MS, PAD_IGNITE_MS, climbAt, climbMs, liftoffMs } from './liftoff.ts';
-import { GOODS, SPACE_GOOD_IDS, SUPPLY_IDS, isGoodId, type GoodId, type GoodsStock } from './goods.ts';
+import { GOODS, SPACE_GOOD_IDS, SUPPLY_IDS, isGoodId, type GoodDef, type GoodId, type GoodsStock } from './goods.ts';
 import type { FlightInfo } from './missions.ts';
 import type { DustLook } from './lunardust.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
 import type { IceFind, RoverInfo, SurveyInfo } from './rover.ts';
+import type { BaseWorld } from './baseworld.ts';
 
 /** What a launch costs. */
 export const LAUNCH_COST = 2_400_000; // (Dec 15: every mission 20% cheaper; was 3,000,000)
@@ -55,7 +56,10 @@ export type ModuleId =
   | 'dish'
   | 'garage'
   | 'pad'
-  | 'solar';
+  | 'solar'
+  // (Mars only: baseworld.ts MARS_BASE)
+  | 'battery'
+  | 'fuelplant';
 export interface ModuleDef {
   id: ModuleId;
   name: string;
@@ -85,13 +89,17 @@ export interface ModuleDef {
   tech?: string;
   blurb: string;
 }
-/** What a storage tank holds (its mayor picks): one of the base's stocks (lunarlife.ts). */
-export type TankHolds = 'water' | 'oxygen' | 'hydrogen';
+/** What a storage tank holds (its mayor picks): one of the base's stocks (lunarlife.ts). Methane: on Mars
+ *  (baseworld.ts tankHolds). */
+export type TankHolds = 'water' | 'oxygen' | 'hydrogen' | 'methane';
 export const TANK_HOLDS: readonly TankHolds[] = ['water', 'oxygen', 'hydrogen'];
 export const isTankHolds = (v: unknown): v is TankHolds => TANK_HOLDS.includes(v as TankHolds);
+/** Every world's (baseworld.ts tankHolds: a world's). */
+export const ALL_TANK_HOLDS: readonly TankHolds[] = [...TANK_HOLDS, 'methane'];
+export const isAnyTankHolds = (v: unknown): v is TankHolds => ALL_TANK_HOLDS.includes(v as TankHolds);
 /** A storage tank's size, kg of what it holds (lunarlife.ts lifeCaps): one vessel, a tonne of water or of oxygen, or
  *  the hydrogen for about 2,000 kWh in the fuel cells (docs/moon-survival.md, Storage tanks). */
-export const TANK_KG: Record<TankHolds, number> = { water: 1000, oxygen: 1000, hydrogen: 120 };
+export const TANK_KG: Record<Exclude<TankHolds, 'methane'>, number> = { water: 1000, oxygen: 1000, hydrogen: 120 };
 /** What a supply canister holds (moonbases.ts stow): one of the base's stocks, as it landed. */
 export type CanisterHolds = 'water' | 'oxygen' | 'hydrogen' | 'food';
 export const CANISTER_HOLDS: readonly CanisterHolds[] = ['water', 'oxygen', 'hydrogen', 'food'];
@@ -102,10 +110,21 @@ export const CANISTER_KG: Record<CanisterHolds, number> = { water: 250, oxygen: 
 /** The most supply canisters a base has: what more would hold is vented. */
 export const CANISTERS_MAX = 40;
 const mod = (d: Omit<ModuleDef, 'kw' | 'workers' | 'nightOn'> & Partial<ModuleDef>): ModuleDef => ({ kw: 0, workers: 0, nightOn: true, ...d });
+/** Module `id` as it is on `world` (baseworld.ts: its changes there); left out, the Moon's. */
+export const defOf = (id: ModuleId, world?: Pick<BaseWorld, 'defs'>): ModuleDef => {
+  const d = world?.defs[id];
+  return d ? { ...MODULES[id], ...d } : MODULES[id];
+};
 /** The fewest workers a module of `id` runs with (0: it takes none). */
-export const moduleMinWorkers = (id: ModuleId): number => (MODULES[id].workers ? (MODULES[id].minWorkers ?? 1) : 0);
+export const moduleMinWorkers = (id: ModuleId, world?: Pick<BaseWorld, 'defs'>): number => {
+  const d = defOf(id, world);
+  return d.workers ? (d.minWorkers ?? 1) : 0;
+};
 /** A module's draw with `workers` at work there, kW. */
-export const moduleKw = (id: ModuleId, workers: number): number => MODULES[id].kw * (MODULES[id].workers > 1 ? workers : 1);
+export const moduleKw = (id: ModuleId, workers: number, world?: Pick<BaseWorld, 'defs'>): number => {
+  const d = defOf(id, world);
+  return d.kw * (d.workers > 1 ? workers : 1);
+};
 export const MODULES: Record<ModuleId, ModuleDef> = {
   lander: mod({
     id: 'lander',
@@ -280,8 +299,35 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     packable: true,
     blurb: copy.moonBuildings.modules.solar.blurb,
   }),
+  // Mars only (baseworld.ts): night power, and the crew's fuel home from the ice mine's water
+  battery: mod({
+    id: 'battery',
+    name: copy.moonBuildings.modules.battery.name,
+    w: 3,
+    h: 2,
+    tonnes: 3,
+    unique: false,
+    packable: true,
+    blurb: copy.moonBuildings.modules.battery.blurb(200),
+  }),
+  fuelplant: mod({
+    id: 'fuelplant',
+    name: copy.moonBuildings.modules.fuelplant.name,
+    w: 3,
+    h: 3,
+    tonnes: 6,
+    unique: false,
+    packable: true,
+    kw: 20,
+    blurb: copy.moonBuildings.modules.fuelplant.blurb,
+  }),
 };
-export const MODULE_IDS = Object.keys(MODULES) as ModuleId[];
+/** Modules only Mars has (baseworld.ts): left out of the Moon's lists. */
+export const MARS_ONLY_MODULES: readonly ModuleId[] = ['battery', 'fuelplant'];
+/** The Moon's modules (Mars has its own list: baseworld.ts MARS_BASE.modules). */
+export const MODULE_IDS = (Object.keys(MODULES) as ModuleId[]).filter((id) => !MARS_ONLY_MODULES.includes(id));
+/** Every world's. */
+export const ALL_MODULE_IDS = Object.keys(MODULES) as ModuleId[];
 /** A lander as cargo: packed on a launch, then placed on a free landing pad, where it's parked like any other. */
 export const EXTRA_LANDER = copy.moonBuildings.modules.lander.extra;
 /** What a module is called as cargo: packed, or waiting at the base to be placed. */
@@ -289,21 +335,80 @@ export const cargoName = (id: ModuleId): string => (id === 'lander' ? EXTRA_LAND
 
 /** Power cable, by the tile (laid on the Moon with the power line tool; modules that touch share power without it). */
 export const CABLE = { id: 'cable', name: copy.moonBuildings.cable.name, tonnesPerTile: 0.05, maxTiles: 600 } as const;
+/** The machine a lander brings to Mars (marsbase.ts): a rover, with its arm (Dec 21: the one kind; the robot is gone). */
+export type MachineId = 'rover';
+/** A machine's weight, tonnes. */
+export const MACHINE_TONNES = 1;
 /** Anything a lander carries: a module, a kg (the good's unit) of goods (goods.ts: the base's supplies among them), or a
- *  tile's length of power cable. */
-export type CargoId = ModuleId | GoodId | 'cable';
+ *  tile's length of power cable; on Mars a machine. */
+export type CargoId = ModuleId | GoodId | 'cable' | MachineId;
+/** The Moon's (baseworld.ts cargoIdsOf: a world's). */
 export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SPACE_GOOD_IDS, 'cable'];
-const cargoTonnes = (id: CargoId): number =>
-  id === 'cable' ? CABLE.tonnesPerTile : isGoodId(id) ? (GOODS[id].unit === 't' ? 1 : 0.001) : MODULES[id].tonnes;
-/** The most of `id` a lander carries. */
-const cargoMax = (id: CargoId): number => (id === 'cable' ? CABLE.maxTiles : isGoodId(id) ? GOODS[id].landerMax : 99);
-export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && v in MODULES;
+/** Every world's. */
+export const ALL_CARGO_IDS: readonly CargoId[] = [...ALL_MODULE_IDS, ...SPACE_GOOD_IDS, 'cable', 'rover'];
+const isMachine = (id: string): id is MachineId => id === 'rover';
+/** What a world's cargo rules need of it (baseworld.ts). */
+type CargoWorld = Pick<BaseWorld, 'defs' | 'modules' | 'goods' | 'goodCaps' | 'machines' | 'payloadT' | 'launchPrice' | 'prices'>;
+/** Good `id` as a lander to `world` takes it: its cap and packing step there (BaseWorld.goodCaps), else GOODS'. */
+export const goodOn = (id: GoodId, world?: Pick<BaseWorld, 'goodCaps'>): GoodDef => ({ ...GOODS[id], ...world?.goodCaps[id] });
+const cargoTonnes = (id: CargoId, world?: CargoWorld): number =>
+  id === 'cable' ? CABLE.tonnesPerTile : isMachine(id) ? MACHINE_TONNES : isGoodId(id) ? (GOODS[id].unit === 't' ? 1 : 0.001) : defOf(id, world).tonnes;
+/** The most of `id` a lander to `world` carries. */
+const cargoMax = (id: CargoId, world?: CargoWorld): number => (id === 'cable' ? CABLE.maxTiles : isGoodId(id) ? goodOn(id, world).landerMax : 99);
+/** What a lander to `world` can carry. */
+export const cargoIdsOf = (world: CargoWorld): CargoId[] => [
+  ...world.modules.filter((id) => defOf(id, world).packable),
+  ...world.goods,
+  'cable',
+  ...world.machines,
+];
+/** A manifest for `world` from a message: its cargo's counts (whole, 1..1000; goods by the kg, up to a million), the
+ *  rest dropped; null: nothing aboard. (A robot, from a page from before there was only the rover, is a rover:
+ *  oldMachines.) */
+export function cleanManifest(v: unknown, world: CargoWorld): Manifest | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  const m: Manifest = {};
+  const ok = (n: unknown, most = 1000): n is number => Number.isInteger(n) && (n as number) > 0 && (n as number) <= most;
+  for (const id of cargoIdsOf(world)) {
+    const n = (v as Record<string, unknown>)[id];
+    if (ok(n, isGoodId(id) ? 1_000_000 : 1000)) m[id] = n;
+  }
+  const robots = (v as Record<string, unknown>).robot;
+  if (world.machines.includes('rover') && ok(robots)) m.rover = Math.min(1000, (m.rover ?? 0) + robots);
+  return Object.keys(m).length ? m : null;
+}
+/** A manifest from before there was only the rover (Dec 21): its robots are rovers. In place; true if it had any. */
+export function oldMachines(m: Manifest): boolean {
+  const old = m as Manifest & { robot?: number };
+  if (old.robot === undefined) return false;
+  if (old.robot > 0) m.rover = (m.rover ?? 0) + old.robot;
+  delete old.robot;
+  return true;
+}
+/** A launch to `world` with `m` aboard: the rocket and what it carries. */
+export const manifestPrice = (m: Manifest, world: CargoWorld): number =>
+  world.launchPrice + ALL_CARGO_IDS.reduce((t, id) => t + (m[id] ?? 0) * (world.prices[id] ?? 0), 0);
+export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && Object.hasOwn(MODULES, v);
 /** A module's kind in the custom-building layer (CUSTOM_BUILDINGS) and its tool. */
 export const moduleKind = (id: ModuleId): string => `moon_${id}`;
 /** The module a custom-building kind is, if it is one (a supply canister's kind says what it holds). */
 export const moduleOfKind = (kind: string): ModuleId | null => {
   if (canisterOfKind(kind)) return 'canister';
+  // (Mars's own landers, cargo and crew, and pads: bigger than the Moon's)
+  if (kind === MARS_LANDER_KIND || kind === MARS_CREW_LANDER_KIND) return 'lander';
+  if (kind === MARS_PAD_KIND) return 'pad';
   const id = kind.startsWith('moon_') ? kind.slice(5) : '';
+  return isModuleId(id) ? id : null;
+};
+/** Mars's parked landers (a cargo lander, a crew lander) and landing pads: kinds of their own. */
+export const MARS_LANDER_KIND = 'mars_lander',
+  MARS_CREW_LANDER_KIND = 'mars_lander_crew',
+  MARS_PAD_KIND = 'mars_pad';
+/** A module set down packed, as cargo on Mars (a crate: a rover or the crew sets it up): its kind. */
+export const crateKind = (id: ModuleId): `moon_crate_${ModuleId}` => `moon_crate_${id}`;
+/** The module a crate's kind holds, if it is one. */
+export const crateOfKind = (kind: string): ModuleId | null => {
+  const id = kind.startsWith('moon_crate_') ? kind.slice(11) : '';
   return isModuleId(id) ? id : null;
 };
 /** A supply canister holding `holds`: its kind in the custom-building layer, one for each, so the map draws each in
@@ -335,21 +440,23 @@ export const MOONBASE_MILESTONE = {
 
 /** How many of each module, and kg of each good, packed on a lander or waiting on the Moon. */
 export type Manifest = Partial<Record<CargoId, number>>;
-/** Before supplies were goods (Dec 21), a manifest had them by the packed unit: this many kg each. */
+/** Before supplies were goods (Dec 21), a manifest had them by the packed unit: this many kg each on the Moon (Mars:
+ *  OLD_MARS_SUPPLY_UNIT_KG). */
 export const OLD_SUPPLY_UNIT_KG = 100;
-/** A manifest saved before then, as one now: its supplies in kg. */
-export function manifestFromUnits(m: Manifest): Manifest {
+export const OLD_MARS_SUPPLY_UNIT_KG = 1000;
+/** A manifest saved before then, as one now: its supplies (`unitKg` each) in kg. */
+export function manifestFromUnits(m: Manifest, unitKg = OLD_SUPPLY_UNIT_KG): Manifest {
   const out: Manifest = { ...m };
-  for (const id of SUPPLY_IDS) if (out[id]) out[id] = out[id]! * OLD_SUPPLY_UNIT_KG;
+  for (const id of SUPPLY_IDS) if (out[id]) out[id] = out[id]! * unitKg;
   return out;
 }
 /** What a lander packed with `m` and `crew` aboard weighs, tonnes. */
-export const manifestTonnes = (m: Manifest, crew = 0): number =>
-  Math.round(CARGO_IDS.reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id), crew * CREW_TONNES) * 100) / 100;
-export const manifestCount = (m: Manifest): number => CARGO_IDS.reduce((n, id) => n + (m[id] ?? 0), 0);
+export const manifestTonnes = (m: Manifest, crew = 0, world?: CargoWorld): number =>
+  Math.round((world ? ALL_CARGO_IDS : CARGO_IDS).reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id, world), crew * CREW_TONNES) * 100) / 100;
+export const manifestCount = (m: Manifest, world?: CargoWorld): number => (world ? ALL_CARGO_IDS : CARGO_IDS).reduce((n, id) => n + (m[id] ?? 0), 0);
 export function addManifest(a: Manifest, b: Manifest, sign = 1): Manifest {
   const out: Manifest = { ...a };
-  for (const id of CARGO_IDS) {
+  for (const id of ALL_CARGO_IDS) {
     const n = (out[id] ?? 0) + sign * (b[id] ?? 0);
     if (n > 0) out[id] = n;
     else delete out[id];
@@ -359,23 +466,30 @@ export function addManifest(a: Manifest, b: Manifest, sign = 1): Manifest {
 
 /** Why manifest `m` with `crew` aboard can't fly to a base, or null when it can. `has`: whether the base has a module
  *  already (placed, landed or on its way), for the ones a base gets just one of. */
-export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => boolean = () => false): string | null {
+export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => boolean = () => false, world?: CargoWorld): string | null {
   if (!m || typeof m !== 'object') return copy.moonBuildings.checkManifest.packSomethingFirst;
   const counts = m as Record<string, unknown>;
+  // (the Moon's: its modules that pack, supplies and cable; another world's: cargoIdsOf)
+  const packs = world ? cargoIdsOf(world) : null;
   for (const [k, v] of Object.entries(counts)) {
-    if (k !== 'cable' && !(isGoodId(k) && GOODS[k].landerMax > 0) && (!isModuleId(k) || !MODULES[k].packable))
+    if (
+      packs
+        ? !(packs as string[]).includes(k)
+        : k !== 'cable' && !(isGoodId(k) && GOODS[k].landerMax > 0) && (!(MODULE_IDS as string[]).includes(k) || !MODULES[k as ModuleId].packable)
+    )
       return copy.moonBuildings.checkManifest.cantBePacked(k);
     if (!Number.isInteger(v) || (v as number) < 0) return copy.moonBuildings.checkManifest.badCount;
-    if (isGoodId(k) && (v as number) > GOODS[k].landerMax)
-      return copy.moonBuildings.checkManifest.landerCarriesAtMostKg(GOODS[k].landerMax, GOODS[k].name.toLowerCase());
-    if ((v as number) > cargoMax(k as CargoId)) return copy.moonBuildings.checkManifest.badCount;
+    if (isGoodId(k) && (v as number) > goodOn(k, world).landerMax)
+      return copy.moonBuildings.checkManifest.landerCarriesAtMostKg(goodOn(k, world).landerMax, GOODS[k].name.toLowerCase());
+    if ((v as number) > cargoMax(k as CargoId, world)) return copy.moonBuildings.checkManifest.badCount;
   }
   if (!Number.isInteger(crew) || crew < 0 || crew > LANDER_SEATS) return copy.moonBuildings.checkManifest.landerSeats(LANDER_SEATS);
   const man = m as Manifest;
-  if (manifestCount(man) === 0 && crew === 0) return copy.moonBuildings.checkManifest.packSomethingFirst;
-  const tonnes = manifestTonnes(man, crew);
-  if (tonnes > PAYLOAD_PER_LAUNCH) return copy.moonBuildings.checkManifest.tooHeavy(PAYLOAD_PER_LAUNCH, tonnes);
-  for (const id of MODULE_IDS) {
+  if (manifestCount(man, world) === 0 && crew === 0) return copy.moonBuildings.checkManifest.packSomethingFirst;
+  const tonnes = manifestTonnes(man, crew, world);
+  const payload = world?.payloadT ?? PAYLOAD_PER_LAUNCH;
+  if (tonnes > payload) return copy.moonBuildings.checkManifest.tooHeavy(payload, tonnes);
+  for (const id of world?.modules ?? MODULE_IDS) {
     if (!MODULES[id].unique || !man[id]) continue;
     if (man[id]! > 1 || has(id)) return copy.moonBuildings.checkManifest.baseOnlyGetsOne(MODULES[id].name.toLowerCase());
   }
@@ -791,7 +905,8 @@ export interface MoonModuleInfo {
   /** what it's doing now: running, switched off (or off for the night), no one to staff it, shut down for power,
    *  no power at all where it stands (nothing that makes power is linked to it: lay a cable), a hydroponics bay
    *  standing still for want of water */
-  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark' | 'dry' | 'storm';
+  /** full: a fuel plant whose methane stores are full (Mars) */
+  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark' | 'dry' | 'storm' | 'full';
   /** a landing pad's lander: parked on it, or on its way to it; a lander module: parked there (always) */
   lander?: 'parked' | 'coming';
   /** crew given work there */
@@ -860,7 +975,8 @@ export interface MoonLife {
   /** the first supply to run out at the rate they go now, within a lunar day, and when (lunarlife.ts forecastLife) */
   runsOut: { resource: Resource; at: number } | null;
   /** kW */
-  power: { load: number; solar: number; fuelCell: number; split: number; waste: number };
+  /** battery: kW out of the batteries now (a world with batteries: Mars) */
+  power: { load: number; solar: number; fuelCell: number; split: number; waste: number; battery?: number };
   modules: MoonModuleInfo[];
 }
 /** A mayor's own base, with what's waiting to be placed (sent to its owner). */

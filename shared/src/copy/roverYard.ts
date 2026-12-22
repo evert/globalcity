@@ -58,6 +58,22 @@ export const roverYard = {
       goal: 'Drill only the marked tile. It is `a` tiles east and `b` tiles south.',
       tip: "Add the rover's `X` to `a` and its `Y` to `b`. Then avoid rocks and sand, and turn south at `X` = `a`.",
     },
+    // the base levels (a base rover's arm, and the clean-up): only for mayors in the game
+    setDown: {
+      name: 'Set down',
+      goal: 'Build the solar array on its blueprint.',
+      tip: 'Pick up takes the crate ahead. Set down builds it on the blueprint ahead.',
+    },
+    layCable: {
+      name: 'Cable',
+      goal: 'Lay cable on every marked tile.',
+      tip: 'Lay cable works on the tile the rover is on.',
+    },
+    clearWay: {
+      name: 'Clean up',
+      goal: 'Clear every marked tile.',
+      tip: 'Break rock and Fill sand work on the tile ahead.',
+    },
   },
   // what each register holds: a register's tooltip (the program's registers, the Mars panel's, the value chips)
   regs: {
@@ -105,6 +121,12 @@ export const roverYard = {
     STOP: 'Stop',
     // (a comment line, "# text": in the text only, run as nothing; its name over its text when picked in the listing)
     NOTE: 'Comment',
+    // (the Mars base's: a base rover's arm, then its clean-up once its city's first cargo is down)
+    GRAB: 'Pick up',
+    DROP: 'Set down',
+    CABLE: 'Lay cable',
+    SMASH: 'Break rock',
+    FILL: 'Fill sand',
   },
   // a line of the program in words (the other instructions are their names): r a register, v a number or register,
   // l a label, c a comparison (< > = ≠)
@@ -137,6 +159,21 @@ export const roverYard = {
     stack: 'Too many calls',
     unmarked: 'Drilled an unmarked tile',
     park: 'Not on the shallowest ice',
+    // the arm's and clean-up's: nothing ahead to pick up, already holding something, holding nothing, no room to set
+    // it down, no cable left, a cable already there, no rock ahead, no sand ahead, can't do that (a machine without it)
+    nothing: 'Nothing to pick up',
+    full: 'Already holding something',
+    empty: 'Holding nothing',
+    blocked: 'No room there',
+    // set down facing a blueprint for another module
+    wrong: 'Not for this blueprint',
+    noCable: 'No cable left',
+    laid: 'Cable already there',
+    noRock: 'No rock ahead',
+    noSand: 'No sand ahead',
+    clearedMax: "Can't clear more",
+    act: "Can't do that",
+    far: 'Too far from the base',
   },
   panel: {
     title: 'Rover Test Yard',

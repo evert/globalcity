@@ -7,6 +7,8 @@ import { copy } from './copy/index.ts';
 import type { SandboxMap } from './roversandbox.ts';
 import {
   AHEAD,
+  DX,
+  DY,
   MINE,
   SENSORS,
   boot,
@@ -48,15 +50,31 @@ export interface YardTest {
   cap: number;
   /** what a WAIT charges */
   sun: number;
+  /** the base levels': packed modules to pick up (tile: its footprint, w x h), and the cable on the drum (tiles) */
+  crates?: Map<number, [number, number]>;
+  /** the base levels': blueprints, modules to build (a crate of the same footprint set down facing any of its tiles) */
+  plans?: YardRect[];
+  cable?: number;
+}
+/** A footprint on a test's map. */
+export interface YardRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 /** the flag; every marked tile drilled; every marked tile drilled, then ending on the one with the shallowest ice; a
- *  photo from a marked tile, facing the target; none (the sandbox: roversandbox.ts) */
-export type Goal = 'flag' | 'drill' | 'shallow' | 'photo' | 'free';
+ *  photo from a marked tile, facing the target; none (the sandbox: roversandbox.ts); the base levels': every
+ *  blueprint built, cable on every marked tile, every marked tile cleared */
+export type Goal = 'flag' | 'drill' | 'shallow' | 'photo' | 'free' | 'build' | 'cable' | 'clear';
 export interface Level {
   /** what its solves are kept by (never reused) */
   id: number;
   /** its number as shown: where it is in the list, from 1 */
   n: number;
+  /** what it's called in the list: its number; a base level's B and its place among them (Dec 21, the user: B1, B2,
+   *  B3, under Basic Movement, never the roof's number) */
+  label: string;
   name: string;
   /** the goal as shown */
   text: string;
@@ -73,6 +91,9 @@ export interface Level {
   x0: number;
   y0: number;
   tests: YardTest[];
+  /** a base level (a base rover's arm, the clean-up): practice for the Mars base, its own track after the rest, played
+   *  with the first levels' instructions and its own; unlocks nothing; only for mayors in the game (Dec 20) */
+  base?: true;
 }
 
 const hash = (a: number, b: number, c = 0): number => {
@@ -95,7 +116,7 @@ export const tileAt = (t: { w: number }, x: number, y: number): number => y * t.
 const E = 1 as Dir;
 const words = copy.roverYard.levels;
 
-type LevelDef = Omit<Level, 'id' | 'n' | 'tests' | 'name' | 'text' | 'tip' | 'reads'> & { reads?: Sensor[]; power: number };
+type LevelDef = Omit<Level, 'id' | 'n' | 'label' | 'tests' | 'name' | 'text' | 'tip' | 'reads'> & { reads?: Sensor[]; power: number };
 function levels(): Level[] {
   const L: Level[] = [];
   const add = (key: keyof typeof words, id: number, l: LevelDef, n: number, make: (k: number, r: () => number, cap: number) => YardTest): void => {
@@ -105,6 +126,7 @@ function levels(): Level[] {
       reads,
       id,
       n: L.length + 1,
+      label: l.base ? `B${L.filter((q) => q.base).length + 1}` : String(L.length + 1),
       name: words[key].name,
       text: words[key].goal,
       tip: words[key].tip,
@@ -258,14 +280,60 @@ function levels(): Level[] {
     }
     return t;
   });
+  // the base levels: a base rover's arm, then the clean-up
+  add('setDown', 21, { goal: 'build', adds: ['GRAB', 'DROP'], max: 0, power: 300, x0: 4, y0: 8, base: true }, 1, (_k, _r, cap) => {
+    const t = blank(9, 5, { x: 1, y: 1, dir: E }, 21, cap);
+    t.crates = new Map([[tileAt(t, 2, 1), [2, 2]]]);
+    // (the crate taken up, then set down facing the blueprint, a solar array two rows south of where it lay; Dec 21, the
+    // user: the marks are a blueprint, built from any side)
+    t.plans = [{ x: 5, y: 3, w: 2, h: 2 }];
+    for (const [x, y] of [
+      [8, 0],
+      [0, 4],
+    ])
+      t.rocks.add(tileAt(t, x, y));
+    return t;
+  });
+  add('layCable', 22, { goal: 'cable', adds: ['CABLE'], max: 0, power: 300, x0: 24, y0: 14, base: true }, 1, (_k, _r, cap) => {
+    // (one test, Dec 21, the user: a tutorial for Lay cable, not a programming challenge)
+    const n = 6;
+    const t = blank(12, 3, { x: 1, y: 1, dir: E }, 220, cap);
+    t.cable = n;
+    for (let x = 2; x < 2 + n; x++) t.marks.push(tileAt(t, x, 1));
+    return t;
+  });
+  add(
+    'clearWay',
+    23,
+    { goal: 'clear', adds: ['SMASH', 'FILL', 'LOOK', 'IF'], reads: ['L'], max: 0, power: 600, x0: 16, y0: 6, base: true },
+    1,
+    (_k, r, cap) => {
+      // (one test with a fixed pattern, Dec 21, the user: a tutorial, solvable by hand)
+      const t = blank(12, 3, { x: 0, y: 1, dir: E }, 230, cap);
+      // (rocks and sand on the rover's row, marked: all of them cleared)
+      for (let x = 2; x < 11; x += 2 + Math.floor(r() * 2)) {
+        const i = tileAt(t, x, 1);
+        (r() < 0.5 ? t.sand : t.rocks).add(i);
+        t.marks.push(i);
+      }
+      for (let x = 0; x < 12; x++) if (r() < 0.3) t.rocks.add(tileAt(t, x, r() < 0.5 ? 0 : 2));
+      return t;
+    },
+  );
   return L;
 }
 export const LEVELS: readonly Level[] = levels();
 export const levelById = (id: number): Level | undefined => LEVELS.find((l) => l.id === id);
 
 const indexOf = (id: number): number => LEVELS.findIndex((l) => l.id === id);
-/** What the levels up to `id` add (in the list's order): the kit a level is played with. None for a level not there. */
+/** The base levels' track, and the first levels whose instructions it plays with (as every rover has them). */
+export const BASE_LEVELS: readonly Level[] = LEVELS.filter((l) => l.base);
+const BASE_WITH = 3;
+/** What the levels up to `id` add (in the list's order): the kit a level is played with. None for a level not there.
+ *  A base level's: the first levels', and the base levels' up to it. */
 export function kitOf(id: number): Kit {
+  const l = levelById(id);
+  if (l?.base) return kitFrom([...LEVELS.filter((q) => !q.base).slice(0, BASE_WITH), ...BASE_LEVELS.slice(0, BASE_LEVELS.indexOf(l) + 1)]);
   return kitFrom(LEVELS.slice(0, indexOf(id) + 1));
 }
 function kitFrom(ls: readonly Level[]): Kit {
@@ -280,7 +348,7 @@ function kitFrom(ls: readonly Level[]): Kit {
 /** The city's rover's firmware: what the levels it has solved add. */
 export const firmware = (solved: Iterable<number>): Kit => {
   const ids = new Set(solved);
-  return kitFrom(LEVELS.filter((l) => ids.has(l.id)));
+  return kitFrom(LEVELS.filter((l) => ids.has(l.id) && !l.base));
 };
 /** The registers a level's programs read, its own first. */
 export const readable = (id: number): Reg[] => {
@@ -289,35 +357,107 @@ export const readable = (id: number): Reg[] => {
 };
 /** The yard's overview in two groups: basic, the levels played with only what every rover has (`base`, marsrover.ts
  *  ROVER_BASE; no sensors), and advanced, the rest, which unlock more for the real rover. Each in level order. */
-export function levelGroups(base: readonly Op[]): { basic: Level[]; advanced: Level[] } {
+export function levelGroups(base: readonly Op[]): { basic: Level[]; advanced: Level[]; build: Level[] } {
   const basic: Level[] = [],
     advanced: Level[] = [];
   for (const l of LEVELS) {
+    if (l.base) continue;
     const kit = kitOf(l.id);
     (!kit.regs.size && [...kit.ops].every((o) => base.includes(o)) ? basic : advanced).push(l);
   }
-  return { basic, advanced };
+  return { basic, advanced, build: [...BASE_LEVELS] };
 }
 /** Is level `id` open, with these solved? The first always, the rest once the one before is solved; and any the
  *  mayor is already past, it or one after it solved (a level put in between later, Heading Dec 20, locks nothing
  *  solved before it). */
 export const levelOpen = (id: number, solved: (id: number) => boolean): boolean => {
-  const k = indexOf(id);
-  return k === 0 || (k > 0 && (solved(LEVELS[k - 1].id) || LEVELS.slice(k).some((l) => solved(l.id))));
+  const l = levelById(id);
+  // (the base levels: their own track, its first always open)
+  const list = l?.base ? BASE_LEVELS : LEVELS.filter((q) => !q.base);
+  const k = l ? list.indexOf(l) : -1;
+  return k === 0 || (k > 0 && (solved(list[k - 1].id) || list.slice(k).some((q) => solved(q.id))));
 };
 
 // --- running -----------------------------------------------------------------------------------------------------------
 
-/** The ground of a test. */
-export function yardGround(t: YardTest): Ground {
+/** The ground of a test; with a run, what the run changed on it (crates taken up, modules set down, cable laid,
+ *  rocks broken and sand filled), and its arm and clean-up instructions. */
+export function yardGround(t: YardTest, r?: YardRun): Ground {
+  const inside = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < t.w && y < t.h;
+  const natural = (i: number): Ahead => (t.rocks.has(i) || i === t.target ? AHEAD.rock : t.sand.has(i) ? AHEAD.sand : AHEAD.clear);
+  const crate = (i: number): boolean => (!!t.crates?.has(i) && !r?.taken.has(i)) || !!r?.dropped.has(i);
+  const placedAt = (x: number, y: number): number => r?.placed.findIndex((p) => x >= p.x && y >= p.y && x < p.x + p.w && y < p.y + p.h) ?? -1;
+  const at = (x: number, y: number): Ahead => {
+    if (!inside(x, y)) return AHEAD.edge;
+    const i = tileAt(t, x, y);
+    if (crate(i) || placedAt(x, y) >= 0) return AHEAD.rock;
+    return r?.cleared.has(i) ? AHEAD.clear : natural(i);
+  };
   return {
-    at: (x, y): Ahead => {
-      if (x < 0 || y < 0 || x >= t.w || y >= t.h) return AHEAD.edge;
-      const i = tileAt(t, x, y);
-      return t.rocks.has(i) || i === t.target ? AHEAD.rock : t.sand.has(i) ? AHEAD.sand : AHEAD.clear;
-    },
+    at,
     ice: (x, y) => t.ice[tileAt(t, x, y)],
     sun: () => t.sun,
+    ...(r
+      ? {
+          act: (op: Op, m: Machine) => {
+            const { x, y, dir } = m.pose;
+            const ax = x + DX[dir],
+              ay = y + DY[dir];
+            const ahead = inside(ax, ay) ? tileAt(t, ax, ay) : -1;
+            if (op === 'GRAB') {
+              if (r.carry) return 'full';
+              if (ahead >= 0 && crate(ahead)) {
+                const set = r.dropped.get(ahead);
+                if (set) r.dropped.delete(ahead);
+                else r.taken.add(ahead);
+                r.carry = set ?? t.crates!.get(ahead)!;
+                return null;
+              }
+              const k = placedAt(ax, ay);
+              if (k < 0) return 'nothing';
+              const [p] = r.placed.splice(k, 1);
+              r.carry = [p.w, p.h];
+              return null;
+            }
+            if (op === 'DROP') {
+              if (!r.carry) return 'empty';
+              // (facing a blueprint: its module built on it, if it is what the arm holds; else the crate set down ahead)
+              const d = yardPlanAt(t, r, ax, ay);
+              if (d) {
+                if (d.w !== r.carry[0] || d.h !== r.carry[1]) return 'wrong';
+                for (let j = 0; j < d.h; j++)
+                  for (let i = 0; i < d.w; i++) {
+                    const tx = d.x + i,
+                      ty = d.y + j;
+                    if (at(tx, ty) !== AHEAD.clear || r.cables.has(tileAt(t, tx, ty)) || (tx === x && ty === y)) return 'blocked';
+                  }
+                r.placed.push({ ...d });
+                r.carry = null;
+                return null;
+              }
+              if (ahead < 0 || at(ax, ay) !== AHEAD.clear || r.cables.has(ahead)) return 'blocked';
+              r.dropped.set(ahead, r.carry);
+              r.carry = null;
+              return null;
+            }
+            if (op === 'CABLE') {
+              const i = tileAt(t, x, y);
+              if (r.cables.has(i)) return 'laid';
+              if (r.cables.size >= (t.cable ?? Infinity)) return 'noCable';
+              r.cables.add(i);
+              return null;
+            }
+            if (op === 'SMASH' || op === 'FILL') {
+              const want = op === 'SMASH' ? AHEAD.rock : AHEAD.sand;
+              if (ahead < 0 || crate(ahead) || placedAt(ax, ay) >= 0 || ahead === t.target || r.cleared.has(ahead) || natural(ahead) !== want)
+                return op === 'SMASH' ? 'noRock' : 'noSand';
+              r.cleared.add(ahead);
+              return null;
+            }
+            return 'act';
+          },
+        }
+      : {}),
   };
 }
 /** A run on a test: the machine and what it left (for the pictures). */
@@ -327,8 +467,26 @@ export interface YardRun {
   drilled: Map<number, number>;
   /** each move: from tile, to tile */
   tracks: [number, number][];
+  /** the base levels': what the arm holds (its footprint), the crates taken up, the crates set down (tile: footprint),
+   *  the modules built, the cable laid and the tiles cleared */
+  carry: [number, number] | null;
+  taken: Set<number>;
+  dropped: Map<number, [number, number]>;
+  placed: YardRect[];
+  cables: Set<number>;
+  cleared: Set<number>;
 }
-export const startRun = (t: YardTest): YardRun => ({ m: boot(t.start, t.regs, t.cap), drilled: new Map(), tracks: [] });
+export const startRun = (t: YardTest): YardRun => ({
+  m: boot(t.start, t.regs, t.cap),
+  drilled: new Map(),
+  tracks: [],
+  carry: null,
+  taken: new Set(),
+  dropped: new Map(),
+  placed: [],
+  cables: new Set(),
+  cleared: new Set(),
+});
 
 /** The way from tile `a` to tile `b` on its row or column: the way to face to photograph it. */
 export function facingOf(t: YardTest, a: number, b: number): Dir {
@@ -344,7 +502,7 @@ const allDrilled = (t: YardTest, r: YardRun): boolean => t.marks.every((i) => r.
  *  terms too: a drill of an unmarked tile where drilling is the goal ('unmarked'); on Shallow ice, the program ending
  *  with every mark drilled but the rover off the shallowest ice ('park'). A photo passes from a marked tile facing the
  *  target; one from anywhere else is just a photo. */
-export function yardStep(l: Level, t: YardTest, p: Program, r: YardRun, g: Ground = yardGround(t)): Event | null {
+export function yardStep(l: Level, t: YardTest, p: Program, r: YardRun, g: Ground = yardGround(t, r)): Event | null {
   const m = r.m;
   const ev = step(p, m, g);
   if (!ev) {
@@ -367,12 +525,21 @@ export function yardStep(l: Level, t: YardTest, p: Program, r: YardRun, g: Groun
   if (ev.op === 'PIC' && l.goal === 'photo' && !m.end && t.marks.includes(here) && m.pose.dir === facingOf(t, here, t.target)) m.end = 'pass';
   if (!m.end && l.goal === 'flag' && here === t.flag) m.end = 'pass';
   if (!m.end && l.goal === 'drill' && allDrilled(t, r)) m.end = 'pass';
+  if (!m.end && l.goal === 'build' && ev.op === 'DROP' && (t.plans ?? []).every((q) => planBuilt(r, q))) m.end = 'pass';
+  if (!m.end && l.goal === 'cable' && ev.op === 'CABLE' && t.marks.every((i) => r.cables.has(i))) m.end = 'pass';
+  if (!m.end && l.goal === 'clear' && (ev.op === 'SMASH' || ev.op === 'FILL') && t.marks.every((i) => r.cleared.has(i))) m.end = 'pass';
   return ev;
 }
+const under = (q: YardRect, x: number, y: number): boolean => x >= q.x && y >= q.y && x < q.x + q.w && y < q.y + q.h;
+/** Is blueprint q built? */
+export const planBuilt = (r: YardRun, q: YardRect): boolean => r.placed.some((p) => p.x === q.x && p.y === q.y && p.w === q.w && p.h === q.h);
+/** The blueprint not yet built over tile (x, y) of a test, or null. */
+export const yardPlanAt = (t: YardTest, r: YardRun, x: number, y: number): YardRect | null =>
+  (t.plans ?? []).find((q) => under(q, x, y) && !planBuilt(r, q)) ?? null;
 /** Runs a test to its end. */
 export function runTest(l: Level, t: YardTest, p: Program): YardRun {
   const r = startRun(t),
-    g = yardGround(t);
+    g = yardGround(t, r);
   while (!r.m.end) yardStep(l, t, p, r, g);
   return r;
 }
@@ -513,4 +680,9 @@ export interface YardBoard {
 /** The highest level solved, by its number (0: none), painted on the yard's roof for everyone to see (ClaimInfo
  *  yardLevel). Solves of levels no longer there don't count. */
 export const topLevel = (solved: Record<number, YardBest> | undefined): number =>
-  solved ? Object.keys(solved).reduce((m, k) => Math.max(m, levelById(Number(k))?.n ?? 0), 0) : 0;
+  solved
+    ? Object.keys(solved).reduce((m, k) => {
+        const l = levelById(Number(k));
+        return l && !l.base ? Math.max(m, l.n) : m;
+      }, 0)
+    : 0;

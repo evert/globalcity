@@ -24,7 +24,7 @@ const ROLL_MS = 30_000;
  *  (standing, firing, firing), each anchored at its base. */
 export const PAD = { x: 92, y: 112 };
 export interface RocketSprite {
-  /** its image's key in the customs layer (custom.ts) */
+  /** its image's key in the customs layer (custom.ts loads /assets/buildings/<image>.png) */
   image: string;
   frames: number;
   baseX: number;
@@ -32,8 +32,11 @@ export interface RocketSprite {
 }
 /** The rocket every pad has standing, and most missions fly. */
 export const ROCKET: RocketSprite = { image: 'rocket', frames: 3, baseX: 19, baseY: 44 };
-/** The missions that fly a rocket of their own, laid out as rocket.png. */
-export const ROCKETS: Partial<Record<MissionKind, RocketSprite>> = {};
+/** The missions that fly a rocket of their own, laid out as rocket.png (art/prototype/mars/rockets/README.md). */
+export const ROCKETS: Partial<Record<MissionKind, RocketSprite>> = {
+  marscargo: { image: 'marscargo-rocket', frames: 3, baseX: 23, baseY: 60 },
+  marscrew: { image: 'marscrew-rocket', frames: 3, baseX: 26, baseY: 65 },
+};
 /** The rocket a mission flies. */
 export const rocketOf = (kind: MissionKind | undefined): RocketSprite => (kind && ROCKETS[kind]) || ROCKET;
 
@@ -367,7 +370,7 @@ function drawFrame(g: CanvasRenderingContext2D, img: HTMLImageElement, r: Rocket
 /**
  * Draw pad b's rocket: `image` the customs' images by key (null: not loaded yet), `x0, y0` the building's top left on
  * the canvas, `s` canvas px per art px. `lit`: only what shines or is drawn over all (after the night shade: the flame,
- * the climbing rocket and its smoke, in night colours when `night`; a countdown's vapour, white by night too); else
+ * the climbing rocket and its smoke, and a countdown's vapour, in night colours when `night`); else
  * only the rocket standing on its pad, counting down there, or on its way there. `apart`: the rocket is drawn by itself
  * (drawRocketFar), with the trail this far behind it (art px): only the rest of the smoke. `shade`: the night's shade
  * where the pad is (its alpha, as over the spaceport): the rocket drawn after it is shaded so too, its flame isn't.
@@ -389,8 +392,9 @@ export function drawRocket(
   if (p.kind === 'countdown') {
     const mine = rocketOf(padWait(b.x, b.y)?.kind),
       swap = mine !== ROCKET && !!image(mine.image);
+    // (in the smoke's night colours by night, as the launch's own)
     if (lit)
-      return drawPuffs(g, [...ventOf(p.t, swap && swapShare(p.t) < 0.5 ? ROCKET : mine), ...(swap ? swapCloudOf(p.t, ROCKET, mine) : [])], x0, y0, s, false);
+      return drawPuffs(g, [...ventOf(p.t, swap && swapShare(p.t) < 0.5 ? ROCKET : mine), ...(swap ? swapCloudOf(p.t, ROCKET, mine) : [])], x0, y0, s, night);
     // (followed, it's drawn by itself: drawRocketFar)
     if (apart) return;
     // (the old one fading out in the cloud as the new one fades in)
@@ -439,9 +443,21 @@ export const climbSmoke = (t: number, climb: number): { t: number; thin: number 
 /** Its trail behind a rocket that is drawn apart from its pad, `t` ms after ignition: on the zoomed-out map and in the
  *  space view (globe.ts). The puffs the map has there, the last TAIL_PX of the climb, tapering off; `thin` (0..1): how far
  *  it has got out of the air. From (x, y), the rocket's middle (device px), back along `angle` (its nose: radians,
- *  counter-clockwise from the right), `s` device px to an art pixel; `seen`: how much of its length shows. */
+ *  counter-clockwise from the right), `s` device px to an art pixel; `seen`: how much of its length shows; `half`: how far
+ *  its base is below its middle (art px, as the pad draws it). */
 export const TAIL_PX = 85;
-export function drawTail(g: CanvasRenderingContext2D, x: number, y: number, angle: number, s: number, t: number, night: boolean, thin = 0, seen = 1): void {
+export function drawTail(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  s: number,
+  t: number,
+  night: boolean,
+  thin = 0,
+  seen = 1,
+  half = ROCKET.baseY / 2,
+): void {
   // (past the map's sight it goes on as fast as it left it)
   const climb = climbAt(t) + Math.max(0, t - LIFTOFF_MS) * ((2 * CLIMB_PX) / ASCENT_MS),
     long = Math.min(climb, TAIL_PX * (1 - thin));
@@ -452,7 +468,7 @@ export function drawTail(g: CanvasRenderingContext2D, x: number, y: number, angl
     if (r < 1) continue;
     const sp = puffSprite(r, (k * 3) % SHAPES, night),
       off = (hash(k, 8) - 0.5) * 2.5,
-      along = (ROCKET.baseY / 2 + back) * Math.SQRT2 * seen;
+      along = (half + back) * Math.SQRT2 * seen;
     const px = -Math.cos(angle) * along - Math.sin(angle) * off,
       py = Math.sin(angle) * along - Math.cos(angle) * off;
     shown.push([sp, Math.round(x + (Math.round(px) - sp.half) * s), Math.round(y + (Math.round(py) - sp.half) * s)]);

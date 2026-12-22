@@ -10,6 +10,7 @@
 // one working rover a city, its log, tracks and power readings rings, a few wrecks and parked rovers a city, reports.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import {
   AHEAD,
   AIR_SAMPLES,
@@ -28,6 +29,8 @@ import {
   marsGoalName,
   marsPlaces,
   marsApart,
+  marsPlotKey,
+  nearestFreePlot,
   ROVER_WORN,
   SPEC,
   WEAR,
@@ -59,6 +62,7 @@ import {
   SENSORS,
   copy,
   type GoalProgress,
+  type Ground,
   type Heights,
   type Machine,
   type MarsGoal,
@@ -80,6 +84,8 @@ import {
   type RoverStep,
 } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
+import { MarsBases } from './marsbase.ts';
+import type { World } from './world.ts';
 import type { PlayerRecord } from './players.ts';
 import type { MoonBaseHooks } from './moonbases.ts';
 import { log, warn } from './util.ts';
@@ -166,8 +172,10 @@ interface Rover {
   told: number;
   /** the goals this rover has done, and when (its survey; the city's first are City.done) */
   met?: Partial<Record<MarsGoalKind, number>>;
-  /** all its goals done: parked for good (its survey complete) */
+  /** all its goals done: its survey complete. It works on (programs, its battery: works) till it joins the base */
   parked?: boolean;
+  /** parked, it joined its city's base when the first cargo came down (marsbase.ts): it works there now, the base's */
+  joined?: number;
   /** the nights it has seen: the one it is in (since), the longest over (ms) */
   nights?: { start: number | null; longest: number };
   /** where its heat shield fell (rovers landed before Dec 19 have none) */
@@ -179,7 +187,7 @@ interface City {
   /** its survey reports, a landing each, the oldest first */
   reports?: SurveyReport[];
   /** its claimed base site (Phase 3): the report whose site it is, since when, and the city as it was then */
-  claim?: { id: string; at: number; cityName: string; color: string };
+  claim?: { id: string; at: number; cityName: string; color: string; plot?: [number, number] };
 }
 interface SaveFile {
   rovers: Rover[];
@@ -260,13 +268,27 @@ export class MarsRovers {
     goals(id: string): void;
   } = { toast: () => {}, mine: () => {}, map: () => {}, landed: () => {}, landing: () => {}, flight: () => null, sites: () => {}, goals: () => {} };
 
-  /** file: where it is saved; heights: the Mars map's (null: no Mars here, nothing lands); places: its craters and
-   *  valleys (the goals' names) */
+  /** the cities' bases on their claimed sites, once their surveys are complete (marsbase.ts) */
+  readonly base: MarsBases;
+
+  /** file: where it is saved (the bases beside it, marsbase.json); heights: the Mars map's (null: no Mars here, nothing
+   *  lands); places: its craters and valleys (the goals' names) */
+  /** the Mars map's heights (null: no Mars here), with the tiles cleared at the bases (everyone's: groundAt reads them) */
+  readonly heights: Heights | null;
+  /** mars: the Mars world, where the bases stand (null: none here) */
   constructor(
     private readonly file: string,
-    readonly heights: Heights | null,
+    heights: Heights | null,
     private readonly places: readonly MarsPlace[] = [],
+    mars: { world: World } | null = null,
   ) {
+    const cleared = new Set<number>();
+    this.heights = heights && (Object.assign(Object.create(heights) as Heights, { cleared }) satisfies Heights);
+    this.base = new MarsBases(path.join(path.dirname(file), 'marsbase.json'), mars, this.heights, cleared);
+    this.base.marsHooks.site = (id) => this.claimedSite(id);
+    this.base.marsHooks.adopt = (id, t) => this.adopt(id, t);
+    this.base.marsHooks.roverAt = (x, y, not) => this.roverAt(x, y, not);
+    this.base.marsHooks.crush = (at, t) => this.crush(at, t);
     try {
       if (fs.existsSync(file)) {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile;
@@ -307,6 +329,24 @@ export class MarsRovers {
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
     }
+    // (rovers that joined a base from before the base engine, Dec 21, dropped: parked again at their sites)
+    for (const r of this.rovers.values())
+      if (r.joined !== undefined && !this.base.has(r.ownerId)) {
+        delete r.joined;
+        this.parked.push({
+          ownerId: r.ownerId,
+          cityName: r.cityName,
+          color: r.color,
+          x: r.m.pose.x,
+          y: r.m.pose.y,
+          dir: r.m.pose.dir,
+          at: r.clock,
+          tracks: [],
+        });
+        bound(this.parked, PARKED_A_CITY, PARKED_MAX);
+        this.dirty = true;
+      }
+    this.movePlots();
   }
 
   private save(): void {
@@ -323,6 +363,48 @@ export class MarsRovers {
   /** The last save (shutdown). */
   flush(): void {
     if (this.dirty) this.save();
+    this.base.flush();
+  }
+
+  /** Is mayor id's survey complete: its base site claimed, and the survey of that site done (all its goals)? The base
+   *  stage opens then (marsbase.ts), and no more rovers go to survey (Dec 20, the user). */
+  surveyDone(id: string): boolean {
+    const c = this.cities.get(id);
+    if (!c?.claim) return false;
+    // (with a base on the site already (a Base Building rocket, Dec 22), its rover lost before its survey was complete:
+    // the next rover's survey completes it, the site staying where it is)
+    return !!c.reports?.find((q) => q.id === c.claim!.id)?.done || (this.base.has(id) && !!c.reports?.some((q) => q.done));
+  }
+  /** Mayor id's survey rover, parked, joins their base at t (marsbase.ts hooks.adopt): its place and state; off this
+   *  map's parked ones from now. */
+  private adopt(id: string, t: number): { x: number; y: number; dir: 0 | 1 | 2 | 3; P: number; wear: number; tracks: number[] } | null {
+    const r = this.rovers.get(id);
+    if (!r || !r.parked || r.lost || r.joined !== undefined) return null;
+    const i = this.parkedIndex(r);
+    if (i >= 0) this.parked.splice(i, 1);
+    // (what it ran, or what was on its way to it, over: a base machine from now)
+    r.joined = t;
+    r.running = false;
+    r.uplink = r.stop = null;
+    delete r.need;
+    const tracks: number[] = [];
+    for (let k = 0; k < r.tracks.length; k += 3) tracks.push(r.tracks[k], r.tracks[k + 1]);
+    this.entry(r, t, 'JOIN', -1, 0);
+    this.save();
+    this.hooks.mine(id);
+    this.hooks.map();
+    return { x: r.m.pose.x, y: r.m.pose.y, dir: r.m.pose.dir, P: r.m.regs.P, wear: r.wear, tracks };
+  }
+  /** Mayor id's base site, once their survey is complete; null before. */
+  baseSite(id: string): { x: number; y: number; w: number; h: number; plot?: [number, number] } | null {
+    return this.surveyDone(id) ? this.claimedSite(id) : null;
+  }
+  /** Mayor id's claimed base site, its survey complete or not (the Base Building rockets go by it, Dec 22; launched,
+   *  a base pins it: claim); null: none claimed. */
+  claimedSite(id: string): { x: number; y: number; w: number; h: number; plot?: [number, number] } | null {
+    const c = this.cities.get(id);
+    const s = c?.claim && c.reports?.find((q) => q.id === c.claim!.id)?.site;
+    return s ? { x: s.x, y: s.y, w: s.w, h: s.h, ...(c.claim!.plot ? { plot: c.claim!.plot } : {}) } : null;
   }
 
   /** Has mayor `id` a rover on Mars that is at work (as Mars knows: a lost one not, nor one parked, its survey done)?
@@ -330,6 +412,66 @@ export class MarsRovers {
   hasRover(id: string): boolean {
     const r = this.rovers.get(id);
     return !!r && !r.lost && !r.parked;
+  }
+  /** Does rover r take programs and charge: on the ground and whole, its survey going on or done (Dec 21, the user:
+   *  parked, it works on, without goals), till it joins the base (a base machine then). */
+  private works(r: Rover): boolean {
+    return !r.lost && r.joined === undefined;
+  }
+  /** A survey rover on (x, y) (x wrapped), but rover `not`: at work or parked, or its wreck. In a machine's way, as a
+   *  rock is (Dec 22, the user: they bump into each other; marsbase.ts machineAt). */
+  roverAt(x: number, y: number, not?: string): boolean {
+    for (const r of this.rovers.values()) if (this.works(r) && r.id !== not && r.m.pose.x === x && r.m.pose.y === y) return true;
+    for (let i = 0; i < this.parked.length; i++) {
+      const q = this.parked[i];
+      if (q.x !== x || q.y !== y) continue;
+      // (a parked one at work: where it is now, above)
+      const r = this.rovers.get(q.ownerId);
+      if (!r || !this.works(r) || this.parkedIndex(r) !== i) return true;
+    }
+    for (const w of this.wrecks) if (w.x === x && w.y === y) return true;
+    return false;
+  }
+  /** A lander came down on `at` at t (marsbase.ts touchdown): the survey rovers under it, at work or parked, are lost,
+   *  wrecks; their mayors hear it. */
+  private crush(at: { x: number; y: number; w: number; h: number }, t: number): void {
+    const under = (x: number, y: number): boolean => wrapX(x - at.x) < at.w && y >= at.y && y < at.y + at.h;
+    const told = (q: { ownerId: string; x: number; y: number }): void => {
+      this.hooks.toast({ playerId: q.ownerId, kind: 'error', msg: copy.marsRover.news.crushed, at: { world: 'mars', x: q.x, y: q.y } });
+      this.hooks.mine(q.ownerId);
+      log(`${this.rovers.get(q.ownerId)?.cityName ?? q.ownerId}'s Mars rover is crushed at ${q.x},${q.y}`);
+    };
+    let any = false;
+    for (const r of this.rovers.values()) {
+      if (!this.works(r) || r.landedAt > t || !under(r.m.pose.x, r.m.pose.y)) continue;
+      const i = this.parkedIndex(r);
+      if (i >= 0) this.parked.splice(i, 1);
+      r.wear = ROVER_WORN;
+      this.checkLost(r, t, true);
+      told({ ownerId: r.ownerId, x: r.m.pose.x, y: r.m.pose.y });
+      any = true;
+    }
+    // (parked ones of before, done with)
+    for (let i = this.parked.length - 1; i >= 0; i--) {
+      const q = this.parked[i];
+      if (!under(q.x, q.y)) continue;
+      this.parked.splice(i, 1);
+      this.wrecks.push({ ownerId: q.ownerId, cityName: q.cityName, color: q.color, x: q.x, y: q.y, dir: q.dir, at: t, seen: t });
+      this.boundWrecks();
+      told(q);
+      any = true;
+    }
+    if (!any) return;
+    this.dirty = true;
+    this.save();
+    this.hooks.map();
+  }
+  /** Rover r's place in this.parked (its survey done; the last of its city's there), or -1. */
+  private parkedIndex(r: Rover): number {
+    if (!r.parked) return -1;
+    let i = this.parked.length - 1;
+    while (i >= 0 && this.parked[i].ownerId !== r.ownerId) i--;
+    return i;
   }
 
   /** Mayor `id`'s rover's landing, while its flight is still in orbit (Land here sent, not down yet): the spot, when
@@ -424,7 +566,7 @@ export class MarsRovers {
   /** Mayor p sends their rover a program. Why not, or null. */
   uplink(p: PlayerRecord, text: string, now = Date.now()): string | null {
     const r = this.rovers.get(p.id);
-    if (!r || r.lost || r.parked) return copy.marsRover.cant.noRover;
+    if (!r || !this.works(r)) return copy.marsRover.cant.noRover;
     if (r.uplink) return copy.marsRover.cant.onItsWay;
     const solved = Object.keys(p.roverYard ?? {}).map(Number);
     const { program, error } = parse(String(text), roverKit(solved));
@@ -441,7 +583,7 @@ export class MarsRovers {
   /** Mayor p sends their rover Stop. */
   stop(p: PlayerRecord, now = Date.now()): string | null {
     const r = this.rovers.get(p.id);
-    if (!r || r.lost || r.parked) return copy.marsRover.cant.noRover;
+    if (!r || !this.works(r)) return copy.marsRover.cant.noRover;
     r.stop ??= { at: now, arrives: Math.max(r.landedAt, now + lightMs(now)) };
     this.save();
     this.hooks.mine(p.id);
@@ -452,8 +594,8 @@ export class MarsRovers {
 
   /** Is any rover running, or a command or a landing on its way? (Then the game ticks Mars every second.) */
   busy(now = Date.now()): boolean {
-    for (const r of this.rovers.values()) if (!r.lost && !r.parked && (r.running || r.uplink || r.stop || r.landedAt > now - ROVER_LANDING_MS)) return true;
-    return false;
+    for (const r of this.rovers.values()) if (this.works(r) && (r.running || r.uplink || r.stop || r.landedAt > now - ROVER_LANDING_MS)) return true;
+    return this.base.busy();
   }
 
   /** Every rover's instructions as their times come, and what reaches the Earth told. */
@@ -462,13 +604,19 @@ export class MarsRovers {
     for (const r of this.rovers.values()) {
       // (down: its flight is over. Not the city's next one, in orbit as this one is parked or lost)
       if (!r.lost && !r.parked && now >= r.landedAt && this.hooks.flight(r.ownerId)) this.hooks.landed(r.ownerId);
-      if (!r.lost && !r.parked) this.advance(r, now);
+      if (this.works(r)) {
+        this.advance(r, now);
+        // (parked, at work: its place among the parked kept where it is, for when it stops being drawn as working)
+        const i = this.parkedIndex(r);
+        if (i >= 0) Object.assign(this.parked[i], { x: r.m.pose.x, y: r.m.pose.y, dir: r.m.pose.dir });
+      }
       if (this.tell(r, now)) {
         map = true;
         this.hooks.mine(r.ownerId);
       }
     }
     if (map) this.hooks.map();
+    this.base.tick(now);
     if (this.dirty && now - this.savedAt >= SAVE_MS) {
       this.savedAt = now;
       this.save();
@@ -571,15 +719,22 @@ export class MarsRovers {
     const m = r.m,
       before = poseKey(m),
       looked = r.look === before && m.regs.L === AHEAD.rock;
-    const ev = step(
-      p,
-      m,
-      marsGround(
-        h,
-        () => m,
-        () => t,
-      ),
+    // (the clean-up, its yard level solved: on everyone's ground, as a base's machines do it, Dec 21)
+    // (another rover, a base's machine or a wreck ahead: in its way as a rock is, Dec 22)
+    const mg = marsGround(
+      h,
+      () => m,
+      () => t,
     );
+    const ground: Ground = {
+      ...mg,
+      at: (x, y) => {
+        const g = mg.at(x, y);
+        return g !== AHEAD.edge && this.base.machineAt(x, y, r.id) ? AHEAD.rock : g;
+      },
+      act: (op, mm) => (op === 'SMASH' || op === 'FILL' ? this.base.clearAhead(r.ownerId, op, mm, r.id) : 'act'),
+    };
+    const ev = step(p, m, ground);
     if (!ev && m.why === 'power') {
       // (too little for this line: it waits on it, charging, and goes on)
       r.need = SPEC[p[m.pc].op].power;
@@ -612,7 +767,13 @@ export class MarsRovers {
     const moved = ev.from.x !== ev.to.x || ev.from.y !== ev.to.y;
     let goals: MarsGoalKind[] = [];
     const counted = r.progress.air.length;
-    if ((moved || ev.op === 'DRL' || ev.op === 'PIC' || (ev.op === 'AIR' && !m.end)) && !(m.why === 'rock' || m.why === 'edge' || m.why === 'steep')) {
+    // (its survey done: no more goals, its report kept as it was)
+    const surveying = !r.parked;
+    if (
+      surveying &&
+      (moved || ev.op === 'DRL' || ev.op === 'PIC' || (ev.op === 'AIR' && !m.end)) &&
+      !(m.why === 'rock' || m.why === 'edge' || m.why === 'steep')
+    ) {
       const city = this.cities.get(r.ownerId) ?? { done: {} };
       this.cities.set(r.ownerId, city);
       const met = (r.met ??= {});
@@ -627,7 +788,7 @@ export class MarsRovers {
     const air = ev.op === 'AIR' && !m.end ? airAt(h, m.pose.x, m.pose.y, t) : null;
     // (one that didn't count for the air goal, still to do: too close to one that did)
     const close = !!air && r.progress.air.length === counted && r.met?.air === undefined && r.goals.some((g) => g.kind === 'air');
-    this.survey(r, ev.op, t, m.pose.x, m.pose.y, ev.value, air && r.progress.air.length > counted ? air : null, goals);
+    if (surveying) this.survey(r, ev.op, t, m.pose.x, m.pose.y, ev.value, air && r.progress.air.length > counted ? air : null, goals);
     if (hurt) this.hurt(r, hurt);
     if (m.end) r.running = false;
     if (OUT_THERE.has(ev.op) || m.end) {
@@ -645,7 +806,10 @@ export class MarsRovers {
       if (r.tracks.length > TRACKS_MAX * 3) r.tracks.splice(0, r.tracks.length - TRACKS_MAX * 3);
     }
     this.checkLost(r, t);
-    if (!r.lost && r.goals.every((g) => r.met?.[g.kind] !== undefined)) this.park(r, t);
+    if (surveying && !r.lost && r.goals.every((g) => r.met?.[g.kind] !== undefined)) {
+      this.park(r, t);
+      this.base.surveyParked(r.ownerId, t);
+    }
   }
 
   /** Rover r's survey report (made if it has none: a rover from before them, from what its log still has). */
@@ -787,15 +951,19 @@ export class MarsRovers {
   private hurt(r: Rover, n: number): void {
     r.wear = Math.min(ROVER_WORN, r.wear + n);
   }
-  /** Worn out: it stops for good, a wreck. */
-  private checkLost(r: Rover, t: number): void {
+  /** Worn out (or `crushed` by a lander): it stops for good, a wreck. */
+  private checkLost(r: Rover, t: number, crushed = false): void {
     if (r.wear < ROVER_WORN || r.lost) return;
     r.lost = true;
     r.running = false;
     r.uplink = r.stop = null;
-    this.endSurvey(r, t);
-    this.reportOf(r).lost = true;
-    this.entry(r, t, 'LOST', -1, 0, { why: 'lost' });
+    delete r.need;
+    // (parked, its survey was done: its report kept as it was)
+    if (!r.parked) {
+      this.endSurvey(r, t);
+      this.reportOf(r).lost = true;
+    }
+    this.entry(r, t, 'LOST', -1, 0, { why: crushed ? 'crushed' : 'lost' });
     this.wrecks.push({ ownerId: r.ownerId, cityName: r.cityName, color: r.color, x: r.m.pose.x, y: r.m.pose.y, dir: r.m.pose.dir, at: t, seen: t });
     this.boundWrecks();
     log(`${r.cityName}'s Mars rover is lost at ${r.m.pose.x},${r.m.pose.y}`);
@@ -858,7 +1026,8 @@ export class MarsRovers {
         own(copy.marsRover.news.claimed);
         this.hooks.toast({ playerId: '*', except: r.ownerId, kind: 'info', msg: copy.marsRover.news.sClaimed(r.cityName), ...at });
       }
-      if (e.op === 'LOST') own(copy.marsRover.news.lost, 'error');
+      // (crushed: told as it was, crush)
+      if (e.op === 'LOST' && e.why !== 'crushed') own(copy.marsRover.news.lost, 'error');
       if (e.op === 'PARK')
         this.hooks.toast({
           playerId: r.ownerId,
@@ -931,6 +1100,7 @@ export class MarsRovers {
       ...base,
       done: { ...r.met },
       stage: lost ? 'lost' : r.parked ? 'parked' : 'ground',
+      ...(r.joined !== undefined ? { joined: true } : {}),
       last,
       running,
       program: r.programs.filter((q) => q.seen <= now).pop()?.text ?? '',
@@ -959,8 +1129,12 @@ export class MarsRovers {
   /** Every rover, wreck and heat shield, as the Earth sees them now. */
   map(now = Date.now()): { rovers: MarsRoverInfo[]; wrecks: MarsWreck[]; shields: MarsShield[] } {
     const rovers: MarsRoverInfo[] = [],
-      parkedPaths = new Map<string, RoverStep[]>();
+      parkedPaths = new Map<string, RoverStep[]>(),
+      // (parked ones at work: drawn as they drive, not where they parked)
+      working = new Set<MarsParked>();
     for (const r of this.rovers.values()) {
+      const pi = this.works(r) ? this.parkedIndex(r) : -1;
+      if (pi >= 0) working.add(this.parked[pi]);
       const seen = r.log.filter((e) => e.seen <= now);
       // (coming down, or about to be seen to: the landing's place till anything else of it is seen)
       const land = landOf(r),
@@ -968,7 +1142,7 @@ export class MarsRovers {
       // (just parked: its last steps, to the place it parks)
       const path = pathOf(seen, now);
       if (r.parked && path) parkedPaths.set(r.ownerId, path);
-      if (!last || r.parked || seen.some((e) => e.op === 'LOST')) continue;
+      if (!last || !this.works(r) || seen.some((e) => e.op === 'LOST')) continue;
       const tracks: number[] = [];
       for (let i = 0; i < r.tracks.length; i += 3) if (r.tracks[i + 2] <= now) tracks.push(r.tracks[i], r.tracks[i + 1]);
       const info: MarsRoverInfo = { ownerId: r.ownerId, cityName: r.cityName, color: r.color, x: last.x, y: last.y, dir: last.dir, tracks };
@@ -980,7 +1154,7 @@ export class MarsRovers {
     const wrecks = this.wrecks.filter((w) => w.seen <= now).map(({ ownerId: _o, seen: _s, ...w }) => w);
     // (parked, their surveys done: drawn as rovers, with their tracks)
     for (const q of this.parked)
-      if (q.at <= now) {
+      if (q.at <= now && !working.has(q)) {
         const path = q.at >= now - PATH_MS ? parkedPaths.get(q.ownerId) : undefined;
         rovers.push({
           ownerId: q.ownerId,
@@ -996,17 +1170,53 @@ export class MarsRovers {
       }
     // (all of them: a page draws one from when it hits the ground, `at`, in a landing it may be watching)
     const shields = this.shields.map(({ ownerId: _o, ...q }) => q);
-    return { rovers, wrecks, shields };
+    // (the bases' machines, and their wrecks)
+    const b = this.base.map(now);
+    return { rovers: [...rovers, ...b.rovers], wrecks: [...wrecks, ...b.wrecks], shields };
   }
 
   // --- the claimed base sites (Phase 3) -------------------------------------------------------------------------------
 
   /** Every city's claimed base site, for everyone's Mars map. */
+  /** Claims from before plots (Dec 20) that share a plot: both keep one (the user, Dec 20). A city with a base, else the
+   *  first claimed, keeps the plot its site is in; the others get the free plot nearest their site. */
+  private movePlots(): void {
+    const taken = new Set<string>();
+    const claims = [...this.cities]
+      .filter(([, c]) => c.claim)
+      .sort(([a, x], [b, y]) => Number(this.base.has(b)) - Number(this.base.has(a)) || x.claim!.at - y.claim!.at);
+    for (const [id, c] of claims) {
+      const s = c.reports?.find((q) => q.id === c.claim!.id)?.site;
+      if (!s) continue;
+      const k = marsPlotKey({ ...s, plot: c.claim!.plot });
+      if (!taken.has(k)) {
+        taken.add(k);
+        continue;
+      }
+      const plot = nearestFreePlot(s, taken);
+      if (!plot) continue;
+      c.claim!.plot = plot;
+      taken.add(`${plot[0]},${plot[1]}`);
+      this.base.setPlot(id, plot);
+      this.dirty = true;
+      log(`Mars: ${c.claim!.cityName}'s plot moved to ${plot[0]},${plot[1]} (its site's was ${k})`);
+    }
+  }
   sites(): MarsSite[] {
     const out: MarsSite[] = [];
     for (const [ownerId, c] of this.cities) {
       const s = c.claim && c.reports?.find((q) => q.id === c.claim!.id)?.site;
-      if (s) out.push({ ownerId, cityName: c.claim!.cityName, color: c.claim!.color, x: s.x, y: s.y, w: s.w, h: s.h });
+      if (s)
+        out.push({
+          ownerId,
+          cityName: c.claim!.cityName,
+          color: c.claim!.color,
+          x: s.x,
+          y: s.y,
+          w: s.w,
+          h: s.h,
+          ...(c.claim!.plot ? { plot: c.claim!.plot } : {}),
+        });
     }
     return out;
   }
@@ -1035,6 +1245,7 @@ export class MarsRovers {
       rep = c?.reports?.find((q) => q.id === id);
     if (!c || !rep?.site) return copy.marsRover.cant.noSite;
     if (c.claim?.id === id) return null;
+    if (this.base.has(p.id)) return copy.marsBase.cant.baseThere;
     const clash = claimClash(this.sites(), p.id, rep.site);
     if (clash) return copy.marsRover.cant.tooClose(clash.cityName);
     c.claim = { id, at: now, cityName: p.cityName, color: p.color };
@@ -1074,7 +1285,8 @@ export class MarsRovers {
                 ? 'parked'
                 : 'working';
       const sites = (this.cities.get(id)?.reports ?? []).filter((q) => q.site && (q.goals.site ?? 0) <= now).length;
-      out.push({ ownerId: id, ...p, rover, goals: this.doneOf(id, now).length, sites });
+      const base = this.base.statOf(id);
+      out.push({ ownerId: id, ...p, rover, goals: this.doneOf(id, now).length, sites, ...(base ? { base } : {}) });
     }
     return out.sort((a, b) => b.goals - a.goals || b.sites - a.sites || a.cityName.localeCompare(b.cityName));
   }
@@ -1091,6 +1303,7 @@ export class MarsRovers {
       this.checkLost(r, now);
     }
     const claimed = !!this.cities.get(id)?.claim;
+    this.base.cityEnded(id);
     this.rovers.delete(id);
     this.cities.delete(id);
     this.save();
@@ -1147,8 +1360,8 @@ export class MarsRovers {
     return true;
   }
   /** devRover: mayor id's rover has done all its goals at once, as if it had (its report filled as they would): its
-   *  survey complete, parked. */
-  devDone(id: string, now = Date.now()): boolean {
+   *  survey complete, parked. `only`: just those goals (its survey complete, parked, once all are done). */
+  devDone(id: string, now = Date.now(), only?: readonly MarsGoalKind[]): boolean {
     const r = this.rovers.get(id),
       h = this.heights;
     if (!r || r.lost || r.parked || !h || now < r.landedAt) return false;
@@ -1156,7 +1369,7 @@ export class MarsRovers {
     this.cities.set(id, city);
     const met = (r.met ??= {});
     for (const g of r.goals) {
-      if (met[g.kind] !== undefined) continue;
+      if (met[g.kind] !== undefined || (only && !only.includes(g.kind))) continue;
       met[g.kind] = now;
       city.done[g.kind] ??= now;
       const { x, y } = g.kind === 'air' ? r.m.pose : g;
@@ -1170,8 +1383,11 @@ export class MarsRovers {
         this.survey(r, 'AIR', now, x, y, undefined, null, ['air']);
       } else this.survey(r, g.kind === 'photo' || g.kind === 'rim' || g.kind === 'shield' ? 'PIC' : 'DRL', now, x, y, undefined, null, [g.kind]);
     }
-    this.entry(r, now, 'DONE', -1, 0, { goals: r.goals.map((g) => g.kind) });
-    this.park(r, now);
+    this.entry(r, now, 'DONE', -1, 0, { goals: r.goals.filter((g) => !only || only.includes(g.kind)).map((g) => g.kind) });
+    if (r.goals.every((g) => met[g.kind] !== undefined)) {
+      this.park(r, now);
+      this.base.surveyParked(r.ownerId, now);
+    }
     r.told = Math.min(r.told, now - 1); // (told of now too)
     this.tick(now);
     this.save();
@@ -1179,6 +1395,7 @@ export class MarsRovers {
   }
   /** devRover: mayor id's rover gone (no wreck), and its goals and reports with it. */
   devClear(id: string): void {
+    this.base.devClear(id);
     this.rovers.delete(id);
     this.cities.delete(id);
     this.wrecks = this.wrecks.filter((w) => w.ownerId !== id);
@@ -1192,6 +1409,7 @@ export class MarsRovers {
 
   /** devReset: none. */
   reset(): void {
+    this.base.reset();
     this.rovers.clear();
     this.cities.clear();
     this.wrecks = [];

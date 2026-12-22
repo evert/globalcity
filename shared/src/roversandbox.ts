@@ -43,6 +43,7 @@ export function sandboxMap(v: unknown): SandboxMap | null {
 export const SANDBOX: Level = {
   id: 0,
   n: 0,
+  label: '',
   name: copy.roverYard.panel.sandbox,
   text: '',
   tip: '',

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AHEAD, CLAIM_APART, ROVER_LANDING_MS, copy, groundAt, landable, landingGoals, lightMs, type Heights } from '@globalcity/shared';
+import { AHEAD, marsPlotKey, ROVER_LANDING_MS, copy, groundAt, landable, landingGoals, lightMs, type Heights } from '@globalcity/shared';
 import { MarsRovers } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
 
@@ -86,11 +86,12 @@ describe('the claimed Mars base site', () => {
     expect(r.claim(a, second.id, t)).toBeNull();
     expect(r.mine(a, t)!.claim).toBe(second.id);
     expect(r.sites().map((s) => s.y)).toEqual([second.site!.y]);
-    // b lands within CLAIM_APART of a's claim: its site drilled isn't claimed, nor can it be
-    const near = second.site!.x + Math.floor(CLAIM_APART / 2);
-    t = survey(r, b, near, second.site!.y, t);
+    // b drills a site in a's plot (Dec 20: a city's first plot is its site's): not claimed, nor can it be
+    const plot = marsPlotKey(second.site!).split(',').map(Number);
+    t = survey(r, b, plot[0] * 64 + 40, plot[1] * 64 + 30, t);
     expect(r.mine(b, t)!.claim).toBeUndefined();
     const bRep = r.mine(b, t)!.reports[0];
+    expect(marsPlotKey(bRep.site!)).toBe(marsPlotKey(second.site!));
     expect(r.claim(b, bRep.id, t)).toBe(copy.marsRover.cant.tooClose(a.cityName));
     // a moves back to its first site: b's is free to claim now
     expect(r.claim(a, first, t)).toBeNull();
@@ -137,5 +138,31 @@ describe('the claimed Mars base site', () => {
     const again = rovers(file).r;
     expect(again.mine(a, t)!.claim).toBe(again.mine(a, t)!.reports[0].id);
     expect(again.sites().length).toBe(1);
+  });
+  it('gives two claims from before plots that share one a plot each: the later the free one nearest its site', () => {
+    const w = rovers();
+    const a = mayor('a'),
+      b = mayor('b');
+    let t = survey(w.r, a, 1000, 2000, T0);
+    t = survey(w.r, b, 1400, 2000, t);
+    const aSite = w.r.sites().find((s) => s.ownerId === 'a')!;
+    w.r.flush();
+    // (b's claimed site moved into a's plot, as two claims before plots could be)
+    const f = JSON.parse(fs.readFileSync(w.file, 'utf8'));
+    const bc = f.cities.b;
+    const rep = bc.reports.find((q: { id: string }) => q.id === bc.claim.id);
+    rep.site = { ...rep.site, x: aSite.x + 6, y: aSite.y };
+    bc.claim.at = f.cities.a.claim.at + 1;
+    fs.writeFileSync(w.file, JSON.stringify(f));
+    const w2 = rovers(w.file);
+    const sa = w2.r.sites().find((s) => s.ownerId === 'a')!,
+      sb = w2.r.sites().find((s) => s.ownerId === 'b')!;
+    expect(sa.plot).toBeUndefined();
+    expect(sb.plot).toBeDefined();
+    const [ax, ay] = marsPlotKey(sa).split(',').map(Number);
+    expect(marsPlotKey(sb)).not.toBe(marsPlotKey(sa));
+    expect(Math.max(Math.abs(sb.plot![0] - ax), Math.abs(sb.plot![1] - ay))).toBe(1);
+    // (its base goes there: the plot's tiles are its)
+    expect(w2.r.baseSite('b')!.plot).toEqual(sb.plot);
   });
 });

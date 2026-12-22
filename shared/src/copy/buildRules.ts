@@ -13,6 +13,8 @@ export const buildRules = {
     landerGoesOnPad: 'Landers must be placed on landing pads',
     moonBaseModulesBuiltOn: 'Moon base modules are built on the Moon',
     moonRockMuseumUnlocksWhen: 'The Moon rock museum unlocks when you build a Moon base',
+    missionControlUnlocksWhen: 'Mars mission control unlocks with the Mars base milestone',
+    yourCityAlreadyHasMissionControl: 'Your city already has Mars mission control (one per city)',
     yourCityAlreadyHasMoon: 'Your city already has a Moon rock museum (one per city)',
     yourCityAlreadyHasGroundStation: 'Your city already has a ground station (one per city)',
     unlocksAtPeople: (m: string, pop: number) => `The ${m} unlocks at ${n(pop)} people`,

@@ -42,6 +42,7 @@ export const JOB_BUILDINGS: ReadonlySet<string> = new Set([
   'spaceport',
   'tidal',
   'moonrockmuseum',
+  'missioncontrol',
   'helibase',
   'groundstation',
   ...TERMINAL_KINDS,

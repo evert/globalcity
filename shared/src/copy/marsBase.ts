@@ -1,0 +1,167 @@
+// The city's Mars base (docs/mars-colony.md, stage 3): its cargo, machines, modules and fuel (client marspanel.ts,
+// marsbaseart.ts, moonui.ts; server marsbase.ts).
+import { n } from './format.ts';
+
+export const marsBase = {
+  // the machines a cargo rocket carries (the modules, cable and supplies: the Moon's names, moonBuildings)
+  items: {
+    rover: 'Rover',
+  },
+  // a base rover's name: its number
+  machine: {
+    rover: (k: number) => `Rover ${k}`,
+  },
+  // a rocket's lander in orbit or coming down, the Mars panel's title (numbered when there are more: 0 none)
+  lander: {
+    cargo: (k: number) => (k ? `Cargo lander ${k}` : 'Cargo lander'),
+    crew: (k: number) => (k ? `Crew lander ${k}` : 'Crew lander'),
+    // (no free pad: it comes down on the bare ground)
+    risk: (n: number) => `No free landing pad: a 1 in ${n} chance it crashes`,
+  },
+  // why the server refused
+  cant: {
+    noSite: 'No base site claimed',
+    empty: 'Nothing packed',
+    tooMany: 'Too many rockets on their way',
+    machines: (max: number) => `At most ${max} rovers`,
+    notInOrbit: 'No cargo waiting in orbit',
+    // a lander or module can't go there: uncleared rock or sand (build.ts blocked)
+    land: {
+      blocked: 'Not clear there',
+    },
+    // the crew rocket: not enough fuel in the tanks to fly everyone home
+    crewFuel: 'Not enough fuel',
+    // the crew rocket: seats, habitats
+    seats: '1 to 4 seats',
+    habitat: 'No powered habitat',
+    room: (n: number) => `Room for ${n}`,
+    // building by click: only with crew there
+    noCrew: 'No crew on Mars',
+    // blueprints: at most this many waiting
+    plans: (max: number) => `At most ${max} blueprints`,
+    // the base site can't be moved once a base is on it
+    baseThere: 'Your base is there',
+  },
+  news: {
+    down: (machines: number, crates: number) =>
+      `Cargo down on Mars: ${n(machines)} rover${machines === 1 ? '' : 's'}, ${n(crates)} crate${crates === 1 ? '' : 's'}.`,
+    sDown: (city: string) => `${city}'s cargo has landed on Mars.`,
+    clean: 'New instructions: Break rock, Fill sand.',
+    lost: (name: string) => `${name} is lost.`,
+    // a lander came down on it
+    crushed: (name: string) => `A lander crushed ${name}.`,
+    // the crew
+    crewDown: (k: number) => `Your crew of ${n(k)} has landed on Mars.`,
+    sCrewDown: (city: string) => `${city}'s crew has landed on Mars.`,
+    leave: (k: number) => `${n(k)} of your Mars crew lifted off for home.`,
+    evac: (k: number) => `Supplies low: ${n(k)} of your Mars crew lifted off for home.`,
+    home: (k: number) => `${n(k)} of your Mars crew are home.`,
+    crewLost: (k: number) => `Your Mars crew of ${n(k)} is lost.`,
+    sCrewLost: (city: string, k: number) => `${city}'s Mars crew of ${n(k)} is lost.`,
+    crewOrbitTitle: 'Crew at Mars',
+    crewOrbit: (emoji: string) => `${emoji} Your crew is in orbit around Mars. Choose where they land.`,
+    sCrewOrbit: (emoji: string, city: string) => `${emoji} ${city}'s crew has reached Mars.`,
+    orbitTitle: 'Cargo at Mars',
+    orbit: (emoji: string) => `${emoji} Your cargo is in orbit around Mars. Choose where it lands.`,
+    sOrbit: (emoji: string, city: string) => `${emoji} ${city}'s cargo has reached Mars.`,
+    padLanding: (emoji: string) => `${emoji} Your cargo has reached Mars and is landing on its pad.`,
+    crewPadLanding: (emoji: string) => `${emoji} Your crew has reached Mars and is landing on their pad.`,
+    sCrash: (city: string) => `💥 ${city}'s cargo lander crashed on Mars.`,
+  },
+  // the base engine's news that names the world (server basecore.ts BaseSays; the Moon's: moonEvents)
+  events: {
+    crewMoved: (freed: number) =>
+      `🚀 Some of your Mars crew moved into the lander: no habitat with power has room. Crew in a lander can’t work: ${freed === 1 ? 'one job is' : `${freed} jobs are`} open`,
+    title: 'Mars base',
+    stormIn: (h: number, min: number) => `☀ Solar storm at your Mars base in ${h ? `${h} h` : `${min} min`}`,
+    stormFor: (h: number) => `☀ Solar storm at your Mars base for ${h} h`,
+    overLimit: (count: number, mSv: number) => `☀ ${count} crew at your Mars base ${count === 1 ? 'is' : 'are'} over ${mSv} mSv`,
+    powerRunsShort: (days: number) => `⚠ Dust on your Mars base’s solar arrays: power runs short in ${days} day${days === 1 ? '' : 's'}`,
+    ranOutCrewLeft: (what: string) => `🚨 Your Mars base ran out of ${what}. The crew flew home.`,
+    ranOutCrewStranded: (what: string, crew: number) => `🚨 Your Mars base ran out of ${what}, and ${crew} crew can’t fly home. They have 48 hours.`,
+    crewStrandedAt: (crew: number, cityName: string, what: string) => `🚨 ${crew} crew are stranded at ${cityName}'s Mars base, out of ${what}.`,
+    runningAgain: '✅ Your Mars base is running again. The crew is safe.',
+    rescuedLast: '✅ The last of your Mars crew is on the way home.',
+    noBase: 'Your city has no Mars base yet',
+    onlyModules: 'Only the base’s modules can be built on Mars',
+  },
+  // the base in the Mars panel
+  panel: {
+    // the Mars panel's title once the city has a base
+    title: 'Mars base',
+    base: 'Base',
+    water: 'Water',
+    methane: 'Methane',
+    oxygen: 'Oxygen',
+    cable: 'Cable',
+    // power made now, used now
+    power: 'Power made',
+    used: 'Power used',
+    kw: (kw: number) => `${n(kw)} kW`,
+    stored: (kwh: number, cap: number) => `${n(kwh)} / ${n(cap)} kWh`,
+    kg: (v: number, cap: number) => `${n(v)} / ${n(cap)} kg`,
+    // the same in tonnes (kg given), one decimal
+    t: (kg: number, cap: number) => `${(kg / 1000).toFixed(1)} / ${(cap / 1000).toFixed(1)} t`,
+    tiles: (v: number) => `${n(v)} tiles`,
+    // the crew rocket's fuel: held / needed
+    crewFuel: 'Crew rocket fuel',
+    // a rocket in orbit (the Missions panel's card): its landing still to pick, on the map
+    pickLanding: 'Choose where it lands',
+    // what its arm holds
+    holds: (what: string) => `Holds: ${what}`,
+    // crew on Mars / room in powered habitats
+    of: (k: number, room: number) => `${n(k)} / ${n(room)}`,
+  },
+  // the crew on Mars (the base block)
+  crew: {
+    title: 'Crew',
+    here: 'Crew',
+    coming: 'On the way',
+    homeIn: 'On the way home',
+  },
+  // the Mars base milestone (Milestones panel): the base can take a crew; it unlocks the crew rocket and Mars mission
+  // control on Earth
+  milestone: {
+    name: 'Mars base',
+    unlock: (methane: number, oxygen: number) =>
+      `${n(methane)} kg of methane and ${n(oxygen)} kg of oxygen in your tanks for each crew member, and a powered habitat with room for them`,
+    crewRocket: 'Unlocks the Mars crew rocket',
+    missionControl: (pct: number) => `Unlocks Mars mission control: ${pct}% more industrial taxes`,
+    onePerCity: 'One per city',
+    needsPower: 'Needs power',
+    unlocked: 'Unlocked: build Mars mission control from the toolbar',
+    built: 'Built (one per city)',
+    // its news, to the mayor and to everyone else
+    news: '🔴 Your Mars base is ready for a crew! You can build Mars mission control back on Earth.',
+    sNews: (cityName: string, name: string) => `🔴 ${cityName} (${name}) has a Mars base ready for a crew`,
+    // the crew rocket's tooltip while locked: what the base holds and needs (the Launch panel's figures)
+    have: (methane: string, oxygen: string, room: string) => `Methane ${methane}, oxygen ${oxygen}, habitat room ${room}`,
+  },
+  // the milestones before the Mars base, in order: a name, and what earns it
+  steps: {
+    // what each needs, exactly (Dec 22, the user: "explains exactly what's expected")
+    power: { name: 'Power on', unlock: 'A habitat, ice mine or fuel plant at your Mars base cabled to a solar array, running in daylight' },
+    fuel: { name: 'First fuel', unlock: 'Your fuel plant makes methane, with power and water from an ice mine' },
+    returnFuel: {
+      name: 'Return fuel',
+      unlock: (methane: number, oxygen: number) => `${n(methane)} kg of methane and ${n(oxygen)} kg of oxygen in your Mars base’s storage tanks`,
+    },
+    // its news, to the mayor
+    news: (name: string) => `🔴 Mars milestone: ${name}`,
+  },
+  // the cargo rocket's manifest (the Launch panel)
+  manifest: {
+    machines: 'Machines',
+    modules: 'Modules',
+    // a module's footprint, its power
+    size: (w: number, h: number) => `${w}×${h}`,
+    kw: (kw: number) => `${n(kw)} kW`,
+    payload: 'Payload',
+    // the crew rocket's fuel: needed and held
+    fuel: 'Fuel in your tanks',
+    seats: 'Seats',
+    // what a crew needs: room in powered habitats
+    room: 'Room',
+    supplies: 'Supplies',
+  },
+};

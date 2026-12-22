@@ -27,6 +27,8 @@ import {
   type YardInfo,
   type RoverProgram,
   type MarsRoverInfo,
+  type MarsBaseInfo,
+  type MyMarsBase,
   type MarsShield,
   type MarsCityInfo,
   type MarsSite,
@@ -331,6 +333,30 @@ export class AppState extends Emitter<StateEvents> {
     this.clock.heard(now);
     this.emit('mars', undefined);
   }
+  /** every city's base on Mars (modules, crates, cable, landers), while its map is watched */
+  marsBases: MarsBaseInfo[] = [];
+  /** the tiles cleared at the bases, everyone's: x, y pairs */
+  marsCleared: number[] = [];
+  setMarsBases(bases: MarsBaseInfo[], now: number, cleared: number[] = []): void {
+    this.marsBases = bases;
+    this.marsCleared = cleared;
+    this.clock.heard(now);
+    this.emit('mars', undefined);
+  }
+  /** my Mars base as the Earth sees it (null: none; undefined: not heard) */
+  myBase: MyMarsBase | null | undefined = undefined;
+  setMyBase(base: MyMarsBase | null, now: number): void {
+    this.myBase = base;
+    this.clock.heard(now);
+    this.emit('mars', undefined);
+  }
+  /** the base machine my Mars panel watches, as its panel shows it (null: none or gone) */
+  marsMachine: { id: string; mine: MyMarsRover | null } | null = null;
+  setMarsMachine(id: string, mine: MyMarsRover | null, now: number): void {
+    this.marsMachine = { id, mine };
+    this.clock.heard(now);
+    this.emit('mars', undefined);
+  }
   /** every city's claimed base site on Mars, while its map is watched */
   marsSites: MarsSite[] = [];
   setMarsSites(sites: MarsSite[]): void {
@@ -393,9 +419,14 @@ export class AppState extends Emitter<StateEvents> {
     this.venusRecords.set(r.n, r);
     this.emit('venus', undefined);
   }
-  /** My base, while its world is on the screen. */
+  /** My base, while its world is on the screen: the Moon's, or Mars' (the same engine: docs/base-engine.md). */
   get baseHere(): MyMoonBase | null {
+    if (this.here.world === 'mars') return this.myBase ?? null;
     return (this.here.def.home === 'base' && this.myMoonBase) || null;
+  }
+  /** My base its panels show: the one on the screen, else the Moon's. */
+  get baseShown(): MyMoonBase | null | undefined {
+    return this.here.world === 'mars' ? this.myBase : this.myMoonBase;
   }
   /** Space beyond the world on the screen: from the Earth, with an observatory in my city. */
   get spaceOpen(): boolean {

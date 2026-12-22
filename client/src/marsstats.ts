@@ -66,6 +66,7 @@ export class MarsStats {
               el('span', 'rover', T.rover),
               el('span', 'goals', T.goals),
               el('span', 'sites', T.sites),
+              el('span', 'base', T.base),
             ),
             el('div', 'lb-rows', ...all.map((c) => this.row(c, c.ownerId === me?.id))),
           )
@@ -88,6 +89,7 @@ export class MarsStats {
       el('span', `rover ${c.rover}`, T.stage[c.rover]),
       el('span', 'goals', n(c.goals)),
       el('span', 'sites', n(c.sites)),
+      el('span', 'base', c.base ? (c.base.crew ? T.crew(c.base.crew) : T.machines(c.base.machines)) : ''),
     );
   }
 }

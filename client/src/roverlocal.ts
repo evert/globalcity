@@ -100,6 +100,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
  *  events (YardHost's on) are the Emitter's. */
 export class LocalYard extends Emitter<{ yard: void; board: void; programs: void }> implements YardHost {
   readonly draftsKey = LOCAL_DRAFTS_KEY;
+  readonly baseLevels = false;
   protected kept: LocalKept;
 
   constructor(

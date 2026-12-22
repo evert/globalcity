@@ -62,6 +62,8 @@ export interface MarsMine {
   pick: { x: number; y: number } | null;
   /** the base site a landing there would have: the plot picked with it */
   plot?: { x: number; y: number; w: number; h: number } | null;
+  /** its survey complete: the markers gone, the holes drilled stay (Dec 22, the user) */
+  over?: boolean;
 }
 
 /** A tile's x as close to the view as the map's wrap allows (the rover near x 0 seen from x 8191). */
@@ -149,15 +151,18 @@ export function drawMars(
     const small = u < 1;
     const d = close && img && !small ? pose.doing : undefined;
     if (d) next = Math.min(next, doing(g, v, x, y, pose.dir, d, drawnAt, u, false));
+    const ref = r.mid !== undefined ? `${r.ownerId}#${r.mid}` : r.ownerId;
     if (close && img) {
       sprite(g, v, img, x, y, pose.dir === 3 ? 1 : 0, u);
       if (d) next = Math.min(next, doing(g, v, x, y, pose.dir, d, drawnAt, u, true));
+      // (a base rover's arm holding a crate)
+      if (r.carry && !small) held(artDot(g, v.dx(x), v.dy(y), u), pose.dir === 3);
       if (r.parked !== undefined) pennant(artDot(g, v.dx(x), v.dy(y), small ? 1 : u), pose.dir === 3, small);
       // (the way it faces, as on the test yard: not once parked, nor while its drill out in front says so)
       else if (small) miniChevron(artDot(g, v.dx(x), v.dy(y), 1), pose.dir);
       else if (!(d?.op === 'DRL' && pose.dir % 2)) chevron(artDot(g, v.dx(x), v.dy(y), u), 0, 0, pose.dir);
     } else dot(g, v, x, y, r.color, u, close, r.ownerId === meId);
-    v.hits?.around('marsRover', r.ownerId, v.dx(x), v.dy(y), close ? 8 * u : 6);
+    v.hits?.around('marsRover', ref, v.dx(x), v.dy(y), close ? 8 * u : 6);
   }
   return next;
 }
@@ -344,6 +349,12 @@ function goals(g: CanvasRenderingContext2D, v: RoverView, mine: MarsMine, u: num
     if (goal.kind === 'air') continue;
     const gx = near(goal.x, v);
     const done = mine.done[goal.kind] !== undefined;
+    // (the survey over: only the holes, nothing to click)
+    if (mine.over) {
+      if (under && done && (goal.kind === 'site' || goal.kind === 'river') && inView(gx, goal.y, v, goal.w + 1))
+        for (let dy = 0; dy < goal.h; dy++) for (let dx = 0; dx < goal.w; dx++) hole(g, v, gx + dx, goal.y + dy, u);
+      continue;
+    }
     // (the photo's hill a few tiles off, in view on its own)
     if (goal.hill && !done) {
       const hx = near(goal.hill.x, v);
@@ -443,6 +454,14 @@ function miniChevron(put: Dot, dir: Dir): void {
   ][dir];
   for (const [a, b] of pts) put(ox + a + 1, oy + b + 1, '#000000');
   for (const [a, b] of pts) put(ox + a, oy + b, WHITE);
+}
+/** What a base rover's arm holds: a packed crate on its deck, between the aerial and the mast (white, orange ends). */
+function held(put: Dot, west: boolean): void {
+  const x = west ? -2 : -4;
+  put(x, -8, WHITE, 6, 4);
+  put(x, -8, ORANGE, 1, 4);
+  put(x + 5, -8, ORANGE, 1, 4);
+  put(x, -5, ORANGE_DARK, 6, 1);
 }
 /** A rover parked for good, its survey done: a green pennant on its aerial (at its back), round its middle. */
 function pennant(put: Dot, west: boolean, small: boolean): void {

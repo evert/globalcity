@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACTS,
   AHEAD,
   KEYS,
   MAX_LINES,
@@ -33,11 +34,15 @@ import {
   levelById,
   levelGroups,
   levelOpen,
+  BASE_LEVELS,
   readable,
   runTest,
+  tileAt,
   topLevel,
+  type YardTest,
 } from '../src/roveryard.ts';
-import { ROVER_BASE, roverKit, unlockedBy } from '../src/marsrover.ts';
+import { CLEAN_OPS, ROVER_BASE, roverKit, unlockedBy } from '../src/marsrover.ts';
+import { machineKit } from '../src/marsbase.ts';
 
 /** A reference solution for every level, by id (the prototype's for 3 to 9, with If and While since Dec 19). */
 export const GOOD: Record<number, string> = {
@@ -52,8 +57,12 @@ export const GOOD: Record<number, string> = {
   8: 'SET c a; ADD c 3; FWD; @A; DRL; WHILE X < c; FWD; DRL; END; RGT; FWD; LFT; WHILE X > a; BCK; END; JMP @A',
   9: 'FWD; DRL; SET b D; SET c X; WHILE X < 9; FWD; DRL; IF D < b; SET b D; SET c X; END; END; WHILE X > c; BCK; END',
   11:
-    'ADD a X; ADD b Y; WHILE X < a; LOOK; IF L ≠ 0; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; END; ' +
-    'IF L = 0; FWD; END; END; RGT; WHILE Y < b; FWD; END; DRL',
+    'ADD a X; ADD b Y; WHILE X < a; LOOK; IF L ≠ 0; LFT; FWD; RGT; FWD; FWD; RGT; FWD; LFT; END; ' + 'IF L = 0; FWD; END; END; RGT; WHILE Y < b; FWD; END; DRL',
+  // the base levels
+  // (B1: the user's, Dec 21: set down facing the blueprint's top-left from the north)
+  21: 'GRAB; FWD; FWD; FWD; FWD; RGT; FWD; DROP',
+  22: '@A; FWD; CABLE; JMP @A',
+  23: '@A; LOOK; IF L = 1; SMASH; END; IF L = 2; FILL; END; FWD; JMP @A',
 };
 /** The reference solutions from before If and While (Dec 19), with Jump if: they still read, run and solve. */
 const OLD: Record<number, string> = {
@@ -92,6 +101,8 @@ const BAD: Record<number, string[]> = {
     'FWD; DRL; WHILE X < 9; FWD; DRL; END; WHILE X > 2; BCK; END',
     `${GOOD[9]}; FWD`,
   ],
+  // set down short of the blueprint (a crate on the ground); never picks it up
+  21: ['GRAB; FWD; FWD; DROP', 'GRAB; FWD; FWD; FWD; FWD; RGT; DROP'],
   11: [
     // never looks
     'ADD a X; ADD b Y; WHILE X < a; FWD; END; RGT; WHILE Y < b; FWD; END; DRL',
@@ -512,6 +523,39 @@ describe('rover test yard', () => {
     }
   });
 
+  it('builds a blueprint from any side facing any of its tiles; elsewhere sets the crate down, packed (B1)', () => {
+    const l = levelById(21)!,
+      t = l.tests[0];
+    const run = (text: string) => runTest(l, t, parse(text, kitOf(21)).program);
+    // (from the west, the north and the east, facing different tiles of it)
+    for (const text of [
+      'GRAB; RGT; FWD; FWD; LFT; FWD; FWD; FWD; DROP',
+      'GRAB; FWD; FWD; FWD; FWD; FWD; RGT; FWD; DROP',
+      'GRAB; FWD; FWD; FWD; FWD; FWD; FWD; RGT; FWD; FWD; FWD; RGT; DROP',
+      'GRAB; RGT; FWD; FWD; FWD; LFT; FWD; FWD; FWD; DROP',
+    ]) {
+      const r = run(text);
+      expect(r.m.end, text).toBe('pass');
+      expect(r.placed, text).toEqual([t.plans![0]]);
+    }
+    // (set down short of it: a crate on the tile ahead, picked up again)
+    const short = run('GRAB; FWD; FWD; DROP');
+    expect(short.m.end).toBe('fail');
+    expect([...short.dropped.keys()]).toEqual([tileAt(t, 4, 1)]);
+    expect(short.placed).toEqual([]);
+    const again = run('GRAB; FWD; FWD; DROP; GRAB; RGT; FWD; FWD; LFT; FWD; DROP');
+    expect(again.m.end).toBe('pass');
+    expect(again.dropped.size).toBe(0);
+    // (standing on the blueprint, facing another of its tiles: no room)
+    const on = run('GRAB; RGT; FWD; FWD; LFT; FWD; FWD; FWD; FWD; DROP');
+    expect(on.m.why).toBe('blocked');
+    // (a crate of another footprint: not for this blueprint, a safe stop)
+    const other: YardTest = { ...t, crates: new Map([[tileAt(t, 2, 1), [3, 2]]]) };
+    const wrong = runTest(l, other, parse(GOOD[21], kitOf(21)).program);
+    expect([wrong.m.end, wrong.m.why]).toEqual(['fail', 'wrong']);
+    expect(wrong.carry).toEqual([3, 2]);
+  });
+
   it('has tests that differ within a level', () => {
     for (const l of LEVELS) {
       const keys = l.tests.map((t) =>
@@ -529,6 +573,30 @@ describe('rover test yard', () => {
     const words = Object.values(copy.roverYard.levels);
     expect(words).toHaveLength(LEVELS.length);
     LEVELS.forEach((l, k) => expect([l.name, l.text, l.tip]).toEqual([words[k].name, words[k].goal, words[k].tip]));
+  });
+
+  it('B2 can be done without a loop (Dec 21, the user: it teaches Lay cable, even before Jump)', () => {
+    const l = levelById(22)!;
+    const r = parse(Array(6).fill('FWD; CABLE').join('; '), kitOf(22));
+    expect(r.error).toBe(-1);
+    expect(fits(l, r.program)).toBe(true);
+    expect(l.tests.map((t) => runTest(l, t, r.program).m.why || 'ok')).toEqual(l.tests.map(() => 'ok'));
+  });
+
+  it('B3 can be done by hand: one fixed row', () => {
+    const l = levelById(23)!;
+    expect(l.tests.length).toBe(1);
+    const t = l.tests[0],
+      ops: string[] = [];
+    for (let x = 1; x < t.w; x++) {
+      const i = tileAt(t, x, 1);
+      if (t.rocks.has(i)) ops.push('SMASH');
+      else if (t.sand.has(i)) ops.push('FILL');
+      ops.push('FWD');
+    }
+    const r = parse(ops.join('; '), kitOf(23));
+    expect(r.error).toBe(-1);
+    expect(runTest(l, t, r.program).m.why || 'ok').toBe('ok');
   });
 
   it('cannot be done with a row of FWDs where a loop is meant', () => {
@@ -615,17 +683,18 @@ describe('rover test yard', () => {
     expect(topLevel(old)).toBe(0);
     expect(firmware(Object.keys(old).map(Number)).ops.size).toBe(0);
     const has = (id: number): boolean => Object.hasOwn(old, id);
-    expect(LEVELS.filter((l) => levelOpen(l.id, has)).map((l) => l.n)).toEqual([1]);
+    const track = LEVELS.filter((l) => !l.base);
+    expect(track.filter((l) => levelOpen(l.id, has)).map((l) => l.n)).toEqual([1]);
     expect(checkSolution(1, 'FWD', has)).toBeNull();
     // (with level 3 kept from before, it's still solved, and 4 opens; 2 is still to do, open as one it's past)
     const later = (id: number): boolean => has(id) || id === 3;
-    expect(LEVELS.filter((l) => levelOpen(l.id, later)).map((l) => l.n)).toEqual([1, 2, 3, 4]);
+    expect(track.filter((l) => levelOpen(l.id, later)).map((l) => l.n)).toEqual([1, 2, 3, 4]);
   });
 
   it('puts Heading in before Coordinates without locking what was solved after it (Dec 20)', () => {
     const before = [12, 13, 3, 4, 5, 6, 7, 8, 9];
     const has = (id: number): boolean => before.includes(id);
-    const open = LEVELS.filter((l) => levelOpen(l.id, has)).map((l) => l.id);
+    const open = LEVELS.filter((l) => !l.base && levelOpen(l.id, has)).map((l) => l.id);
     // (every level solved before is still open, Heading is open to play, and the next unsolved one too)
     expect(open).toEqual([12, 13, 3, 4, 5, 6, 14, 7, 8, 9, 11]);
     expect(levelById(14)!.n).toBe(levelById(7)!.n - 1);
@@ -652,12 +721,61 @@ describe('rover test yard', () => {
     }
     // (End and Jump if come with If and While)
     const all = roverKit(LEVELS.map((l) => l.id));
-    for (const o of OPS) if (o !== 'LAND' && o !== 'WAIT') expect(kitHas(all, o), o).toBe(true);
+    for (const o of OPS) if (o !== 'LAND' && o !== 'WAIT' && !ACTS.includes(o)) expect(kitHas(all, o), o).toBe(true);
+    // (the arm: never the survey rover's, a base rover's in place of its sensors; the clean-up: the survey rover's once
+    // B3 is solved (Dec 21), and every base rover's then or once cargo is down)
+    for (const o of ACTS) expect(all.ops.has(o), o).toBe(CLEAN_OPS.includes(o));
+    for (const o of ACTS) expect(machineKit([], true).ops.has(o), o).toBe(true);
+    expect(machineKit([], false).ops.has('SMASH')).toBe(false);
+    for (const o of ['GRAB', 'DROP', 'CABLE'] as const) expect(machineKit([], false).ops.has(o), o).toBe(true);
+    const every = LEVELS.map((l) => l.id);
+    for (const o of ['DRL', 'PIC', 'AIR'] as const) {
+      expect(all.ops.has(o), o).toBe(true);
+      expect(machineKit(every, true).ops.has(o), o).toBe(false);
+    }
+  });
+
+  it('gives the clean-up to every machine once B3 is solved, before or after the first cargo', () => {
+    const b3 = BASE_LEVELS[2].id,
+      upTo = (n: number) => BASE_LEVELS.slice(0, n).map((l) => l.id);
+    expect(b3).toBe(23);
+    for (const solved of [[], [3, 4, 5], upTo(2)]) {
+      for (const o of CLEAN_OPS) {
+        expect(roverKit(solved).ops.has(o), `${o} ${solved}`).toBe(false);
+        expect(machineKit(solved, false).ops.has(o), `${o} ${solved}`).toBe(false);
+        expect(machineKit(solved, true).ops.has(o), `${o} ${solved} cargo down`).toBe(true);
+      }
+    }
+    for (const solved of [[b3], upTo(3), [3, b3]]) {
+      const k = roverKit(solved);
+      for (const o of CLEAN_OPS) {
+        expect(k.ops.has(o), `${o} ${solved}`).toBe(true);
+        for (const clean of [false, true]) expect(machineKit(solved, clean).ops.has(o)).toBe(true);
+      }
+      // (the arm stays the base rovers')
+      for (const o of ACTS) if (!CLEAN_OPS.includes(o)) expect(k.ops.has(o), o).toBe(false);
+      expect(machineKit(solved, false).ops.has('GRAB')).toBe(true);
+      expect(parse('SMASH; FILL', k).error).toBe(-1);
+    }
+    expect(parse('SMASH', roverKit(upTo(2))).error).toBe(0);
+  });
+
+  it('has the base levels as their own track: its first always open, unlocking nothing, never on the roof', () => {
+    const none = (): boolean => false;
+    expect(BASE_LEVELS.map((l) => l.id)).toEqual([21, 22, 23]);
+    expect(BASE_LEVELS.map((l) => l.label)).toEqual(['B1', 'B2', 'B3']);
+    expect(LEVELS.filter((l) => !l.base).every((l) => l.label === String(l.n))).toBe(true);
+    expect(LEVELS.filter((l) => levelOpen(l.id, none)).map((l) => l.id)).toEqual([LEVELS[0].id, 21]);
+    expect(levelOpen(22, (id) => id === 21)).toBe(true);
+    expect(firmware([21, 22, 23]).ops.size).toBe(0);
+    expect(topLevel({ 23: { size: 1, cycles: 1, power: 1, program: 'GRAB' } })).toBe(0);
+    expect(kitOf(21).ops.has('GRAB')).toBe(true);
+    expect(kitOf(21).ops.has('WHILE')).toBe(false);
   });
 
   it("splits the overview into what every rover has and the rest, from the levels' kits", () => {
-    const { basic, advanced } = levelGroups(ROVER_BASE);
-    expect([...basic, ...advanced].map((l) => l.n).sort((a, b) => a - b)).toEqual(LEVELS.map((l) => l.n));
+    const { basic, advanced, build } = levelGroups(ROVER_BASE);
+    expect([...basic, ...advanced, ...build].map((l) => l.n).sort((a, b) => a - b)).toEqual(LEVELS.map((l) => l.n));
     expect(basic.length).toBeGreaterThan(0);
     expect(advanced.length).toBeGreaterThan(0);
     for (const l of basic) expect(l.adds.every((o) => ROVER_BASE.includes(o)) && !l.reads.length, `level ${l.id}`).toBe(true);

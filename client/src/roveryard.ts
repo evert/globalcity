@@ -1047,14 +1047,14 @@ export class RoverYardPanel {
     this.backBtn.classList.toggle('hidden', this.onOverview && !this.boardLevel);
     if (this.onOverview) {
       const bl = this.boardLevel ? levelById(this.boardLevel) : undefined;
-      this.title.textContent = bl ? `${bl.n} · ${bl.name}` : '';
+      this.title.textContent = bl ? `${bl.label} · ${bl.name}` : '';
       return bl ? this.boardPage(bl) : this.overview();
     }
     if (!this.ready) return;
     const l = this.level,
       t = this.tests[this.test],
       m = this.run.m;
-    this.title.textContent = this.sandbox ? l.name : `${l.n} · ${l.name}`;
+    this.title.textContent = this.sandbox ? l.name : `${l.label} · ${l.name}`;
     this.goal.classList.toggle('hidden', this.sandbox);
     this.tabs.classList.toggle('hidden', this.sandbox);
     this.toolsBox.classList.toggle('hidden', !this.sandbox);
@@ -1289,7 +1289,7 @@ export class RoverYardPanel {
    *  rover, or (basic) practises; the next to solve marked, one just solved and the one it opened lit up a moment. */
   private overview(): void {
     const groups = levelGroups(ROVER_BASE),
-      next = LEVELS.find((l) => this.isLevelOpen(l.id) && !Object.hasOwn(this.solved, l.id))?.id ?? 0;
+      next = LEVELS.find((l) => (!l.base || this.host.baseLevels) && this.isLevelOpen(l.id) && !Object.hasOwn(this.solved, l.id))?.id ?? 0;
     // (lit only once the server has the solve; from the first time it shows, so a redraw carries on where it was)
     const f = this.fresh && Object.hasOwn(this.solved, this.fresh.solved) ? this.fresh : null;
     if (f && !f.at) f.at = performance.now();
@@ -1306,7 +1306,7 @@ export class RoverYardPanel {
       }
       const ops = l.adds.filter((o) => o !== 'LABEL' || !l.adds.includes('JMP'));
       btn.append(
-        el('b', '', String(l.n)),
+        el('b', '', l.label),
         el(
           'span',
           'ry-linfo',
@@ -1345,7 +1345,8 @@ export class RoverYardPanel {
     const kit = roverKit(Object.keys(this.solved).map(Number));
     const have = [...KEYS.filter((o) => o !== 'LABEL' && kit.ops.has(o)).map(opName), ...[...kit.regs].map((r) => `\`${r}\``)];
     this.overBox.replaceChildren(
-      ...group(T.basic, '', groups.basic, true),
+      // (the base levels: tutorials, under Basic Movement as B1, B2, B3, Dec 21; for mayors only)
+      ...group(T.basic, '', [...groups.basic, ...(this.host.baseLevels ? groups.build : [])], true),
       ...group(T.advanced, T.unlocks, groups.advanced, false),
       el(
         'div',

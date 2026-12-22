@@ -5,8 +5,9 @@
 import { copy } from './copy/index.ts';
 import { planetKm } from './missions.ts';
 import { LEVELS, firmware } from './roveryard.ts';
-import type { Dir, Kit, Op, Why } from './rovervm.ts';
-import { marsApart, type GoalProgress, type MarsGoal, type MarsGoalKind } from './marsground.ts';
+import { ACTS, type Dir, type Kit, type Op, type Why } from './rovervm.ts';
+import type { ModuleId } from './lunar.ts';
+import { marsPlotKey, type GoalProgress, type MarsGoal, type MarsGoalKind } from './marsground.ts';
 
 /** The most instructions a rover holds (labels free). */
 export const ROVER_MEMORY = 10;
@@ -19,6 +20,11 @@ export const MARS_GOAL_SCIENCE: Partial<Record<MarsGoalKind, number>> = { photo:
 export const MEMORY_BY_LEVEL: Readonly<Record<number, number>> = { 12: 12, 13: 14, 3: 16, 4: 20, 5: 24, 6: 28, 14: 30, 7: 40, 8: 60, 9: 70, 10: 80, 11: 100 };
 /** The instructions the city's rover holds, from the yard levels it has solved. */
 export const roverMemory = (solved: Iterable<number>): number => Math.max(ROVER_MEMORY, ...[...solved].map((id) => MEMORY_BY_LEVEL[id] ?? 0));
+/** At the base (Base Building on), a rover holds at least this many (Dec 22, the user: "automatically 40 steps if the
+ *  user hadn't got to 40 instructions yet"). */
+export const BASE_ROVER_MEMORY = 40;
+/** The instructions a rover at the city's Mars base holds. */
+export const baseRoverMemory = (solved: Iterable<number>): number => Math.max(BASE_ROVER_MEMORY, roverMemory(solved));
 /** Its battery, full (register P): 600 Wh since Dec 20 (the user: doubled from 300). */
 export const ROVER_CAP = 600;
 /** What its heaters take at night, an hour. */
@@ -51,16 +57,23 @@ export function marsGoalName(g: Pick<MarsGoal, 'kind' | 'name'> | undefined, kin
 /** How long light takes between the Earth and Mars at `ms` (ms), one way: 3 to 22 minutes. A command takes as long. */
 export const lightMs = (ms: number): number => Math.round((planetKm('mars', ms) / 299_792.458) * 1000);
 
-/** What a city's rover can run: its base, and what its mayor's yard has unlocked. */
+/** The clean-up: break a rock, fill sand (everyone's ground). Every machine of a city has it once the city's first cargo
+ *  is down (marsbase.ts machineKit), or once its mayor has solved the yard's level that teaches it (B3; Dec 21). */
+export const CLEAN_OPS: readonly Op[] = ['SMASH', 'FILL'];
+/** What a city's survey rover can run: its base, and what its mayor's yard has unlocked (but the arm, which its base
+ *  rovers have in place of the sensors: marsbase.ts machineKit). The clean-up once the base level teaching it is solved, before any base. */
 export function roverKit(solved: Iterable<number>): Kit {
-  const k = firmware(solved);
-  return { ops: new Set([...ROVER_BASE, ...k.ops]), regs: k.regs };
+  const ids = new Set(solved);
+  const k = firmware(ids);
+  const ops = new Set([...ROVER_BASE, ...k.ops].filter((o) => !ACTS.includes(o)));
+  for (const l of LEVELS) if (l.base && ids.has(l.id)) for (const o of l.adds) if (CLEAN_OPS.includes(o)) ops.add(o);
+  return { ops, regs: k.regs };
 }
 /** The yard level that unlocks each instruction the base hasn't (the first that adds it). */
 export const unlockedBy = (op: Op): number => LEVELS.find((l) => l.adds.includes(op))?.id ?? 0;
 
 /** Why a rover stopped, on top of the machine's: Stop from the Earth, a slope too steep, lost. */
-export type RoverWhy = Why | 'stop' | 'steep' | 'lost';
+export type RoverWhy = Why | 'stop' | 'steep' | 'lost' | 'crushed';
 
 /** Something the rover did, as the Earth sees it: an instruction (only those that do something out there, and the
  *  last one of a run), or what happened to it ('LAND', 'UP' a program arrived, 'STOP' arrived, 'DONE' a run ended without an instruction (an End is the instruction), 'CHARGE' too little
@@ -70,7 +83,7 @@ export interface RoverLogEntry {
   /** when it happened on Mars (ms epoch); `seen` is the same (seen as it happens; kept for saves and pages) */
   at: number;
   seen: number;
-  op: Op | 'LAND' | 'UP' | 'STOP' | 'DONE' | 'CHARGE' | 'NIGHT' | 'LOST' | 'PARK';
+  op: Op | 'LAND' | 'UP' | 'STOP' | 'DONE' | 'CHARGE' | 'NIGHT' | 'LOST' | 'PARK' | 'JOIN';
   /** the program's line (-1: none) */
   line: number;
   x: number;
@@ -93,6 +106,8 @@ export interface RoverLogEntry {
   close?: true;
   /** how long it took (ms): FWD's 1.2 seconds */
   ms: number;
+  /** a base rover's GRAB or DROP: what it picked up or set down (marsbase.ts) */
+  item?: ModuleId;
 }
 
 /** What a mayor is told of their own rover (ServerMsg 'marsRover'), as the Earth sees it now. */
@@ -135,6 +150,10 @@ export interface MyMarsRover {
   /** in orbit, to go on with the survey of the rover lost before it: its goals and what was done of them (goals,
    *  done, progress), and it comes down on any clear tile (marsground dropWhy), no base site of its own */
   resume?: boolean;
+  /** one of the city's base rovers (marsbase.ts), not its survey rover: which, its number and what its arm holds */
+  machine?: { id: string; n: number; carry?: ModuleId };
+  /** its survey done, it joined the city's base (marsbase.ts): one of the base's machines now */
+  joined?: boolean;
 }
 /** Where a city's newest rover is, as the Earth sees it (the Mars stats): on its way, in orbit, coming down (from
  *  Land here sent), at work, parked (its survey complete), lost. */
@@ -149,6 +168,8 @@ export interface MarsCityInfo {
   rover: MarsRoverStage;
   goals: number;
   sites: number;
+  /** its Mars base, once it has one: its machines at work and its crew on Mars */
+  base?: { machines: number; crew: number };
 }
 /** A rover on everyone's Mars map (ServerMsg 'marsRovers'), as the Earth sees it now. */
 export interface MarsRoverInfo {
@@ -169,6 +190,9 @@ export interface MarsRoverInfo {
   parked?: number;
   /** coming down: where its heat shield falls */
   shield?: { x: number; y: number };
+  /** a base rover (marsbase.ts): its id, and what its arm holds */
+  mid?: string;
+  carry?: ModuleId;
 }
 /** A landing's heat shield where it fell, on everyone's map (kept as wrecks are): it hit the ground when (ms). */
 export interface MarsShield {
@@ -266,11 +290,12 @@ export interface MarsSite {
   y: number;
   w: number;
   h: number;
+  /** its plot when not the one its middle is in (marsground marsPlotKey) */
+  plot?: [number, number];
 }
-/** Claimed sites of different cities are at least this far apart (tiles between their middles, straight, x wrapping):
- *  room round each for a colony's domes (up to 19x19) and what goes between them. */
-export const CLAIM_APART = 30;
-/** Another city's claimed site too near a site at (x, y, w, h) for it to be claimed, if any. */
+/** Another city's claimed site in the plot of a site at (x, y, w, h) (marsground marsPlotKey: a city's first plot is
+ *  the one its site is in, Dec 20), if any. */
 export function claimClash(sites: readonly MarsSite[], ownerId: string, s: { x: number; y: number; w: number; h: number }): MarsSite | undefined {
-  return sites.find((o) => o.ownerId !== ownerId && marsApart(o.x + o.w / 2, o.y + o.h / 2, s.x + s.w / 2, s.y + s.h / 2) < CLAIM_APART);
+  const k = marsPlotKey(s);
+  return sites.find((o) => o.ownerId !== ownerId && marsPlotKey(o) === k);
 }

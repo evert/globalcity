@@ -11,11 +11,13 @@ import {
   parse,
   programText,
   step,
+  CARGO_LANDING_MS,
+  type MyCargo,
   type MyMarsRover,
   type RoverLogEntry,
   type RoverStep,
 } from '@globalcity/shared';
-import { DRAWN_BEHIND_MS, MARS_AT, drawnPose, linkView, linksOf, panelModel, shownNext, shownRover } from '../src/marsprogram.ts';
+import { DRAWN_BEHIND_MS, MARS_AT, drawnPose, landerRover, linkView, linksOf, panelModel, shownNext, shownRover } from '../src/marsprogram.ts';
 
 const T0 = Date.UTC(2027, 0, 10, 12);
 const base = (o: Partial<MyMarsRover>): MyMarsRover => ({
@@ -180,5 +182,30 @@ describe('a rover on the map, drawn a moment behind', () => {
     expect(shownRover(m, T0 + 2400 + DRAWN_BEHIND_MS)).toBe(m);
     expect(shownNext(m, T0 + 2500)).toBe(T0 + 1200 + DRAWN_BEHIND_MS);
     expect(shownNext(m, T0 + 9999)).toBe(Infinity);
+  });
+});
+
+describe("a rocket's lander in the same panel", () => {
+  const cargo = (o: Partial<MyCargo>): MyCargo => ({ id: 'f1', stage: 'orbit', arriveAt: T0 - 1000, manifest: {}, landing: null, ...o });
+  it('in orbit: one Land at the tile picked, Send', () => {
+    const p = panelModel(landerRover(cargo({})), { x: 40, y: 50 }, [], T0);
+    expect(p.landing).toBe(true);
+    expect(p.editable).toBe(true);
+    expect(p.lines.map((l) => [l.op, ...l.args])).toEqual([['LAND', '40', '50']]);
+    expect(p.buttons).toEqual(['send']);
+    expect(p.stats).toBe(false);
+    expect(p.links).toEqual([]);
+  });
+  it('Land sent: its link on its way, then lit till touchdown', () => {
+    const landing = { at: T0, arrives: T0 + 60_000, down: T0 + 60_000 + CARGO_LANDING_MS, x: 41, y: 51 };
+    const k = landerRover(cargo({ stage: 'landing', landing }));
+    const on = panelModel(k, null, [], T0 + 1000);
+    expect(on.editable).toBe(false);
+    expect(on.lines.map((l) => l.args)).toEqual([['41', '51']]);
+    expect(on.links).toEqual([{ kind: 'land', sent: T0, arrives: landing.arrives, end: landing.down }]);
+    expect(on.lit).toBe(-1);
+    const down = panelModel(k, null, [], landing.arrives + 1000);
+    expect(down.lit).toBe(0);
+    expect(down.litUntil).toBe(landing.down);
   });
 });

@@ -91,7 +91,8 @@ import {
 } from './tiles.ts';
 import { CHUNK, HELIPORTS_MAX } from './constants.ts';
 import { discoveryFor, discoveryUnlock } from './discover.ts';
-import { moduleOfKind, MOONBASE_MILESTONE } from './lunar.ts';
+import { crateOfKind, moduleOfKind, MOONBASE_MILESTONE } from './lunar.ts';
+import { MARSBASE_MILESTONE } from './marsmilestone.ts';
 import { DEPOTS_MAX } from './depot.ts';
 import { TERMINAL_KINDS, terminalKindAt } from './terminal.ts';
 import { chunkOf, inWorld } from './geo.ts';
@@ -183,6 +184,8 @@ export interface BuildOpts {
   ignoreMilestones?: boolean;
   /** building a Moon base (lunar.ts): only its modules, and Pick up (the tool 'bulldozer') on them; what has landed is the caller's to check */
   moonBase?: boolean;
+  /** (a base on Mars) ground nothing can go on: rock or sand no one has cleared */
+  blocked?: (x: number, y: number) => boolean;
   fill?: boolean;
   variant?: number;
 }
@@ -530,7 +533,10 @@ export function applyBuildRules(
   // A Moon base: its modules, placed free (from what has landed), and taken back up with Pick up (the tool 'bulldozer').
   const mod = moduleOfKind(tool.custom ?? '');
   if (opts.moonBase) {
-    if (mod) return placeCustom(world, p, tool.custom!, 0, x0, y0);
+    if (opts.blocked && toolId !== 'bulldozer')
+      for (let dy = 0; dy < toolH(tool); dy++)
+        for (let dx = 0; dx < toolW(tool); dx++) if (opts.blocked(x0 + dx, y0 + dy)) return fail(copy.marsBase.cant.land.blocked, 'info');
+    if (mod || crateOfKind(tool.custom ?? '')) return placeCustom(world, p, tool.custom!, 0, x0, y0);
     const v = world.get(x, y);
     if (toolId === 'wire') {
       // power cable: modules it touches share power (the base's grids: moonbases.ts)
@@ -558,6 +564,11 @@ export function applyBuildRules(
   if (toolId === 'moonrockmuseum' && !opts.ignoreMilestones) {
     if (!p.unlocked().includes(MOONBASE_MILESTONE.id)) return fail(copy.buildRules.applyBuildRules.moonRockMuseumUnlocksWhen);
     if (p.countCustom('moonrockmuseum') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasMoon);
+  }
+  // Mars mission control: unlocked by the Mars base milestone (marsmilestone.ts); one per city.
+  if (toolId === 'missioncontrol' && !opts.ignoreMilestones) {
+    if (!p.unlocked().includes(MARSBASE_MILESTONE.id)) return fail(copy.buildRules.applyBuildRules.missionControlUnlocksWhen);
+    if (p.countCustom('missioncontrol') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasMissionControl);
   }
 
   // The fire helicopters' base: a city has it from its fourth Venus lander (venus.ts); before that, no word of it.
@@ -660,6 +671,7 @@ export function applyBuildRules(
       return placeCustom(world, p, terminalKindAt(x0, y0, openWater(world)), tool.cost, x0, y0);
     case 'christmastree':
     case 'moonrockmuseum':
+    case 'missioncontrol':
     case 'helibase':
     case 'groundstation':
     case 'roveryard':

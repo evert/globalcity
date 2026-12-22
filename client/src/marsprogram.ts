@@ -11,6 +11,8 @@ import {
   programText,
   type Dir,
   type Kit,
+  noProgress,
+  type MyCargo,
   type MyMarsRover,
   type Op,
   type Program,
@@ -54,6 +56,34 @@ export interface PanelModel {
   links: Link[];
 }
 
+/** the panel's model while a machine picked has yet to be heard of (nothing drawn from it) */
+export const EMPTY: MyMarsRover = {
+  stage: 'flying',
+  ops: [],
+  regs: [],
+  memory: 0,
+  last: null,
+  running: false,
+  program: '',
+  uplink: null,
+  stop: null,
+  landing: null,
+  log: [],
+  goals: [],
+  progress: noProgress(),
+  done: {},
+  reports: [],
+  landedAt: 0,
+  light: 0,
+};
+/** A rocket's lander (marsbase.ts) as a rover in the panel: in orbit, its program one Land; once Land is sent, coming
+ *  down as the rover does till touchdown. */
+export const landerRover = (k: MyCargo): MyMarsRover =>
+  k.stage === 'orbit' && !k.landing ? { ...EMPTY, stage: 'orbit' } : { ...EMPTY, stage: 'ground', landing: k.landing };
+
+/** On the ground taking programs: working, or parked with its survey done (it works on till it joins the base). */
+export const atWork = (m: MyMarsRover): boolean => m.stage === 'ground' || (m.stage === 'parked' && !m.joined);
+
 /** The Land line for tile (x, y). */
 export const landLine = (x: number, y: number): Program[number] => ({ op: 'LAND', args: [String(x), String(y)] });
 
@@ -79,7 +109,7 @@ export function panelModel(m: MyMarsRover, spot: { x: number; y: number } | null
       links,
     };
   }
-  const ground = m.stage === 'ground';
+  const ground = atWork(m);
   const lit = ground && m.running && m.last && m.last.line >= 0 && programText(draft) === m.program ? m.last.line : -1;
   return {
     landing,
@@ -92,7 +122,8 @@ export function panelModel(m: MyMarsRover, spot: { x: number; y: number } | null
     buttons: ground ? ['stop', 'send'] : [],
     head: true,
     stats: true,
-    goals: ground || m.stage === 'parked',
+    // (its survey's goals while it does them: once complete, its report is the dock's Survey)
+    goals: m.stage === 'ground' && !m.machine,
     links,
   };
 }
@@ -101,7 +132,7 @@ export function panelModel(m: MyMarsRover, spot: { x: number; y: number } | null
 export function linksOf(m: MyMarsRover, now: number): Link[] {
   const out: Link[] = [];
   if (m.landing && now < m.landing.down) out.push({ kind: 'land', sent: m.landing.at, arrives: m.landing.arrives, end: m.landing.down });
-  if (m.stage !== 'ground' || !m.last) return out;
+  if (!atWork(m) || !m.last) return out;
   if (m.uplink && now < m.uplink.arrives) out.push({ kind: 'up', sent: m.uplink.at, arrives: m.uplink.arrives });
   else if (m.running) {
     // (running since its program arrived: when it was sent, as near as the light time then says)
@@ -151,7 +182,7 @@ export interface DrawnPose {
   doing?: RoverStep;
 }
 /** what a rover is seen doing on the map where it stands */
-const DOINGS: ReadonlySet<string> = new Set(['DRL', 'AIR', 'PIC', 'LOOK', 'WAIT']);
+const DOINGS: ReadonlySet<string> = new Set(['DRL', 'AIR', 'PIC', 'LOOK', 'WAIT', 'GRAB', 'DROP', 'CABLE', 'SMASH', 'FILL']);
 const moved = (a: RoverStep, b: RoverStep): boolean => a.x !== b.x || a.y !== b.y;
 export function drawnPose(path: readonly RoverStep[], t: number): DrawnPose {
   // (the last step begun by t; the steps after it not)
@@ -182,7 +213,7 @@ export function drawnPose(path: readonly RoverStep[], t: number): DrawnPose {
 /** My rover as it was DRAWN_BEHIND_MS before `now`, in step with its sprite on the map: its log and last line then, and
  *  whether it ran. As it is while what is newer starts a program (its first line and the news come together). */
 export function shownRover(m: MyMarsRover, now: number): MyMarsRover {
-  if (m.stage !== 'ground' || !m.last) return m;
+  if (!atWork(m) || !m.last) return m;
   const t = now - DRAWN_BEHIND_MS,
     n = m.log.findIndex((e) => e.seen > t);
   if (n <= 0) return m;
