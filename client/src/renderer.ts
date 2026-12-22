@@ -2052,7 +2052,7 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     // (my rover's goals' flags and pegs on Mars: over the shade, to read at night)
     if (this.state.here.world === 'mars') this.drawMarsMarks(g);
-    // (the flames of landers coming down on Mars: as bright)
+    // (the flames of landers coming down on Mars, and a crash's flash: as bright)
     if (this.state.here.world === 'mars' && this.state.marsBases.length) this.drawMarsLit(g);
     lap('r.night');
     // (the flames of landers coming down on the Moon shine by night too)
@@ -2950,6 +2950,7 @@ export class Renderer extends Emitter<RendererEvents> {
       marsShields,
       this.customs.ready(SHIELD_IMAGE),
       this.state.marsSites,
+      (n) => this.customs.ready(n),
     );
     // (one driving in view: every frame)
     if (ms <= 0) this.invalidate();
@@ -2999,7 +3000,8 @@ export class Renderer extends Emitter<RendererEvents> {
   }
   /** What of the landers on Mars shines (marsbaseart.ts drawMarsLit): over the night's shade. */
   private drawMarsLit(g: CanvasRenderingContext2D): void {
-    if (drawMarsLit(g, this.roverView(), this.isTileMode(), Date.now() + this.state.serverOffset, this.state.marsBases) <= 0) this.invalidate();
+    if (drawMarsLit(g, this.roverView(), this.isTileMode(), Date.now() + this.state.serverOffset, this.state.marsBases, this.state.marsWrecks) <= 0)
+      this.invalidate();
   }
   /** My blueprints on Mars (only mine: no one else sees them), each lit while a rover of mine holding a crate for it
    *  faces it. */

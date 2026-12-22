@@ -200,7 +200,8 @@ interface Cargo {
 interface MarsRec extends CoreRec {
   site: SiteBox;
   machines: Mach[];
-  wrecks: { x: number; y: number; dir: Dir; at: number }[];
+  /** its machines lost where they stopped, and its cargo landers crashed (`lander`: on the 3x3 from (x, y)) */
+  wrecks: { x: number; y: number; dir: Dir; at: number; lander?: true }[];
   /** the first cargo is down: SMASH and FILL open */
   clean: boolean;
   /** rockets of its, by flight id */
@@ -229,6 +230,9 @@ interface SaveFile {
 }
 
 const poseKey = (m: Machine): string => `${m.pose.x},${m.pose.y},${m.pose.dir}`;
+/** Is wreck w on (x, y)? A machine's on its tile, a crashed lander's on its 3x3. */
+const wreckOn = (w: { x: number; y: number; lander?: true }, x: number, y: number): boolean =>
+  w.lander ? wrapX(x - w.x) < 3 && y >= w.y && y < w.y + 3 : w.x === wrapX(x) && w.y === y;
 /** The click that puts a tool's footprint's top-left on (x, y) (tools.ts footprintOrigin, the other way). */
 const clickFor = (w: number, h: number, x: number, y: number): { x: number; y: number } => (w === 1 && h === 1 ? { x, y } : { x: x + 1, y: y + 1 });
 
@@ -474,9 +478,14 @@ export class MarsBases extends BaseCore<MarsRec> {
   machineAt(x: number, y: number, not?: string): boolean {
     for (const b of this.bases.values()) {
       for (const r of b.machines) if (!r.lost && r.id !== not && r.m.pose.x === wrapX(x) && r.m.pose.y === y) return true;
-      for (const w of b.wrecks) if (w.x === wrapX(x) && w.y === y) return true;
+      for (const w of b.wrecks) if (wreckOn(w, x, y)) return true;
     }
     return this.marsHooks.roverAt(wrapX(x), y, not);
+  }
+  /** A wreck of any base's on (x, y). */
+  private wreckAt(x: number, y: number): boolean {
+    for (const b of this.bases.values()) for (const w of b.wrecks) if (wreckOn(w, x, y)) return true;
+    return false;
   }
   /** What a machine sees ahead at (x, y): a building (but a landing pad and power line, flat) or a machine is in its
    *  way as a rock is; else the ground. */
@@ -760,8 +769,11 @@ export class MarsBases extends BaseCore<MarsRec> {
     const dry = this.dry();
     if (!dry) return false;
     const c = clickFor(3, 3, x, y);
-    // (machines under it not minded: crushed, touchdown, Dec 22)
-    return applyBuildRules(dry, this.builder(b), 'mars_lander', c.x, c.y, this.cableRules).ok;
+    // (machines under it not minded: crushed, touchdown, Dec 22; a wreck is)
+    return applyBuildRules(dry, this.builder(b), 'mars_lander', c.x, c.y, {
+      ...this.cableRules,
+      blocked: (tx, ty) => this.blockedAt(tx, ty, false) || this.wreckAt(tx, ty),
+    }).ok;
   }
   /** The Mars world for trying a build on: nothing changes. */
   private dry(): BuildWorld | null {
@@ -914,10 +926,11 @@ export class MarsBases extends BaseCore<MarsRec> {
     return null;
   }
 
-  /** A cargo lander coming down with no pad crashes: it and its cargo are lost (the Moon's crash). */
+  /** A cargo lander coming down with no pad crashes: it and its cargo are lost (the Moon's crash), its wreck left there. */
   private crash(b: MarsRec, l: { x: number; y: number }, t: number): void {
     const id = b.ownerId ?? '';
     log(`${b.cityName}'s cargo lander crashed on Mars at ${l.x},${l.y}`);
+    this.addWreck(b, { x: l.x, y: l.y, dir: 0, at: t, lander: true });
     this.changedNow(b, t);
     this.save();
     const at = this.onWorld(l);
@@ -940,12 +953,15 @@ export class MarsBases extends BaseCore<MarsRec> {
 
   /** p clicks with the Moon's toolbar (basecore.ts build). Before crew, a module's tool places a blueprint (Dec 21);
    *  with crew there, they build from the crates landed, as on the Moon (on a blueprint of it just there: used up).
-   *  Pick up takes a blueprint away, any time; else (with crew) what stands there. */
+   *  Pick up takes a blueprint away, any time, or a wreck of its own (a crashed lander's, a lost machine's); else
+   *  (with crew) what stands there. */
   override build(p: PlayerRecord, tool: ToolId, x: number, y: number, now = this.now()): BuildResult {
     const b = this.baseOf(p.id);
     if (!b) return super.build(p, tool, x, y, now);
     const k = tool === 'bulldozer' && Number.isInteger(x) && Number.isInteger(y) ? planAt(b.plans, x, y) : undefined;
     if (k) return this.unplan(b, k);
+    const w = tool === 'bulldozer' && Number.isInteger(x) && Number.isInteger(y) ? b.wrecks.find((q) => wreckOn(q, x, y)) : undefined;
+    if (w) return this.clearWreck(b, w);
     const mod = moduleOfKind(TOOLS[tool]?.custom ?? '');
     if (b.crew > 0) {
       const o = mod && TOOLS[tool] ? footprintOrigin(TOOLS[tool], x, y) : null;
@@ -1010,6 +1026,14 @@ export class MarsBases extends BaseCore<MarsRec> {
     b.plans = (b.plans ?? []).filter((q) => q !== k);
     if (!b.plans.length) delete b.plans;
     this.planned(b);
+    return { ok: true, cost: 0 };
+  }
+  /** Wreck w of b's cleared away (Pick up, Dec 22, the user): free. */
+  private clearWreck(b: MarsRec, w: MarsRec['wrecks'][number]): BuildResult {
+    b.wrecks = b.wrecks.filter((q) => q !== w);
+    log(`Mars base ${b.cityName}: a wreck cleared at ${w.x},${w.y}`);
+    this.save();
+    this.marsHooks.map();
     return { ok: true, cost: 0 };
   }
   /** b's blueprints changed: saved, everyone's map, its owner's panel. */
@@ -1542,6 +1566,11 @@ export class MarsBases extends BaseCore<MarsRec> {
     for (const b of this.bases.values()) for (const r of [...b.machines]) if (!r.lost && under(r.m.pose.x, r.m.pose.y)) this.wreck(b, r, t, true);
     this.marsHooks.crush(at, t);
   }
+  /** A wreck left on b's ground: the oldest go past BASE_WRECKS_MAX. */
+  private addWreck(b: MarsRec, w: MarsRec['wrecks'][number]): void {
+    b.wrecks.push(w);
+    if (b.wrecks.length > BASE_WRECKS_MAX) b.wrecks.splice(0, b.wrecks.length - BASE_WRECKS_MAX);
+  }
   /** Worn out: it stops for good where it is, a wreck. */
   private checkLost(b: MarsRec, r: Mach, t: number): void {
     if (r.wear < ROVER_WORN || r.lost) return;
@@ -1554,8 +1583,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     r.running = false;
     r.uplink = r.stop = null;
     this.entry(r, t, 'LOST', -1, 0, { why: crushed ? 'crushed' : 'lost' });
-    b.wrecks.push({ x: r.m.pose.x, y: r.m.pose.y, dir: r.m.pose.dir, at: t });
-    if (b.wrecks.length > BASE_WRECKS_MAX) b.wrecks.splice(0, b.wrecks.length - BASE_WRECKS_MAX);
+    this.addWreck(b, { x: r.m.pose.x, y: r.m.pose.y, dir: r.m.pose.dir, at: t });
     if (r.carry) {
       b.stock = addManifest(b.stock, { [r.carry]: 1 });
       this.stocked(b, r.carry, { x: r.m.pose.x, y: r.m.pose.y, w: 1, h: 1 });
@@ -1734,7 +1762,8 @@ export class MarsBases extends BaseCore<MarsRec> {
         if (path) info.path = path;
         rovers.push(info);
       }
-      for (const w of b.wrecks) wrecks.push({ cityName: b.cityName, color: b.color, x: w.x, y: w.y, dir: w.dir, at: w.at });
+      for (const w of b.wrecks)
+        wrecks.push({ cityName: b.cityName, color: b.color, x: w.x, y: w.y, dir: w.dir, at: w.at, ...(w.lander ? { lander: true as const } : {}) });
       for (const c of Object.values(b.cargo))
         if (c.land && now >= c.land.down - CARGO_LANDING_MS - LANDING_LEAD_MS)
           landing.push({ ownerId, x: c.land.x, y: c.land.y, down: c.land.down, ...(c.crew ? { crew: true as const } : {}) });

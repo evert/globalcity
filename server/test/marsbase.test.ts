@@ -264,6 +264,23 @@ describe('the Mars base', () => {
         expect(b.machines).toHaveLength(before);
         expect(b.landers).toHaveLength(1);
         expect(w.news.some((n) => n.playerId === 'a' && n.msg.includes('💥'))).toBe(true);
+        // its wreck left there, on everyone's map: its 3x3 in the way, of machines and of the next lander
+        const wreck = w.r.base.map(t).wrecks.find((q) => q.lander)!;
+        expect(wreck).toMatchObject({ cityName: expect.any(String), at: t });
+        for (const [dx, dy] of [
+          [0, 0],
+          [2, 2],
+        ])
+          expect(w.r.base.machineAt(wreck.x + dx, wreck.y + dy)).toBe(true);
+        expect(w.r.base.machineAt(wreck.x + 3, wreck.y)).toBe(false);
+        inOrbit(w, a, 'f3', { rover: 1 }, t);
+        expect(w.r.base.land(a, 'f3', wreck.x, wreck.y, t)).toBeNull();
+        const l = (b as unknown as { cargo: Record<string, { land?: { x: number; y: number } }> }).cargo.f3.land!;
+        expect(Math.abs(l.x - wreck.x) >= 3 || Math.abs(l.y - wreck.y) >= 3).toBe(true);
+        // Pick up on it clears it, free
+        expect(w.r.base.build(a, 'bulldozer', wreck.x + 1, wreck.y + 2, t)).toMatchObject({ ok: true, cost: 0 });
+        expect(w.r.base.map(t).wrecks.some((q) => q.lander)).toBe(false);
+        expect(w.r.base.machineAt(wreck.x, wreck.y)).toBe(false);
       } else {
         expect(b.machines).toHaveLength(before + 2);
         expect(b.landers).toEqual([
@@ -271,7 +288,8 @@ describe('the Mars base', () => {
           { pad: null, cargo: true },
         ]);
       }
-      expect(w.flights.get('a')).toHaveLength(0);
+      // (but the one sent down after the crash)
+      expect(w.flights.get('a')).toHaveLength(roll < MARS_BASE.bareCrashOdds ? 1 : 0);
     }
   });
 
@@ -1337,6 +1355,14 @@ describe('a lander crushes the rovers it comes down on (Dec 22)', () => {
       expect(news.some((n) => n.msg === copy.marsBase.news.crushed(name(r2.n)))).toBe(false);
       // (the wreck is in the way after)
       expect(w.r.base.machineAt(x + 1, y + 1)).toBe(true);
+      if (roll === 0.5) {
+        // (Pick up clears a wreck of its own mayor's, not another city's)
+        w.r.base.build(a, 'bulldozer', x + 2, y, t);
+        expect(wrecksOf(w, 'b')).toContainEqual(expect.objectContaining({ x: x + 2, y }));
+        expect(w.r.base.build(a, 'bulldozer', x + 1, y + 1, t).ok).toBe(true);
+        expect(wrecksOf(w, 'a')).not.toContainEqual(expect.objectContaining({ x: x + 1, y: y + 1 }));
+        expect(w.r.base.machineAt(x + 1, y + 1)).toBe(false);
+      }
     }
   });
 
