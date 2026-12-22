@@ -5,20 +5,10 @@
 // Numbers only (docs/mars-colony.md; no hints).
 import { MARS_BASE, copy, stockOf, type MyMarsBase } from '@globalcity/shared';
 import { fmtDuration } from './moonui.ts';
+import { bar, elc as el } from './dom.ts';
 
 const B = copy.marsBase.panel;
 
-function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  e.append(...kids);
-  return e;
-}
-const bar = (share: number): HTMLElement => {
-  const i = el('i', '');
-  i.style.width = `${Math.max(0, Math.min(100, share * 100))}%`;
-  return el('div', 'vp-bar', i);
-};
 const stat = (label: string, value: string, more?: HTMLElement): HTMLElement =>
   el('div', 'mr-stat', el('span', 'small muted', label), el('span', '', value), ...(more ? [more] : []));
 

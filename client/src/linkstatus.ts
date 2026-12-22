@@ -3,6 +3,7 @@
 // and the rover test yard (roveryard.ts, its 5 s delay) both show it; what it says comes from a look function
 // (marsprogram.ts linkView). Styled in style.css (.mr-links).
 import type { Link } from './marsprogram.ts';
+import { elc as el } from './dom.ts';
 
 /** A link as drawn at a moment: its title, its leg's label and big clock (ms), the bar filled (%), the notch (%), and
  *  whether it runs with no end in sight. */
@@ -15,12 +16,6 @@ export interface LinkLook {
   running: boolean;
 }
 
-function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  e.append(...kids);
-  return e;
-}
 export const hhmm = (ms: number): string => new Date(ms).toTimeString().slice(0, 5);
 /** a countdown: "4:07", "1:02:07" */
 export const clock = (ms: number): string => {

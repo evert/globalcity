@@ -2,17 +2,7 @@
 // off again. In Research (breakthroughs) and in Missions' Active tab (my missions).
 import { copy } from '@globalcity/shared';
 import { fetchVapidKey, pushState, enablePush, disablePush, type PushPlayer, type PushState, type PushTopic } from './push.ts';
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'class') e.className = v;
-    else if (k === 'text') e.textContent = v;
-    else e.setAttribute(k, v);
-  }
-  for (const c of children) e.append(c);
-  return e;
-}
+import { el } from './dom.ts';
 
 export class PushBell {
   readonly root = el('div', { class: 'push-bell hidden' });

@@ -19,6 +19,7 @@ import type { Panels } from './panels.ts';
 import type { AppState } from './state.ts';
 import { lbSwatch } from './statsui.ts';
 import { TRADE_COLOR } from './tradecraft.ts';
+import { elc as el } from './dom.ts';
 
 const T = copy.market;
 type Tab = 'market' | 'network' | 'transit';
@@ -31,12 +32,6 @@ const about = (ms: number): string => fmtDuration(ms < 60_000 ? ms : Math.round(
 /** `kg` in whole steps, never more than there is. */
 const inSteps = (kg: number, id: GoodId): number => Math.floor(kg / GOODS[id].step + 1e-6) / Math.round(1 / GOODS[id].step);
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  e.append(...kids);
-  return e;
-}
 function button(cls: string, label: string, run: () => void): HTMLButtonElement {
   const b = el('button', cls, label);
   b.type = 'button';
@@ -184,11 +179,7 @@ export class MarketPanel {
           '',
           el('b', '', `${GOODS[id].icon} ${GOODS[id].name}`),
           ' ',
-          el(
-            'span',
-            'muted',
-            [T.inStock(GOODS[id].fmt(m.stock[id] ?? 0)), ...(made?.[id]?.day ? [T.makes(GOODS[id].fmt(made[id]!.day))] : [])].join(' · '),
-          ),
+          el('span', 'muted', [T.inStock(GOODS[id].fmt(m.stock[id] ?? 0)), ...(made?.[id]?.day ? [T.makes(GOODS[id].fmt(made[id]!.day))] : [])].join(' · ')),
         ),
       ),
     );

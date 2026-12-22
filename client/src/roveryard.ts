@@ -64,6 +64,7 @@ import { insertLine, moved, nudged, removeLine, spanOf } from './roveredit.ts';
 import type { YardHost } from './roverhost.ts';
 import { ProgramShelf, type ShelfHost } from './roverprograms.ts';
 import { ROW, drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
+import { button, elc as el } from './dom.ts';
 
 const T = copy.roverYard.panel;
 /** How long a program sent takes to reach the rover (ms): Mars' light time, made short. */
@@ -84,12 +85,6 @@ const TOOLS: readonly Tool[] = ['rock', 'sand', 'erase', 'rover'];
 /** how long after the last change to the sandbox's map it is sent to be kept (ms) */
 const KEEP_MS = 1500;
 
-function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  e.append(...kids);
-  return e;
-}
 /** A text: each `register` in backticks becomes a register, coloured as in the boxes over the listing; `@A` a label,
  *  in its colour. */
 /** Button b as the sandbox's: the rover on its ground, then `label` (the picture once the rover's art is loaded). */
@@ -123,14 +118,6 @@ export function rich(cls: string, text: string): HTMLElement {
           : regTip(el('span', `ry-var${(MINE as readonly string[]).includes(p) ? '' : ' ro'}`, regLabel(p)), p),
     ),
   );
-}
-function button(cls: string, text: string, on: () => void, off = false, label = ''): HTMLButtonElement {
-  const b = el('button', cls, text) as HTMLButtonElement;
-  b.type = 'button';
-  b.onclick = on;
-  b.disabled = off;
-  if (label) b.setAttribute('aria-label', label);
-  return b;
 }
 export const opName = (o: Op): string => copy.roverYard.ops[o];
 /** each instruction's picture: a strip of them in OPS order (art/prototype/mars/roverops.py) */

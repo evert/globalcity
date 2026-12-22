@@ -235,6 +235,7 @@ import { draggableDialogs } from './draggable.ts';
 import { Inbox } from './inbox.ts';
 import { goToNews } from './newsgo.ts';
 import { AlertTray, type Alert } from './alerts.ts';
+import { el } from './dom.ts';
 
 /** Megatonnes of CO2 as a short label: "-3 Mt", "286 Mt", "1.2 Gt". */
 const mtLabel = (mt: number): string =>
@@ -373,17 +374,6 @@ export type ToastKind = 'info' | 'error' | 'success';
 function tabLabel(label: string): (Node | string)[] {
   const m = /^(\p{Extended_Pictographic}\uFE0F?)\s+(.*)$/u.exec(label);
   return m ? [el('span', { class: 'tab-icon', 'aria-hidden': 'true' }, `${m[1]} `), m[2]] : [label];
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'class') e.className = v;
-    else if (k === 'text') e.textContent = v;
-    else e.setAttribute(k, v);
-  }
-  for (const c of children) e.append(c);
-  return e;
 }
 
 /** A science amount: the number with the unit of science, a microscope ("1,234 🔬"). */

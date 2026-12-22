@@ -66,6 +66,7 @@ import { gameYard } from './roverhost.ts';
 import { ProgramShelf } from './roverprograms.ts';
 import { opIcon, opName, regLabel, regTip, whyText, withSandboxIcon } from './roveryard.ts';
 import type { AppState } from './state.ts';
+import { bar, button, elc as el } from './dom.ts';
 
 const T = copy.marsRover.panel,
   Y = copy.roverYard.panel;
@@ -84,25 +85,6 @@ const FULL = 0.56,
 /** Log lines shown. */
 const LOG_SHOWN = 20;
 
-function el(tag: string, cls = '', ...kids: (Node | string)[]): HTMLElement {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  e.append(...kids);
-  return e;
-}
-function button(cls: string, text: string, on: () => void, off = false, label = ''): HTMLButtonElement {
-  const b = el('button', cls, text) as HTMLButtonElement;
-  b.type = 'button';
-  b.onclick = on;
-  b.disabled = off;
-  if (label) b.setAttribute('aria-label', label);
-  return b;
-}
-const bar = (share: number, warn = false): HTMLElement => {
-  const i = el('i', warn ? 'warn' : '');
-  i.style.width = `${Math.max(0, Math.min(100, share * 100))}%`;
-  return el('div', 'vp-bar', i);
-};
 const minutes = (ms: number): string => T.minutes(Math.max(1, Math.round(ms / 60_000)));
 
 /** How long till a rover at (x, y) with `P` Wh is full, left to the sun as the server charges it (ten minutes at a time,

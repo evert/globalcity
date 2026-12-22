@@ -164,6 +164,7 @@ import {
   type ModuleRow,
 } from './moonwork.ts';
 import { baseSupply } from './baseenergy.ts';
+import { el, kw } from './dom.ts';
 
 /** "2 d 4 h", "3 h 12 min", "45 s" */
 export function fmtDuration(ms: number): string {
@@ -177,16 +178,6 @@ export function fmtDuration(ms: number): string {
   return `${s} s`;
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === 'class') e.className = v;
-    else if (k === 'text') e.textContent = v;
-    else e.setAttribute(k, v);
-  }
-  for (const c of children) e.append(c);
-  return e;
-}
 const money = (n: number): string => `$${n.toLocaleString('en-US')}`;
 /** The base def of the world I'm on (the Moon's off the Moon and Mars). */
 const baseWorldHere = (state: AppState): BaseWorld => baseWorldOf(state.here.world);
@@ -1425,7 +1416,6 @@ export function baseCentre(b: MyMoonBase | null): { x: number; y: number } | nul
 }
 
 const kg = (n: number): string => (n >= 10_000 ? `${(n / 1000).toFixed(1)} t` : `${Math.round(n).toLocaleString('en-US')} kg`);
-const kw = (n: number): string => `${+n.toFixed(1)} kW`;
 const kwNum = (n: number): string => `${+n.toFixed(1)}`;
 
 /** "2 modules without power" */
