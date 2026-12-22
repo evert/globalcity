@@ -249,7 +249,7 @@ export function drawMarsBases(
         continue;
       }
       next = 0;
-      list.push({ y: c.y + LANDER, f: () => drawDescent(g, v, img, c.crew ? 'crew' : 'cargo', c.x + dxw, c.y, left / CARGO_LANDING_MS, now) });
+      list.push({ y: c.y + LANDER, f: () => drawDescent(g, v, img, c.crew ? 'crew' : 'cargo', c.x + dxw, c.y, left / CARGO_LANDING_MS) });
     }
     list.sort((a, q) => a.y - q.y);
     for (const d of list) d.f();
@@ -319,10 +319,10 @@ export const descentLift = (left: number): number => Math.round(HIGH_PX * left *
 /** How far a lander coming down is drawn from its spot (tiles): up the oblique view's up, to the right. */
 export const descentOffset = (left: number): { x: number; y: number } => ({ x: descentLift(left) / 16, y: -descentLift(left) / 16 });
 /** Lander `kind` coming down over the 3x3 from (x, y), `left` of its way still to go (1 .. 0), as the Moon's
- *  (landings.ts): its own sprite, upright, coming down the oblique view's up to just where it then stands; on its
- *  engine all the way, its shadow (the sprite's own) closing in from the east, darker as it nears; low down the dust
- *  its engine blows up, under it, thinning as it sets down. `t` (ms): for the flame. */
-export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number, left: number, t: number): void {
+ *  (landings.ts): its own sprite, upright, coming down the oblique view's up to just where it then stands; its shadow
+ *  (the sprite's own) closing in from the east, darker as it nears; low down the dust its engine blows up, under it,
+ *  thinning as it sets down. Its engine's flame: descentFlames, over the night's shade. */
+export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number, left: number): void {
   const im = img(LANDER_IMAGE[kind]);
   if (!im) return;
   const { craft, shadow } = partsOf(im);
@@ -341,17 +341,43 @@ export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img,
   if (up < DUST_PX) dust(g, v, img, kind, x, y, up > 24 ? 0 : up > 10 ? 1 : up > 3 ? 2 : 3, Math.min(1, (DUST_PX - up) / 10, up / 3));
   const lift = Math.round(up * u);
   g.globalAlpha = fade;
-  if (up > 0) {
-    // (its flames flicker each its own way; never past the ground)
-    const e = ENGINE[kind];
-    for (const [k, bell] of e.bells.entries()) {
-      const n = Math.min(up + e.ground.y - bell.y, 7 + (Math.floor((t + k * 110) / 70) % 3)),
-        f = flameImage(n);
-      g.drawImage(f, x0 + Math.round((bell.x + up - n - 1) * u), y0 + Math.round((bell.y - up - 1) * u), Math.round(f.width * u), Math.round(f.height * u));
-    }
-  }
   g.drawImage(craft, x0 + lift, y0 - lift, w, h);
   g.globalAlpha = 1;
+}
+/** The flames of lander `kind` coming down (drawDescent), on its engine all the way: bright by night too (drawn over the
+ *  night's shade, as the Moon's). `t` (ms): they flicker. */
+function descentFlames(g: CanvasRenderingContext2D, v: RoverView, kind: LanderKind, x: number, y: number, left: number, t: number): void {
+  const up = descentLift(left);
+  if (up <= 0) return;
+  const u = v.tile / 16,
+    x0 = Math.round(v.dx(x)),
+    y0 = Math.round(v.dy(y + LANDER)) - Math.round(LANDER * 16 * u);
+  g.imageSmoothingEnabled = false;
+  g.globalAlpha = Math.min(1, (1 - left) / 0.05);
+  // (each flickers its own way; never past the ground)
+  const e = ENGINE[kind];
+  for (const [k, bell] of e.bells.entries()) {
+    const n = Math.min(up + e.ground.y - bell.y, 7 + (Math.floor((t + k * 110) / 70) % 3)),
+      f = flameImage(n);
+    g.drawImage(f, x0 + Math.round((bell.x + up - n - 1) * u), y0 + Math.round((bell.y - up - 1) * u), Math.round(f.width * u), Math.round(f.height * u));
+  }
+  g.globalAlpha = 1;
+}
+/** What of the landers on Mars shines, over the night's shade: the flames of those coming down (drawDescent). Returns
+ *  ms till it needs drawing again (0: every frame; Infinity: nothing on). */
+export function drawMarsLit(g: CanvasRenderingContext2D, v: RoverView, close: boolean, now: number, bases: readonly MarsBaseInfo[]): number {
+  if (!close) return Infinity;
+  let next = Infinity;
+  for (const b of bases)
+    for (const c of b.coming ?? []) {
+      const left = c.down - now;
+      if (left <= 0 || left > CARGO_LANDING_MS) continue;
+      const x = near(c.x, v);
+      if (!inView(x, c.y - 13, LANDER + 13, LANDER + 13, v)) continue;
+      descentFlames(g, v, c.crew ? 'crew' : 'cargo', x, c.y, left / CARGO_LANDING_MS, now);
+      next = 0;
+    }
+  return next;
 }
 /** Land on its way: white dashes round the 3x3 it lands on. */
 function dashes(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number): void {

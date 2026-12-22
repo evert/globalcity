@@ -134,7 +134,7 @@ import { CleanerLayer, ShelterLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
-import { drawMarsBases, drawMarsPlots, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
+import { drawMarsBases, drawMarsLit, drawMarsPlots, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { CREW_IMAGE, CREW_MIN_TILE, CrewLayer, drawParked } from './crews.ts';
 import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
@@ -2052,6 +2052,8 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     // (my rover's goals' flags and pegs on Mars: over the shade, to read at night)
     if (this.state.here.world === 'mars') this.drawMarsMarks(g);
+    // (the flames of landers coming down on Mars: as bright)
+    if (this.state.here.world === 'mars' && this.state.marsBases.length) this.drawMarsLit(g);
     lap('r.night');
     // (the flames of landers coming down on the Moon shine by night too)
     if (landings.length) this.drawLandings(g, [], landings, true);
@@ -2994,6 +2996,10 @@ export class Renderer extends Emitter<RendererEvents> {
         this.marsBaseTimer = null;
         this.invalidate();
       }, ms);
+  }
+  /** What of the landers on Mars shines (marsbaseart.ts drawMarsLit): over the night's shade. */
+  private drawMarsLit(g: CanvasRenderingContext2D): void {
+    if (drawMarsLit(g, this.roverView(), this.isTileMode(), Date.now() + this.state.serverOffset, this.state.marsBases) <= 0) this.invalidate();
   }
   /** My blueprints on Mars (only mine: no one else sees them), each lit while a rover of mine holding a crate for it
    *  faces it. */
