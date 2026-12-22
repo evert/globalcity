@@ -52,10 +52,10 @@ export const marsBase = {
     crewLost: (k: number) => `Your Mars crew of ${n(k)} is lost.`,
     sCrewLost: (city: string, k: number) => `${city}'s Mars crew of ${n(k)} is lost.`,
     crewOrbitTitle: 'Crew at Mars',
-    crewOrbit: (emoji: string) => `${emoji} Your crew is in orbit round Mars. Choose where they land.`,
+    crewOrbit: (emoji: string) => `${emoji} Your crew is in orbit around Mars. Choose where they land.`,
     sCrewOrbit: (emoji: string, city: string) => `${emoji} ${city}'s crew has reached Mars.`,
     orbitTitle: 'Cargo at Mars',
-    orbit: (emoji: string) => `${emoji} Your cargo is in orbit round Mars. Choose where it lands.`,
+    orbit: (emoji: string) => `${emoji} Your cargo is in orbit around Mars. Choose where it lands.`,
     sOrbit: (emoji: string, city: string) => `${emoji} ${city}'s cargo has reached Mars.`,
   },
   // the base engine's news that names the world (server basecore.ts BaseSays; the Moon's: moonEvents)
