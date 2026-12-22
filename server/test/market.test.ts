@@ -16,6 +16,7 @@ import {
   copy,
   shipmentArrives,
   shipmentAt,
+  shipmentSpot,
   shipmentCraft,
   steelDay,
   checkManifest,
@@ -23,13 +24,14 @@ import {
   type PortInfo,
   type SeaRoute,
   type Shipment,
+  type ShipmentLeg,
 } from '@globalcity/shared';
 import { railLine, waysFrom, type NetWorld, type Station } from '../src/goodsnet.ts';
 import { GoodsMarket, legsAt } from '../src/market.ts';
 import { MoonBases } from '../src/moonbases.ts';
 import type { Launches } from '../src/launches.ts';
 import { unlockedOf, type Players, type PlayerRecord } from '../src/players.ts';
-import type { Sim } from '../src/sim.ts';
+import type { Sim, SimToast } from '../src/sim.ts';
 import type { World } from '../src/world.ts';
 import { tickFlights } from './support/flights.ts';
 
@@ -115,6 +117,13 @@ describe('the trade network', () => {
       ['sea', true],
     ]);
     expect(shipmentCraft(s, legs[1].depart + 10).map((x) => x.leg.mode)).toEqual(['sea']);
+    expect(shipmentSpot(s, legs[0].arrive + 100), 'the train at the terminal').toEqual({ x: legs[0].pts.at(-2), y: legs[0].pts.at(-1) });
+    // moved from one ship to the next, with neither on the map: at the port between
+    const sea = (pts: number[], depart: number): ShipmentLeg => ({ mode: 'sea', pts, depart, arrive: depart + 1000 });
+    const two = { legs: [sea([0, 0, 10, 0], 0), sea([10, 0, 10, 10], 5000)] };
+    expect(shipmentAt(two, 3000)).toBeNull();
+    expect(shipmentSpot(two, 3000)).toEqual({ x: 10, y: 0 });
+    expect(shipmentSpot(two, 5500)).toEqual({ x: 10, y: 5 });
     expect(shipmentArrives(s)).toBeCloseTo(1000 + c.ms, -1);
   });
 
@@ -208,6 +217,28 @@ describe('the goods market', () => {
     expect(again.shipments).toEqual([]);
     again.tick(end + 1);
     expect(b.goods, 'once').toEqual({ he3: 5 });
+  });
+
+  it('news of a sale follows the goods; once there, goes to the buyer’s end or the seller’s', () => {
+    const { a, b, m } = setup();
+    const news: SimToast[] = [];
+    m.toast = (t) => void news.push(t);
+    m.offer(a, 'he3', 12, 1000);
+    m.buy(b, m.info(b).offers[0].id, 5, T0);
+    const s = m.shipments[0],
+      first = s.legs[0].pts,
+      last = s.legs.at(-1)!.pts;
+    const sold = news.filter((t) => t.open);
+    expect(sold.map((t) => [t.playerId, t.open, t.at])).toEqual([
+      ['b', { shipment: s.id }, { x: Math.floor(last.at(-2)!), y: Math.floor(last.at(-1)!) }],
+      ['a', { shipment: s.id }, { x: Math.floor(first[0]), y: Math.floor(first[1]) }],
+    ]);
+    // where it is, all the way: at the start, on its way, at the end
+    expect(shipmentSpot(s, T0 - 1)).toEqual({ x: first[0], y: first[1] });
+    const mid = shipmentSpot(s, (s.legs[0].depart + s.legs[0].arrive) / 2);
+    expect(mid.x).toBeGreaterThan(Math.min(first[0], last.at(-2)!));
+    expect(mid.x).toBeLessThan(Math.max(first[0], last.at(-2)!));
+    expect(shipmentSpot(s, shipmentArrives(s) + 1)).toEqual({ x: last.at(-2), y: last.at(-1) });
   });
 
   it('unlocks the container terminal for buyer and seller, which then holds more', () => {

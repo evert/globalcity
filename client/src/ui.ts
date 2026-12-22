@@ -1883,6 +1883,7 @@ export class UI {
     goToNews(what, at, {
       report: () => this.mars.openReport(),
       follow: (id, tell) => this.flightFollower?.follow(id, tell) ?? false,
+      ship: (id) => this.shipFollower?.follow(id) ?? false,
       goTo: (p) => this.goToNewsPlace(msg, p),
     });
   }
@@ -2620,6 +2621,8 @@ export class UI {
   onGlobeToggle: (() => boolean) | null = null;
   /** follow a flight in the space view, as a double-click on it there does (set by main.ts where there is one) */
   flightFollower: { follow(id: string, tell?: boolean): boolean; locked(): boolean } | null = null;
+  /** follow goods on their way: their train or ship (followship.ts; set by main.ts) */
+  shipFollower: { follow(id: string): boolean } | null = null;
   private overlayTileMode: boolean | null = null;
   private buildOverlayBar(): void {
     const btns = OVERLAY_MODES.map((m) => {
@@ -2952,6 +2955,7 @@ export class UI {
       panels: this.panels,
       send: (m) => this.net.send(m),
       shipments: () => ({ list: this.renderer.tradeLayer.list, now: this.renderer.tradeLayer.now() }),
+      follow: (id) => this.shipFollower?.follow(id) ?? false,
       mapTiles: () => this.renderer.mapTiles,
     });
     this.venusStats = new VenusStats(this.state, this.panels);

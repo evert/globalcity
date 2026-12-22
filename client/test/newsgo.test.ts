@@ -12,6 +12,10 @@ function goes(flying: string[]): NewsGoes & { did: string[] } {
       did.push(`follow ${id}${tell ? ' (tell)' : ''}`);
       return flying.includes(id);
     },
+    ship: (id) => {
+      did.push(`ship ${id}`);
+      return flying.includes(id);
+    },
     goTo: (at) => void did.push(`go ${at.world} ${at.x},${at.y}`),
   };
 }
@@ -34,6 +38,13 @@ describe('news a click takes us to', () => {
     const g = goes([]);
     goToNews({ flight: 'f1' }, undefined, g);
     expect(g.did).toEqual(['follow f1 (tell)']);
+  });
+
+  it('follows goods on their way, else goes where they were', () => {
+    const g = goes(['s1']);
+    goToNews({ shipment: 's1' }, pad, g);
+    goToNews({ shipment: 's2' }, pad, g);
+    expect(g.did).toEqual(['ship s1', 'ship s2', 'go earth 100,50']);
   });
 
   it('goes to a tile on any world', () => {

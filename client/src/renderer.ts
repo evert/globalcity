@@ -178,10 +178,11 @@ const hash01 = (n: number): number => {
 };
 export { TILE_MODE_ZOOM, MAX_ZOOM };
 
-/** A craft the camera stays with (journey.ts). */
+/** A craft the camera stays with (journey.ts; a trade train or ship, followship.ts). */
 export interface CameraTrack {
   id: string;
-  look: 'rocket' | 'lander' | 'capsule' | 'venus' | 'mars';
+  /** `ground`: one that stays on the map, drawn by its own layer: the camera only goes with it */
+  look: 'rocket' | 'lander' | 'capsule' | 'venus' | 'mars' | 'ground';
   /** where it is drawn at `now` (ms, this page's clock; tiles), zoomed in */
   at(now: number): { x: number; y: number };
   /** the ground straight under it, where the space view has it: zoomed out to `minZoom` (the space view takes over
@@ -798,6 +799,10 @@ export class Renderer extends Emitter<RendererEvents> {
   get tracking(): boolean {
     return this.track !== null;
   }
+  /** the craft followed (CameraTrack id), or null */
+  get trackedId(): string | null {
+    return this.track?.id ?? null;
+  }
   /** Keep the camera on a craft (gliding to it from where it is), zooming to `zoom`. */
   trackCraft(t: CameraTrack, zoom: number, ms = TRACK_MS): void {
     this.fly = this.zoomGlide = null;
@@ -825,7 +830,8 @@ export class Renderer extends Emitter<RendererEvents> {
   }
   /** Is the craft followed still on its way between the space view's picture and the map's own (zoom.ts)? */
   private get trackedFar(): boolean {
-    return !!this.track && (!this.isTileMode() || closeness(this.cam.zoom, this.track.minZoom) < 1 || this.handing !== null);
+    const t = this.track;
+    return !!t && t.look !== 'ground' && (!this.isTileMode() || closeness(this.cam.zoom, t.minZoom) < 1 || this.handing !== null);
   }
   /** Zooming out to the space view with a rocket or a Moon lander, or in from it: the zoom at the map's end. */
   private get handing(): number | null {
@@ -843,7 +849,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** Is the map on its way to or from the space view, following a craft? (Nothing else is shown then that comes and goes.) */
   get passing(): boolean {
     const z = this.trackGlide;
-    return !!this.track && (z ? z.hold || z.from <= this.track.minZoom * 1.01 : this.trackOut);
+    return !!this.track && this.track.look !== 'ground' && (z ? z.hold || z.from <= this.track.minZoom * 1.01 : this.trackOut);
   }
   /** it has zoomed all the way out, and waits for the space view */
   private trackOut = false;
@@ -942,7 +948,7 @@ export class Renderer extends Emitter<RendererEvents> {
       if (img) drawLanderFar(g, img, x, y, s, VENUS_LANDER_FRAMES);
     } else if (t.look === 'mars') {
       // (the rovers' layer draws its landing, near and far: marslanding.ts)
-    } else {
+    } else if (t.look === 'capsule') {
       const px = Math.max(1, Math.round(2 * this.dpr));
       drawToSea(g, x, y, px, 0);
     }

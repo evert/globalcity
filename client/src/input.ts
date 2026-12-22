@@ -47,6 +47,8 @@ export interface InputHooks {
   onHit(hit: Exclude<Hit, { kind: 'tile' }>, cssX: number, cssY: number): void;
   /** a mission's craft was double-clicked: the camera follows it */
   onFollow(flightId: string): void;
+  /** ...or a trade train or ship: the camera follows it (followship.ts) */
+  onFollowShipment(id: string): void;
   /** tile (x, y) was clicked: does a panel take it (a Venus landing spot)? Else the tile's card shows */
   onPickTile(x: number, y: number): boolean;
   /** right-click in query mode: turn off the map view (overlay); false when none was on */
@@ -629,10 +631,11 @@ export class Input {
 
   private onDblClick = (e: MouseEvent): void => {
     e.preventDefault();
-    // a rocket, a lander or a capsule on its way: the camera stays with it
+    // a rocket, a lander or a capsule on its way, or goods: the camera stays with it
     const hit = this.state.tool === 'query' || !this.renderer.isTileMode() ? this.renderer.pickAt(e.clientX, e.clientY) : null;
-    if (hit?.kind === 'flight') {
-      this.hooks.onFollow(hit.ref);
+    if (hit?.kind === 'flight' || hit?.kind === 'trade') {
+      if (hit.kind === 'flight') this.hooks.onFollow(hit.ref);
+      else this.hooks.onFollowShipment(hit.ref.id);
       return this.hooks.onInteract();
     }
     if (this.renderer.isTileMode()) return;

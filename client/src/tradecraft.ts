@@ -78,10 +78,13 @@ export class TradeLayer {
   /** (only once a terminal is in sight) */
   private cranes: HTMLImageElement | null = null;
   onReady: () => void = () => {};
+  /** the list heard of anew (followship.ts) */
+  onSet: () => void = () => {};
 
   set(list: Shipment[], serverNow: number): void {
     this.list = list;
     this.clock.heard(serverNow);
+    this.onSet();
   }
   clear(): void {
     this.list = [];

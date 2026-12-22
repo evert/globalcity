@@ -5692,6 +5692,15 @@ body.on-venus #toasts {
 #marketPanel .mk-ship + .mk-ship {
   border-top: 1px solid var(--panel-border);
 }
+#marketPanel .mk-ship.clickable {
+  cursor: pointer;
+  border-radius: 4px;
+}
+#marketPanel .mk-ship.clickable:hover,
+#marketPanel .mk-ship.clickable:focus-visible {
+  background: #1a2233;
+  outline: none;
+}
 #marketPanel .mk-bar {
   height: 5px;
   margin: 6px 0;

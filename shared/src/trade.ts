@@ -83,7 +83,7 @@ export interface ShipmentNow {
 }
 /** Every train and ship shipment `s` has on the map at `now`: the one it is on; while it changes at a terminal both (from
  *  ship to ship: the one). */
-export function shipmentCraft(s: Shipment, now: number): ShipmentNow[] {
+export function shipmentCraft(s: Pick<Shipment, 'legs'>, now: number): ShipmentNow[] {
   const out: ShipmentNow[] = [];
   for (const [i, leg] of s.legs.entries()) {
     const { depart, arrive, load, unload, from = 0 } = leg;
@@ -97,7 +97,18 @@ export function shipmentCraft(s: Shipment, now: number): ShipmentNow[] {
   return out;
 }
 /** The leg shipment `s` is on at `now`, and how far along it; null while it is being moved from one to the next, or done. */
-export const shipmentAt = (s: Shipment, now: number): ShipmentNow | null => shipmentCraft(s, now)[0] ?? null;
+export const shipmentAt = (s: Pick<Shipment, 'legs'>, now: number): ShipmentNow | null => shipmentCraft(s, now)[0] ?? null;
+/** Where shipment `s` is at `now` (tiles; x may run past the world's edge): its train or ship, else the terminal it is
+ *  moved over at, waits at to start, or was unloaded at. */
+export function shipmentSpot(s: Pick<Shipment, 'legs'>, now: number): { x: number; y: number } {
+  const at = shipmentAt(s, now),
+    p = at && alongLine(at.leg.pts, at.d);
+  if (p) return { x: p.x, y: p.y };
+  let done: ShipmentLeg | null = null;
+  for (const l of s.legs) if (now >= l.arrive) done = l;
+  if (!done) return { x: s.legs[0].pts[0], y: s.legs[0].pts[1] };
+  return { x: done.pts[done.pts.length - 2], y: done.pts[done.pts.length - 1] };
+}
 
 export interface MarketOffer {
   id: string;

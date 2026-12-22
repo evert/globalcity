@@ -62,6 +62,8 @@ export interface MarketHost {
   send(m: ClientMsg): void;
   /** what is on its way, and the server's clock */
   shipments(): { list: readonly Shipment[]; now: number };
+  /** follow a shipment's train or ship on the map; false: it can't be */
+  follow(id: string): boolean;
   mapTiles(): MapTileLayer;
 }
 
@@ -448,6 +450,8 @@ export class MarketPanel {
     const me = this.host.state.me?.id,
       { list, now } = this.host.shipments();
     const mine = list.filter((s) => (s.toId === me || s.fromId === me) && shipmentArrives(s) > now).sort((a, b) => shipmentArrives(a) - shipmentArrives(b));
+    // (drawn again every second: the row with the focus keeps it)
+    const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.mk-ship')?.dataset.id;
     this.views.transit.replaceChildren(
       ...(mine.length
         ? mine.map((s) => {
@@ -456,9 +460,8 @@ export class MarketPanel {
               start = s.legs[0].depart,
               bar = el('div', 'mk-bar', el('i'));
             (bar.firstElementChild as HTMLElement).style.width = `${(((now - start) / (shipmentArrives(s) - start)) * 100).toFixed(1)}%`;
-            return el(
-              'div',
-              'mk-ship',
+            return this.shipRow(
+              s,
               el('div', 'mk-ship-top', el('b', '', `${good.icon} ${good.fmt(s.kg)}`), ` ${s.toId === me ? T.from(s.fromCity) : T.to(s.toCity)}`),
               bar,
               el(
@@ -470,5 +473,24 @@ export class MarketPanel {
           })
         : [el('p', 'muted', T.nothingInTransit)]),
     );
+    if (focused) this.views.transit.querySelector<HTMLElement>(`.mk-ship[data-id="${CSS.escape(focused)}"]`)?.focus();
+  }
+  /** A shipment's row: a click follows its train or ship on the map. */
+  private shipRow(s: Shipment, ...kids: HTMLElement[]): HTMLElement {
+    const row = el('div', 'mk-ship clickable', ...kids);
+    row.dataset.id = s.id;
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    row.title = T.follow;
+    const go = (): void => {
+      if (this.host.follow(s.id)) this.host.panels.close(this.root);
+    };
+    row.onclick = go;
+    row.onkeydown = (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      go();
+    };
+    return row;
   }
 }

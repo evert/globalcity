@@ -31,6 +31,7 @@ import {
   type GoodsStock,
   type MarketInfo,
   type MarketOffer,
+  type NewsAt,
   type NoTrade,
   type PassengerStop,
   type Shipment,
@@ -300,8 +301,10 @@ export class GoodsMarket implements NetWorld {
     this.shipments.push(s);
     this.kept();
     log(`market: ${p.name} (${p.cityName}) bought ${def.fmt(kg)} of ${o.good} from ${seller.name} (${seller.cityName}) for ${dollars(cost)}`);
-    this.toast({ playerId: p.id, kind: 'success', msg: T.bought(def.fmt(kg), def.name, s.fromCity) });
-    this.toast({ playerId: seller.id, kind: 'success', msg: T.sold(s.toCity, def.fmt(kg), def.name, dollars(cost)) });
+    // (a click follows it; once it's there, goes to the buyer's end of the way, or the seller's)
+    const open = { shipment: s.id };
+    this.toast({ playerId: p.id, kind: 'success', msg: T.bought(def.fmt(kg), def.name, s.fromCity), open, at: this.endOf(s, true) });
+    this.toast({ playerId: seller.id, kind: 'success', msg: T.sold(s.toCity, def.fmt(kg), def.name, dollars(cost)), open, at: this.endOf(s, false) });
     this.changed();
     return null;
   }
@@ -323,6 +326,13 @@ export class GoodsMarket implements NetWorld {
     }
     this.players.progress = true;
     if (first) this.kept();
+  }
+
+  /** The tile shipment s ends at (`last`), or starts from. */
+  private endOf(s: Shipment, last: boolean): NewsAt {
+    const pts = last ? s.legs[s.legs.length - 1].pts : s.legs[0].pts,
+      i = last ? pts.length - 2 : 0;
+    return { x: Math.floor(((pts[i] % this.W) + this.W) % this.W), y: Math.floor(pts[i + 1]) };
   }
 
   /** What has arrived is its buyer's. */
@@ -347,13 +357,11 @@ export class GoodsMarket implements NetWorld {
       news.add(p);
       const from = this.players.players.get(s.fromId);
       if (from?.chunks.length) news.add(from);
-      const last = s.legs[s.legs.length - 1].pts;
-      const x = ((last[last.length - 2] % this.W) + this.W) % this.W;
       this.toast({
         playerId: p.id,
         kind: 'success',
         msg: copy.market.arrived(def.fmt(s.kg), def.name, s.fromCity, first && isResearched('fusion', this.players.science)),
-        at: { x: Math.floor(x), y: Math.floor(last[last.length - 1]) },
+        at: this.endOf(s, true),
       });
     }
     // a city's first trade, bought or sold, brings it the container terminal

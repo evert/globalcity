@@ -41,6 +41,7 @@ export const market = {
   to: (city: string) => `To ${city}`,
   from: (city: string) => `From ${city}`,
   arrivesIn: (time: string) => `Arrives in ${time}`,
+  follow: 'Follow',
   train: 'Freight train',
   ship: 'Container ship',
   passengerTrain: 'Passenger train',
