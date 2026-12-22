@@ -19,10 +19,6 @@ export const moonEvents = {
     someYourMoonCrewMoved: (freed: number) =>
       `🚀 Some of your Moon crew moved into the lander: no habitat with power has room. Crew in a lander can’t work: ${freed === 1 ? 'one job is' : `${freed} jobs are`} open`,
   },
-  dust: {
-    title: 'Moon base',
-    powerRunsShort: (days: number) => `⚠ Dust on your Moon base’s solar arrays: power runs short in ${days} day${days === 1 ? '' : 's'}`,
-  },
   storm: {
     title: 'Moon base',
     stormIn: (h: number, min: number) => `☀ Solar storm at your Moon base in ${h ? `${h} h` : `${min} min`}`,

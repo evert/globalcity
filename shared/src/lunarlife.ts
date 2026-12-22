@@ -895,7 +895,7 @@ export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, h
 /** When dust on the solar arrays gets the base in trouble (a supply or the power runs out, or crew have to move into the
  *  landers), run forward step by step up to `horizonMs`, where with clean arrays that wouldn't come by then, nor for a
  *  day after, nor in the rest of that night; null: none, or not for the dust. Only for the news to a mayor who may be
- *  away for weeks (moonbases.ts warnDust): the panels don't say it. */
+ *  away for weeks. No longer told to anyone (Dec 22, the user: players figure it out); kept for tests and tools. */
 export function dustTrouble(base: LifeBase, stocks: LifeStocks, from: number, horizonMs = 30 * 86_400_000): number | null {
   if (!base.modules.some((m) => m.id === 'solar')) return null;
   const t0 = gridFloor(from);

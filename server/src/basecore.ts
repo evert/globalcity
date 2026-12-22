@@ -45,7 +45,6 @@ import {
   lifeRates,
   STAFF_ORDER,
   forecastLife,
-  dustTrouble,
   lifeCaps,
   isFuelCellMode,
   isAnyTankHolds,
@@ -117,10 +116,6 @@ import type { FlightRec } from './spaceflights.ts';
 import { log, warn } from './util.ts';
 
 export const HOUR_MS = 3_600_000;
-/** How often a base is checked for trouble from dust (warnDust). */
-const DUST_LOOK_MS = 6 * HOUR_MS;
-/** A mayor told that dust gets their base in trouble hears it again this much later, if it still does: half a lunar day. */
-const DUST_TELL_MS = 14 * 24 * HOUR_MS;
 /** How long a crew left without a ride home can wait for rescue. */
 export const RESCUE_MS = 48 * HOUR_MS;
 
@@ -166,8 +161,6 @@ export interface CoreRec {
   cleaning?: string;
   /** the dust on the solar arrays in its stock, all told: one taken up is no cleaner when it's placed again */
   stockDust?: number;
-  /** when its mayor was last told that dust gets it in trouble (warnDust) */
-  dustTold?: number;
   /** its crew is waiting for rescue: what ran out, since when, and when they are lost */
   emergency: { resource: Resource; since: number; until: number } | null;
   /** crew lost, all told */
@@ -235,8 +228,6 @@ export interface BaseSays {
   overLimit(count: number, mSv: number): string;
   stormFor(h: number): string;
   stormIn(h: number, min: number): string;
-  dustTitle: string;
-  powerRunsShort(days: number): string;
   ranOutCrewLeft(what: string): string;
   ranOutCrewStranded(what: string, crew: number): string;
   crewStrandedAt(crew: number, cityName: string, what: string): string;
@@ -832,7 +823,6 @@ export abstract class BaseCore<B extends CoreRec> {
     if (sci > 0 && b.ownerId) this.hooks.science(b.ownerId, sci);
     this.lifeEnds(b, r, from, before);
     if (r.ranOut) this.runOut(b, r.ranOut, r.at);
-    else if (Math.floor(from / DUST_LOOK_MS) !== Math.floor(r.at / DUST_LOOK_MS)) this.warnDust(b);
     if (this.changedNow(b, now)) this.hooks.changed();
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
@@ -1003,19 +993,6 @@ export abstract class BaseCore<B extends CoreRec> {
   }
 
   protected readonly seenWas = new Map<string, string>();
-
-  /** Tell its mayor when dust gets the base in trouble within a lunar day (lunarlife.ts dustTrouble). */
-  protected warnDust(b: B): void {
-    if (!b.ownerId || b.crew <= 0 || b.emergency || b.lifeAt < (b.dustTold ?? 0) + DUST_TELL_MS) return;
-    const at = dustTrouble(this.lifeBase(b), b.stocks, b.lifeAt);
-    if (at === null) return;
-    b.dustTold = b.lifeAt;
-    this.tell(b, this.says.powerRunsShort(Math.max(1, Math.round((at - b.lifeAt) / (24 * HOUR_MS)))), {
-      title: this.says.dustTitle,
-      flight: `dust-${b.id}`,
-      url: this.page,
-    });
-  }
 
   /** `resource` ran out at `at`: the crew leaves on the parked landers, four to each; any left wait for rescue. */
   protected runOut(b: B, resource: Resource, at: number): void {
