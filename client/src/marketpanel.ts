@@ -53,6 +53,9 @@ function numberField(label: string, step: string): { row: HTMLElement; label: HT
   return { row: el('label', 'mk-field', name, input), label: name, input };
 }
 
+/** The trade map zooms in to this many CSS px a tile. */
+const MAP_MOST = 6;
+
 export interface MarketHost {
   state: AppState;
   panels: Panels;
@@ -71,6 +74,10 @@ export class MarketPanel {
   private readonly offers = el('div', 'mk-offers');
   private readonly stock = el('div', 'mk-stock');
   private readonly canvas = el('canvas', 'mk-map');
+  /** the map as moved or zoomed by hand: its middle (tiles), and how many times the scale all of it fits at; null: all of it */
+  private look: { x: number; y: number; zoom: number } | null = null;
+  /** ...as last drawn: its middle, and device px a tile, now and with all of it in sight */
+  private shown = { x: 0, y: 0, k: 1, fit: 1 };
   private readonly cityList = el('div', 'mk-cities');
   private readonly why = el('div', 'mk-why');
   private readonly sellGood = el('select', 'mk-good');
@@ -116,13 +123,20 @@ export class MarketPanel {
     this.root = el('div', 'panel card hidden', close, el('div', 'lb-title', el('h2', '', T.title)), tabs, ...TABS.map((t) => this.views[t]));
     this.root.id = 'marketPanel';
     host.panels.register(this.root, { onClose: () => this.stop() });
+    this.steerMap();
     this.show('market');
   }
 
+  /** The dock's Market. */
+  toggle(): void {
+    if (this.host.panels.isOpen(this.root)) this.host.panels.close(this.root);
+    else this.open();
+  }
   open(): void {
     this.host.panels.open(this.root);
     if (!this.host.panels.isOpen(this.root)) return;
     this.host.send({ t: 'market' });
+    this.look = null;
     this.stop();
     this.timer = setInterval(() => {
       if (++this.ticks % (ASK_MS / 1000) === 0) this.host.send({ t: 'market' });
@@ -269,6 +283,67 @@ export class MarketPanel {
     );
     if (!none) this.drawMap();
   }
+  /** The map is dragged about, zoomed by wheel or pinch, and shows all of it again on a double click. */
+  private steerMap(): void {
+    const c = this.canvas,
+      fingers = new Map<number, { x: number; y: number }>();
+    /** a place on the canvas, device px from its middle */
+    const at = (e: MouseEvent): { x: number; y: number } => {
+      const r = c.getBoundingClientRect(),
+        d = c.width / (r.width || 1);
+      return { x: (e.clientX - r.left) * d - c.width / 2, y: (e.clientY - r.top) * d - c.height / 2 };
+    };
+    /** What was at `from` goes to `to`, `by` times as large. */
+    const move = (from: { x: number; y: number }, to: { x: number; y: number }, by = 1): void => {
+      const { x, y, k, fit } = this.shown,
+        most = Math.max(1, (MAP_MOST * (window.devicePixelRatio || 1)) / fit),
+        zoom = Math.min(most, Math.max(1, (k / fit) * by)),
+        next = fit * zoom,
+        { w, h } = configuredSize();
+      this.look = {
+        x: Math.min(1.5 * w, Math.max(-0.5 * w, x + from.x / k - to.x / next)),
+        y: Math.min(h, Math.max(0, y + from.y / k - to.y / next)),
+        zoom,
+      };
+      this.drawMap();
+    };
+    const middle = (): { x: number; y: number; far: number } => {
+      const [a, b = a] = [...fingers.values()];
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, far: Math.hypot(a.x - b.x, a.y - b.y) };
+    };
+    c.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const px = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
+        move(at(e), at(e), Math.exp(-Math.max(-300, Math.min(300, px)) * 0.002));
+      },
+      { passive: false },
+    );
+    c.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || fingers.size === 2) return;
+      c.setPointerCapture(e.pointerId);
+      fingers.set(e.pointerId, at(e));
+      c.classList.add('drag');
+    });
+    c.addEventListener('pointermove', (e) => {
+      if (!fingers.has(e.pointerId)) return;
+      const was = middle();
+      fingers.set(e.pointerId, at(e));
+      const now = middle();
+      move(was, now, was.far && now.far ? now.far / was.far : 1);
+    });
+    const up = (e: PointerEvent): void => {
+      fingers.delete(e.pointerId);
+      c.classList.toggle('drag', fingers.size > 0);
+    };
+    c.addEventListener('pointerup', up);
+    c.addEventListener('pointercancel', up);
+    c.addEventListener('dblclick', () => {
+      this.look = null;
+      this.drawMap();
+    });
+  }
   /** The map with the ways there on it, and the cities. */
   private drawMap(): void {
     const m = this.info,
@@ -288,9 +363,12 @@ export class MarketPanel {
     const [x0, x1] = span(xs),
       [y0, y1] = span(ys);
     const pad = 44 * dpr;
-    const k = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, y1 - y0), 1.5 * dpr); // device px a tile
-    const ox = W / 2 - ((x0 + x1) / 2) * k,
-      oy = H / 2 - ((y0 + y1) / 2) * k;
+    const fit = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad) / Math.max(1, y1 - y0), 1.5 * dpr); // device px a tile
+    const { x: mx, y: my, zoom } = this.look ?? { x: (x0 + x1) / 2, y: (y0 + y1) / 2, zoom: 1 },
+      k = fit * zoom;
+    this.shown = { x: mx, y: my, k, fit };
+    const ox = W / 2 - mx * k,
+      oy = H / 2 - my * k;
     g.fillStyle = '#0c1a33';
     g.fillRect(0, 0, W, H);
     g.imageSmoothingEnabled = k < 1;

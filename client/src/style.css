@@ -5680,6 +5680,11 @@ body.on-venus #toasts {
   height: 280px;
   border-radius: 6px;
   margin-bottom: 8px;
+  cursor: grab;
+  touch-action: none;
+}
+#marketPanel .mk-map.drag {
+  cursor: grabbing;
 }
 #marketPanel .mk-ship {
   padding: 8px 6px 10px;
