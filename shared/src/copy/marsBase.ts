@@ -17,6 +17,8 @@ export const marsBase = {
   lander: {
     cargo: (k: number) => (k ? `Cargo lander ${k}` : 'Cargo lander'),
     crew: (k: number) => (k ? `Crew lander ${k}` : 'Crew lander'),
+    // (no free pad: it comes down on the bare ground)
+    risk: (n: number) => `No free landing pad: a 1 in ${n} chance it crashes`,
   },
   // why the server refused
   cant: {

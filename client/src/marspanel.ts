@@ -1067,7 +1067,7 @@ export class MarsPanel {
     if (!p.landing || m.stage !== 'orbit') return [];
     // (a cargo lander with no free pad, not the base's first: the chance it crashes, as the Moon's says, Dec 21)
     const odds = this.lander && !this.lander.crew ? (this.state.myBase?.bareOdds ?? 0) : 0;
-    const risk = odds > 0 ? [el('div', 'mr-spot bad', copy.moonPanel.moonHud.noLandingPadCrashRisk(Math.round(1 / odds)))] : [];
+    const risk = odds > 0 ? [el('div', 'mr-spot bad', copy.marsBase.lander.risk(Math.round(1 / odds)))] : [];
     return [...risk, ...this.spotSunLine()];
   }
   /** ... the sun there, once a spot is picked. */
