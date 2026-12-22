@@ -37,6 +37,8 @@ export interface NetWorld {
   routes(): readonly SeaRoute[];
   /** the connected track tile (x, y) belongs to, or undefined where there is none */
   track(x: number, y: number): number | undefined;
+  /** are two track tiles next to each other joined? (shared railJoined) */
+  joined(x: number, y: number, nx: number, ny: number): boolean;
 }
 export interface WayLeg {
   mode: TradeMode;
@@ -222,7 +224,7 @@ function nearTrack(net: NetWorld, p: PortInfo): { x: number; y: number; track: n
 /** The shortest way along the track from `a` to each of `to`, as lines through the tiles' middles that cut the corners
  *  as the track's curves do. */
 export function trackLines(
-  net: Pick<NetWorld, 'W' | 'H' | 'track'>,
+  net: Pick<NetWorld, 'W' | 'H' | 'track' | 'joined'>,
   a: { x: number; y: number },
   to: readonly { x: number; y: number }[],
 ): (number[] | null)[] {
@@ -245,7 +247,7 @@ export function trackLines(
       ]) {
         if (nx < 0 || ny < 0 || nx >= net.W || ny >= net.H) continue;
         const j = at(nx, ny);
-        if (came.has(j) || net.track(nx, ny) === undefined) continue;
+        if (came.has(j) || net.track(nx, ny) === undefined || !net.joined(x, y, nx, ny)) continue;
         came.set(j, i);
         wanted.delete(j);
         next.push(j);

@@ -169,6 +169,7 @@ async function boot(): Promise<void> {
   renderer.skins = sheet.procedural ? null : new TileSkins(sheet);
   if (renderer.skins) renderer.skins.onSheet = (look) => renderer.skinArrived(look);
   renderer.sprites = new SpriteEngine(map, spriteAssets);
+  renderer.sprites.buildings = renderer.customs;
   renderer.resizeToWindow();
   const sky = new WeatherOverlay(canvas, renderer, weather);
   const actions = new Actions(state, net, renderer);

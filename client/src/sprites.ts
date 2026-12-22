@@ -4,7 +4,7 @@ import { versioned } from './assets.ts';
 // stepped by the renderer's frame while something is on screen, so it costs nothing otherwise.
 // Sprite artwork: Micropolis objN sprites packed into sprites.png (see sprites.json); a procedural
 // fallback (coloured shapes) keeps the game working when the files are missing.
-import { CHUNK, LOMASK, PORTBASE, LASTPORT, AIRPORTBASE, LASTAIRPORT, isRail, isWater, inWorld } from '@globalcity/shared';
+import { CHUNK, LOMASK, PORTBASE, LASTPORT, AIRPORTBASE, LASTAIRPORT, isRail, isWater, inWorld, railJoined, type RailMap } from '@globalcity/shared';
 import type { TileMap } from './map.ts';
 
 export type SpriteKind = 'train' | 'ship' | 'airplane' | 'helicopter';
@@ -127,6 +127,8 @@ export class SpriteEngine {
   private lastFrame = 0;
   private rand: () => number;
   needScan = true;
+  /** the buildings, for the stations' tracks (shared railJoined) */
+  buildings: RailMap['buildings'] = { at: () => undefined };
 
   constructor(
     readonly map: TileMap,
@@ -223,7 +225,7 @@ export class SpriteEngine {
     const wantTrains = s.rails.length === 0 ? 0 : Math.min(MAX_TRAINS, Math.max(1, Math.floor(s.rails.length / 2 / 24)));
     for (let n = count('train'); n < wantTrains; n++) {
       const [x, y] = this.pick(s.rails);
-      const dirs = RAIL_DIRS.filter(([dx, dy]) => this.railAt(x + dx, y + dy));
+      const dirs = RAIL_DIRS.filter(([dx, dy]) => this.joined(x, y, dx, dy));
       const [dx, dy] = dirs.length ? dirs[Math.floor(this.rand() * dirs.length)] : [1, 0];
       const train: Sprite = {
         kind: 'train',
@@ -266,6 +268,10 @@ export class SpriteEngine {
   private railAt(x: number, y: number): boolean {
     const v = this.map.get(x, y);
     return v !== undefined && isRail(v);
+  }
+  /** Does the track go on from the rail tile (x, y) to the one at (dx, dy) from it? */
+  private joined(x: number, y: number, dx: number, dy: number): boolean {
+    return this.railAt(x + dx, y + dy) && railJoined({ W: Infinity, get: (tx, ty) => this.map.get(tx, ty), buildings: this.buildings }, x, y, x + dx, y + dy);
   }
   private waterAt(x: number, y: number): boolean {
     const v = this.map.get(x, y);
@@ -327,11 +333,11 @@ export class SpriteEngine {
   }
   /** Pick the way out of the tile a train has come into; false: there is none. */
   private leaveBy(p: Sprite): boolean {
-    const ahead = RAIL_DIRS.filter(([dx, dy]) => !(dx === -p.dx && dy === -p.dy) && this.railAt(p.tx + dx, p.ty + dy));
+    const ahead = RAIL_DIRS.filter(([dx, dy]) => !(dx === -p.dx && dy === -p.dy) && this.joined(p.tx, p.ty, dx, dy));
     const straight = ahead.find(([dx, dy]) => dx === p.dx && dy === p.dy);
     const d = !ahead.length ? null : straight && this.rand() < 0.7 ? straight : ahead[Math.floor(this.rand() * ahead.length)];
     [p.ex, p.ey] = d ?? [-p.dx, -p.dy];
-    return !!d || this.railAt(p.tx - p.dx, p.ty - p.dy);
+    return !!d || this.joined(p.tx, p.ty, -p.dx, -p.dy);
   }
 
   /** Random walk over water near the seaport, preferring to continue straight; drifts back when it strays. */

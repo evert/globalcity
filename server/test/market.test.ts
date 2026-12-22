@@ -38,7 +38,7 @@ function net(lines: [number, number, number][], stations: Station[], ports: Port
     const i = lines.findIndex(([a, b, r]) => y === r && x >= a && x <= b);
     return i < 0 ? undefined : i;
   };
-  return { W: 1000, H: 500, stations: () => stations, ports: () => ports, routes: () => routes, track };
+  return { W: 1000, H: 500, stations: () => stations, ports: () => ports, routes: () => routes, track, joined: () => true };
 }
 const gc = (ownerId: string, x: number, y: number): Station => ({ ownerId, x, y });
 
