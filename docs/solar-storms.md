@@ -76,21 +76,32 @@ The cloud thrown out with it (the CME) is a cone of about 30–90°; a rare wide
   living in a parked lander get this rate too.
 - **Shelter** (0): a running `habitat`, for its own crew, and for the crew who walked in from a module set to shelter.
 
-**What this adds up to.** Take a base of 6 with 3 at the ice mine, working through every storm. Each storm adds 900
-mSv and recovery takes off about 180, so after about five storms (around two weeks) the crew starts getting grounded.
-A base that shelters loses 6 h of mine work every 3 days (about 8%), and only when the storm falls by day, since the
-mines are off at night anyway. Inside workers take about 60 every 3 days and lose about 30 to recovery, so their dose
-creeps up slowly. The fuel cell plant's night worker counts here.
+**What this adds up to.** The same people work outside in every storm (Dec 21), so a miner who works through daytime
+storms takes 300 mSv each time and loses about 30 to recovery between two: grounded in the third storm, about a week
+in, unless the mayor swaps them. By night it takes twice as many. A base that shelters loses 6 h of mine work every 3
+days (about 8%), and only when the storm falls by day, since the mines are off at night anyway. An inside worker takes
+about 60 every 3 days and loses about 30, so their dose creeps up slowly. The fuel cell plant's night worker counts
+here.
 
 ## Crew and mayor
 
 **What the crew does by itself**
 
-- They share the dose: in each step outside work goes to the crew with the lowest dose first. Ice-mine work rotates,
-  and the panel shows the whole crew's doses rising together.
+- Each keeps their job, and with it their dose (Dec 21, the user: no rotating by themselves, it made storms too easy).
+  `crewJobs` (lunarlife.ts) says who works where; the save has it beside the doses (`doseAt`). Doses from older saves
+  get jobs once: the lowest dose the most needed work.
 - At the start of a storm they walk in from modules set to shelter, and stop cleaning.
-- Grounded crew give up their jobs (`fitWorkers`, the same as crew moving into a lander). `sendHome` and an evacuation
-  (`leave`) seat grounded crew first.
+- Grounded crew leave their job and no one takes it over; a helium 3 mine short of its shift of 3 stops.
+- Who leaves the base (`crewLeaving`): the grounded first, then others with no job (highest dose first), then from the
+  least needed work.
+- Of the crew the habitats don't house, the same ones stay in the landers.
+
+**Swapping by hand (Dec 21).** A module's − takes off the worker with the highest dose there, its + sends the one with
+the lowest dose of those with no job.
+
+**Bringing them in (Dec 21).** While a storm is on, an outside module's dialog has "Bring crew in", for every city: it
+switches the module off, its crew keep their jobs in the habitat, and it stays off after the storm till the mayor
+switches it on ("Send crew out").
 
 **What the mayor decides.** One new switch per module, next to the night setting: **In storms: Work / Shelter**. It
 exists only on the outside modules (ice mine, helium 3 mine, rover garage). The inside modules always work at
@@ -109,7 +120,9 @@ Default: **Work**, so bases behave as they do today until the mayor acts (see Q1
   running habitat, and walks back at the all clear. This reuses the cleaner's walk and sprite (`client/src/cleaner.ts`)
   without the brush, worked out on each page from the storm's times, like the cleaner. The sheltering modules show as
   stopped (`MoonBaseInfo.stopped`, as now), the rover stops where it is, and no one is out cleaning.
-- **Base panel / corner box:** one line, "Solar storm in 2 h 40 min", then "Solar storm: 3 h 10 min left". The crew
+- **Base panel / corner box:** "Solar storm in 2 h 40 min", then "Solar storm: 3 h 10 min left" with who
+  is outside, in modules and in landers, what each takes an hour now, and the highest dose of the 600 limit. Each
+  module's row and dialog show its own crew's doses and rate. The crew
   section shows each member's dose, "Dose 0 · 60 · 300 · 610 mSv", and "Grounded: 1".
 - **Module dialog:** the storm switch, for outside modules.
 - No text about causes or what to do (players figure it out). All copy goes to the user's sign-off (`npm run copy`).
@@ -177,7 +190,7 @@ A probe parked between the Sun and the Earth, as SOHO is at L1 (1.5 million km s
   (`POST /admin/flare`) fires one now, on prod too, and `devFlare` (DEV_HOOKS, `?flare=` on the test server).
 - `shared/src/lunarlife.ts` (step B): `LifeBase` gets `storms` (start/end pairs at the Moon) and `dose: number[]` (one
   per crew member). In `lifeFlows`, a module set to shelter doesn't run while a storm is on (the night path) and `idle`
-  doesn't clean. `step` adds dose and recovery, lowest dose first, so a base stepped in pieces comes out the same as one
+  doesn't clean. `step` adds dose and recovery, each at their own job's rate (`crewRates`), so a base stepped in pieces comes out the same as one
   stepped in one go, as dust does. `LifeResult` returns the new doses.
 - `server/src/moonbases.ts` (step B): `BaseRec.dose?: number[]` (absent means all 0; its length is the crew count) and
   `switches[key].storm?: 'shelter'`. The storms come from the flares. Events: the flare (push), the start, the end
@@ -214,8 +227,7 @@ Working answers, not yet confirmed by the user (Dec 19: taken as given to build 
    mayor's say.
 4. **Does dose recover?** Recommend **yes, −10 mSv a day**. In reality it doesn't, but without recovery every crew
    member is eventually grounded even at a base that only takes inside doses.
-5. **Shared dose (lowest first) or fixed jobs?** Recommend **shared**. Crew are a count, not people, today. Sharing
-   lasts longest, and the panel shows it coming. The catch is that the crew reaches the limit together.
+5. **Shared dose (lowest first) or fixed jobs?** Decided by the user, Dec 21: **fixed jobs**, swapped by hand (above).
 6. **Storm numbers:** every ~72 h on average at the Earth and Moon, 3 h warning, 6 h long. Recommend **these to
    start**, to tune in play.
    If sheltering turns out too cheap, make storms longer before making them more frequent.

@@ -2,6 +2,8 @@
 // the lander). On the Moon: a toolbar like the Earth's with what has landed (the dock's My base flies there), and
 // "Claim this plot" to pick the base's site before its first launch. The server (moonbases.ts) has the last word.
 import {
+  DOSE_LIMIT,
+  hasStormSwitch,
   stormHeard,
   climbEnd,
   arrivesAt,
@@ -1295,7 +1297,8 @@ export class BasePanel {
     // solar storms: the one coming or on, and the crew's doses
     const storm = life.crew > 0 ? stormLine(this.state) : null;
     if (storm) parts.push(el('p', { class: `mb-storm${storm.on ? ' on' : ''}`, text: storm.text }));
-    if (life.dose?.some((d) => d > 0)) parts.push(el('p', { class: 'mb-dose', text: copy.moonPanel.basePanel.dose(life.dose.join(' · ')) }));
+    if (storm?.on) for (const text of stormCrew(life)) parts.push(el('p', { class: 'mb-dose mb-rad', text }));
+    if (life.dose?.some((d) => d > 0)) parts.push(el('p', { class: 'mb-dose', text: copy.moonPanel.basePanel.dose(life.dose.join(' · '), DOSE_LIMIT) }));
     if (life.grounded) parts.push(el('p', { class: 'mb-dose bad', text: copy.moonPanel.basePanel.grounded(life.grounded) }));
     if (b.lost > 0) parts.push(el('p', { class: 'muted', text: copy.moonPanel.basePanel.inMemoryCrewLostHere(b.lost) }));
     // the search for ice (rover.ts) and the rover: the find, and the rover while a garage stands
@@ -1422,6 +1425,8 @@ export class BasePanel {
     const draw = def.kw && m.state === 'running' ? kw(moduleKw(m.id, Math.max(1, m.workers))) : '';
     // (what its workers make, for those that make something)
     const made = m.state === 'running' && m.workers && def.workers > 1 ? workOutput(m.id, m.workers, life.modules, m.rich).total : '';
+    // (in a storm, its crew's doses)
+    const doses = life.storm ? crewDose(m) : '';
     const name = el(
       'button',
       {
@@ -1439,6 +1444,7 @@ export class BasePanel {
         el('span', { class: 'mb-name' }, def.name, ...(n > 1 ? [el('span', { class: 'mb-count', text: ` × ${n}` })] : [])),
         el('span', { class: `mb-state ${st.level}`, text: [st.text, draw].filter(Boolean).join(' · ') }),
         ...(made ? [el('span', { class: 'mb-state mb-out', text: made })] : []),
+        ...(doses ? [el('span', { class: 'mb-state mb-rad', text: doses })] : []),
       ),
     );
     name.onclick = () => {
@@ -1597,6 +1603,7 @@ export class MoonHud {
     this.box.replaceChildren(
       el('div', { class: `mb-hud-verdict ${v.level}`, text: v.text }),
       ...(storm ? [el('div', { class: `mb-hud-storm${storm.on ? ' on' : ''}`, text: storm.text })] : []),
+      ...(storm?.on ? stormCrew(life, true).map((text) => el('div', { class: 'mb-hud-dose', text })) : []),
       ...(life.grounded ? [el('div', { class: 'mb-hud-idle', text: copy.moonPanel.basePanel.grounded(life.grounded) })] : []),
       row('water', copy.moonPanel.moonHud.water(kg(st.water), kg(cap.water)), kg(st.water), out === 'water' || low('water')),
       row('oxygen', copy.moonPanel.moonHud.oxygen(kg(st.oxygen), kg(cap.oxygen)), kg(st.oxygen), out === 'oxygen' || low('oxygen')),
@@ -2009,6 +2016,9 @@ export class ModulePanel {
         seats,
         el('span', { class: 'mb-step big' }, minus, el('span', { class: `mb-n${w ? ' on' : ''}`, text: String(w) }), plus),
       ),
+      // (their doses; in a storm an outside module's crew can come in: it's switched off, till it's switched on again)
+      ...(crewDose(m) ? [el('p', { class: 'mb-line mb-rad', text: crewDose(m) })] : []),
+      ...this.stormCall(m, life),
       ...(min > 1 ? [el('p', { class: 'muted small', text: copy.moonPanel.workers.topRowShiftItNeeds(min) })] : []),
       el('p', {
         class: `mb-made${w ? (m.state === 'running' ? '' : ' idle') : ' none'}`,
@@ -2025,6 +2035,15 @@ export class ModulePanel {
           ]
         : []),
     ];
+  }
+
+  /** While a storm is on, an outside module's crew: in from work there, or back out to it. */
+  private stormCall(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
+    const out = m.state === 'running';
+    if (!life.storm || !hasStormSwitch(m.id) || !(out || (!m.on && m.workers > 0))) return [];
+    const b = el('button', { class: 'btn mb-toggle mb-call', type: 'button' }, out ? copy.moonPanel.power.bringCrewIn : copy.moonPanel.power.sendCrewOut);
+    b.onclick = () => this.actions.moonSwitch(m.x, m.y, { on: !out });
+    return [el('div', { class: 'mb-switches' }, b)];
   }
 
   /** What it holds: a habitat's crew, a fuel cell plant's charge, a helium 3 mine's tanks. */
@@ -2428,6 +2447,25 @@ export function stormLine(state: AppState, minutes = false): { text: string; on:
     ? { text: copy.moonPanel.basePanel.stormIn(t(s.start - now)), on: false }
     : { text: copy.moonPanel.basePanel.stormLeft(t(s.end - now)), on: true };
 }
+
+/** In a storm, who takes a dose now and how much; `most`: with the highest dose there (the corner box). */
+function stormCrew(life: MoonLife, most = false): string[] {
+  const s = life.storm,
+    c = copy.moonPanel.basePanel;
+  if (!s) return [];
+  const top = Math.max(0, ...(life.dose ?? []));
+  return [
+    c.stormOutside(s.outside, s.rateOut),
+    ...(s.modules ? [c.stormModules(s.modules, s.rateIn)] : []),
+    ...(s.landers ? [c.stormLanders(s.landers, s.rateIn)] : []),
+    ...(most ? [c.highestDose(top, DOSE_LIMIT)] : []),
+  ];
+}
+/** The doses of the crew at work in module `m`, and what they take now; '': none. */
+const crewDose = (m: MoonModuleInfo): string =>
+  m.rate || m.dose?.some((d) => d > 0)
+    ? copy.moonPanel.moduleRow.doses((m.dose ?? Array.from({ length: m.workers }, () => 0)).join(' · '), DOSE_LIMIT, m.rate ?? 0)
+    : '';
 
 /** Has this city's solar watch probe got to its place (sunwatch.ts)? Its storms are heard of at the flare. */
 export const watchesSun = (state: Pick<AppState, 'space'>): boolean => !!state.space?.done.includes('sunprobe');

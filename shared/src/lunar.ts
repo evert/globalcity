@@ -812,6 +812,10 @@ export interface MoonModuleInfo {
   holds?: TankHolds;
   /** an outside module's storm switch (lunarlife.ts StormSwitch; always given for one) */
   storm?: 'work' | 'shelter';
+  /** the doses of the crew who work there, mSv, least first (absent: none of the base's crew has any) */
+  dose?: number[];
+  /** in a solar storm, running: what each of them takes now, mSv an hour */
+  rate?: number;
   /** a supply canister's contents (always given for one) */
   contents?: CanisterHolds;
   /** a running hydroponics bay's: the water it uses now, kg a day, and whether the water isn't enough for all it could
@@ -832,6 +836,9 @@ export interface MoonLife {
   dose?: number[];
   /** the crew over DOSE_LIMIT: no work till a lander takes them home */
   grounded?: number;
+  /** a solar storm is on: the crew outside, at work inside modules and living in landers, and what each takes now
+   *  outside and inside, mSv an hour */
+  storm?: { outside: number; modules: number; landers: number; rateOut: number; rateIn: number };
   /** crew who can still be given work: the crew there (not those on their way), as far as the habitats with power
    *  house them (lunarlife.ts cantHire), less the jobs given */
   free: number;

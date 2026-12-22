@@ -6,6 +6,8 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import {
   CHUNK,
+  DOSE_IN,
+  DOSE_OUT,
   FIRST_LANDING_SCIENCE,
   LAUNCH_COST,
   MISSIONS,
@@ -423,6 +425,32 @@ describe('a Moon base', () => {
     expect(e.hasToast(/Solar storm at your Moon base/, ne)).toBe(false);
     expect(a.hasToast(textRe(copy.disasterEvents.solarStorm.earth), na), 'the Moon’s mayor: the base’s news only').toBe(false);
     await e.close();
+    // its panel: who is out in it, what they take, and their own doses
+    const mod = (id: string) => lastMine(m)!.base!.life!.modules.find((x) => x.id === id)!;
+    const life = await waitFor(() => (lastMine(m)?.base?.life?.storm ? lastMine(m)!.base!.life! : null), 'the storm in its panel');
+    expect(life.storm).toEqual({ outside: 1, modules: 3, landers: 0, rateOut: DOSE_OUT, rateIn: DOSE_IN });
+    expect(mod('icemine').rate).toBe(DOSE_OUT);
+    expect(mod('lab').rate).toBe(DOSE_IN);
+    await moonSkip(1);
+    const [miner] = (await mine(m)).base!.life!.modules.find((x) => x.id === 'icemine')!.dose!;
+    expect(miner).toBeGreaterThan(mod('lab').dose![1]);
+    // another in the miner's place: one off the lab, the miner off, and one on: the lowest dose of the two goes
+    const { x, y } = mod('icemine');
+    m.send({ t: 'moonSwitch', x: mod('lab').x, y: mod('lab').y, workers: 1 });
+    m.send({ t: 'moonSwitch', x, y, workers: 0 });
+    m.send({ t: 'moonSwitch', x, y, workers: 1 });
+    await waitFor(() => (mod('icemine').workers === 1 && mod('lab').workers === 1) || null, 'swapped');
+    expect(mod('icemine').dose![0]).toBeLessThan(miner);
+    // called in (no probe needed): switched off, no one outside; it stays off
+    m.send({ t: 'moonSwitch', x, y, on: false });
+    await waitFor(() => lastMine(m)?.base?.life?.storm?.outside === 0 || null, 'its crew are in');
+    expect(mod('icemine')).toMatchObject({ workers: 1, on: false });
+    await moonSkip(6);
+    expect((await mine(m)).base!.life!.storm).toBeUndefined();
+    expect(mod('icemine')).toMatchObject({ workers: 1, on: false, state: 'off' });
+    m.send({ t: 'moonSwitch', x, y, on: true });
+    m.send({ t: 'moonSwitch', x: mod('lab').x, y: mod('lab').y, workers: 2 });
+    await waitFor(() => (mod('icemine').on && mod('lab').workers === 2) || null, 'back to work');
     // with the probe in place: at the flare, three hours ahead
     a.sendRaw({ t: 'devSpace', done: ['sunprobe'] });
     await a.sync();
