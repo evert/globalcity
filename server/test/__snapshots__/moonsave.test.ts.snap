@@ -315,7 +315,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             {
               "grid": 2,
               "id": "garage",
-              "night": false,
+              "night": true,
               "on": true,
               "state": "dark",
               "workers": 0,
@@ -354,7 +354,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             {
               "grid": 4,
               "id": "lab",
-              "night": false,
+              "night": true,
               "on": true,
               "state": "dark",
               "workers": 0,
@@ -1324,7 +1324,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             {
               "grid": 2,
               "id": "garage",
-              "night": false,
+              "night": true,
               "on": true,
               "state": "dark",
               "workers": 0,
@@ -1875,7 +1875,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             {
               "grid": 2,
               "id": "garage",
-              "night": false,
+              "night": true,
               "on": true,
               "state": "dark",
               "workers": 0,
@@ -2488,7 +2488,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             {
               "grid": 2,
               "id": "garage",
-              "night": false,
+              "night": true,
               "on": true,
               "state": "dark",
               "workers": 0,
@@ -3084,7 +3084,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             {
               "grid": 2,
               "id": "garage",
-              "night": false,
+              "night": true,
               "on": true,
               "state": "dark",
               "workers": 0,
@@ -3689,7 +3689,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             {
               "grid": 2,
               "id": "garage",
-              "night": false,
+              "night": true,
               "on": true,
               "state": "dark",
               "workers": 0,
@@ -4305,7 +4305,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             {
               "grid": 2,
               "id": "garage",
-              "night": false,
+              "night": true,
               "on": true,
               "state": "dark",
               "workers": 0,
@@ -4876,7 +4876,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             {
               "grid": 2,
               "id": "garage",
-              "night": false,
+              "night": true,
               "on": true,
               "state": "dark",
               "workers": 0,

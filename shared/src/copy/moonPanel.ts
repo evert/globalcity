@@ -275,8 +275,8 @@ export const moonPanel = {
     goThere: 'Go there ›',
     itsFlagMarksSpot: (mined: boolean) => `🚩 Its flag marks the spot.${mined ? '' : ' Pack an ice mine on your next launch.'}`,
     surveyingHelp: (depositsMax: number, richBonus: number, he3Unknown: boolean) =>
-      `With a driver and power it surveys the plot by day (by night if switched to), and finds something about every two hours: rock samples for science, or a rich patch (at most ${depositsMax}) where a mine digs ${richBonus}% more${he3Unknown ? '. Helium 3 patches need Helium 3 mining research' : ''}.`,
-    lookingForIceHelp: 'With a driver and power it looks for ice by day (by night if switched to). Most rovers find it within two or three hours.',
+      `With a driver and power it surveys the plot and finds something about every two hours: rock samples for science, or a rich patch (at most ${depositsMax}) where a mine digs ${richBonus}% more${he3Unknown ? '. Helium 3 patches need Helium 3 mining research' : ''}.`,
+    lookingForIceHelp: 'With a driver and power it looks for ice. Most rovers find it within two or three hours.',
   },
   mode: {
     mode: 'Mode',

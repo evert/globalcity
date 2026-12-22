@@ -124,7 +124,7 @@ a dig and its plant, run by a shift.
   not free. The dialog shows 9 seats, three to a row, the top row marked as the shift it needs.
 - **Output and power stay per worker:** 50 kg of water (100 until Dec 16) and 5 kW, or 0.5 kg of helium 3 and 8 kW, a worker. An ice mine's
   3 dig 150 kg of water a day for 15 kW; a helium 3 mine's 9 dig 4.5 kg a day for 72 kW, and need 8 solar arrays of
-  their own. Both are off at night unless switched.
+  their own. Both run at night too unless switched off (Dec 22).
 - **Weight:** the ice mine is 12 t (it was 7 t at 3×3): nearly three times the ground, but most of the extra is pit,
   not machinery, so not three times the plant; one excavator and a bigger oven. It still fits on a lander (30 t) with
   18 t to spare, and it can't come on the first one anyway (it waits for ice). The helium 3 mine stays 20 t (its kiln
@@ -441,7 +441,8 @@ whether it's tracking now, and that a flight's time is set at liftoff; the Launc
 shorter time applies. Tests: server/test/dish.test.ts.
 
 Every module with power has an **on/off switch**, and a **night setting** (on, off), so a base can run its lab and ice
-mine by day and shut them down at dusk. A habitat has the switch only; a fuel cell plant has neither.
+mine by day and shut them down at dusk. A new module runs at night, but the radio dish: stopping for the night is the
+mayor's choice (Dec 22; till then the lab, the mines and the garage started off at night). A habitat has the switch only; a fuel cell plant has neither.
 
 The lander module stops being unique: a base can have as many as it has pads, plus the first.
 
@@ -526,8 +527,8 @@ pack or place an ice mine: water comes from the Earth, 100 kg a lander.
   first: send out a rover") and the server refuses it on a launch and on the map (`ICE_LOCK`), as the research locks
   do. Found ice is saved with the base (`BaseRec.ice`) and sent in its public info (`MoonBaseInfo.ice`).
 - **The rover garage carries the rover.** Placed, with power, and given its one worker (the driver), the garage sends
-  its rover out on its own: there's no button. Like the lab and the mines it's off at night unless its night switch is
-  on (then the rover drives on the fuel cells). A base has one rover: with several garages, it drives from the first
+  its rover out on its own: there's no button. At night the rover drives on the fuel cells, unless its night switch is
+  off. A base has one rover: with several garages, it drives from the first
   that runs with a driver; the rest stay parked. Its driver is the first crew taken off work (`STAFF_ORDER`), and the
   garage is shed early when power runs short.
 - **How long.** Each 10-minute stretch it drives (the life steps: `ROVER_STRETCH_MS`) rolls for ice, the k-th with
@@ -550,8 +551,8 @@ pack or place an ice mine: water comes from the Earth, 100 kg a lander.
   else a line of news. The find is saved with how long the rover had driven (`IceFind.driven`), for the "Ice found
   after 1 h 20 min of driving" line.
 - **It keeps surveying** (Dec 14, later): after the find the rover drives on, trip after trip, whenever its garage
-  runs with its driver: by day, or at night with its night switch on. It never goes home for good; it stops where it
-  is when the garage loses its driver or its power, or at nightfall, and goes on from there when it runs again
+  runs with its driver: by day, and at night unless its night switch is off. It never goes home for good; it stops where it
+  is when the garage loses its driver or its power, or at nightfall if switched off for it, and goes on from there when it runs again
   (greyed while it stands, as a parked one is). Take the driver off to put them to other work.
 - **What it finds after the ice** (`rover.ts`, `MoonBases.find`): each 10-minute stretch it drives after the ice it
   finds something with the chance 1 in 12 (`FIND_ODDS`): about one find every two hours of driving.
@@ -603,8 +604,7 @@ helium 3 its base mines is a milestone of the city, and unlocks the fusion plant
 - **The helium 3 mine** (8×8, 20 t) comes with the Helium 3 mining research: until then a lander can't pack it
   ("Needs Helium 3 mining research") and the Launch panel doesn't list it. It scrapes the dust in strips and heats it
   in a kiln to free the gas.
-- **Workers and power:** 3 to 9 workers, 8 kW each (heating the dust takes a lot), off at night
-  unless switched, and the first module shed when power falls short.
+- **Workers and power:** 3 to 9 workers, 8 kW each (heating the dust takes a lot), and the first module shed when power falls short.
 - **Output:** 0.5 kg a day per worker (`HE3_KG_DAY`), 1.5 kg for a shift of 3 and 4.5 kg for a full mine of 9. A real
   mine would need to dig tens of thousands of tonnes of dust a day for that; the rate is set for the game, so that a
   shift of 3 keeps about one and a half fusion plants going.

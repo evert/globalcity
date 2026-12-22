@@ -175,7 +175,6 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     packable: true,
     kw: 3,
     workers: 3,
-    nightOn: false,
     blurb: copy.moonBuildings.modules.lab.blurb(LAB_SCIENCE_PER_RESEARCHER),
   }),
   hydroponics: mod({
@@ -203,7 +202,6 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     packable: true,
     kw: 5,
     workers: 3,
-    nightOn: false,
     blurb: copy.moonBuildings.modules.icemine.blurb,
   }),
   // (lunarlife.ts: HE3_KG_DAY a worker into the base's he3 stock, which the landers fly home: moonbases.ts). Mostly
@@ -223,7 +221,6 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     kw: 8,
     workers: 9,
     minWorkers: 3,
-    nightOn: false,
     tech: 'he3',
     blurb: copy.moonBuildings.modules.he3mine.blurb,
   }),
@@ -281,7 +278,6 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     packable: true,
     kw: 1,
     workers: 1,
-    nightOn: false,
     blurb: copy.moonBuildings.modules.garage.blurb,
   }),
   pad: mod({

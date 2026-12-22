@@ -32,7 +32,14 @@ const SUNRISE = (() => {
   return c.at;
 })();
 const SUNSET = nextSunChange(0, 0, SUNRISE).at;
-const m = (id: ModuleId, workers = 0, o: Partial<LifeModule> = {}): LifeModule => ({ ...newLifeModule(id), workers, ...o });
+/** The lab, the mines and the garage: off at night here, as their mayor would set them (they'd run on by default). */
+const DAY_ONLY: readonly ModuleId[] = ['lab', 'icemine', 'he3mine', 'garage'];
+const m = (id: ModuleId, workers = 0, o: Partial<LifeModule> = {}): LifeModule => ({
+  ...newLifeModule(id),
+  ...(DAY_ONLY.includes(id) ? { night: false } : {}),
+  workers,
+  ...o,
+});
 const suns = (k: number) => Array.from({ length: k }, () => m('solar'));
 const base = (crew: number, ...modules: LifeModule[]): LifeBase => ({ lat: 0, lon: 0, crew, modules });
 const has = (o: Partial<LifeStocks>): LifeStocks => ({ ...NO_STOCKS, oxygen: 500, food: 300, ...o });

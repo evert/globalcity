@@ -28,7 +28,9 @@ const SUNRISE = (() => {
   if (!c.sunUp) c = nextSunChange(PLACE.lat, PLACE.lon, c.at);
   return c.at;
 })();
-const mod = (id: ModuleId, o: Partial<LifeModule> = {}): LifeModule => ({ ...newLifeModule(id), ...o });
+/** The lab, the mines and the garage: off at night here, as their mayor would set them (they'd run on by default). */
+const DAY_ONLY: readonly ModuleId[] = ['lab', 'icemine', 'he3mine', 'garage'];
+const mod = (id: ModuleId, o: Partial<LifeModule> = {}): LifeModule => ({ ...newLifeModule(id), ...(DAY_ONLY.includes(id) ? { night: false } : {}), ...o });
 const arrays = (n: number, dust?: number): LifeModule[] => Array.from({ length: n }, () => mod('solar', dust === undefined ? {} : { dust }));
 /** 12 crew, `free` of them with no job: 2 habitats, 2 fuel cell plants, a bay, a lab, an ice mine and `n` arrays. */
 const base = (free: number, n = 8, dust?: number): LifeBase => ({

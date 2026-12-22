@@ -28667,7 +28667,7 @@ exports[`the Moon’s life model, pinned > the Moon’s lists 1`] = `
       "id": "garage",
       "kw": 1,
       "name": "Rover garage",
-      "nightOn": false,
+      "nightOn": true,
       "packable": true,
       "tonnes": 4,
       "unique": false,
@@ -28694,7 +28694,7 @@ exports[`the Moon’s life model, pinned > the Moon’s lists 1`] = `
       "kw": 8,
       "minWorkers": 3,
       "name": "Helium 3 mine",
-      "nightOn": false,
+      "nightOn": true,
       "oldSizes": [
         {
           "h": 3,
@@ -28731,7 +28731,7 @@ exports[`the Moon’s life model, pinned > the Moon’s lists 1`] = `
       "id": "icemine",
       "kw": 5,
       "name": "Ice mine",
-      "nightOn": false,
+      "nightOn": true,
       "oldSizes": [
         {
           "h": 3,
@@ -28750,7 +28750,7 @@ exports[`the Moon’s life model, pinned > the Moon’s lists 1`] = `
       "id": "lab",
       "kw": 3,
       "name": "Research lab",
-      "nightOn": false,
+      "nightOn": true,
       "packable": true,
       "tonnes": 8,
       "unique": true,

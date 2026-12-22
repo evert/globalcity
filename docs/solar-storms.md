@@ -78,7 +78,7 @@ The cloud thrown out with it (the CME) is a cone of about 30–90°; a rare wide
 **What this adds up to.** The same people work outside in every storm (Dec 21), so a miner who works through daytime
 storms takes 300 mSv each time and loses about 30 to recovery between two: grounded in the third storm, about a week
 in, unless the mayor swaps them. By night it takes twice as many. A base that shelters loses 6 h of mine work every 3
-days (about 8%), and only when the storm falls by day, since the mines are off at night anyway. An inside worker takes
+days (about 8%); less if its mines are off at night, as storms then cost them nothing. An inside worker takes
 about 60 every 3 days and loses about 30, so their dose creeps up slowly. The fuel cell plant's night worker counts
 here.
 
