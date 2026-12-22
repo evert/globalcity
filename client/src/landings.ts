@@ -26,8 +26,8 @@ export class LandingLayer {
   }
 }
 
-/** It comes into view this high (art px), and is drawn up to so many tiles from its spot. */
-const HIGH_PX = 200;
+/** It comes into view this high (art px), and is drawn up to so many tiles from its spot (Mars' landers too). */
+export const HIGH_PX = 200;
 export const LANDING_REACH_TILES = HIGH_PX / 16 + 3;
 /** The engine's bell in moon_lander.png (art px), and the middle of the lander's feet on the ground. */
 const BELL = { x: 14, y: 19 },
@@ -64,8 +64,10 @@ const hash = (a: number, b: number): number => {
   h = Math.imul(h ^ (h >>> 13), 1_274_126_177);
   return ((h ^ (h >>> 16)) >>> 0) / 4_294_967_296;
 };
-/** How high lander `l` is (art px): fast at first, slower and slower, set down gently. */
-const heightOf = (l: LanderNow): number => Math.round(HIGH_PX * (1 - l.down) ** 1.7);
+/** How high a lander is (art px), `down` of its way down done (0 .. 1; lifting off, of its way up still to go): fast at
+ *  first, slower and slower, set down gently. Mars' landers too (marsbaseart.ts). */
+export const liftOf = (down: number): number => Math.round(HIGH_PX * (1 - down) ** 1.7);
+const heightOf = (l: LanderNow): number => liftOf(l.down);
 
 /** How far lander `l` is drawn from its spot (tiles): up and to the right. */
 export const landingOffset = (l: LanderNow): { x: number; y: number } => ({ x: heightOf(l) / 16, y: -heightOf(l) / 16 });
@@ -132,17 +134,12 @@ export function drawLanding(
     flame(dot, up, t, up + 1);
     return;
   }
-  const { craft, shadow } = partsOf(img);
-  const w = img.naturalWidth * s,
-    h = img.naturalHeight * s;
-  g.imageSmoothingEnabled = false;
   const fade = followed ? 1 : Math.min(1, l.down / 0.05);
-  // the shadow, from the east as the light is from the west, darker as it closes in
-  g.globalAlpha = fade * (0.35 + 0.65 * (1 - up / HIGH_PX) ** 2);
-  g.drawImage(shadow, x + Math.round(up * 0.6) * s, y, w, h);
-  g.globalAlpha = 1;
-  // the dust: grains streaking out flat over the ground from under the engine, more and further the lower it is
-  const blow = up > 0 || l.up ? Math.max(0, 1 - up / DUST_PX) : Math.max(0, 1 - l.age / SETTLE_MS);
+  drawAloft(g, img, x, y, s, up, fade, () => grains(dot, up > 0 || l.up ? Math.max(0, 1 - up / DUST_PX) : Math.max(0, 1 - l.age / SETTLE_MS), t));
+}
+/** The dust a lander's engine blows up on the Moon, `blow` of it (0 .. 1): grains streaking out flat over the ground
+ *  from under the engine, more and further the lower it is. `t` (ms): they fly. */
+function grains(dot: Dot, blow: number, t: number): void {
   if (blow > 0)
     for (let n = 0; n < 60; n++) {
       const cycle = 420 + 260 * hash(n, 1),
@@ -155,6 +152,29 @@ export function drawLanding(
       const c = DUST[Math.min(2, Math.floor(p * 3))];
       for (let k = 0; k < (p < 0.6 ? 2 : 1); k++) dot(Math.round(FEET.x + Math.cos(a) * (r + k)), Math.round(FEET.y + Math.sin(a) * (r + k) * 0.5), c);
     }
+}
+/** Lander sprite `img` `up` art px over its spot (its top-left corner at (x, y), device px; `s` device px to an art
+ *  pixel), up the oblique view's up and to the right: `fade` of it; its shadow (the sprite's own) on the ground east of
+ *  it, as the light is from the west, darker as it closes in; `dust` drawn between. On the ground (up 0, fade 1, no
+ *  dust) just as the sprite stands. The Moon's landers and Mars' (marsbaseart.ts). */
+export function drawAloft(
+  g: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  s: number,
+  up: number,
+  fade: number,
+  dust?: () => void,
+): void {
+  const { craft, shadow } = partsOf(img);
+  const w = img.naturalWidth * s,
+    h = img.naturalHeight * s;
+  g.imageSmoothingEnabled = false;
+  g.globalAlpha = fade * (0.35 + 0.65 * (1 - up / HIGH_PX) ** 2);
+  g.drawImage(shadow, x + Math.round(up * 0.6) * s, y, w, h);
+  g.globalAlpha = 1;
+  dust?.();
   g.globalAlpha = fade;
   g.drawImage(craft, x + up * s, y - up * s, w, h);
   g.globalAlpha = 1;

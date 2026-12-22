@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   AHEAD,
   CARGO_LANDING_MS,
+  LANDER_UP_MS,
   CHUNK,
   LANDER_SCRAP,
   MACHINES_MAX,
@@ -1084,9 +1085,19 @@ describe('the crew', () => {
     const b = rec(w, 'a');
     w.r.base.devStock('a', { methane: 500 * 2 });
     expect(w.r.base.sendHome(a, 3, undefined, down)).toBe(copy.marsBase.cant.crewFuel);
+    const info = () => w.r.base.infos().find((q) => q.ownerId === 'a')!;
+    // (where its landers stand: on pads, and bare)
+    const stand = [...(info().parked ?? []), ...w.r.base.mine(a, down)!.life!.modules.filter((m) => m.id === 'lander')].map((q) => `${q.x},${q.y}`);
     expect(w.r.base.sendHome(a, 2, undefined, down)).toBeNull();
     expect(b.crew).toBe(1);
     expect(b.stocks.methane).toBeCloseTo(0, 3);
+    // everyone sees it lift off from where it stood, for the way down's time backwards
+    const [l] = info().leaving!;
+    expect(l).toMatchObject({ up: down, crew: true });
+    expect(stand).toContain(`${l.x},${l.y}`);
+    expect(info().leaving).toHaveLength(1);
+    (w.r.base as unknown as { now: () => number }).now = () => down + LANDER_UP_MS;
+    expect(info().leaving).toBeUndefined();
   });
 });
 

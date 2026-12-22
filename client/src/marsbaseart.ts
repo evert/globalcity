@@ -7,6 +7,7 @@
 import {
   CARGO_LANDING_MS,
   DX,
+  LANDER_UP_MS,
   DY,
   MARS_BASE,
   MARS_CREW_LANDER_KIND,
@@ -19,7 +20,7 @@ import {
   type MarsWreck,
   type ModuleId,
 } from '@globalcity/shared';
-import { flame, partsOf } from './landings.ts';
+import { drawAloft, flame, liftOf, partsOf } from './landings.ts';
 import type { RoverView } from './rovers.ts';
 
 /** A lander's footprint (tiles a side): on its pad's middle, or on the bare ground. */
@@ -37,8 +38,7 @@ const ENGINE: Record<LanderKind, { bells: { x: number; y: number }[]; ground: { 
   crew: { bells: [{ x: 23, y: 33 }], ground: { x: 24, y: 43 } },
 };
 /** How high a lander is as it comes into view (art px); its dust flies from this low on. */
-const HIGH_PX = 200,
-  DUST_PX = 40;
+const DUST_PX = 40;
 
 type Img = (name: string) => HTMLImageElement | null;
 
@@ -348,7 +348,14 @@ export function drawMarsBases(
         continue;
       }
       next = 0;
-      list.push({ y: c.y + LANDER, f: () => drawDescent(g, v, img, c.crew ? 'crew' : 'cargo', c.x + dxw, c.y, left / CARGO_LANDING_MS) });
+      list.push({ y: c.y + LANDER, f: () => drawDescent(g, v, img, c.crew ? 'crew' : 'cargo', c.x + dxw, c.y, { down: 1 - left / CARGO_LANDING_MS }) });
+    }
+    // landers lifting off: the way down backwards, for LANDER_UP_MS
+    for (const q of b.leaving ?? []) {
+      const l = liftoffNow(q, now);
+      if (!l) continue;
+      next = 0;
+      list.push({ y: q.y + LANDER, f: () => drawDescent(g, v, img, q.crew ? 'crew' : 'cargo', q.x + dxw, q.y, l) });
     }
     list.sort((a, q) => a.y - q.y);
     for (const d of list) d.f();
@@ -412,47 +419,42 @@ function flameImage(n: number): HTMLCanvasElement {
   flames.set(n, (c = cv));
   return c;
 }
-/** How high a lander coming down is (art px), `left` of its way still to go (1 .. 0): fast at first, then slower and
- *  slower, set down gently. */
-export const descentLift = (left: number): number => Math.round(HIGH_PX * left * left);
+/** How high a lander coming down is (art px), `left` of its way still to go (1 .. 0): as the Moon's (landings.ts). */
+export const descentLift = (left: number): number => liftOf(1 - left);
 /** How far a lander coming down is drawn from its spot (tiles): up the oblique view's up, to the right. */
 export const descentOffset = (left: number): { x: number; y: number } => ({ x: descentLift(left) / 16, y: -descentLift(left) / 16 });
-/** Lander `kind` coming down over the 3x3 from (x, y), `left` of its way still to go (1 .. 0), as the Moon's
- *  (landings.ts): its own sprite, upright, coming down the oblique view's up to just where it then stands; its shadow
- *  (the sprite's own) closing in from the east, darker as it nears; low down the dust its engine blows up, under it,
- *  thinning as it sets down. Its engine's flame: descentFlames, over the night's shade. */
-export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number, left: number): void {
+/** A lander on its way down or up: `down` of its way down done (0 .. 1); `up`: lifting off, the way down backwards
+ *  (`down` then the share of its way up still to go), `age` ms since it lit its engines. As the Moon's LanderNow. */
+type Aloft = { down: number; up?: true; age?: number };
+/** Lander q of a base lifting off, at `now`: on its way up, or null (not yet, or gone). */
+const liftoffNow = (q: { up: number }, now: number): Aloft | null => {
+  const age = now - q.up;
+  return age >= 0 && age < LANDER_UP_MS ? { down: 1 - age / LANDER_UP_MS, up: true, age } : null;
+};
+/** Lander `kind` over the 3x3 from (x, y), on its way down or up (`l`), as the Moon's (landings.ts drawAloft): its own
+ *  sprite, upright, on the oblique view's up, just where it stands at the bottom; its shadow closing in from the east,
+ *  darker as it nears; low down the dust its engine blows up, under it, thinning as it sets down (lifting off: the
+ *  other way round). Its engine's flame: flamesOf, over the night's shade. */
+export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number, l: Aloft): void {
   const im = img(LANDER_IMAGE[kind]);
   if (!im) return;
-  const { craft, shadow } = partsOf(im);
   const u = v.tile / 16,
-    up = descentLift(left),
-    w = Math.round(im.naturalWidth * u),
-    h = Math.round(im.naturalHeight * u),
-    x0 = Math.round(v.dx(x)),
-    y0 = Math.round(v.dy(y + LANDER)) - h;
-  // (it comes into view, not out of nothing)
-  const fade = Math.min(1, (1 - left) / 0.05);
-  g.imageSmoothingEnabled = false;
-  g.globalAlpha = fade * (0.35 + 0.65 * (1 - up / HIGH_PX) ** 2);
-  g.drawImage(shadow, x0 + Math.round(up * 0.6 * u), y0, w, h);
-  g.globalAlpha = 1;
-  if (up < DUST_PX) dust(g, v, img, kind, x, y, up > 24 ? 0 : up > 10 ? 1 : up > 3 ? 2 : 3, Math.min(1, (DUST_PX - up) / 10, up / 3));
-  const lift = Math.round(up * u);
-  g.globalAlpha = fade;
-  g.drawImage(craft, x0 + lift, y0 - lift, w, h);
-  g.globalAlpha = 1;
+    up = liftOf(l.down);
+  const dusty = up < DUST_PX ? () => dust(g, v, img, kind, x, y, up > 24 ? 0 : up > 10 ? 1 : up > 3 ? 2 : 3, Math.min(1, (DUST_PX - up) / 10, up / 3)) : undefined;
+  // (it comes into view, not out of nothing; lifting off, it goes out of it)
+  drawAloft(g, im, Math.round(v.dx(x)), Math.round(v.dy(y + LANDER)) - Math.round(im.naturalHeight * u), u, up, Math.min(1, l.down / 0.05), dusty);
 }
-/** The flames of lander `kind` coming down (drawDescent), on its engine all the way: bright by night too (drawn over the
- *  night's shade, as the Moon's). `t` (ms): they flicker. */
-function descentFlames(g: CanvasRenderingContext2D, v: RoverView, kind: LanderKind, x: number, y: number, left: number, t: number): void {
-  const up = descentLift(left);
-  if (up <= 0) return;
+/** The flames of lander `kind` over the 3x3 from (x, y), on its way down or up (`l`: drawDescent), on its engine all
+ *  the way: bright by night too (drawn over the night's shade, as the Moon's). `t` (ms): they flicker. */
+function flamesOf(g: CanvasRenderingContext2D, v: RoverView, kind: LanderKind, x: number, y: number, l: Aloft, t: number): void {
+  const up = liftOf(l.down);
+  // (lifting off: lit a moment after, from as it stood)
+  if (l.up ? (l.age ?? 0) < 100 : up <= 0) return;
   const u = v.tile / 16,
     x0 = Math.round(v.dx(x)),
     y0 = Math.round(v.dy(y + LANDER)) - Math.round(LANDER * 16 * u);
   g.imageSmoothingEnabled = false;
-  g.globalAlpha = Math.min(1, (1 - left) / 0.05);
+  g.globalAlpha = Math.min(1, l.down / 0.05);
   // (each flickers its own way; never past the ground)
   const e = ENGINE[kind];
   for (const [k, bell] of e.bells.entries()) {
@@ -546,8 +548,8 @@ function crashFlash(g: CanvasRenderingContext2D, v: RoverView, w: MarsWreck, x: 
     }
   return true;
 }
-/** What of the landers on Mars shines, over the night's shade: the flames of those coming down (drawDescent), and the
- *  flash of one that just crashed. Returns ms till it needs drawing again (0: every frame; Infinity: nothing on). */
+/** What of the landers on Mars shines, over the night's shade: the flames of those coming down or lifting off
+ *  (drawDescent), and the flash of one that just crashed. Returns ms till it needs drawing again (0: every frame; Infinity: nothing on). */
 export function drawMarsLit(
   g: CanvasRenderingContext2D,
   v: RoverView,
@@ -564,7 +566,15 @@ export function drawMarsLit(
       if (left <= 0 || left > CARGO_LANDING_MS) continue;
       const x = near(c.x, v);
       if (!inView(x, c.y - 13, LANDER + 13, LANDER + 13, v)) continue;
-      descentFlames(g, v, c.crew ? 'crew' : 'cargo', x, c.y, left / CARGO_LANDING_MS, now);
+      flamesOf(g, v, c.crew ? 'crew' : 'cargo', x, c.y, { down: 1 - left / CARGO_LANDING_MS }, now);
+      next = 0;
+    }
+  for (const b of bases)
+    for (const q of b.leaving ?? []) {
+      const l = liftoffNow(q, now);
+      const x = near(q.x, v);
+      if (!l || !inView(x, q.y - 13, LANDER + 13, LANDER + 13, v)) continue;
+      flamesOf(g, v, q.crew ? 'crew' : 'cargo', x, q.y, l, now);
       next = 0;
     }
   for (const w of wrecks) {

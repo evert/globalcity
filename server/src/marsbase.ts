@@ -22,6 +22,7 @@ import {
   AHEAD,
   CARGO_FLYING_MAX,
   CARGO_LANDING_MS,
+  LANDER_UP_MS,
   BASE_WRECKS_MAX,
   CHUNK,
   CLEARED_MAX,
@@ -149,6 +150,8 @@ const TRIP_MS = 30 * 24 * H;
 const HOME_MAX = 20;
 /** How far from the spot picked a bare lander may come down (tiles). */
 const LAND_NEAR = 4;
+/** Landers lifting off a base keeps to show at once. */
+const LEAVING_MAX = 8;
 /** How far off a landing pad being made a rover on it looks for a free tile (tiles); a tile of that drive (ms). */
 const OFF_R = 6;
 export const DRIVE_MS = SPEC.FWD.secs * 1000;
@@ -202,6 +205,8 @@ interface MarsRec extends CoreRec {
   machines: Mach[];
   /** its machines lost where they stopped, and its cargo landers crashed (`lander`: on the 3x3 from (x, y)) */
   wrecks: { x: number; y: number; dir: Dir; at: number; lander?: true }[];
+  /** landers lifting off (their top-left tile; when), each for LANDER_UP_MS */
+  leaving?: { x: number; y: number; at: number; cargo?: true }[];
   /** the first cargo is down: SMASH and FILL open */
   clean: boolean;
   /** rockets of its, by flight id */
@@ -412,8 +417,13 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (!this.seatsIn(l)) return copy.moonEvents.sendHome.thatIsntLander;
     return crew > this.fuelFor(b) ? copy.marsBase.cant.crewFuel : null;
   }
-  /** A crew lander lifts off for home with `crew`, burning their fuel. */
-  protected flyHome(b: MarsRec, _l: LanderRec, crew: number, now: number): void {
+  /** A crew lander lifts off for home with `crew`, burning their fuel; everyone sees it go from `liftoff` (its top-left
+   *  tile). */
+  protected flyHome(b: MarsRec, l: LanderRec, crew: number, now: number, liftoff?: { x: number; y: number }): void {
+    if (liftoff) {
+      const gone = (b.leaving ?? []).filter((q) => now - q.at < LANDER_UP_MS);
+      b.leaving = [...gone.slice(-(LEAVING_MAX - 1)), { x: liftoff.x, y: liftoff.y, at: now, ...(l.cargo ? { cargo: true as const } : {}) }];
+    }
     const f = MARS_BASE.returnFuel!;
     b.stocks.methane = Math.max(0, stockOf(b.stocks, 'methane') - f.methane * crew);
     b.stocks.oxygen = Math.max(0, b.stocks.oxygen - f.oxygen * crew);
@@ -1625,6 +1635,9 @@ export class MarsBases extends BaseCore<MarsRec> {
       c.land ? [{ x: c.land.x, y: c.land.y, down: c.land.down, ...(c.crew ? { crew: true as const } : {}) }] : [],
     );
     const cargo = parked(true);
+    const leaving = (b.leaving ?? []).flatMap((q) =>
+      now - q.at < LANDER_UP_MS ? [{ x: q.x, y: q.y, up: q.at, ...(q.cargo ? {} : { crew: true as const }) }] : [],
+    );
     return {
       id: b.id,
       ownerId: b.ownerId,
@@ -1645,6 +1658,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       site: { ...b.site },
       ...(cargo.length ? { parkedCargo: cargo } : {}),
       ...(coming.length ? { coming } : {}),
+      ...(leaving.length ? { leaving } : {}),
       ...(b.suppliedAt !== undefined ? { suppliedAt: b.suppliedAt } : {}),
       ...(b.cx === null ? {} : this.dustSeen(b)),
       ...this.stoppedSeen(b, now),
