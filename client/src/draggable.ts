@@ -14,6 +14,10 @@ export const isSheet = (): boolean => matchMedia('(max-width: 760px)').matches;
 const MOVES = '.panel.card, .panel.side';
 const movable = (c: HTMLElement): boolean => canDrag() && !(c.classList.contains('side') && isSheet());
 
+/** The top of a dialog that moves it, besides its title: this many px from its top edge (its padding and title row),
+ *  and its frame itself (Dec 22, the user: "the draggable area for moving dialogs is too small"). */
+const BAND = 48;
+
 /** The click that ends a drag is not one on the title. */
 function swallowClick(): void {
   const stop = (e: Event): void => e.stopPropagation();
@@ -26,9 +30,13 @@ export function draggableDialogs(root: HTMLElement): void {
     if (e.button !== 0) return;
     const t = e.target as HTMLElement;
     const title = t.closest('h2, .side-head');
-    const card = title?.closest<HTMLElement>(MOVES);
-    if (!title || !card || !movable(card) || t.closest('button, a, input, select, textarea')) return;
+    const card = (title ?? t).closest<HTMLElement>(MOVES);
+    if (!card || !movable(card) || t.closest('button, a, input, select, textarea, label, [contenteditable], canvas')) return;
+    // (its title, its top band, or its bare frame)
+    if (!title && t !== card && e.clientY - card.getBoundingClientRect().top > BAND) return;
     e.preventDefault();
+    getSelection()?.removeAllRanges();
+    document.body.classList.add('dialog-dragging');
     const r = card.getBoundingClientRect();
     // from centred-by-transform to plain left/top, so moving it is just setting those
     card.style.transform = 'none';
@@ -50,6 +58,7 @@ export function draggableDialogs(root: HTMLElement): void {
     };
     const up = (): void => {
       card.classList.remove('dragging');
+      document.body.classList.remove('dialog-dragging');
       if (moved) swallowClick();
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', up);

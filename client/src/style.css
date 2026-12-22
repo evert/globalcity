@@ -391,6 +391,11 @@ a {
   .side.dragging {
     opacity: 0.92;
   }
+  /* (nothing selected while one moves) */
+  body.dialog-dragging,
+  body.dialog-dragging * {
+    user-select: none !important;
+  }
 }
 .card h2 {
   margin: 0 0 10px;
