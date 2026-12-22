@@ -95,6 +95,8 @@ import {
   copy,
   MARS_BASE,
   MARSBASE_MILESTONE,
+  onPad,
+  type MyMarsBase,
   cargoIdsOf,
   defOf,
   isModuleId,
@@ -2354,6 +2356,9 @@ export class ModulePanel {
   /** A parked lander: its flight home, with as many crew as it seats. */
   private flyHome(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
     if (m.lander !== 'parked') return [];
+    // (on Mars: a cargo lander never flies home; a crew lander burns the tanks' fuel, so much a crew member, Dec 21)
+    const fuel = this.state.here.world === 'mars' ? MARS_BASE.returnFuel : null;
+    if (fuel && this.cargoLander(m)) return [];
     const most = Math.min(LANDER_SEATS, life.crew);
     this.homeCrew = Math.min(this.homeCrew, most);
     const n = this.homeCrew;
@@ -2386,8 +2391,17 @@ export class ModulePanel {
       this.actions.moonSendHome(n, { x: m.x, y: m.y });
       this.panels.close(this.root);
     };
+    // (the fuel for the crew picked, against what the tanks hold)
+    const B = copy.marsBase.panel;
+    const cost = (k: 'methane' | 'oxygen'): HTMLElement => {
+      const need = fuel![k] * n,
+        held = Math.floor(stockOf(life.stocks, k));
+      return el('p', { class: `small${held < need ? ' mb-why' : ' muted'}`, text: `${B[k]} ${B.kg(held, need)}` });
+    };
+    if (fuel) go.disabled = stockOf(life.stocks, 'methane') < fuel.methane * n || stockOf(life.stocks, 'oxygen') < fuel.oxygen * n;
     return [
       sect(copy.moonPanel.flyHome.flyHome, copy.moonPanel.flyHome.seats(LANDER_SEATS)),
+      ...(fuel ? [cost('methane'), cost('oxygen')] : []),
       el(
         'div',
         { class: 'mb-crew' },
@@ -2402,6 +2416,12 @@ export class ModulePanel {
     ];
   }
 
+  /** A Mars cargo lander (on the bare ground, or parked on a pad as one): it has no seats. */
+  private cargoLander(m: MoonModuleInfo): boolean {
+    if (m.id === 'lander') return true;
+    const at = onPad({ x: m.x, y: m.y });
+    return ((this.state.baseShown as MyMarsBase | null | undefined)?.parkedCargo ?? []).some((q) => q.x === at.x && q.y === at.y);
+  }
   /** A parked lander: scrapped for its tank. The last one takes a second press while crew are there: it's their way
    *  home (crew living in it: the server refuses, and says why). */
   private scrap(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
