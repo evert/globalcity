@@ -120,7 +120,7 @@ export interface LifeModule {
   grid?: number;
   /** a fuel cell plant's mode; absent: auto */
   mode?: FuelCellMode;
-  /** a storage tank's contents; absent: water */
+  /** a storage tank's contents; absent: none picked yet, it holds nothing */
   holds?: TankHolds;
   /** a supply canister's contents (always given for one) */
   contents?: CanisterHolds;
@@ -280,7 +280,8 @@ export function lifeCaps(modules: readonly LifeModule[], canisters = true, world
   for (const k of world.extraStocks) caps[k] = 0;
   if (world.mineHoldsKg) caps.water += n('icemine') * world.mineHoldsKg;
   if (world.battery.kwh) caps.kwh = n('battery') * world.battery.kwh;
-  for (const m of modules) if (m.id === 'tank') caps[m.holds ?? 'water'] = stockOf(caps, m.holds ?? 'water') + tankKg(m.holds ?? 'water', world);
+  // (a tank its mayor hasn't picked a stock for yet holds nothing)
+  for (const m of modules) if (m.id === 'tank' && m.holds) caps[m.holds] = stockOf(caps, m.holds) + tankKg(m.holds, world);
   if (canisters) for (const m of modules) if (m.id === 'canister' && m.contents) caps[m.contents] += CANISTER_KG[m.contents];
   return caps;
 }

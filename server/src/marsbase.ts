@@ -221,8 +221,9 @@ interface MarsRec extends CoreRec {
   zone?: string | null;
 }
 interface SaveFile {
-  /** 3 since supplies are goods, by the kg (Dec 22); 2: by the 1 t unit (OLD_MARS_SUPPLY_UNIT_KG) */
-  v: 2 | 3;
+  /** 4 since a new storage tank holds nothing till its mayor picks (Dec 22; before, one with none picked held water);
+   *  3 since supplies are goods, by the kg (Dec 22); 2: by the 1 t unit (OLD_MARS_SUPPLY_UNIT_KG) */
+  v: 2 | 3 | 4;
   bases: MarsRec[];
   /** the tiles cleared, and by whom (tile key, mayor id) */
   cleared: [number, string][];
@@ -275,6 +276,8 @@ export interface MarsBaseHooks {
 export class MarsBases extends BaseCore<MarsRec> {
   private readonly programs = new Map<string, Program>();
   private dirty = false;
+  /** the save's version as written (SaveFile v): 3 while its tanks wait for a Mars world to say what they hold */
+  private saveV: 3 | 4 = 4;
   private savedAt = 0;
   /** the tiles each base's machines charge on (by a powered grid), as of the base's life (`at`) */
   private readonly charging = new Map<string, { at: string; tiles: Set<number> }>();
@@ -329,7 +332,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile | { bases?: { ownerId: string }[]; cleared?: [number, string][] };
         for (const [k, id] of f.cleared ?? []) this.clearedBy.set(k, id);
         for (const k of this.clearedBy.keys()) this.cleared.add(k);
-        if ('v' in f && (f.v === 2 || f.v === 3))
+        if ('v' in f && (f.v === 2 || f.v === 3 || f.v === 4))
           for (const b of f.bases) {
             if (oneRover(b)) log(`Mars base ${b.cityName}: its robots are rovers now`);
             if (f.v < 3 && suppliesInKg(b)) {
@@ -337,6 +340,12 @@ export class MarsBases extends BaseCore<MarsRec> {
               this.dirty = true;
             }
             this.bases.set(b.id, b);
+            if (f.v < 4 && !mars) this.saveV = 3;
+            else if (f.v < 4) {
+              const n = this.tanksHoldWater(b);
+              if (n) log(`Mars base ${b.cityName}: ${n} storage tanks hold water`);
+              this.dirty = true;
+            }
           }
         // (bases from before the base engine, Dec 21, kept their own modules: dropped, their cleared ground kept)
         else if (f.bases?.length) log(`Mars bases: ${f.bases.length} from before the base engine dropped (${f.bases.map((b) => b.ownerId).join(', ')})`);
@@ -383,7 +392,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.dirty = true;
   }
   private saveNow(): void {
-    atomicWrite(this.file, JSON.stringify({ v: 3, bases: [...this.bases.values()], cleared: [...this.clearedBy] } satisfies SaveFile));
+    atomicWrite(this.file, JSON.stringify({ v: this.saveV, bases: [...this.bases.values()], cleared: [...this.clearedBy] } satisfies SaveFile));
     this.dirty = false;
     this.savedAt = Date.now();
   }

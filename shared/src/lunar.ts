@@ -89,7 +89,7 @@ export interface ModuleDef {
   tech?: string;
   blurb: string;
 }
-/** What a storage tank holds (its mayor picks): one of the base's stocks (lunarlife.ts). Methane: on Mars
+/** What a storage tank holds (its mayor picks; a new one nothing till then): one of the base's stocks (lunarlife.ts). Methane: on Mars
  *  (baseworld.ts tankHolds). */
 export type TankHolds = 'water' | 'oxygen' | 'hydrogen' | 'methane';
 export const TANK_HOLDS: readonly TankHolds[] = ['water', 'oxygen', 'hydrogen'];
@@ -918,7 +918,7 @@ export interface MoonModuleInfo {
   crew?: number;
   /** a fuel cell plant's mode (always given for one) */
   mode?: FuelCellMode;
-  /** a storage tank's contents (always given for one) */
+  /** a storage tank's contents (absent: none picked yet, it holds nothing) */
   holds?: TankHolds;
   /** an outside module's storm switch (lunarlife.ts StormSwitch; always given for one) */
   storm?: 'work' | 'shelter';
