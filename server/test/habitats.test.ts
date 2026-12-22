@@ -383,7 +383,7 @@ describe('a habitat switched off', () => {
     const { set, mb, p } = two(10, 0);
     (mb as unknown as { earth: { players: { science: number } } }).earth.players.science = 1e15;
     expect(set(1, false)).toBeNull();
-    expect(mb.launch(p, { water: 1 }, 4, DAY_T)).toBeNull();
+    expect(mb.launch(p, { water: 100 }, 4, DAY_T)).toBeNull();
     expect(mb.mine(p, DAY_T)!.life).toMatchObject({ room: 10 });
     expect(mb.mine(p, DAY_T)!.inFlight[0]).toMatchObject({ crew: 4 });
   });

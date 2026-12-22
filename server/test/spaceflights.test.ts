@@ -193,4 +193,30 @@ describe('the one store of flights', () => {
     expect(l.working('p1', 'weather')).toBe(true);
     expect(flights.list()).toHaveLength(2);
   });
+
+  it('a lander saved before supplies were goods (Dec 21) brings what it did: its supplies by the 100 kg become kg, once', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flights-'));
+    const base = { ownerId: 'p2', cityName: 'Otherton', mayor: 'Other', color: '#0f0', cx: null, cy: null, stock: {}, crew: 0, launches: 1 };
+    fs.writeFileSync(
+      path.join(dir, 'moonbases.json'),
+      JSON.stringify([{ id: 'b2', ...base, stocks: { water: 0, oxygen: 0, hydrogen: 0, food: 0, he3: 0 }, landers: [], lifeAt: T0 }]),
+    );
+    const packed = { habitat: 1, water: 1, oxygen: 1, food: 1, hydrogen: 1, cable: 20 };
+    const lander = { id: 'f1', kind: 'lander', ownerId: 'p2', base: 'b2', launchAt: T0, arriveAt: T0 + pace(FLIGHT_MS), leaveAt: null, endAt: null };
+    fs.writeFileSync(path.join(dir, 'flights.json'), JSON.stringify({ flights: [{ ...lander, n: 1, crew: 2, near: true, manifest: packed }], pads: [] }));
+    const kg = { habitat: 1, water: 100, oxygen: 100, food: 100, hydrogen: 100, cable: 20 };
+    const { flights } = boot(dir);
+    expect(flights.all()[0].manifest).toEqual(kg);
+    const saved = JSON.parse(fs.readFileSync(path.join(dir, 'flights.json'), 'utf8'));
+    expect(saved.v, 'saved as converted').toBe(2);
+    expect(saved.flights[0].manifest).toEqual(kg);
+    // a restart: not again
+    expect(boot(dir).flights.all()[0].manifest).toEqual(kg);
+    // and it lands what it would have: 100 kg of each
+    const again = boot(dir);
+    expect(again.mb.landHere(again.p2, 1, 1, T0 + pace(FLIGHT_MS))).toBeNull();
+    const mine = again.mb.mine(again.p2, T0 + pace(FLIGHT_MS))!;
+    for (const id of ['water', 'oxygen', 'food', 'hydrogen'] as const) expect(mine.life!.stocks[id], id).toBeCloseTo(100, 0);
+    expect(mine.stock).toEqual({ habitat: 1, cable: 20 });
+  });
 });
