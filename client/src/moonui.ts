@@ -204,6 +204,10 @@ export interface FlightFinder {
 }
 type LaunchTab = 'missions' | 'custom' | 'active';
 
+/** An Active card's progress bar; none once it's full. */
+const flightBar = (pct: number): HTMLElement[] =>
+  pct >= 100 ? [] : [el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` }))];
+
 /** The spaceport's Launch panel (the dock's Missions, on every world's page): the missions to launch, the custom
  *  missions (the Deep Space Probe, for science only, to a body picked from those found: once the city may, missions.ts
  *  deepSpaceOpen), and a tab for my city's flights under way, each a click from following it in space. */
@@ -463,7 +467,7 @@ export class LaunchPanel {
         el('strong', { text: copy.moonPanel.capsule.capsuleAtSea }),
         el('span', { class: 'muted', text: copy.moonPanel.capsule.pickedUpIn(fmtDuration(s.at + FLOAT_MS - now)) }),
       ),
-      el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
+      ...flightBar(pct),
       el('div', { class: 'muted small', text: copy.moonPanel.capsule.splashedDown }),
     );
   }
@@ -773,7 +777,7 @@ export class LaunchPanel {
             ? copy.moonPanel.flightCard.reachesPlaceIn(fmtDuration(f.arriveAt - now))
             : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
     } else if (stage === 'there' && m.satellite) {
-      // (at work for good: a full bar)
+      // (at work for good: no bar)
       from = to = f.arriveAt;
       head =
         f.kind === 'mars'
@@ -829,7 +833,7 @@ export class LaunchPanel {
       'div',
       { class: `mb-flight${stage === 'home' ? ' home' : ''}` },
       el('div', { class: 'mb-flight-head' }, el('strong', { text: `${m.emoji} ${m.name}` }), el('span', { class: 'muted', text: line })),
-      el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
+      ...flightBar(pct),
       el('div', { class: 'muted small', text: copy.moonPanel.flightCard.crewAboard(head[0].toUpperCase(), head.slice(1), m.crew) }),
     );
   }
@@ -850,7 +854,7 @@ export class LaunchPanel {
           el('strong', { text: copy.moonPanel.flight.landerLander(m.n, PHASE_NAMES[f.phase]) }),
           el('span', { class: 'muted', text: copy.moonPanel.flight.splashdownIn(fmtDuration(m.arriveAt - now)) }),
         ),
-        el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
+        ...flightBar(pct),
         el('div', {
           class: 'muted small',
           text: copy.moonPanel.flight.crewAboardEmptyKmFrom(
@@ -877,7 +881,7 @@ export class LaunchPanel {
               : copy.moonPanel.flight.landsIn(fmtDuration(m.arriveAt - now)),
         }),
       ),
-      el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
+      ...flightBar(pct),
       el('div', {
         class: 'muted small',
         text: waiting ? copy.moonPanel.flight.orbitingMoon : copy.moonPanel.flight.kmFromEarthKmS(Math.round(f.km), f.kmS.toFixed(2), m.crew),
