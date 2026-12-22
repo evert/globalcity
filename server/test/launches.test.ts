@@ -927,8 +927,8 @@ describe('the Mars rover mission', () => {
     mars.base.marsHooks.landing = (fid) => l.marsCargoLanded(fid, false);
     const funds = p.funds;
     expect(l.launch(p, 'marscargo', done), 'a manifest it must have').not.toBeNull();
-    expect(l.launch(p, 'marscargo', done, { robot: 2, solar: 2 })).toBeNull();
-    expect(funds - p.funds).toBe(manifestPrice({ robot: 2, solar: 2 }, MARS_BASE));
+    expect(l.launch(p, 'marscargo', done, { rover: 2, solar: 2 })).toBeNull();
+    expect(funds - p.funds).toBe(manifestPrice({ rover: 2, solar: 2 }, MARS_BASE));
     const g = l.list().find((x) => x.kind === 'marscargo')!;
     expect(mars.base.mine(p, done)!.cargo[0].stage).toBe('flying');
     l.tick(g.arriveAt);
@@ -940,7 +940,7 @@ describe('the Mars rover mission', () => {
     const down = g.arriveAt + 1 + lightMs(g.arriveAt + 1) + CARGO_LANDING_MS;
     mars.tick(down);
     expect(l.list().some((q) => q.id === g.id)).toBe(false);
-    // (the survey rover joins the base with the first cargo: two robots and it)
+    // (the survey rover joins the base with the first cargo: two rovers and it)
     expect(mars.base.mine(p, down)!.machines).toHaveLength(3);
     // (the crew rocket waits for the Mars base milestone: what earns it; then for what the base holds now)
     expect(l.cantLaunch(p, 'marscrew', down)).toBe(MARSBASE_MILESTONE.unlock);
@@ -952,7 +952,7 @@ describe('the Mars rover mission', () => {
     expect(l.cantLaunch(p, 'marscrew', down), 'milestone earned').toBe(copy.marsBase.cant.habitat);
     // (dev: a cargo rocket and a crew rocket in orbit at once, nothing paid, no spaceport needed)
     const before = p.funds;
-    expect(l.devMarsOrbit(p, 'marscargo', { robot: 1, habitat: 1 })).toBe(true);
+    expect(l.devMarsOrbit(p, 'marscargo', { rover: 1, habitat: 1 })).toBe(true);
     expect(l.devMarsOrbit(p, 'marscrew', {}, 4)).toBe(true);
     expect(p.funds).toBe(before);
     const orbiting = mars.base.mine(p, Date.now())!.cargo.filter((c) => c.stage === 'orbit');

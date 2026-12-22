@@ -58,7 +58,7 @@ export const roverYard = {
       goal: 'Drill only the marked tile. It is `a` tiles east and `b` tiles south.',
       tip: "Add the rover's `X` to `a` and its `Y` to `b`. Then avoid rocks and sand, and turn south at `X` = `a`.",
     },
-    // the base levels (a robot's arm, and the clean-up): only for mayors in the game
+    // the base levels (a base rover's arm, and the clean-up): only for mayors in the game
     setDown: {
       name: 'Set down',
       goal: 'Build the solar array on its blueprint.',
@@ -67,7 +67,7 @@ export const roverYard = {
     layCable: {
       name: 'Cable',
       goal: 'Lay cable on every marked tile.',
-      tip: 'Lay cable works on the tile the robot is on.',
+      tip: 'Lay cable works on the tile the rover is on.',
     },
     clearWay: {
       name: 'Clean up',
@@ -121,7 +121,7 @@ export const roverYard = {
     STOP: 'Stop',
     // (a comment line, "# text": in the text only, run as nothing; its name over its text when picked in the listing)
     NOTE: 'Comment',
-    // (the Mars base's: a robot's arm, then a machine's clean-up once its city's first cargo is down)
+    // (the Mars base's: a base rover's arm, then its clean-up once its city's first cargo is down)
     GRAB: 'Pick up',
     DROP: 'Set down',
     CABLE: 'Lay cable',

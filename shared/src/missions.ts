@@ -269,7 +269,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 0,
     stormLoss: 0,
   },
-  // (the Mars base, docs/mars-colony.md stage 3: once the city's rover survey is complete, cargo rockets bring robots,
+  // (the Mars base, docs/mars-colony.md stage 3: once the city's rover survey is complete, cargo rockets bring
   // rovers and modules to its base site; the price is the rocket's, what it carries comes on top: marsbase.ts)
   marscargo: {
     kind: 'marscargo',

@@ -114,7 +114,7 @@ import { CleanerLayer, ShelterLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
-import { ROBOT_IMAGE, drawMarsBases, drawMarsPlots, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
+import { drawMarsBases, drawMarsPlots, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { CREW_IMAGE, CREW_MIN_TILE, CrewLayer, drawParked } from './crews.ts';
 import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
@@ -2865,7 +2865,6 @@ export class Renderer extends Emitter<RendererEvents> {
       this.customs.ready(LANDING_IMAGE),
       marsShields,
       this.customs.ready(SHIELD_IMAGE),
-      this.customs.ready(ROBOT_IMAGE),
     );
     // (one driving in view: every frame)
     if (ms <= 0) this.invalidate();
@@ -2913,15 +2912,13 @@ export class Renderer extends Emitter<RendererEvents> {
         this.invalidate();
       }, ms);
   }
-  /** My blueprints on Mars (only mine: no one else sees them), each lit while a robot of mine holding a crate for it
+  /** My blueprints on Mars (only mine: no one else sees them), each lit while a rover of mine holding a crate for it
    *  faces it. */
   private marsPlans(): PlanGhost[] {
     const plans = this.state.myBase?.plans;
     if (!plans?.length) return [];
     const me = this.state.me?.id;
-    const ahead = this.state.marsRovers.flatMap((r) =>
-      r.ownerId === me && r.kind === 'robot' && r.carry ? [{ id: r.carry, x: r.x + DX[r.dir], y: r.y + DY[r.dir] }] : [],
-    );
+    const ahead = this.state.marsRovers.flatMap((r) => (r.ownerId === me && r.carry ? [{ id: r.carry, x: r.x + DX[r.dir], y: r.y + DY[r.dir] }] : []));
     return plans.map((q) => ({
       id: q.id,
       image: artOf(MARS_BASE.kinds[q.id] ?? moduleKind(q.id), 'mars'),

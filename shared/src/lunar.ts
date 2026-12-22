@@ -347,18 +347,17 @@ export const SUPPLY_IDS = Object.keys(SUPPLIES) as SupplyId[];
 export const isSupplyId = (v: unknown): v is SupplyId => typeof v === 'string' && v in SUPPLIES;
 /** Power cable, by the tile (laid on the Moon with the power line tool; modules that touch share power without it). */
 export const CABLE = { id: 'cable', name: copy.moonBuildings.cable.name, tonnesPerTile: 0.05, maxTiles: 600 } as const;
-/** A machine a lander brings to Mars (marsbase.ts). */
-export type MachineKind = 'robot' | 'rover';
-export const MACHINE_KINDS: readonly MachineKind[] = ['robot', 'rover'];
+/** The machine a lander brings to Mars (marsbase.ts): a rover, with its arm (Dec 21: the one kind; the robot is gone). */
+export type MachineId = 'rover';
 /** A machine's weight, tonnes. */
 export const MACHINE_TONNES = 1;
 /** Anything a lander carries: a module, a tonne of supplies, or a tile's length of power cable; on Mars a machine. */
-export type CargoId = ModuleId | SupplyId | 'cable' | MachineKind;
+export type CargoId = ModuleId | SupplyId | 'cable' | MachineId;
 /** The Moon's (baseworld.ts cargoIdsOf: a world's). */
 export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SUPPLY_IDS, 'cable'];
 /** Every world's. */
-export const ALL_CARGO_IDS: readonly CargoId[] = [...ALL_MODULE_IDS, ...SUPPLY_IDS, 'cable', ...MACHINE_KINDS];
-const isMachine = (id: string): id is MachineKind => id === 'robot' || id === 'rover';
+export const ALL_CARGO_IDS: readonly CargoId[] = [...ALL_MODULE_IDS, ...SUPPLY_IDS, 'cable', 'rover'];
+const isMachine = (id: string): id is MachineId => id === 'rover';
 const cargoTonnes = (id: CargoId, world?: CargoWorld): number =>
   id === 'cable'
     ? CABLE.tonnesPerTile
@@ -376,15 +375,27 @@ export const cargoIdsOf = (world: CargoWorld): CargoId[] => [
   'cable',
   ...world.machines,
 ];
-/** A manifest for `world` from a message: its cargo's counts (whole, 1..1000), the rest dropped; null: nothing aboard. */
+/** A manifest for `world` from a message: its cargo's counts (whole, 1..1000), the rest dropped; null: nothing aboard.
+ *  (A robot, from a page from before there was only the rover, is a rover: oldMachines.) */
 export function cleanManifest(v: unknown, world: CargoWorld): Manifest | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
   const m: Manifest = {};
+  const ok = (n: unknown): n is number => Number.isInteger(n) && (n as number) > 0 && (n as number) <= 1000;
   for (const id of cargoIdsOf(world)) {
     const n = (v as Record<string, unknown>)[id];
-    if (Number.isInteger(n) && (n as number) > 0 && (n as number) <= 1000) m[id] = n as number;
+    if (ok(n)) m[id] = n;
   }
+  const robots = (v as Record<string, unknown>).robot;
+  if (world.machines.includes('rover') && ok(robots)) m.rover = Math.min(1000, (m.rover ?? 0) + robots);
   return Object.keys(m).length ? m : null;
+}
+/** A manifest from before there was only the rover (Dec 21): its robots are rovers. In place; true if it had any. */
+export function oldMachines(m: Manifest): boolean {
+  const old = m as Manifest & { robot?: number };
+  if (old.robot === undefined) return false;
+  if (old.robot > 0) m.rover = (m.rover ?? 0) + old.robot;
+  delete old.robot;
+  return true;
 }
 /** A launch to `world` with `m` aboard: the rocket and what it carries. */
 export const manifestPrice = (m: Manifest, world: CargoWorld): number =>
@@ -405,7 +416,7 @@ export const moduleOfKind = (kind: string): ModuleId | null => {
 export const MARS_LANDER_KIND = 'mars_lander',
   MARS_CREW_LANDER_KIND = 'mars_lander_crew',
   MARS_PAD_KIND = 'mars_pad';
-/** A module set down packed, as cargo on Mars (a crate: a robot or the crew sets it up): its kind. */
+/** A module set down packed, as cargo on Mars (a crate: a rover or the crew sets it up): its kind. */
 export const crateKind = (id: ModuleId): `moon_crate_${ModuleId}` => `moon_crate_${id}`;
 /** The module a crate's kind holds, if it is one. */
 export const crateOfKind = (kind: string): ModuleId | null => {

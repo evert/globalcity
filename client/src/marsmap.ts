@@ -28,7 +28,6 @@ import { LANDING_SHOWN_MS, REVEAL_MS, drawMarsLanding, drawShield, drawShieldFal
 import { DRAWN_BEHIND_MS, drawnPose } from './marsprogram.ts';
 import { chevron, doingOver, doingUnder, type Doing, type Dot } from './roverpaint.ts';
 import { drawDrill } from './yardrover.ts';
-import { drawRobot } from './marsbaseart.ts';
 
 /** The rover's frames (MARS_ROVER): facing east, then west; ROVER_W x ROVER_H art pixels; the wreck's WRECK frames on;
  *  the half-size ones (MINI). */
@@ -88,7 +87,6 @@ export function drawMars(
   landing: CanvasImageSource | null = null,
   shields: readonly MarsShield[] = [],
   shieldImg: CanvasImageSource | null = null,
-  robotImg: CanvasImageSource | null = null,
 ): number {
   const u = v.tile / 16;
   let next = Infinity;
@@ -151,15 +149,12 @@ export function drawMars(
     const small = u < 1;
     const d = close && img && !small ? pose.doing : undefined;
     if (d) next = Math.min(next, doing(g, v, x, y, pose.dir, d, drawnAt, u, false));
-    // (a base's robot: the crews' sprite, facing east or west as it last turned, busy while its arm works)
     const ref = r.mid !== undefined ? `${r.ownerId}#${r.mid}` : r.ownerId;
-    if (close && r.kind === 'robot' && robotImg) {
-      const west = pose.dir === 3 || (pose.dir !== 1 && (faced.get(ref) ?? false));
-      if (pose.dir === 1 || pose.dir === 3) faced.set(ref, pose.dir === 3);
-      drawRobot(g, v, robotImg, x, y, west, !!d && ARM.has(d.op), !!r.carry, u);
-    } else if (close && img) {
+    if (close && img) {
       sprite(g, v, img, x, y, pose.dir === 3 ? 1 : 0, u);
       if (d) next = Math.min(next, doing(g, v, x, y, pose.dir, d, drawnAt, u, true));
+      // (a base rover's arm holding a crate)
+      if (r.carry && !small) held(artDot(g, v.dx(x), v.dy(y), u), pose.dir === 3);
       if (r.parked !== undefined) pennant(artDot(g, v.dx(x), v.dy(y), small ? 1 : u), pose.dir === 3, small);
       // (the way it faces, as on the test yard: not once parked, nor while its drill out in front says so)
       else if (small) miniChevron(artDot(g, v.dx(x), v.dy(y), 1), pose.dir);
@@ -169,10 +164,6 @@ export function drawMars(
   }
   return next;
 }
-/** which way each robot last faced, east or west (west: true), by its hit ref */
-const faced = new Map<string, boolean>();
-/** what a robot is seen working at where it stands */
-const ARM: ReadonlySet<string> = new Set(['GRAB', 'DROP', 'CABLE', 'SMASH', 'FILL']);
 
 /** The cities' claimed base sites, under the rovers: a rope in the city's colour round the plot between stakes at its
  *  corners, and the city's flag at its north-east corner; far out, the plot's outline in that colour. */
@@ -455,6 +446,14 @@ function miniChevron(put: Dot, dir: Dir): void {
   ][dir];
   for (const [a, b] of pts) put(ox + a + 1, oy + b + 1, '#000000');
   for (const [a, b] of pts) put(ox + a, oy + b, WHITE);
+}
+/** What a base rover's arm holds: a packed crate on its deck, between the aerial and the mast (white, orange ends). */
+function held(put: Dot, west: boolean): void {
+  const x = west ? -2 : -4;
+  put(x, -8, WHITE, 6, 4);
+  put(x, -8, ORANGE, 1, 4);
+  put(x + 5, -8, ORANGE, 1, 4);
+  put(x, -5, ORANGE_DARK, 6, 1);
 }
 /** A rover parked for good, its survey done: a green pennant on its aerial (at its back), round its middle. */
 function pennant(put: Dot, west: boolean, small: boolean): void {

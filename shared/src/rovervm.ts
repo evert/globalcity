@@ -96,7 +96,7 @@ export const SPEC: Readonly<Record<Op, OpSpec>> = {
   STOP: { args: [], power: 0, secs: 0 },
   // (a comment: skipped as a label is, for nothing)
   NOTE: { args: ['text'], power: 0, secs: 0 },
-  // (the Mars base's (marsbase.ts): a robot's arm picks up what is ahead, sets it down ahead, lays a cable where it
+  // (the Mars base's (marsbase.ts): a base rover's arm picks up what is ahead, sets it down ahead, lays a cable where it
   // stands; once its city's first cargo is down, a machine breaks up the rock ahead or fills the sand ahead. What each
   // does is its runner's: Ground.act)
   GRAB: { args: [], power: 5, secs: 60 },
@@ -138,7 +138,7 @@ export const OPS: readonly Op[] = [
   'SMASH',
   'FILL',
 ];
-/** The instructions a robot's arm and a machine's clean-up run (Ground.act), none of the survey rover's. */
+/** The instructions a base rover's arm and its clean-up run (Ground.act), none of the survey rover's. */
 export const ACTS: readonly Op[] = ['GRAB', 'DROP', 'CABLE', 'SMASH', 'FILL'];
 export const isAct = (o: Op): boolean => ACTS.includes(o);
 /** The instructions only the text has (and the listing shows): Jump if, Call, Return, Stop, comments. */

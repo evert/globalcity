@@ -1,5 +1,5 @@
 // The Mars base on the Moon's base engine (docs/base-engine.md): cargo rockets land a light time after Land is sent, the
-// first on the bare ground, the rest on a free pad; robots pick crates up, set the modules up and lay cable by the same
+// first on the bare ground, the rest on a free pad; rovers pick crates up, set the modules up and lay cable by the same
 // rules as a click, and scrap an empty cargo lander into a storage tank; machines break rock and fill sand anywhere once
 // the first cargo is down; the base runs with no crew till its tanks hold the crew's fuel home; crew build by click and
 // leave, a lander at a time, as their supplies run low.
@@ -15,8 +15,10 @@ import {
   MACHINES_MAX,
   MARS_BASE,
   PLANS_MAX,
+  ROVER_CAP,
   ROVER_LANDING_MS,
   applyBuildRules,
+  cleanManifest,
   clearFootprint,
   copy,
   crateKind,
@@ -125,7 +127,7 @@ interface Rec {
   stock: Record<string, number>;
   stocks: Record<string, number>;
   landers: { pad: string | null; cargo?: true }[];
-  machines: { id: string; kind: string; m: { pose: { x: number; y: number; dir: Dir }; regs: Record<string, number> }; carry?: string }[];
+  machines: { id: string; n: number; m: { pose: { x: number; y: number; dir: Dir }; regs: Record<string, number> }; carry?: string }[];
   home: unknown[];
   clean: boolean;
   emergency: unknown;
@@ -145,7 +147,7 @@ function clearPlot(w: W, id: string): void {
   for (let y = p.y; y < p.y + CHUNK; y++) for (let x = p.x; x < p.x + CHUNK; x++) internals(w).cleared.add(tileKey(x, y));
 }
 const toolOf = (id: ModuleId): ToolId => (id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleTool(id));
-/** Module `id` set up with its top-left on (x, y), as a robot would (its width back). */
+/** Module `id` set up with its top-left on (x, y), as a rover would (its width back). */
 function put(w: W, id: string, mod: ModuleId, x: number, y: number, t: number): number {
   const r = internals(w).setUp(rec(w, id), null, mod, toolOf(mod), x + 1, y + 1, t);
   expect(r.ok, `${mod} at ${x},${y}: ${r.msg}`).toBe(true);
@@ -164,10 +166,10 @@ describe('the Mars base', () => {
   it('opens only once the survey is complete', () => {
     const w = setup();
     const a = mayor('a');
-    expect(w.r.base.cantCargo(a, { robot: 1 })).toBe(copy.marsBase.cant.noSite);
+    expect(w.r.base.cantCargo(a, { rover: 1 })).toBe(copy.marsBase.cant.noSite);
     const t = survey(w.r, a, 200, 2000, T0);
-    expect(w.r.base.cantCargo(a, { robot: 1 })).toBeNull();
-    inOrbit(w, a, 'f1', { robot: 1 }, t);
+    expect(w.r.base.cantCargo(a, { rover: 1 })).toBeNull();
+    inOrbit(w, a, 'f1', { rover: 1 }, t);
     expect(w.r.base.has('a')).toBe(true);
     expect(rec(w, 'a')).toMatchObject({ cx: plotOf(w.r.baseSite('a')!).cx, cy: plotOf(w.r.baseSite('a')!).cy });
   });
@@ -178,10 +180,10 @@ describe('the Mars base', () => {
     const t = survey(w.r, a, 200, 2000, T0);
     expect(w.r.base.cantCargo(a, {})).not.toBeNull();
     expect(w.r.base.cantCargo(a, { icemine: 3 })).not.toBeNull(); // (24 t of 20)
-    expect(w.r.base.cantCargo(a, { robot: MACHINES_MAX + 1 })).not.toBeNull();
-    inOrbit(w, a, 'f1', { robot: 6 }, t);
-    expect(w.r.base.cantCargo(a, { robot: 3 })).toBe(copy.marsBase.cant.machines(MACHINES_MAX));
-    expect(w.r.base.cantCargo(mayor('a', 0), { robot: 1 })).not.toBeNull();
+    expect(w.r.base.cantCargo(a, { rover: MACHINES_MAX + 1 })).not.toBeNull();
+    inOrbit(w, a, 'f1', { rover: 6 }, t);
+    expect(w.r.base.cantCargo(a, { rover: 3 })).toBe(copy.marsBase.cant.machines(MACHINES_MAX));
+    expect(w.r.base.cantCargo(mayor('a', 0), { rover: 1 })).not.toBeNull();
   });
 
   it('lands the first cargo on the bare ground a light time after Land; machines drive off, modules stay crates', () => {
@@ -189,7 +191,7 @@ describe('the Mars base', () => {
     const a = mayor('a');
     let t = survey(w.r, a, 200, 2000, T0);
     expect(w.r.base.land(a, 'f1', 0, 0, t)).toBe(copy.marsBase.cant.notInOrbit);
-    inOrbit(w, a, 'f1', { robot: 2, rover: 1, solar: 2, pad: 1, cable: 30 }, t);
+    inOrbit(w, a, 'f1', { rover: 3, solar: 2, pad: 1, cable: 30 }, t);
     clearPlot(w, 'a');
     const mid = siteMid(w.r.baseSite('a')!);
     expect(w.r.base.land(a, 'f1', mid.x, mid.y, t)).toBeNull();
@@ -201,8 +203,8 @@ describe('the Mars base', () => {
     t = down;
     w.r.tick(t);
     const b = rec(w, 'a');
-    // (the survey rover, parked, joins as Rover 1; the one that came is Rover 2)
-    expect(b.machines.map((m) => m.kind).sort()).toEqual(['robot', 'robot', 'rover', 'rover']);
+    // (the survey rover, parked, joins as Rover 1; the ones that came are Rovers 2 to 4)
+    expect(b.machines.map((m) => m.n)).toEqual([1, 2, 3, 4]);
     expect(w.r.mine(a, t)!.joined).toBe(true);
     expect(kinds(w, (k) => k === 'mars_lander')).toHaveLength(1);
     expect(b.landers).toEqual([{ pad: null, cargo: true }]);
@@ -229,13 +231,13 @@ describe('the Mars base', () => {
       const w = setup();
       const a = mayor('a');
       let t = survey(w.r, a, 200, 2000, T0);
-      inOrbit(w, a, 'f1', { robot: 1 }, t);
+      inOrbit(w, a, 'f1', { rover: 1 }, t);
       clearPlot(w, 'a');
       const plot = plotOf(w.r.baseSite('a')!);
       t = landAt(w, a, 'f1', plot.x + 50, plot.y + 50, t);
       expect(w.r.base.cantCrew(a, 1, t)).not.toBeNull();
       (w.r.base as unknown as { rand: () => number }).rand = () => roll;
-      inOrbit(w, a, 'f2', { robot: 2 }, t);
+      inOrbit(w, a, 'f2', { rover: 2 }, t);
       const before = rec(w, 'a').machines.length;
       t = landAt(w, a, 'f2', plot.x + 20, plot.y + 20, t);
       const b = rec(w, 'a');
@@ -258,14 +260,14 @@ describe('the Mars base', () => {
     const w = setup();
     const a = mayor('a');
     let t = survey(w.r, a, 200, 2000, T0);
-    inOrbit(w, a, 'f1', { robot: 1 }, t);
+    inOrbit(w, a, 'f1', { rover: 1 }, t);
     clearPlot(w, 'a');
     const plot = plotOf(w.r.baseSite('a')!);
     t = landAt(w, a, 'f1', plot.x + 50, plot.y + 50, t);
     put(w, 'a', 'pad', plot.x + 1, plot.y + 20, t);
     const pad = `${plot.x + 1},${plot.y + 20}`;
     w.flights.set('a', [{ id: 'f2', arriveAt: t, arrived: false }]);
-    w.r.base.launched(a, 'f2', { robot: 1 }, t);
+    w.r.base.launched(a, 'f2', { rover: 1 }, t);
     expect(w.r.base.mine(a, t)!.cargo[0]).toMatchObject({ id: 'f2', stage: 'flying', pad: true });
     expect(w.r.base.mine(a, t)!.bareOdds).toBe(MARS_BASE.bareCrashOdds); // (its pad is taken)
     w.flights.set('a', [{ id: 'f2', arriveAt: t, arrived: true }]);
@@ -275,7 +277,7 @@ describe('the Mars base', () => {
     expect(rec(w, 'a').landers).toContainEqual({ pad, cargo: true });
     // (its pad gone before it gets there: it waits in orbit for Land)
     w.flights.set('a', [{ id: 'f3', arriveAt: t, arrived: true }]);
-    w.r.base.launched(a, 'f3', { robot: 1 }, t);
+    w.r.base.launched(a, 'f3', { rover: 1 }, t);
     expect(w.r.base.mine(a, t)!.cargo[0].pad).toBeUndefined(); // (no pad free)
     expect(w.r.base.arrived('a', 'f3', t)).toBe(false);
   });
@@ -284,64 +286,64 @@ describe('the Mars base', () => {
     const w = setup();
     const a = mayor('a');
     let t = survey(w.r, a, 200, 2000, T0);
-    inOrbit(w, a, 'f1', { robot: 1 }, t);
+    inOrbit(w, a, 'f1', { rover: 1 }, t);
     clearPlot(w, 'a');
     const mid = siteMid(w.r.baseSite('a')!);
     t = landAt(w, a, 'f1', mid.x, mid.y, t);
-    const robot = rec(w, 'a').machines.find((m) => m.kind === 'robot')!;
+    const rover = rec(w, 'a').machines.at(-1)!;
     const told: string[] = [];
     w.r.base.marsHooks.machine = (_id, rid) => told.push(rid);
     // (low, at night: it waits for the sun)
     while (sunAt(mid.x, mid.y, t) > 0) t += 10 * MIN;
     w.r.tick(t);
-    robot.m.regs.P = 100;
-    const before = w.r.base.machine(a, robot.id, t)!.last!.regs[5];
+    rover.m.regs.P = 100;
+    const before = w.r.base.machine(a, rover.id, t)!.last!.regs[5];
     while (sunAt(mid.x, mid.y, t) <= 0) t += 10 * MIN;
     t += 3 * H;
     for (let k = 0; k < 18; k++) w.r.tick((t += 10 * MIN));
-    const after = w.r.base.machine(a, robot.id, t)!.last!.regs[5];
+    const after = w.r.base.machine(a, rover.id, t)!.last!.regs[5];
     expect(after).toBeGreaterThan(before);
-    expect(w.r.base.mine(a, t)!.machines.find((m) => m.id === robot.id)!.P).toBe(after);
-    expect(told.filter((q) => q === robot.id).length).toBeGreaterThan(0);
+    expect(w.r.base.mine(a, t)!.machines.find((m) => m.id === rover.id)!.P).toBe(after);
+    expect(told.filter((q) => q === rover.id).length).toBeGreaterThan(0);
   });
 
-  it('robots set crates up and lay cable by the click’s rules; an empty cargo lander is scrapped into a tank', () => {
+  it('rovers set crates up and lay cable by the click’s rules; an empty cargo lander is scrapped into a tank', () => {
     const w = setup();
     const a = mayor('a');
     let t = survey(w.r, a, 200, 2000, T0);
-    inOrbit(w, a, 'f1', { robot: 1, solar: 1, cable: 5 }, t);
+    inOrbit(w, a, 'f1', { rover: 1, solar: 1, cable: 5 }, t);
     clearPlot(w, 'a');
     const mid = siteMid(w.r.baseSite('a')!);
     t = landAt(w, a, 'f1', mid.x, mid.y, t);
     const b = rec(w, 'a');
-    const robot = b.machines.find((m) => m.kind === 'robot')!;
-    // (the crate moved right east of the robot, 8 tiles south of the lander)
+    const rover = b.machines.at(-1)!;
+    // (the crate moved right east of the rover, 8 tiles south of the lander)
     const crate = kinds(w, (k) => !!crateOfKind(k))[0];
     clearFootprint(w.world, { cx: crate.x + 1, cy: crate.y + 1, w: 1, h: 1 }, () => 0);
     const y = mid.y + 8;
     const base = w.r.base as unknown as { rules: BuildOpts; builder(b: Rec): BuildPlayer };
     expect(applyBuildRules(w.world, base.builder(b), crateKind('solar'), mid.x + 1, y, base.rules).ok).toBe(true);
-    place(w, 'a', robot.id, mid.x, y, 1);
+    place(w, 'a', rover.id, mid.x, y, 1);
     // (a blueprint of it a row south of the crate: set down facing it from the west)
     expect(w.r.base.build(a, 'moon_solar', mid.x + 2, y + 2, t).ok).toBe(true);
-    expect(w.r.base.uplink(a, robot.id, 'GRAB\nCABLE\nRGT\nFWD\nLFT\nDROP\nCABLE', t)).toBeNull();
-    expect(w.r.base.machine(a, robot.id, t)!.ops).toContain('GRAB');
+    expect(w.r.base.uplink(a, rover.id, 'GRAB\nCABLE\nRGT\nFWD\nLFT\nDROP\nCABLE', t)).toBeNull();
+    expect(w.r.base.machine(a, rover.id, t)!.ops).toContain('GRAB');
     const arrives = t + lightMs(t);
     w.r.tick(arrives - 1);
     expect(kinds(w, (k) => !!crateOfKind(k))).toHaveLength(1);
     t = arrives + 30 * MIN;
     w.r.tick(t);
     expect(kinds(w, (k) => !!crateOfKind(k))).toHaveLength(0);
-    expect(robot.carry).toBeUndefined();
+    expect(rover.carry).toBeUndefined();
     expect(kinds(w, (k) => moduleOfKind(k) === 'solar').map((q) => [q.x, q.y])).toEqual([[mid.x + 1, y + 1]]);
     expect(w.r.base.mine(a, t)!.plans).toBeUndefined();
     expect(b.stock.solar ?? 0).toBe(0);
     expect(b.stock.cable).toBe(3);
-    expect(w.r.base.machine(a, robot.id, t)!.log.map((e) => e.op)).toEqual(expect.arrayContaining(['UP', 'GRAB', 'CABLE', 'DROP']));
+    expect(w.r.base.machine(a, rover.id, t)!.log.map((e) => e.op)).toEqual(expect.arrayContaining(['UP', 'GRAB', 'CABLE', 'DROP']));
     // the empty cargo lander: grabbed, scrapped into a storage tank (the Moon's scrap), a crate where it stood
     const lander = kinds(w, (k) => k === 'mars_lander')[0];
-    place(w, 'a', robot.id, lander.x - 1, lander.y + 1, 1);
-    expect(w.r.base.uplink(a, robot.id, 'GRAB', t)).toBeNull();
+    place(w, 'a', rover.id, lander.x - 1, lander.y + 1, 1);
+    expect(w.r.base.uplink(a, rover.id, 'GRAB', t)).toBeNull();
     t += lightMs(t) + 10 * MIN;
     w.r.tick(t);
     expect(kinds(w, (k) => k === 'mars_lander')).toHaveLength(0);
@@ -350,7 +352,7 @@ describe('the Mars base', () => {
     expect(kinds(w, (k) => crateOfKind(k) === 'tank')).toHaveLength(1);
   });
 
-  it('a rover has no arm; machines break rock and fill sand anywhere once the first cargo is down, kept for everyone', () => {
+  it('a base rover has the arm, no sensors; it breaks rock and fills sand anywhere once the first cargo is down, kept for everyone', () => {
     const w = setup();
     const a = mayor('a');
     let t = survey(w.r, a, 200, 2000, T0);
@@ -358,8 +360,9 @@ describe('the Mars base', () => {
     clearPlot(w, 'a');
     const mid = siteMid(w.r.baseSite('a')!);
     t = landAt(w, a, 'f1', mid.x, mid.y, t);
-    const rover = rec(w, 'a').machines.find((m) => m.kind === 'rover')!;
-    expect(w.r.base.uplink(a, rover.id, 'GRAB', t)).toBe(copy.marsRover.cant.line(1));
+    const rover = rec(w, 'a').machines.at(-1)!;
+    for (const o of ['DRL', 'PIC', 'AIR']) expect(w.r.base.uplink(a, rover.id, o, t)).toBe(copy.marsRover.cant.line(1));
+    expect(w.r.base.machine(a, rover.id, t)!.ops).toEqual(expect.arrayContaining(['GRAB', 'DROP', 'CABLE']));
     // (outside the plot: a clear tile with a rock east of it)
     const plot = plotOf(w.r.baseSite('a')!);
     let rock: { x: number; y: number } | null = null;
@@ -443,7 +446,7 @@ describe('the Mars base', () => {
     const w = setup();
     const a = mayor('a');
     let t = survey(w.r, a, 200, 2000, T0);
-    inOrbit(w, a, 'f1', { robot: 1 }, t);
+    inOrbit(w, a, 'f1', { rover: 1 }, t);
     clearPlot(w, 'a');
     const plot = plotOf(w.r.baseSite('a')!);
     t = landAt(w, a, 'f1', plot.x + 40, plot.y + 40, t);
@@ -501,7 +504,7 @@ describe('the Mars base', () => {
     const w = setup();
     const a = mayor('a');
     let t = survey(w.r, a, 200, 2000, T0);
-    inOrbit(w, a, 'f1', { robot: 2, battery: 1 }, t);
+    inOrbit(w, a, 'f1', { rover: 2, battery: 1 }, t);
     clearPlot(w, 'a');
     const mid = siteMid(w.r.baseSite('a')!);
     t = landAt(w, a, 'f1', mid.x, mid.y, t);
@@ -522,7 +525,7 @@ describe('the Mars base', () => {
     const w = setup();
     const a = mayor('a');
     let t = survey(w.r, a, 200, 2000, T0);
-    inOrbit(w, a, 'f1', { robot: 1, solar: 1 }, t);
+    inOrbit(w, a, 'f1', { rover: 1, solar: 1 }, t);
     clearPlot(w, 'a');
     const mid = siteMid(w.r.baseSite('a')!);
     t = landAt(w, a, 'f1', mid.x, mid.y, t);
@@ -534,33 +537,33 @@ describe('the Mars base', () => {
 });
 
 describe('blueprints', () => {
-  /** a base with a robot and `manifest`'s crates, its plot clear; a crate of `mod` moved to (x, y) */
+  /** a base with a rover and `manifest`'s crates, its plot clear; a crate of `mod` moved to (x, y) */
   function blueprintBase(manifest: Record<string, number>) {
     const w = setup();
     const a = mayor('a');
     let t = survey(w.r, a, 200, 2000, T0);
-    inOrbit(w, a, 'f1', { robot: 1, ...manifest }, t);
+    inOrbit(w, a, 'f1', { rover: 1, ...manifest }, t);
     clearPlot(w, 'a');
     const plot = plotOf(w.r.baseSite('a')!);
     t = landAt(w, a, 'f1', plot.x + 50, plot.y + 50, t);
     const b = rec(w, 'a');
-    const robot = b.machines.find((m) => m.kind === 'robot')!;
+    const rover = b.machines.at(-1)!;
     const base = w.r.base as unknown as { rules: BuildOpts; builder(b: Rec): BuildPlayer };
     const crateAt = (mod: ModuleId, x: number, y: number): void => {
       const c = kinds(w, (k) => crateOfKind(k) === mod)[0];
       clearFootprint(w.world, { cx: c.x + 1, cy: c.y + 1, w: 1, h: 1 }, () => 0);
       expect(applyBuildRules(w.world, base.builder(b), crateKind(mod), x, y, base.rules).ok).toBe(true);
     };
-    /** robot runs `text` from (x, y) facing dir: the time after */
+    /** rover runs `text` from (x, y) facing dir: the time after */
     const run = (text: string, x: number, y: number, dir: Dir, at: number): number => {
-      place(w, 'a', robot.id, x, y, dir);
-      expect(w.r.base.uplink(a, robot.id, text, at)).toBeNull();
+      place(w, 'a', rover.id, x, y, dir);
+      expect(w.r.base.uplink(a, rover.id, text, at)).toBeNull();
       at += lightMs(at) + 30 * MIN;
       w.r.tick(at);
       return at;
     };
-    const last = (at: number) => w.r.base.machine(a, robot.id, at)!.last!;
-    return { w, a, t, plot, b, robot, crateAt, run, last };
+    const last = (at: number) => w.r.base.machine(a, rover.id, at)!.last!;
+    return { w, a, t, plot, b, rover, crateAt, run, last };
   }
   /** the click that places module mod's footprint with its top-left on (x, y) */
   const click = (mod: ModuleId, x: number, y: number) => {
@@ -611,31 +614,31 @@ describe('blueprints', () => {
     expect(w2.r.base.mine(a, t)!.plans).toEqual([{ id: 'solar', x: plot.x + 10, y: plot.y + 10 }]);
   });
 
-  it('a robot builds one facing any of its tiles; with no blueprint ahead the crate is set down, packed', () => {
+  it('a rover builds one facing any of its tiles; with no blueprint ahead the crate is set down, packed', () => {
     const o = blueprintBase({ solar: 1 });
-    const { w, a, plot, b, robot, crateAt, run, last } = o;
+    const { w, a, plot, b, rover, crateAt, run, last } = o;
     let t = o.t;
     const x = plot.x + 10,
       y = plot.y + 10;
     crateAt('solar', x, y);
     // (no blueprint: picked up, set down again a tile on, still a crate in the cargo)
     t = run('GRAB\nRGT\nDROP', x - 1, y, 1, t);
-    expect(robot.carry).toBeUndefined();
+    expect(rover.carry).toBeUndefined();
     expect(kinds(w, (k) => crateOfKind(k) === 'solar').map((q) => [q.x, q.y])).toEqual([[x - 1, y + 1]]);
     expect(b.stock.solar).toBe(1);
     // (a blueprint south-east: facing its north-east tile from the north)
     expect(plan(w, a, 'solar', x + 3, y + 4, t).ok).toBe(true);
     t = run('GRAB\nFWD\nFWD\nFWD\nFWD\nFWD\nFWD\nRGT\nFWD\nFWD\nDROP', x - 2, y + 1, 1, t);
     expect(last(t).why).toBe('end');
-    expect(robot.carry).toBeUndefined();
+    expect(rover.carry).toBeUndefined();
     expect(kinds(w, (k) => moduleOfKind(k) === 'solar').map((q) => [q.x, q.y])).toEqual([[x + 3, y + 4]]);
     expect(w.r.base.mine(a, t)!.plans).toBeUndefined();
     expect(b.stock.solar ?? 0).toBe(0);
   });
 
-  it('a robot stops safely holding the wrong crate, or standing on the blueprint', () => {
+  it('a rover stops safely holding the wrong crate, or standing on the blueprint', () => {
     const o = blueprintBase({ solar: 1, tank: 1 });
-    const { w, a, plot, robot, crateAt, run, last } = o;
+    const { w, a, plot, rover, crateAt, run, last } = o;
     let t = o.t;
     const x = plot.x + 10,
       y = plot.y + 10;
@@ -645,11 +648,11 @@ describe('blueprints', () => {
     // (a solar array facing the tank's blueprint)
     t = run('GRAB\nFWD\nFWD\nDROP', x - 1, y, 1, t);
     expect(last(t)).toMatchObject({ op: 'DROP', why: 'wrong' });
-    expect(robot.carry).toBe('solar');
+    expect(rover.carry).toBe('solar');
     // (on the solar array's blueprint, facing another of its tiles)
     t = run('DROP', x + 2, y + 3, 1, t);
     expect(last(t)).toMatchObject({ op: 'DROP', why: 'blocked' });
-    expect(robot.carry).toBe('solar');
+    expect(rover.carry).toBe('solar');
     expect(w.r.base.mine(a, t)!.plans).toHaveLength(2);
   });
 });
@@ -660,7 +663,7 @@ describe('the crew', () => {
     const w = setup();
     const a = mayor('a');
     let t = survey(w.r, a, 200, 2000, T0);
-    inOrbit(w, a, 'f1', { robot: 1, solar: 1 }, t);
+    inOrbit(w, a, 'f1', { rover: 1, solar: 1 }, t);
     clearPlot(w, 'a');
     const plot = plotOf(w.r.baseSite('a')!);
     t = landAt(w, a, 'f1', plot.x + 50, plot.y + 50, t);
@@ -704,9 +707,9 @@ describe('the crew', () => {
     expect(b.landers).toContainEqual({ pad: `${plot.x + 1},${plot.y + 20}` });
     expect(b.stocks.food).toBeGreaterThan(100);
     expect(w.r.base.mine(a, down)!.delay).toBe(0);
-    const robot = b.machines.find((m) => m.kind === 'robot')!;
-    expect(w.r.base.uplink(a, robot.id, 'FWD', down)).toBeNull();
-    expect((b.machines.find((m) => m.id === robot.id) as unknown as { uplink: { arrives: number } }).uplink.arrives).toBe(down);
+    const rover = b.machines.at(-1)!;
+    expect(w.r.base.uplink(a, rover.id, 'FWD', down)).toBeNull();
+    expect((b.machines.find((m) => m.id === rover.id) as unknown as { uplink: { arrives: number } }).uplink.arrives).toBe(down);
   });
 
   it('builds by click with crew there only, using up a crate (before: a blueprint)', () => {
@@ -754,5 +757,66 @@ describe('the crew', () => {
     expect(w.r.base.sendHome(a, 2, undefined, down)).toBeNull();
     expect(b.crew).toBe(1);
     expect(b.stocks.methane).toBeCloseTo(0, 3);
+  });
+});
+
+describe('one machine kind (Dec 21)', () => {
+  it('loads a base from before as rovers: robots numbered on, no name twice, their rockets’ robots rovers', () => {
+    const w = setup();
+    const a = mayor('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    inOrbit(w, a, 'f1', { rover: 2, solar: 1 }, t);
+    clearPlot(w, 'a');
+    const mid = siteMid(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f1', mid.x, mid.y, t);
+    inOrbit(w, a, 'f2', { rover: 1 }, t);
+    w.r.flush();
+    // (as saved before: a rover and two robots, numbered by kind; a robot's wreck; robots on a rocket in orbit)
+    const file = path.join(path.dirname(w.file), 'marsbase.json');
+    const f = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const b = f.bases[0];
+    expect(b.machines).toHaveLength(3);
+    for (const [k, [kind, n]] of [
+      ['rover', 1],
+      ['robot', 1],
+      ['robot', 2],
+    ].entries())
+      Object.assign(b.machines[k], { kind, n });
+    b.machines[1].m.cap = 400;
+    b.wrecks.push({ kind: 'robot', x: mid.x, y: mid.y + 5, dir: 1, at: t });
+    expect(Object.keys(b.cargo)).toEqual(['f2']);
+    b.cargo.f2.manifest = { robot: 2, rover: 1, solar: 1 };
+    fs.writeFileSync(file, JSON.stringify(f));
+    const w2 = setup(w.file);
+    const r2 = rec(w2, 'a') as unknown as Rec & { wrecks: object[]; cargo: Record<string, { manifest: object }> };
+    expect(r2.machines.map((q) => q.n)).toEqual([1, 2, 3]);
+    for (const q of r2.machines) {
+      expect(q).not.toHaveProperty('kind');
+      expect((q.m as unknown as { cap: number }).cap).toBe(ROVER_CAP);
+    }
+    expect(r2.wrecks[0]).not.toHaveProperty('kind');
+    expect(r2.cargo.f2.manifest).toEqual({ rover: 3, solar: 1 });
+    // (each a rover with the arm, named as one)
+    const names = r2.machines.map((q) => copy.marsBase.machine.rover(q.n));
+    expect(new Set(names).size).toBe(3);
+    for (const q of r2.machines) {
+      const m = w2.r.base.machine(a, q.id, t)!;
+      expect(m.ops).toContain('GRAB');
+      expect(m.ops).not.toContain('DRL');
+      expect(m.machine).toEqual({ id: q.id, n: q.n });
+    }
+    // (a new one numbered past the highest, even with one lost)
+    r2.machines.splice(0, 1);
+    w2.flights.set('a', [{ id: 'f2', arriveAt: t, arrived: true }]);
+    (w2.r.base as unknown as { rand: () => number }).rand = () => 0.5;
+    landAt(w2, a, 'f2', mid.x + 12, mid.y, t);
+    expect(r2.machines.map((q) => q.n)).toEqual([2, 3, 4, 5, 6]);
+  });
+
+  it('takes a robot from an old page as a rover', () => {
+    expect(cleanManifest({ robot: 2, rover: 1, solar: 1 }, MARS_BASE)).toEqual({ rover: 3, solar: 1 });
+    expect(cleanManifest({ robot: 1 }, MARS_BASE)).toEqual({ rover: 1 });
+    expect(cleanManifest({ robot: -1 }, MARS_BASE)).toBeNull();
+    expect(Object.keys(MARS_BASE.prices)).not.toContain('robot');
   });
 });

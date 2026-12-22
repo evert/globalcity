@@ -1,4 +1,4 @@
-// One life model on two worlds (baseworld.ts): a Mars base on the Moon's engine. Robots set it down with no crew, so
+// One life model on two worlds (baseworld.ts): a Mars base on the Moon's engine. Rovers set it down with no crew, so
 // what needs no crew runs; the sun rises and sets each sol and a battery carries the night; the ice mine digs water and
 // the fuel plant makes the crew's fuel home of it.
 import { describe, it, expect } from 'vitest';
@@ -126,13 +126,13 @@ describe('a Mars base on the Moon’s engine', () => {
 
 describe('a lander to Mars', () => {
   it('packs Mars’s modules, machines and supplies; the Moon still packs none of them', () => {
-    expect(checkManifest({ battery: 1, fuelplant: 1, robot: 2, water: 3, cable: 50 }, 0, undefined, MARS_BASE)).toBe(null);
+    expect(checkManifest({ battery: 1, fuelplant: 1, rover: 2, water: 3, cable: 50 }, 0, undefined, MARS_BASE)).toBe(null);
     expect(checkManifest({ battery: 1 }, 0)).not.toBe(null);
-    expect(checkManifest({ robot: 1 }, 0)).not.toBe(null);
+    expect(checkManifest({ rover: 1 }, 0)).not.toBe(null);
     expect(checkManifest({ he3mine: 1 }, 0, undefined, MARS_BASE)).not.toBe(null);
     expect(checkManifest({ icemine: 3 }, 0, undefined, MARS_BASE)).not.toBe(null); // (24 t)
-    expect(manifestTonnes({ icemine: 1, tank: 2, robot: 1 }, 0, MARS_BASE)).toBe(12);
-    expect(manifestPrice({ robot: 2, cable: 50 }, MARS_BASE)).toBe(4_000_000 + 1_000_000 + 50_000);
+    expect(manifestTonnes({ icemine: 1, tank: 2, rover: 1 }, 0, MARS_BASE)).toBe(12);
+    expect(manifestPrice({ rover: 2, cable: 50 }, MARS_BASE)).toBe(4_000_000 + 1_000_000 + 50_000);
     expect(manifestPrice({ habitat: 1 }, MOON_BASE)).toBe(MOON_BASE.launchPrice);
   });
 });

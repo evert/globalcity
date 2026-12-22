@@ -6,7 +6,7 @@ import { copy } from './copy/index.ts';
 import { planetKm } from './missions.ts';
 import { LEVELS, firmware } from './roveryard.ts';
 import { ACTS, type Dir, type Kit, type Op, type Why } from './rovervm.ts';
-import type { MachineKind, ModuleId } from './lunar.ts';
+import type { ModuleId } from './lunar.ts';
 import { marsPlotKey, type GoalProgress, type MarsGoal, type MarsGoalKind } from './marsground.ts';
 
 /** The most instructions a rover holds (labels free). */
@@ -55,8 +55,8 @@ export const lightMs = (ms: number): number => Math.round((planetKm('mars', ms) 
 /** The clean-up: break a rock, fill sand (everyone's ground). Every machine of a city has it once the city's first cargo
  *  is down (marsbase.ts machineKit), or once its mayor has solved the yard's level that teaches it (B3; Dec 21). */
 export const CLEAN_OPS: readonly Op[] = ['SMASH', 'FILL'];
-/** What a city's rover can run: its base, and what its mayor's yard has unlocked (but the base's arm, which its robots
- *  have: marsbase.ts machineKit). The clean-up once the base level teaching it is solved, before any base. */
+/** What a city's survey rover can run: its base, and what its mayor's yard has unlocked (but the arm, which its base
+ *  rovers have in place of the sensors: marsbase.ts machineKit). The clean-up once the base level teaching it is solved, before any base. */
 export function roverKit(solved: Iterable<number>): Kit {
   const ids = new Set(solved);
   const k = firmware(ids);
@@ -101,7 +101,7 @@ export interface RoverLogEntry {
   close?: true;
   /** how long it took (ms): FWD's 1.2 seconds */
   ms: number;
-  /** a base robot's GRAB or DROP: what it picked up or set down (marsbase.ts) */
+  /** a base rover's GRAB or DROP: what it picked up or set down (marsbase.ts) */
   item?: ModuleId;
 }
 
@@ -145,9 +145,8 @@ export interface MyMarsRover {
   /** in orbit, to go on with the survey of the rover lost before it: its goals and what was done of them (goals,
    *  done, progress), and it comes down on any clear tile (marsground dropWhy), no base site of its own */
   resume?: boolean;
-  /** one of the city's base machines (marsbase.ts), not its survey rover: which, its kind, number, full battery and
-   *  what its arm holds */
-  machine?: { id: string; kind: MachineKind; n: number; cap: number; carry?: ModuleId };
+  /** one of the city's base rovers (marsbase.ts), not its survey rover: which, its number and what its arm holds */
+  machine?: { id: string; n: number; carry?: ModuleId };
   /** its survey done, it joined the city's base (marsbase.ts): one of the base's machines now */
   joined?: boolean;
 }
@@ -186,9 +185,8 @@ export interface MarsRoverInfo {
   parked?: number;
   /** coming down: where its heat shield falls */
   shield?: { x: number; y: number };
-  /** a base machine (marsbase.ts): its id, kind, and what its arm holds */
+  /** a base rover (marsbase.ts): its id, and what its arm holds */
   mid?: string;
-  kind?: MachineKind;
   carry?: ModuleId;
 }
 /** A landing's heat shield where it fell, on everyone's map (kept as wrecks are): it hit the ground when (ms). */
@@ -271,8 +269,6 @@ export interface MarsWreck {
   dir: Dir;
   /** lost when (ms) */
   at: number;
-  /** a base machine's (marsbase.ts): a robot or a rover */
-  kind?: MachineKind;
 }
 
 // --- the claimed base site (Phase 3) ------------------------------------------------------------------------------------

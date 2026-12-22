@@ -13,7 +13,7 @@ import {
   SUPPLY_IDS,
   TANK_KG,
   type CargoId,
-  type MachineKind,
+  type MachineId,
   type ModuleDef,
   type ModuleId,
   type SupplyId,
@@ -70,7 +70,7 @@ export interface BaseWorld {
   supplies: readonly SupplyId[];
   supply: { tonnes: number; max: number } | null;
   /** the machines a lander brings (marsbase.ts) */
-  machines: readonly MachineKind[];
+  machines: readonly MachineId[];
 }
 
 /** When power runs short on the Moon, modules are shut down in this order; habitats only after them all (lunarlife.ts). */
@@ -111,7 +111,7 @@ const perDay = (perSol: number): number => (perSol * 24) / SOL_H;
 
 /** What a Mars storage tank holds of each (kg). */
 const MARS_TANK_KG = { water: 5_000, oxygen: 8_000, methane: 2_000 } as const;
-/** Mars (docs/mars-colony.md): robots build it before crew come, so what needs no crew runs with none; the sun rises and
+/** Mars (docs/mars-colony.md): rovers build it before crew come, so what needs no crew runs with none; the sun rises and
  *  sets each sol and a battery keeps the night's power; the ice mine and the fuel plant fill the tanks with the crew's
  *  fuel home. A modest base (8 arrays, a battery, an ice mine, a fuel plant, tanks) fills a crew's fuel in about a day,
  *  at any site (Dec 20). Every number a default to confirm. */
@@ -149,8 +149,8 @@ export const MARS_BASE: BaseWorld = {
   payloadT: 20,
   launchPrice: 4_000_000,
   prices: {
-    robot: 500_000,
-    rover: 1_500_000,
+    // (Dec 21: the one machine, the robot's price)
+    rover: 500_000,
     solar: 200_000,
     battery: 400_000,
     icemine: 1_000_000,
@@ -167,7 +167,7 @@ export const MARS_BASE: BaseWorld = {
   },
   supplies: ['water', 'oxygen', 'food'],
   supply: { tonnes: 1, max: 10 },
-  machines: ['robot', 'rover'],
+  machines: ['rover'],
 };
 
 export const BASE_WORLDS: Record<BaseWorldId, BaseWorld> = { moon: MOON_BASE, mars: MARS_BASE };

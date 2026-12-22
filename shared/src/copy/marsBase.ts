@@ -5,12 +5,10 @@ import { n } from './format.ts';
 export const marsBase = {
   // the machines a cargo rocket carries (the modules, cable and supplies: the Moon's names, moonBuildings)
   items: {
-    robot: 'Robot',
     rover: 'Rover',
   },
-  // a machine's name: its kind and its number
+  // a base rover's name: its number
   machine: {
-    robot: (k: number) => `Robot ${k}`,
     rover: (k: number) => `Rover ${k}`,
   },
   // a rocket's lander in orbit or coming down, the Mars panel's title (numbered when there are more: 0 none)
@@ -25,7 +23,7 @@ export const marsBase = {
     noSite: 'No base site claimed',
     empty: 'Nothing packed',
     tooMany: 'Too many rockets on their way',
-    machines: (max: number) => `At most ${max} machines`,
+    machines: (max: number) => `At most ${max} rovers`,
     notInOrbit: 'No cargo waiting in orbit',
     // a lander or module can't go there: uncleared rock or sand (build.ts blocked)
     land: {
@@ -46,7 +44,7 @@ export const marsBase = {
   },
   news: {
     down: (machines: number, crates: number) =>
-      `Cargo down on Mars: ${n(machines)} machine${machines === 1 ? '' : 's'}, ${n(crates)} crate${crates === 1 ? '' : 's'}.`,
+      `Cargo down on Mars: ${n(machines)} rover${machines === 1 ? '' : 's'}, ${n(crates)} crate${crates === 1 ? '' : 's'}.`,
     sDown: (city: string) => `${city}'s cargo has landed on Mars.`,
     clean: 'New instructions: Break rock, Fill sand.',
     lost: (name: string) => `${name} is lost.`,

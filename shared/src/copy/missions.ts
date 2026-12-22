@@ -30,7 +30,7 @@ export const missions = {
     marscargo: {
       name: 'Mars cargo rocket',
       where: 'Your Mars base site',
-      does: 'Robots, rovers and base modules for your Mars base',
+      does: 'Rovers and base modules for your Mars base',
     },
     marscrew: {
       name: 'Mars crew rocket',
