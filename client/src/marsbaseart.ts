@@ -18,6 +18,7 @@ import {
   type MarsBaseInfo,
   type ModuleId,
 } from '@globalcity/shared';
+import { flame, partsOf } from './landings.ts';
 import type { RoverView } from './rovers.ts';
 
 /** A lander's footprint (tiles a side): on its pad's middle, or on the bare ground. */
@@ -29,10 +30,16 @@ type LanderKind = 'cargo' | 'crew';
 const LANDER_IMAGE: Record<LanderKind, string> = { cargo: MARS_LANDER_KIND, crew: MARS_CREW_LANDER_KIND };
 /** mars-touchdown-dust.png: growing x3, thinning; its ground under the engines at (gx, gy) */
 const DUST = { w: 56, h: 16, gx: 28, gy: 13 };
-/** How long the dust takes to thin after touchdown (ms). */
-const DUST_AFTER_MS = 1_500;
+/** In each lander's sprite (art px from its top-left): its engines' bells, and the ground under its middle. */
+const ENGINE: Record<LanderKind, { bells: { x: number; y: number }[]; ground: { x: number; y: number } }> = {
+  cargo: { bells: [{ x: 17, y: 39 }, { x: 27, y: 39 }], ground: { x: 23, y: 42 } },
+  crew: { bells: [{ x: 23, y: 33 }], ground: { x: 24, y: 43 } },
+};
+/** How high a lander is as it comes into view (art px); its dust flies from this low on. */
+const HIGH_PX = 200,
+  DUST_PX = 40;
 
-type Img = (name: string) => CanvasImageSource | null;
+type Img = (name: string) => HTMLImageElement | null;
 
 const WHITE = '#ffffff',
   LIGHT = '#d8d8d8',
@@ -231,11 +238,9 @@ export function drawMarsBases(
     // landers on their way down: the last CARGO_LANDING_MS over their spot; before, Land on its way, its dashes
     for (const c of b.coming ?? []) {
       const left = c.down - now;
-      if (left <= -DUST_AFTER_MS) continue;
       if (left <= 0) {
-        // (down: its dust settling)
-        next = 0;
-        list.push({ y: c.y + LANDER, f: () => dust(g, v, img, c.x + dxw, c.y, 3, 1 + left / DUST_AFTER_MS) });
+        // (down, till the map has it parked: standing there)
+        if (close) list.push({ y: c.y + LANDER, f: () => drawLander(g, v, img, c.crew ? 'crew' : 'cargo', c.x + dxw, c.y) });
         continue;
       }
       if (left > CARGO_LANDING_MS) {
@@ -244,7 +249,7 @@ export function drawMarsBases(
         continue;
       }
       next = 0;
-      list.push({ y: c.y + LANDER, f: () => drawDescent(g, v, img, c.crew ? 'crew' : 'cargo', c.x + dxw, c.y, left / CARGO_LANDING_MS) });
+      list.push({ y: c.y + LANDER, f: () => drawDescent(g, v, img, c.crew ? 'crew' : 'cargo', c.x + dxw, c.y, left / CARGO_LANDING_MS, now) });
     }
     list.sort((a, q) => a.y - q.y);
     for (const d of list) d.f();
@@ -258,7 +263,10 @@ export function drawMarsBases(
       y0 = Math.round(v.dy(q.y));
     drawPlan(g, close ? img(q.image) : null, x0, y0, Math.round(v.dx(x + d.w)) - x0, Math.round(v.dy(q.y + d.h)) - y0, Math.max(u, 0.5), q.lit);
   }
-  if (ghosts?.land) {
+  // (not once my lander is on its way down there: it is drawn itself)
+  const down = (l: { x: number; y: number }): boolean =>
+    bases.some((b) => b.ownerId === mineId && b.coming?.some((c) => c.x === l.x && c.y === l.y && c.down - now <= CARGO_LANDING_MS));
+  if (ghosts?.land && !down(ghosts.land)) {
     const l = ghosts.land;
     const x = near(l.x, v);
     if (close) {
@@ -271,53 +279,79 @@ export function drawMarsBases(
   return next;
 }
 
-/** Lander `kind` on the 3x3 tiles from (x, y) (their top-left), `lift` art px up off the ground, its shadow on the
- *  ground east of it. */
-export function drawLander(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number, lift = 0): void {
+/** Lander `kind` standing on the 3x3 tiles from (x, y) (their top-left), its shadow (the sprite's own) east of it. */
+export function drawLander(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number): void {
   const im = img(LANDER_IMAGE[kind]);
   if (!im) return;
   const u = v.tile / 16,
-    ox = Math.round(v.dx(x + LANDER / 2)),
-    oy = Math.round(v.dy(y + LANDER / 2));
-  if (lift > 0) shadow(g, ox + Math.round((2 + lift * 0.5) * u), oy + Math.round(8 * u), 18 * u, 4 * u, lift > 60 ? 0.08 : 0.3 - lift / 300);
-  const iw = (im as { width: number }).width,
-    ih = (im as { height: number }).height;
+    h = Math.round(im.naturalHeight * u);
   g.imageSmoothingEnabled = false;
-  const left = Math.round(v.dx(x)),
-    bottom = Math.round(v.dy(y + LANDER) - lift * u);
-  g.drawImage(im, 0, 0, iw, ih, left, bottom - Math.round(ih * u), Math.round(iw * u), Math.round(ih * u));
+  g.drawImage(im, Math.round(v.dx(x)), Math.round(v.dy(y + LANDER)) - h, Math.round(im.naturalWidth * u), h);
 }
-/** A dark oval on the ground round (cx, cy) (device px), rx x ry. */
-function shadow(g: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number, alpha: number): void {
-  if (alpha <= 0.02) return;
-  g.globalAlpha *= alpha;
-  g.fillStyle = '#000000';
-  g.beginPath();
-  g.ellipse(cx, cy, Math.max(1, rx), Math.max(1, ry), 0, 0, Math.PI * 2);
-  g.fill();
-  g.globalAlpha /= alpha;
-}
-/** The dust under a lander on the 3x3 from (x, y): frame `f` (growing 0..2, thinning 3), `alpha` of it. */
-function dust(g: CanvasRenderingContext2D, v: RoverView, img: Img, x: number, y: number, f: number, alpha = 1): void {
+/** The dust under lander `kind` on the 3x3 from (x, y), at its feet: frame `f` (growing 0..2, thinning 3), `alpha` of
+ *  it. */
+function dust(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number, f: number, alpha = 1): void {
   const im = img(TOUCHDOWN_DUST);
   if (!im || alpha <= 0) return;
   const u = v.tile / 16,
-    ox = Math.round(v.dx(x + LANDER / 2)),
-    oy = Math.round(v.dy(y + LANDER / 2));
+    at = ENGINE[kind].ground,
+    ox = Math.round(v.dx(x) + at.x * u),
+    oy = Math.round(v.dy(y + LANDER) - (LANDER * 16 - at.y) * u);
   const left = Math.round(ox - DUST.gx * u),
     top = Math.round(oy - DUST.gy * u);
   g.globalAlpha = alpha;
   g.drawImage(im, f * DUST.w, 0, DUST.w, DUST.h, left, top, Math.round(ox + (DUST.w - DUST.gx) * u) - left, Math.round(oy + (DUST.h - DUST.gy) * u) - top);
   g.globalAlpha = 1;
 }
-/** How high a lander coming down is (art px), `left` of its way still to go (1 .. 0). */
-export const descentLift = (left: number): number => Math.round(left * left * 200);
-/** Lander `kind` coming down over the 3x3 from (x, y), `left` of its way still to go (1 .. 0): high up, slowing; its
- *  shadow closing in from the east, and the dust it blows up as it nears the ground. */
-export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number, left: number): void {
-  const lift = descentLift(left);
-  drawLander(g, v, img, kind, x, y, lift);
-  if (lift < 36) dust(g, v, img, x, y, lift > 22 ? 0 : lift > 8 ? 1 : 2, Math.min(1, (36 - lift) / 8));
+/** A lander's flame (landings.ts flame) `n` art px long, drawn once: its bell at (n + 1, 1). */
+const flames = new Map<number, HTMLCanvasElement>();
+function flameImage(n: number): HTMLCanvasElement {
+  let c = flames.get(n);
+  if (c) return c;
+  const [cv, g] = canvas(n + 3, n + 3);
+  flame((ax, ay, col) => px(g, col, ax, ay), 0, Math.max(0, n - 7) * 70, n, { x: n + 1, y: 1 });
+  flames.set(n, (c = cv));
+  return c;
+}
+/** How high a lander coming down is (art px), `left` of its way still to go (1 .. 0): fast at first, then slower and
+ *  slower, set down gently. */
+export const descentLift = (left: number): number => Math.round(HIGH_PX * left * left);
+/** How far a lander coming down is drawn from its spot (tiles): up the oblique view's up, to the right. */
+export const descentOffset = (left: number): { x: number; y: number } => ({ x: descentLift(left) / 16, y: -descentLift(left) / 16 });
+/** Lander `kind` coming down over the 3x3 from (x, y), `left` of its way still to go (1 .. 0), as the Moon's
+ *  (landings.ts): its own sprite, upright, coming down the oblique view's up to just where it then stands; on its
+ *  engine all the way, its shadow (the sprite's own) closing in from the east, darker as it nears; low down the dust
+ *  its engine blows up, under it, thinning as it sets down. `t` (ms): for the flame. */
+export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderKind, x: number, y: number, left: number, t: number): void {
+  const im = img(LANDER_IMAGE[kind]);
+  if (!im) return;
+  const { craft, shadow } = partsOf(im);
+  const u = v.tile / 16,
+    up = descentLift(left),
+    w = Math.round(im.naturalWidth * u),
+    h = Math.round(im.naturalHeight * u),
+    x0 = Math.round(v.dx(x)),
+    y0 = Math.round(v.dy(y + LANDER)) - h;
+  // (it comes into view, not out of nothing)
+  const fade = Math.min(1, (1 - left) / 0.05);
+  g.imageSmoothingEnabled = false;
+  g.globalAlpha = fade * (0.35 + 0.65 * (1 - up / HIGH_PX) ** 2);
+  g.drawImage(shadow, x0 + Math.round(up * 0.6 * u), y0, w, h);
+  g.globalAlpha = 1;
+  if (up < DUST_PX) dust(g, v, img, kind, x, y, up > 24 ? 0 : up > 10 ? 1 : up > 3 ? 2 : 3, Math.min(1, (DUST_PX - up) / 10, up / 3));
+  const lift = Math.round(up * u);
+  g.globalAlpha = fade;
+  if (up > 0) {
+    // (its flames flicker each its own way; never past the ground)
+    const e = ENGINE[kind];
+    for (const [k, bell] of e.bells.entries()) {
+      const n = Math.min(up + e.ground.y - bell.y, 7 + (Math.floor((t + k * 110) / 70) % 3)),
+        f = flameImage(n);
+      g.drawImage(f, x0 + Math.round((bell.x + up - n - 1) * u), y0 + Math.round((bell.y - up - 1) * u), Math.round(f.width * u), Math.round(f.height * u));
+    }
+  }
+  g.drawImage(craft, x0 + lift, y0 - lift, w, h);
+  g.globalAlpha = 1;
 }
 /** Land on its way: white dashes round the 3x3 it lands on. */
 function dashes(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number): void {
