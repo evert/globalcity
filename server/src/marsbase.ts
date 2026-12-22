@@ -78,7 +78,7 @@ import {
   planRect,
   plotOf,
   programText,
-  roverMemory,
+  baseRoverMemory,
   siteMid,
   size,
   steep,
@@ -884,7 +884,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     const { program, error } = parse(String(text), machineKit(solved, b.clean));
     if (error >= 0) return copy.marsRover.cant.line(error + 1);
     if (!program.length) return copy.marsRover.cant.empty;
-    const memory = roverMemory(solved);
+    const memory = baseRoverMemory(solved);
     if (size(program) > memory) return copy.marsRover.cant.memory(memory);
     r.uplink = { program: programText(program), at: now, arrives: Math.max(r.landedAt, now + this.delay(b, now)) };
     this.saveNow();
@@ -1521,7 +1521,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       stage: r.lost ? 'lost' : 'ground',
       ops: [...kit.ops],
       regs: [...MINE, ...SENSORS.filter((s) => kit.regs.has(s))],
-      memory: roverMemory(solved),
+      memory: baseRoverMemory(solved),
       last,
       running: r.running,
       program: [...r.programs].reverse().find((q) => q.seen <= now)?.text ?? '',

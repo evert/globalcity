@@ -20,6 +20,11 @@ export const MARS_GOAL_SCIENCE: Partial<Record<MarsGoalKind, number>> = { photo:
 export const MEMORY_BY_LEVEL: Readonly<Record<number, number>> = { 12: 12, 13: 14, 3: 16, 4: 20, 5: 24, 6: 28, 14: 30, 7: 40, 8: 60, 9: 70, 10: 80, 11: 100 };
 /** The instructions the city's rover holds, from the yard levels it has solved. */
 export const roverMemory = (solved: Iterable<number>): number => Math.max(ROVER_MEMORY, ...[...solved].map((id) => MEMORY_BY_LEVEL[id] ?? 0));
+/** At the base (Base Building on), a rover holds at least this many (Dec 22, the user: "automatically 40 steps if the
+ *  user hadn't got to 40 instructions yet"). */
+export const BASE_ROVER_MEMORY = 40;
+/** The instructions a rover at the city's Mars base holds. */
+export const baseRoverMemory = (solved: Iterable<number>): number => Math.max(BASE_ROVER_MEMORY, roverMemory(solved));
 /** Its battery, full (register P): 600 Wh since Dec 20 (the user: doubled from 300). */
 export const ROVER_CAP = 600;
 /** What its heaters take at night, an hour. */
