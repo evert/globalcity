@@ -15,6 +15,8 @@ import {
   LABELS,
   MINE,
   ROVER_CAP,
+  MARS_BASE,
+  onPad,
   MARS_GOAL_KINDS,
   HEAT_PER_H,
   KEYS,
@@ -499,7 +501,9 @@ export class MarsPanel {
   /** The map was tapped at (x, y): in orbit, that's where it is to land. Whether it took it. */
   pick(x: number, y: number): boolean {
     if (!this.isOpen || this.folded || this.mine?.stage !== 'orbit') return false;
-    this.spot = { x, y };
+    // (a lander's, picked anywhere on a landing pad: the pad's middle, where it stands on it, Dec 22, the user)
+    const pad = this.lander ? this.padAt(x, y) : null;
+    this.spot = pad ? onPad(pad) : { x, y };
     this.spotOk = null;
     this.spotSite = null;
     this.check();
@@ -507,6 +511,14 @@ export class MarsPanel {
     return true;
   }
 
+  /** My base's landing pad with tile (x, y) on it (its top-left), or null. */
+  private padAt(x: number, y: number): { x: number; y: number } | null {
+    const d = MARS_BASE.defs.pad!;
+    const w = d.w ?? 5,
+      h = d.h ?? 5;
+    const pad = this.state.myBase?.life?.modules.find((m) => m.id === 'pad' && x >= m.x && x < m.x + w && y >= m.y && y < m.y + h);
+    return pad ? { x: pad.x, y: pad.y } : null;
+  }
   private changed(): void {
     const { there, isOpen } = this;
     this.root.classList.toggle('hidden', !isOpen);
