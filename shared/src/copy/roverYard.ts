@@ -62,7 +62,7 @@ export const roverYard = {
     setDown: {
       name: 'Set down',
       goal: 'Build the solar array on its blueprint.',
-      tip: 'Pick up takes the crate ahead. Set down builds it on the blueprint ahead.',
+      tip: 'Pick up takes the crate in front of the robot. Set down builds it on the blueprint.',
     },
     layCable: {
       name: 'Cable',
@@ -72,7 +72,7 @@ export const roverYard = {
     clearWay: {
       name: 'Clean up',
       goal: 'Clear every marked tile.',
-      tip: 'Break rock and Fill sand work on the tile ahead.',
+      tip: 'Break rock and Fill sand on the tile in front of the robot.',
     },
   },
   // what each register holds: a register's tooltip (the program's registers, the Mars panel's, the value chips)

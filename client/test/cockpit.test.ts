@@ -193,3 +193,38 @@ describe('the panel on a phone', () => {
     expect(c.sightAt(390, 844, data.looks).y * 2).toBeCloseTo(13 * c.s + c.panelTop * c.s, -1);
   });
 });
+
+describe("the ship's panel", () => {
+  const data = {
+    ...{ title: 'A', stages: ['ASCENT'], stage: 0, burning: false, hold: null, kmS: 30, ranges: [], sinceMs: 0, next: null, look: null },
+    ...{ style: 'ship', kmSFrom: 'sun', crew: { aboard: 4, seats: 8 }, delayS: 400 },
+    ...{
+      scope: { title: 'A', box: { x0: -1, y0: -1, x1: 1, y1: 1 }, bodies: [], rings: [], path: [], craft: { x: 0, y: 0 } },
+      looks: ['ahead', 'mars', 'earth'],
+    },
+  } as const;
+  const laidOut = (w: number, h: number) => {
+    for (const side of ['top', 'right', 'bottom', 'left']) safe[`--safe-${side}`] = '0px';
+    // oxlint-disable-next-line typescript/no-explicit-any
+    const c: any = new Cockpit(new El() as unknown as HTMLElement);
+    c.draw(data, w, h);
+    return { c, buttons: c.buttons as { x: number; y: number; w: number; h: number }[] };
+  };
+
+  it('on a wide screen: every instrument, the view buttons one above another', () => {
+    const { c, buttons } = laidOut(1280, 720);
+    expect(buttons).toHaveLength(4);
+    expect(new Set(buttons.slice(0, 3).map((b) => b.x)).size).toBe(1);
+    expect(c.fit(1280, 720, data.looks, 'ship').placed).toHaveLength(8);
+  });
+  it.each([
+    [390, 844],
+    [844, 390],
+  ])('%i by %i: fewer, in rows, all on the screen', (w, h) => {
+    const { c, buttons } = laidOut(w, h);
+    expect(buttons).toHaveLength(4);
+    for (const b of buttons) expect((b.x + b.w) * c.s).toBeLessThanOrEqual(w);
+    const sight = c.sightAt(w, h, data.looks, 'ship');
+    expect(sight.y).toBeLessThan(c.panelTop * c.s);
+  });
+});

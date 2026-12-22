@@ -61,11 +61,16 @@ export function venusPods(frame: { col: number; row: number; roll: number }, lef
     .sort((a, b) => a.z - b.z);
 }
 
+/** How long its burns on the cruise from `t0` to `t1` are (ms): out of the Earth's orbit, braking at the end. */
+export const cruiseBurns = (t0: number, t1: number): { out: number; brake: number } => ({
+  out: Math.min(6 * 60_000, (t1 - t0) * 0.012),
+  brake: Math.min(15 * 60_000, (t1 - t0) * 0.02),
+});
+
 /** What its engine does on the cruise at `t` (between its start `t0` and end `t1`): out of the Earth's orbit, and
  *  braking at the end, turned round first. `turned`: how far round it is (0: nose ahead, 1: engine ahead). */
 export function venusCraftBurn(t: number, t0: number, t1: number): { firing: boolean; turned: number } {
-  const out = Math.min(6 * 60_000, (t1 - t0) * 0.012),
-    brake = Math.min(15 * 60_000, (t1 - t0) * 0.02);
+  const { out, brake } = cruiseBurns(t0, t1);
   const k = (t - (t1 - 2.5 * brake)) / brake;
   return { firing: t < t0 + out || t > t1 - brake, turned: k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k) };
 }

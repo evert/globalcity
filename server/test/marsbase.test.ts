@@ -13,8 +13,12 @@ import {
   LANDER_UP_MS,
   CHUNK,
   LANDER_SCRAP,
+  LANDER_SEATS,
+  MOON_BASE,
   MACHINES_MAX,
   MARS_BASE,
+  MARS_CREW_CARGO,
+  MISSIONS,
   PLANS_MAX,
   ROVER_CAP,
   ROVER_LANDING_MS,
@@ -25,6 +29,8 @@ import {
   clearFootprint,
   copy,
   crateKind,
+  canisterOfKind,
+  crewSupplies,
   crateOfKind,
   defOf,
   groundAt,
@@ -521,7 +527,7 @@ describe('the Mars base', () => {
     expect(w.r.base.cantCrew(a, 4, t)).not.toBeNull();
     put(w, 'a', 'pad', plot.x + 1, plot.y + 20, t);
     expect(w.r.base.cantCrew(a, 4, t)).toBeNull();
-    expect(w.r.base.cantCrew(a, 5, t)).toBe(copy.marsBase.cant.seats);
+    expect(w.r.base.cantCrew(a, MARS_BASE.crewSeats + 1, t)).toBe(copy.marsBase.cant.seats(MARS_BASE.crewSeats));
     // the Mars base milestone: the first time the base can take a crew, once
     w.r.tick((t += MIN));
     expect(earned).toEqual(['a']);
@@ -786,6 +792,50 @@ describe('kits and milestone steps (Dec 22)', () => {
   });
 });
 
+describe('storage tanks hold nothing till picked (Dec 22)', () => {
+  it('a new one adds no room till picked; in a save from before (v 3) one with none picked holds water, once', () => {
+    const w = setup();
+    const a = mayor('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    inOrbit(w, a, 'f1', { rover: 1 }, t);
+    clearPlot(w, 'a');
+    const plot = plotOf(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f1', plot.x + 40, plot.y + 40, t);
+    const y = plot.y + 56;
+    const xs = [plot.x + 1, plot.x + 1 + put(w, 'a', 'tank', plot.x + 1, y, t)];
+    const life = (ww: W) => ww.r.base.mine(a, t)!.life!;
+    const tanks = (ww: W) => life(ww).modules.filter((m) => m.id === 'tank');
+    expect(tanks(w).map((m) => m.holds)).toEqual([undefined]);
+    const none = { ...life(w).caps };
+    expect(none).toMatchObject({ water: 0, oxygen: 0, methane: 0 });
+    for (const k of MARS_BASE.tankHolds) {
+      expect(w.r.base.setTank(a, xs[0], y, k, t)).toBeNull();
+      expect(tanks(w)[0].holds).toBe(k);
+      expect(life(w).caps[k], k).toBe(none[k]! + MARS_BASE.tankKg[k]!);
+    }
+    expect(w.r.base.setTank(a, xs[0], y, 'water', t)).toBeNull();
+    put(w, 'a', 'tank', xs[1], y, t);
+    w.r.flush();
+    // (as saved before: v 3, a tank with none picked held water)
+    const file = path.join(path.dirname(w.file), 'marsbase.json');
+    const f = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(f.v).toBe(4);
+    for (const sw of Object.values(f.bases[0].switches as Record<string, { holds?: string }>)) delete sw.holds;
+    f.v = 3;
+    fs.writeFileSync(file, JSON.stringify(f));
+    const w2 = setup(w.file, w.world);
+    expect(tanks(w2).map((m) => m.holds)).toEqual(['water', 'water']);
+    expect(life(w2).caps.water).toBe(2 * MARS_BASE.tankKg.water!);
+    w2.r.flush();
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(4);
+    // (a new one after: nothing, across a restart)
+    put(w2, 'a', 'tank', xs[1] + defOf('tank', MARS_BASE).w, y, t);
+    w2.r.flush();
+    const w3 = setup(w.file, w.world);
+    expect(tanks(w3).map((m) => m.holds ?? null)).toEqual(['water', 'water', null]);
+  });
+});
+
 describe('the drilled site becomes a landing zone (Dec 22)', () => {
   type Z = { zone?: string | null };
   const zoneOf = (w: W, id: string): string | null | undefined => (rec(w, id) as unknown as Z).zone;
@@ -1036,11 +1086,63 @@ describe('the crew', () => {
     const b = rec(w, 'a');
     expect(b.crew).toBe(4);
     expect(b.landers).toContainEqual({ pad: `${plot.x + 1},${plot.y + 20}` });
-    expect(b.stocks.food).toBeGreaterThan(100);
+    expect(b.stocks.food).toBeCloseTo(crewSupplies(4, MARS_BASE.crewSupplyDays).food, 0);
     expect(w.r.base.mine(a, down)!.delay).toBe(0);
     const rover = b.machines.at(-1)!;
     expect(w.r.base.uplink(a, rover.id, 'FWD', down)).toBeNull();
     expect((b.machines.find((m) => m.id === rover.id) as unknown as { uplink: { arrives: number } }).uplink.arrives).toBe(down);
+  });
+
+  it('seats 8: fuel and room for all of them; their days of supplies into the stores; 8 fly home in one lander', () => {
+    expect(MARS_BASE.crewSeats).toBe(8);
+    // (the Moon's as it was)
+    expect(MOON_BASE.crewSeats).toBe(LANDER_SEATS);
+    expect(LANDER_SEATS).toBe(4);
+    expect(MOON_BASE.crewSupplyDays).toBe(0);
+    {
+      const { w, a, t } = crewBase(7);
+      expect(w.r.base.cantCrew(a, 7, t)).toBeNull();
+      expect(w.r.base.cantCrew(a, 8, t)).toBe(copy.marsBase.cant.crewFuel);
+    }
+    const { w, a, t } = crewBase(8);
+    expect(w.r.base.cantCrew(a, 8, t)).toBeNull();
+    expect(w.r.base.cantCrew(a, 9, t)).toBe(copy.marsBase.cant.seats(8));
+    expect(w.r.base.cantCrew(a, 0, t)).toBe(copy.marsBase.cant.seats(8));
+    const b = rec(w, 'a');
+    const before = { ...b.stocks };
+    const down = crewDown(w, a, 8, t);
+    expect(b.crew).toBe(8);
+    expect(b.landers.filter((l) => !l.cargo)).toHaveLength(1);
+    const brought = crewSupplies(8, MARS_BASE.crewSupplyDays);
+    for (const k of ['water', 'oxygen', 'food'] as const) {
+      expect(brought[k], k).toBeGreaterThan(0);
+      expect(b.stocks[k] - before[k], k).toBeCloseTo(brought[k], 0);
+    }
+    expect(w.r.base.sendHome(a, 9, undefined, down)).not.toBeNull();
+    expect(w.r.base.sendHome(a, 8, undefined, down)).toBeNull();
+    expect(b.crew).toBe(0);
+  });
+
+  it('a crew rocket carries up to its crew cargo allowance besides them; it lands as crates, the lander a crew lander', () => {
+    const { w, a, t } = crewBase(4);
+    const W = MARS_CREW_CARGO;
+    expect(W.payloadT).toBe(MARS_BASE.crewPayloadT);
+    expect(W.payloadT).toBeLessThan(MARS_BASE.payloadT);
+    // (the most solar arrays that fit, and one more)
+    const most = Math.floor(W.payloadT / manifestTonnes({ solar: 1 }, 0, MARS_BASE));
+    expect(w.r.base.cantCrew(a, 4, t, { solar: most + 1 })).toBe(
+      copy.moonBuildings.checkManifest.tooHeavy(W.payloadT, manifestTonnes({ solar: most + 1 }, 0, W)),
+    );
+    expect(w.r.base.cantCrew(a, 4, t, { solar: most })).toBeNull();
+    expect(manifestPrice({ solar: most }, W)).toBe(MISSIONS.marscrew.price + most * MARS_BASE.prices.solar!);
+    const b = rec(w, 'a');
+    const stocked = b.stock.solar ?? 0;
+    inOrbit(w, a, 'c1', { solar: most }, t, 4);
+    const site = siteMid(w.r.baseSite('a')!);
+    landAt(w, a, 'c1', site.x, site.y, t);
+    expect(b.crew).toBe(4);
+    expect(b.stock.solar).toBe(stocked + most);
+    expect(b.landers.filter((l) => !l.cargo)).toHaveLength(1);
   });
 
   it('builds by click with crew there only, using up a crate (before: a blueprint)', () => {
@@ -1196,7 +1298,7 @@ describe('supplies are goods (Dec 22)', () => {
     // (as saved before: v 2, supplies in 1 t units)
     const file = path.join(path.dirname(w.file), 'marsbase.json');
     const f = JSON.parse(fs.readFileSync(file, 'utf8'));
-    expect(f.v).toBe(3);
+    expect(f.v).toBe(4);
     f.v = 2;
     f.bases[0].cargo.f1.manifest = { rover: 1, solar: 1, water: 1, oxygen: 2, food: 10 };
     fs.writeFileSync(file, JSON.stringify(f));
@@ -1204,7 +1306,7 @@ describe('supplies are goods (Dec 22)', () => {
     const cargo = () => (rec(w2, 'a') as unknown as { cargo: Record<string, { manifest: object }> }).cargo.f1.manifest;
     expect(cargo()).toEqual({ rover: 1, solar: 1, water: 1_000, oxygen: 2_000, food: 10_000 });
     w2.r.flush();
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(3);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(4);
     // (saved as kg: not again)
     const w3 = setup(w.file);
     expect((rec(w3, 'a') as unknown as { cargo: Record<string, { manifest: object }> }).cargo.f1.manifest).toEqual({
@@ -1448,5 +1550,44 @@ describe('a lander crushes the rovers it comes down on (Dec 22)', () => {
     w.r.hooks.flight = () => ({ arriveAt: 0, arrived: true });
     expect(w.r.land(a, at!.x + 3, at!.y, t + MIN)).toBeNull();
     expect((w.r as unknown as { rovers: Map<string, { id: string }> }).rovers.get('a')!.id).toBe(old.id);
+  });
+});
+
+describe('the store (Dec 22)', () => {
+  it('flies as cargo; set up, it adds food room; taken up, its food goes to canisters, what none can hold vented', () => {
+    const w = setup();
+    const a = mayor('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    inOrbit(w, a, 'f1', { rover: 1, store: 2 }, t);
+    clearPlot(w, 'a');
+    const plot = plotOf(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f1', plot.x + 50, plot.y + 50, t);
+    expect(kinds(w, (k) => crateOfKind(k) === 'store')).toHaveLength(2);
+    const y = plot.y + 1,
+      x = plot.x + 1;
+    put(w, 'a', 'store', x, y, t);
+    put(w, 'a', 'store', x + 2, y, t);
+    expect(kinds(w, (k) => moduleOfKind(k) === 'store')).toHaveLength(2);
+    const kg = MARS_BASE.storeKg.food!;
+    // full, and 40 canisters' worth more: the canisters full too
+    w.r.base.devStock('a', { food: 2 * kg + 40 * 250 });
+    const stow = (internals(w) as unknown as { stow(b: Rec): void }).stow.bind(internals(w));
+    stow(rec(w, 'a'));
+    const cans = () => kinds(w, (k) => canisterOfKind(k) === 'food').length;
+    expect(cans()).toBe(40);
+    expect(rec(w, 'a').stocks.food).toBe(2 * kg + 40 * 250);
+    // taken up: back in the cargo; its food has nowhere to go
+    const takeUp = (internals(w) as unknown as { takeUp(b: Rec, x: number, y: number, now: number): { ok: boolean } }).takeUp.bind(internals(w));
+    const had = rec(w, 'a').stock.store ?? 0;
+    expect(takeUp(rec(w, 'a'), x + 1, y + 1, t).ok).toBe(true);
+    expect(rec(w, 'a').stock.store).toBe(had + 1);
+    expect(rec(w, 'a').stocks.food).toBeCloseTo(kg + 40 * 250);
+    // with room in canisters, taking the other up puts its food in them
+    w.r.base.devStock('a', { food: kg });
+    stow(rec(w, 'a'));
+    expect(cans()).toBe(0);
+    expect(takeUp(rec(w, 'a'), x + 3, y + 1, t).ok).toBe(true);
+    expect(rec(w, 'a').stocks.food).toBe(kg);
+    expect(cans()).toBe(kg / 250);
   });
 });

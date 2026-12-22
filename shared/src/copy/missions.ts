@@ -44,7 +44,7 @@ export const missions = {
     marscrew: {
       name: 'Mars crew rocket',
       where: 'Your Mars base',
-      does: 'Four astronauts to your Mars base',
+      does: 'Up to eight astronauts and 10 t of cargo to your Mars base',
     },
     venusprobe: {
       name: 'Venus probe',

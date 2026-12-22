@@ -422,13 +422,20 @@ describe('a storage tank’s dialog', () => {
     caps: lifeCaps(ms),
   });
   // a habitat (500 kg of water, 100 kg of oxygen) and a tank of water
-  const ms = [newLifeModule('habitat'), newLifeModule('tank')];
+  const ms = [newLifeModule('habitat'), { ...newLifeModule('tank'), holds: 'water' as const }];
 
   it('says what it holds, and how full the base’s stock is', () => {
     expect(tankStatus('water', life({ water: 1200 }, ms))).toEqual({ icon: '💧', text: 'Holds water: the base has 1,200 of 1,500 kg', level: 'ok' });
     expect(stockFill('oxygen', life({ oxygen: 25.5 }, ms))).toBe('26 of 100 kg');
     expect(stockFill('hydrogen', life({}, ms))).toBe('0 of 0 kg');
     expect(TANK_NAMES.oxygen).toEqual({ icon: '🫧', name: 'Oxygen' });
+  });
+
+  it('says it’s empty till one is picked', () => {
+    expect(tankStatus(undefined, life({ water: 400 }, [newLifeModule('habitat'), newLifeModule('tank')]))).toMatchObject({
+      text: copy.moonModules.tankStatus.empty,
+      level: 'idle',
+    });
   });
 
   it('says what switching would vent, before it’s switched', () => {

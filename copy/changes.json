@@ -1,6 +1,30 @@
 {
+  "buildings.tools.depot.tradeoff": {
+    "text": "Its robot crews automatically rebuild infrastructure anywhere in your city after disasters",
+    "new": "Its robot crews automatically rebuild infrastructure after disasters"
+  },
+  "buildings.tools.helibase.tradeoff": {
+    "text": "Its helicopter puts out fires anywhere in your city. Covers {range} tiles, like a Fire Department. Needs power.",
+    "new": "Its helicopter puts out fires anywhere in your city and doubles as a Fire Department with a bigger range."
+  },
+  "marsBase.cant.tooMany": {
+    "text": "Too many rockets on their way",
+    "new": "Too many rockets on the way"
+  },
+  "moonBuildings.modules.tankMethane": {
+    "text": "Holds {water} kg of water, {oxygen} kg of oxygen or {methane} kg of methane: you pick which",
+    "new": "Holds {water} kg of water, {oxygen} kg of oxygen or {methane} kg of methane."
+  },
   "moonPanel.power.notNow": {
     "text": "Idle",
     "comment": "check how this is used"
+  },
+  "roverYard.levels.clearWay.tip": {
+    "text": "Break rock and Fill sand work on the tile ahead.",
+    "new": "Break rock and Fill sand on the tile in front of the robot."
+  },
+  "roverYard.levels.setDown.tip": {
+    "text": "Pick up takes the crate ahead. Set down builds it on the blueprint ahead.",
+    "new": "Pick up takes the crate in front of the robot. Set down builds it on the blueprint."
   }
 }

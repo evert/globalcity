@@ -156,6 +156,8 @@ describe('a Moon save, pinned', () => {
       ...[30, 31, 32].map((y) => build('wire', T(28, y))),
       build(moduleTool('solar'), T(25, 30)),
     ].map((r) => (r.ok ? true : r.msg));
+    // (a new tank holds nothing till picked, Dec 22: water, as one did before)
+    results.push(mb.setTank(p, ...T(18, 9), 'water', DAY_T) ?? true);
     shot('built', DAY_T);
 
     const sets = [

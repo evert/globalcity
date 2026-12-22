@@ -22,7 +22,7 @@ export const marsBase = {
   cant: {
     noSite: 'No base site claimed',
     empty: 'Nothing packed',
-    tooMany: 'Too many rockets on their way',
+    tooMany: 'Too many rockets on the way',
     machines: (max: number) => `At most ${max} rovers`,
     notInOrbit: 'No cargo waiting in orbit',
     // a lander or module can't go there: uncleared rock or sand (build.ts blocked)
@@ -32,7 +32,7 @@ export const marsBase = {
     // the crew rocket: not enough fuel in the tanks to fly everyone home
     crewFuel: 'Not enough fuel',
     // the crew rocket: seats, habitats
-    seats: '1 to 4 seats',
+    seats: (most: number) => `1 to ${most} seats`,
     habitat: 'No powered habitat',
     room: (n: number) => `Room for ${n}`,
     // building by click: only with crew there
@@ -76,7 +76,6 @@ export const marsBase = {
     stormIn: (h: number, min: number) => `☀ Solar storm at your Mars base in ${h ? `${h} h` : `${min} min`}`,
     stormFor: (h: number) => `☀ Solar storm at your Mars base for ${h} h`,
     overLimit: (count: number, mSv: number) => `☀ ${count} crew at your Mars base ${count === 1 ? 'is' : 'are'} over ${mSv} mSv`,
-    powerRunsShort: (days: number) => `⚠ Dust on your Mars base’s solar arrays: power runs short in ${days} day${days === 1 ? '' : 's'}`,
     ranOutCrewLeft: (what: string) => `🚨 Your Mars base ran out of ${what}. The crew flew home.`,
     ranOutCrewStranded: (what: string, crew: number) => `🚨 Your Mars base ran out of ${what}, and ${crew} crew can’t fly home. They have 48 hours.`,
     crewStrandedAt: (crew: number, cityName: string, what: string) => `🚨 ${crew} crew are stranded at ${cityName}'s Mars base, out of ${what}.`,
@@ -163,5 +162,10 @@ export const marsBase = {
     // what a crew needs: room in powered habitats
     room: 'Room',
     supplies: 'Supplies',
+    // the crew rocket: the supplies it brings its crew, free (days), and how much of each
+    crewSupplies: (days: number) => `Supplies for ${n(days)} days`,
+    kg: (kg: number) => `${n(kg)} kg`,
+    // what the crew rocket carries besides its crew
+    cargo: 'Cargo',
   },
 };

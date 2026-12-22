@@ -143,6 +143,7 @@ import {
   MOONBASE_MILESTONE,
   flightStage,
   isFireStationTile,
+  BODY,
   isWorldId,
   type BodyId,
   type ToastOpen,
@@ -156,7 +157,7 @@ import { keepToolsOnScreen, toolGrip } from './toolgrip.ts';
 import { gameYard } from './roverhost.ts';
 import { RoverYardPanel } from './roveryard.ts';
 import { venusOn } from './venussurface.ts';
-import { BasePanel, baseCentre, baseVerdict, fmtDuration, LaunchPanel, ModulePanel, MoonHud, MoonToolbar, stormLine } from './moonui.ts';
+import { BasePanel, baseCentre, baseVerdict, fmtDuration, LaunchPanel, ModulePanel, MoonHud, MoonToolbar, stormLine, watchesSun } from './moonui.ts';
 import { BaseEnergy } from './baseenergy.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { VenusStats } from './venusstats.ts';
@@ -2095,13 +2096,19 @@ export class UI {
     // a solar storm coming or on, for as long as it lasts (the Earth's and the Moon's: flares.ts)
     // (news only for mayors on the Moon, as the Moon tab: on the Earth a storm is no matter for the mayor)
     const storm = this.state.hasMoonBase() || this.state.moonReached() ? stormLine(this.state, true) : null;
+    // (with my own solar watch probe: to its cone in the space view)
+    const look = watchesSun(this.state) ? this.stormLook : null;
     if (storm)
       out.push({
         id: 'storm',
         icon: '☀',
         text: storm.text.replace(/^\P{L}+/u, ''),
         level: storm.on ? 'bad' : 'warn',
-        ...(b?.life?.crew ? { act: { label: copy.topbar.alerts.base, run: () => this.moon.base.toggle() } } : {}),
+        ...(look
+          ? { act: { label: copy.topbar.alerts.mapView(BODY.sun.name), run: () => look('earth') } }
+          : b?.life?.crew
+            ? { act: { label: copy.topbar.alerts.base, run: () => this.moon.base.toggle() } }
+            : {}),
       });
     this.alerts.set(out);
   }
@@ -2704,6 +2711,8 @@ export class UI {
   private globeBtn!: HTMLButtonElement;
   /** switch between the globe and the flat map (set by main.ts); returns whether the globe is now showing */
   onGlobeToggle: (() => boolean) | null = null;
+  /** look at the Sun from a world a solar storm hits (main.ts; null: no space view here) */
+  stormLook: ((from: WorldId) => void) | null = null;
   /** follow a flight in the space view, as a double-click on it there does (set by main.ts where there is one) */
   flightFollower: { follow(id: string, tell?: boolean): boolean; locked(): boolean } | null = null;
   /** follow goods on their way: their train or ship (followship.ts; set by main.ts) */

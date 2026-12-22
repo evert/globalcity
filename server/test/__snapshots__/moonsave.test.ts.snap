@@ -25,6 +25,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
     true,
     true,
     true,
+    true,
   ],
   "scrap": null,
   "sets": [
@@ -66,6 +67,11 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "[].stocks.oxygen",
         "[].stocks.water",
         "[].switches",
+        "[].switches.210,73",
+        "[].switches.210,73.holds",
+        "[].switches.210,73.night",
+        "[].switches.210,73.on",
+        "[].v",
       ],
       "list": {
         "bases": [
@@ -427,6 +433,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 20,
           "runsOut": null,
+          "seats": 8,
           "stocks": {
             "food": 800,
             "he3": 0,
@@ -528,7 +535,14 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "oxygen": 400,
             "water": 900,
           },
-          "switches": {},
+          "switches": {
+            "210,73": {
+              "holds": "water",
+              "night": true,
+              "on": true,
+            },
+          },
+          "v": 1,
         },
         {
           "cityName": "Gone",
@@ -557,6 +571,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
         {
           "cityName": "Elsewhere",
@@ -581,6 +596,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
       ],
       "toasts": [
@@ -623,6 +639,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "[].stocks.oxygen",
         "[].stocks.water",
         "[].switches",
+        "[].v",
       ],
       "list": {
         "bases": [
@@ -879,6 +896,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 0,
           "runsOut": null,
+          "seats": 4,
           "stocks": {
             "food": 800,
             "he3": 0,
@@ -957,6 +975,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 900,
           },
           "switches": {},
+          "v": 1,
         },
         {
           "cityName": "Gone",
@@ -985,6 +1004,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
         {
           "cityName": "Elsewhere",
@@ -1009,6 +1029,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
       ],
       "toasts": [],
@@ -1065,6 +1086,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "[].switches.221,93.night",
         "[].switches.221,93.on",
         "[].switches.221,93.workers",
+        "[].v",
       ],
       "list": {
         "bases": [
@@ -1399,6 +1421,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 20,
           "runsOut": null,
+          "seats": 4,
           "stocks": {
             "food": 777.95,
             "he3": 0,
@@ -1516,6 +1539,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
               "workers": 1,
             },
           },
+          "v": 1,
         },
         {
           "cityName": "Gone",
@@ -1544,6 +1568,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
         {
           "cityName": "Elsewhere",
@@ -1568,6 +1593,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
       ],
       "toasts": [
@@ -1627,6 +1653,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "[].switches.221,93.night",
         "[].switches.221,93.on",
         "[].switches.221,93.workers",
+        "[].v",
       ],
       "list": {
         "bases": [
@@ -1977,6 +2004,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 20,
           "runsOut": null,
+          "seats": 12,
           "stocks": {
             "food": 778.4,
             "he3": 0,
@@ -2103,6 +2131,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
               "workers": 1,
             },
           },
+          "v": 1,
         },
         {
           "cityName": "Gone",
@@ -2131,6 +2160,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
         {
           "cityName": "Elsewhere",
@@ -2155,6 +2185,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
       ],
       "toasts": [
@@ -2219,6 +2250,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "[].switches.221,93.night",
         "[].switches.221,93.on",
         "[].switches.221,93.workers",
+        "[].v",
       ],
       "list": {
         "bases": [
@@ -2574,6 +2606,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 20,
           "runsOut": null,
+          "seats": 4,
           "stocks": {
             "food": 777.95,
             "he3": 0,
@@ -2695,6 +2728,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
               "workers": 1,
             },
           },
+          "v": 1,
         },
         {
           "cityName": "Gone",
@@ -2723,6 +2757,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
         {
           "cityName": "Elsewhere",
@@ -2747,6 +2782,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
       ],
       "toasts": [
@@ -2810,6 +2846,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "[].switches.221,93.night",
         "[].switches.221,93.on",
         "[].switches.221,93.workers",
+        "[].v",
       ],
       "list": {
         "bases": [
@@ -3176,6 +3213,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 20,
           "runsOut": null,
+          "seats": 8,
           "stocks": {
             "food": 777.95,
             "he3": 0,
@@ -3299,6 +3337,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
               "workers": 1,
             },
           },
+          "v": 1,
         },
         {
           "cityName": "Gone",
@@ -3327,6 +3366,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
         {
           "cityName": "Elsewhere",
@@ -3351,6 +3391,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
       ],
       "toasts": [
@@ -3408,6 +3449,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "[].switches.221,93.night",
         "[].switches.221,93.on",
         "[].switches.221,93.workers",
+        "[].v",
       ],
       "list": {
         "bases": [
@@ -3765,6 +3807,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 20,
           "runsOut": null,
+          "seats": 8,
           "stocks": {
             "food": 800,
             "he3": 0,
@@ -3884,6 +3927,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
               "workers": 1,
             },
           },
+          "v": 1,
         },
         {
           "cityName": "Gone",
@@ -3912,6 +3956,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
         {
           "cityName": "Elsewhere",
@@ -3936,6 +3981,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
       ],
       "toasts": [
@@ -4007,6 +4053,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "[].switches.221,93.night",
         "[].switches.221,93.on",
         "[].switches.221,93.workers",
+        "[].v",
       ],
       "list": {
         "bases": [
@@ -4358,6 +4405,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "at": 1802357010000,
             "resource": "oxygen",
           },
+          "seats": 4,
           "stocks": {
             "food": 635.45,
             "he3": 0,
@@ -4490,6 +4538,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
               "workers": 1,
             },
           },
+          "v": 1,
         },
         {
           "cityName": "Gone",
@@ -4518,6 +4567,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
         {
           "cityName": "Elsewhere",
@@ -4542,6 +4592,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
       ],
       "toasts": [
@@ -4603,6 +4654,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "[].switches.221,93.night",
         "[].switches.221,93.on",
         "[].switches.221,93.workers",
+        "[].v",
       ],
       "list": {
         "bases": [
@@ -4953,6 +5005,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           },
           "room": 20,
           "runsOut": null,
+          "seats": 12,
           "stocks": {
             "food": 778.4,
             "he3": 0,
@@ -5079,6 +5132,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
               "workers": 1,
             },
           },
+          "v": 1,
         },
         {
           "cityName": "Gone",
@@ -5107,6 +5161,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
         {
           "cityName": "Elsewhere",
@@ -5131,6 +5186,7 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "water": 0,
           },
           "switches": {},
+          "v": 1,
         },
       ],
       "toasts": [

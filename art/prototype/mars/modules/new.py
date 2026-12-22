@@ -6,6 +6,8 @@ see-through ground), with Mars dust over them (_mars.dust: in the feet, on the r
   mars_fuelplant  3x3  methane and oxygen plant: ice water piped in from the west, a white process hall with a
                        ribbed compressor on its roof, the reactor column with an orange band, a big orange methane
                        sphere and a white oxygen one (blue collar) on legs, a small flare stack burning
+  mars_store      2x2  dry store for solids (food): a low insulated shed, its roof quilted in padded panels, a
+                       roll-up door in the south face, a vent on the roof, a food crate by the door
   mars_crate      1x1  a packed cargo crate a robot can carry: a white box with ribbed sides, orange straps and
                        a dark label plate (the game may tint it)
 
@@ -157,6 +159,42 @@ def fuelplant_night():
     return im, [{**lit, **fl0}, {**lit, **fl1}]
 
 
+def store():
+    """A dry store, 2x2: a low white shed, its roof quilted in padded insulation panels (mid seams, a light cross in
+    each), a roll-up door in the south face (dark slats, a yellow kick strip), a small vent on the roof; a wooden food
+    crate by the door, as the supply canisters' (moonbase.py crate()). No lights: it needs no power."""
+    im = canvas(2, 2)
+    X, Y, W, D, H = 13, 5, 16, 10, 7
+    block(im, X, Y, W, D, H, roof=LIGHT, west=WHITE, south=MID, skew=1, sh=(3, 2))
+    # the quilting: seams every 5 px across the roof, one along it
+    for u in range(4, W - 1, 5): line(im, [(X + u, Y + 1), (X + u, Y + D - 2)], MID)
+    line(im, [(X + 1, Y + D // 2), (X + W - 2, Y + D // 2)], MID)
+    line(im, [(X, Y), (X + W - 1, Y)], WHITE)
+    # the walls' panel seams, as on the roof
+    for u in range(4, W - 1, 5):
+        if not 2 <= u <= 8:
+            for v in range(1, H): px(im, *south_px(X, Y, W, D, H, 1, u, v), LIGHT)
+    for v in range(1, H): px(im, *west_px(X, Y, W, D, H, 1, D // 2, v), LIGHT)
+    # the roll-up door: dark slats, a yellow kick strip at its foot
+    for u in range(2, 9):
+        for v in range(1, H):
+            px(im, *south_px(X, Y, W, D, H, 1, u, v), YELLOW if v == H - 1 else DARK if v % 2 else BLACK)
+    # a vent on the roof: a little grey box, a dark grille
+    block(im, X + 11, Y + 1, 3, 2, 2, roof=MID, west=LIGHT, south=DARK, skew=1, sh=(1, 1), edge=False)
+    px(im, X + 12, Y + 1, DARK)
+
+    # a food crate by the door (the supply canister's: moonbase.py crate()): the lid sand, the west side dirt, the
+    # south side slatted, planks on the lid
+    x, y, w, d, h = 21, 23, 8, 4, 4
+    block(im, x, y, w, d, h, roof=SAND, west=DIRT, south=SAND, skew=1, sh=(2, 1), edge=False, base_line=DARK)
+    for v in range(h - 1):
+        for u in range(w): px(im, *south_px(x, y, w, d, h, 1, u, v), SAND if v % 2 else DARK)
+    for u in range(d): px(im, *west_px(x, y, w, d, h, 1, u, 2), SAND)
+    for u in (2, 5): line(im, [(x + u, y), (x + u, y + d - 1)], DARK)
+    line(im, [(x, y), (x + w - 1, y)], DIRT); line(im, [(x, y), (x, y + d - 1)], DIRT)
+    return im, None
+
+
 def crate():
     """A packed cargo crate, 1x1: a white box (the lid light, the lit west side white, the south side mid) ribbed
     along its south side, two orange straps over the lid and down the sides, a dark label plate on the west."""
@@ -177,8 +215,8 @@ def crate():
 
 if __name__ == '__main__':
     for slug, w, h, fn, foot in (('battery', 3, 2, battery, 2), ('fuelplant', 3, 3, fuelplant_night, 2),
-                                 ('crate', 1, 1, crate, 1)):
+                                 ('crate', 1, 1, crate, 1), ('store', 2, 2, store, 2)):
         with tops(globals()) as found:
             im, night = fn()
         out = save_mars(dust(im, slug, foot=foot, tops=found), slug, w, h, night)
-        print('mars_' + slug, out.size, len(night), 'night frames')
+        print('mars_' + slug, out.size, len(night or ()), 'night frames')

@@ -276,7 +276,7 @@ describe('dust on the server', () => {
     expect(s.dust(NEAR[0])).toBeCloseTo(0.05, 9);
   });
 
-  it('warns its mayor weeks before dust leaves the base short of power, once', () => {
+  it('says nothing as dust leaves the base short of power: its mayor finds out (Dec 22, the user)', () => {
     // (a farmer, a plant's worker and two researchers: no one free; the stores last, but for the power)
     const s = setup({ habitat: 1, solar: 3, lab: 1, hydroponics: 1, fuelcell: 1, tank: 1 }, 4, { water: 2900, oxygen: 1300, hydrogen: 130, food: 1000 });
     s.put('habitat', HAB);
@@ -290,21 +290,14 @@ describe('dust on the server', () => {
     s.work('hydroponics', 1);
     const bay = s.life().modules.find((m) => m.id === 'hydroponics')!;
     expect(s.mb().setSwitch(s.p, bay.x, bay.y, undefined, false)).toBeNull();
-    const warned = () => s.g.toasts.filter((t) => t.msg.includes('Dust on'));
-    let at: number | null = null;
-    while (!warned().length && s.g.now < SUNRISE + 90 * DAY) s.go(6 * HOUR);
-    expect(warned()).toHaveLength(1);
-    at = s.g.now;
-    const days = Number(/in (\d+) days?$/.exec(warned()[0].msg)![1]);
-    expect(warned()[0].msg).toBe(`⚠ Dust on your Moon base’s solar arrays: power runs short in ${days} days`);
-    expect(warned()[0].push?.title).toBe('Moon base');
-    expect(days).toBeGreaterThan(14);
-    // (said again only half a lunar day later; a restart doesn't repeat it)
-    s.restart();
-    s.go(10 * DAY);
-    expect(warned()).toHaveLength(1);
-    // and it comes true then: the habitat goes dark
-    while (!s.life().inLander && s.g.now < at + 40 * DAY) s.go(6 * HOUR);
-    expect(Math.abs((s.g.now - at) / DAY - days)).toBeLessThan(1.5);
+    const before = s.g.toasts.length;
+    // the habitat goes dark in time, with no word before the step it does
+    let lastQuiet = before;
+    while (!s.life().inLander && s.g.now < SUNRISE + 90 * DAY) {
+      lastQuiet = s.g.toasts.length;
+      s.go(6 * HOUR);
+    }
+    expect(s.life().inLander).toBeTruthy();
+    expect(s.g.toasts.slice(before, lastQuiet)).toEqual([]);
   });
 });

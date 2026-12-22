@@ -36,6 +36,13 @@ const STEP_H = LIFE_STEP_MS / 3_600_000;
 export const CREW_O2_KG_DAY = 0.84;
 export const CREW_WATER_KG_DAY = 0.5;
 export const CREW_FOOD_KG_DAY = 1.8;
+/** What `crew` use in `days`, kg of each (whole kg, rounded up): the supplies a crew rocket brings them (baseworld.ts
+ *  crewSupplyDays). */
+export const crewSupplies = (crew: number, days: number): Record<'water' | 'oxygen' | 'food', number> => ({
+  water: Math.ceil(crew * days * CREW_WATER_KG_DAY - 1e-9),
+  oxygen: Math.ceil(crew * days * CREW_O2_KG_DAY - 1e-9),
+  food: Math.ceil(crew * days * CREW_FOOD_KG_DAY - 1e-9),
+});
 
 // ---- the modules' output ----
 /** A clean solar array in sunlight, kW... */
@@ -120,7 +127,7 @@ export interface LifeModule {
   grid?: number;
   /** a fuel cell plant's mode; absent: auto */
   mode?: FuelCellMode;
-  /** a storage tank's contents; absent: water */
+  /** a storage tank's contents; absent: none picked yet, it holds nothing */
   holds?: TankHolds;
   /** a supply canister's contents (always given for one) */
   contents?: CanisterHolds;
@@ -280,7 +287,11 @@ export function lifeCaps(modules: readonly LifeModule[], canisters = true, world
   for (const k of world.extraStocks) caps[k] = 0;
   if (world.mineHoldsKg) caps.water += n('icemine') * world.mineHoldsKg;
   if (world.battery.kwh) caps.kwh = n('battery') * world.battery.kwh;
-  for (const m of modules) if (m.id === 'tank') caps[m.holds ?? 'water'] = stockOf(caps, m.holds ?? 'water') + tankKg(m.holds ?? 'water', world);
+  // (a tank its mayor hasn't picked a stock for yet holds nothing)
+  for (const m of modules) if (m.id === 'tank' && m.holds) caps[m.holds] = stockOf(caps, m.holds) + tankKg(m.holds, world);
+  // (a store for solids: what its world's hold, the first of them while there is no picking)
+  const solid = world.storeHolds[0];
+  if (solid) caps[solid] += n('store') * (world.storeKg[solid] ?? 0);
   if (canisters) for (const m of modules) if (m.id === 'canister' && m.contents) caps[m.contents] += CANISTER_KG[m.contents];
   return caps;
 }
@@ -884,7 +895,7 @@ export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, h
 /** When dust on the solar arrays gets the base in trouble (a supply or the power runs out, or crew have to move into the
  *  landers), run forward step by step up to `horizonMs`, where with clean arrays that wouldn't come by then, nor for a
  *  day after, nor in the rest of that night; null: none, or not for the dust. Only for the news to a mayor who may be
- *  away for weeks (moonbases.ts warnDust): the panels don't say it. */
+ *  away for weeks. No longer told to anyone (Dec 22, the user: players figure it out); kept for tests and tools. */
 export function dustTrouble(base: LifeBase, stocks: LifeStocks, from: number, horizonMs = 30 * 86_400_000): number | null {
   if (!base.modules.some((m) => m.id === 'solar')) return null;
   const t0 = gridFloor(from);

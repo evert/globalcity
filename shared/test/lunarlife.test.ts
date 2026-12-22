@@ -660,9 +660,10 @@ describe('rates', () => {
 describe('storage tanks', () => {
   const tank = (holds?: TankHolds) => ({ ...newLifeModule('tank'), ...(holds ? { holds } : {}) });
 
-  it('add to the stock each one holds: water unless set', () => {
+  it('add to the stock each one holds: nothing till it is picked', () => {
     const plain = lifeCaps(mods('habitat', 'fuelcell'));
-    const caps = lifeCaps([...mods('habitat', 'fuelcell'), tank(), tank('oxygen'), tank('hydrogen'), tank('hydrogen')]);
+    expect(lifeCaps([...mods('habitat', 'fuelcell'), tank(), tank()]), 'none picked: no room').toEqual(plain);
+    const caps = lifeCaps([...mods('habitat', 'fuelcell'), tank(), tank('water'), tank('oxygen'), tank('hydrogen'), tank('hydrogen')]);
     expect(caps.water - plain.water).toBe(TANK_KG.water);
     expect(caps.oxygen - plain.oxygen).toBeCloseTo(TANK_KG.oxygen, 9);
     expect(caps.hydrogen - plain.hydrogen).toBeCloseTo(2 * TANK_KG.hydrogen, 9);

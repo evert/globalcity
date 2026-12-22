@@ -136,6 +136,9 @@ interface BaseRec extends CoreRec {
   /** its rover (rover.ts), once it has had a garage: the seed of its way, ms driven as of lifeAt (below
    *  ROVER_CYCLE_MS once ice is found), and whether it's out driving from lifeAt on */
   rover?: { seed: number; driven: number; out: boolean };
+  /** its record's version: 1 since its storage tanks hold only what their mayor picked (Dec 22); absent: from before,
+   *  its tanks with none picked held water (tanksHoldWater, once on load) */
+  v?: 1;
 }
 
 /** Beside the save: the bases' last supplies from before they were kept (backfillSupplied). */
@@ -212,6 +215,18 @@ export class MoonBases extends BaseCore<BaseRec> {
       this.earth.players.dirty = true;
     }
     this.growOldModules();
+    // (bases from before a new storage tank held nothing till its mayor picked: their tanks held water, kept)
+    if (this.moon) {
+      let said = false;
+      for (const b of this.bases.values()) {
+        if (b.v) continue;
+        const n = this.tanksHoldWater(b);
+        if (n) log(`moon base ${b.cityName}: ${n} storage tanks hold water`);
+        b.v = 1;
+        said = true;
+      }
+      if (said) this.save();
+    }
     this.capWorkers();
     this.dropControl();
     // (bases from before crew in a lander got no work, Dec 14, or crew on their way, Dec 17: their work is freed)
@@ -237,8 +252,6 @@ export class MoonBases extends BaseCore<BaseRec> {
     overLimit: copy.moonEvents.storm.overLimit,
     stormFor: copy.moonEvents.storm.stormFor,
     stormIn: copy.moonEvents.storm.stormIn,
-    dustTitle: copy.moonEvents.dust.title,
-    powerRunsShort: copy.moonEvents.dust.powerRunsShort,
     ranOutCrewLeft: copy.moonEvents.runOut.ranOutCrewLeft,
     ranOutCrewStranded: copy.moonEvents.runOut.ranOutCrewStranded,
     crewStrandedAt: copy.moonEvents.runOut.crewStrandedAtSMoon,
@@ -578,6 +591,7 @@ export class MoonBases extends BaseCore<BaseRec> {
         cx: null,
         cy: null,
         stock: {},
+        v: 1,
       } as unknown as BaseRec);
       this.bases.set(b.id, b);
     }

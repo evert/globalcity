@@ -166,6 +166,8 @@ export const moonModules = {
   },
   tankStatus: {
     holdsBaseHas: (holds: string, holdsText: string) => `Holds ${holds}: the base has ${holdsText}`,
+    // a new tank, nothing picked yet
+    empty: 'Empty',
   },
   canisterNames: {
     water: {
@@ -190,6 +192,9 @@ export const moonModules = {
   canisterVentLine: {
     removingItLoses: (vents: string, contents: string) => `Removing it loses ${vents} of ${contents}`,
     removingItLosesNothing: 'Removing it loses nothing: the stores have room',
+  },
+  storeStatus: {
+    holdsBaseHas: (holds: string, holdsText: string) => `Holds ${holds}: the base has ${holdsText}`,
   },
   troubleWords: {
     dark: 'unpowered',

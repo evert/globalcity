@@ -78,6 +78,7 @@ import {
   moonRocket,
   stagesFrom,
   earthAt,
+  planetAt,
   bodyInText,
   PLANET_ORBIT,
   type PlanetTransfer,
@@ -152,9 +153,10 @@ import type { OverlayMode } from './overlays.ts';
 import { WORLD_DEFS, type WorldDef } from './worlddefs.ts';
 import { hasSeen, see } from './bodiesseen.ts';
 import { Cockpit, type CockpitButton, type CockpitLook } from './cockpit.ts';
-import { lunarFeed, type CockpitFeed } from './cockpitfeed.ts';
+import { lunarFeed, shipFeed, type CockpitFeed } from './cockpitfeed.ts';
 import { addShortcuts } from './keys.ts';
 import { CONTAINER_SHIP, PASSENGER_SHIP, drawPlaneMark, drawShipMark } from './shipmark.ts';
+import { stormCam } from './stormview.ts';
 
 /** Globe radius as a share of the smaller screen side when it opens (and when one flies to a body). */
 const START_RADIUS = 0.42;
@@ -178,6 +180,18 @@ const SKY_FOV = (40 * Math.PI) / 180;
 const DISC_FROM = 40;
 /** Following a flight, the camera comes no closer than this (km); zooming on in goes inside a lander (the cockpit). */
 const LANDER_NEAREST_KM = 5;
+/** The sun's pull (km³/s²), and how fast light goes (km/s): a ship's speed round the sun, and a signal's time home. */
+const SUN_MU = 1.32712440018e11,
+  LIGHT_KM_S = 299_792.458;
+/** A craft seen from inside (GlobeView.craftInside). */
+interface Inside {
+  m: FlightInfo;
+  pos: number[];
+  ahead: number[];
+  pole: number[];
+  bodies: Map<BodyId, number[]>;
+  feed: CockpitFeed;
+}
 /** Flying from one thing to another takes this long. */
 const FLY_MS = 1600;
 /** Following a flight: up from the flat map to it, and down to the flat map (ms). */
@@ -727,6 +741,19 @@ export class GlobeView {
     this.inCockpit = false;
     if (!this.fly) this.draw(); // (just opened: from where it is, for the flight to have a start)
     this.setFocus({ kind: 'body', id }, true);
+  }
+
+  /** Fly to the Sun as seen from world `id`, with a solar storm's cone in view (stormview.ts). */
+  flyToStorm(id: WorldId): void {
+    if (!this.shown || this.host.spaceLocked?.(true)) return;
+    this.flyTo('sun');
+    const b = this.sys.get(id);
+    if (!b) return;
+    const { k, dist } = stormCam(b.pos),
+      s = applyFrame(this.frameOf('sun', sunNow()), k);
+    this.lon = Math.atan2(s[0], s[2]);
+    this.lat = Math.asin(s[1]);
+    this.dist = dist;
   }
 
   /** The world on the screen ("this world" here). */
@@ -1993,19 +2020,14 @@ export class GlobeView {
 
   // ---------- the cockpit ----------
   /** The craft with key `key` as seen from inside: its mission, where it is and where it is going, the worlds that
-   *  matter to it (BodyId: where now), and what its instruments show; null once there. (Only flights to the Moon fly
-   *  yet: their places from lunar.ts; another kind of flight brings its own, and its own feed, cockpitfeed.ts.) */
-  private craftInside(key: string): {
-    m: FlightInfo;
-    pos: number[];
-    ahead: number[];
-    pole: number[];
-    bodies: Map<BodyId, number[]>;
-    feed: CockpitFeed;
-  } | null {
+   *  matter to it (BodyId: where now), and what its instruments show; null once there. (The landers: their places from
+   *  lunar.ts; a crew's ship to Mars: shipInside. Another kind of flight brings its own, and its own feed,
+   *  cockpitfeed.ts.) */
+  private craftInside(key: string): Inside | null {
     const ms = this.host.flights?.();
     const m = ms?.list.find((x) => x.id === key);
-    // (a lander's only yet, and none on the way home: its instruments know the flight out)
+    // (a lander's, none on the way home: its instruments know the flight out; and a crew's ship to Mars)
+    if (m?.kind === 'marscrew') return this.shipInside(m, Date.now() + ms!.offset, ms!.offset);
     if (!m || m.kind !== 'lander' || m.home) return null;
     const serverNow = Date.now() + ms!.offset;
     const f = missionFlight(m, serverNow);
@@ -2026,6 +2048,104 @@ export class GlobeView {
     // good part of its speed there, which would point the nose at the ground)
     return { m, pos: fl.W(fl.here), ahead: fl.W(fl.next(0.01)), pole: lunarPole(fl.plan, fl.h), bodies, feed };
   }
+
+  /** A crew's ship to a planet seen from inside (craftInside): where craftPlace has it, ahead the way it goes by the
+   *  world it is by (round the sun on its cruise), its instruments from shipFeed. */
+  private shipInside(m: FlightInfo, serverNow: number, offset: number): Inside | null {
+    if (!toPlanet(m) || serverNow < m.launchAt) return null;
+    const here = this.craftPlace(m, serverNow, offset),
+      then = this.craftPlace(m, serverNow + 1000, offset);
+    const centre = (b: 'earth' | MissionPlanet | null): number[] | undefined => (b ? this.sys.get(b)?.pos : [0, 0, 0]);
+    const c0 = here && centre(here.body),
+      earth = this.sys.get('earth')?.pos,
+      planetId = planetOf(m.kind),
+      planet = this.sys.get(planetId)?.pos;
+    if (!here || !c0 || !earth || !planet) return null;
+    const pos = add(c0, here.p);
+    const c1 = then && centre(then.body);
+    let way = then && c1 ? (then.body === here.body ? sub(then.p, here.p) : sub(add(c1, then.p), pos)) : [0, 0, 0];
+    if (len(way) < 1e-9) way = cross(this.earthPole(), here.p);
+    const tr = this.planetTransferOf(m, offset),
+      t0 = tr.t0,
+      t1 = tr.t1,
+      clock = (t: number): number => sunAt(t - offset);
+    const entry = this.marsEntryOf(m, serverNow);
+    let pole = entry ? entry.path.pole : cross(here.p, way);
+    pole = len(pole) > 1e-9 ? unitVec(pole) : this.earthPole();
+    // its speed: on the climb by how far it goes; round the sun as a transfer orbit has it (vis-viva); round the
+    // planet, its orbit's; on its way down, slowing in the air, to nothing at touchdown
+    let kmS: number, from: BodyId, burning: boolean;
+    const land = m.marsLand;
+    if (serverNow < t0) {
+      kmS = len(way) / 1000;
+      from = 'earth';
+      burning = orbitAt(m, this.orbitPlanOf(m, offset), serverNow).burning;
+    } else if (serverNow < t1) {
+      const a = (len(earthAt(clock(t0))) + len(planetAt(planetId, clock(t1)))) / 2;
+      kmS = Math.sqrt(SUN_MU * Math.max(0, 2 / len(pos) - 1 / a));
+      from = 'sun';
+      burning = venusCraftBurn(serverNow, t0, t1).firing;
+    } else {
+      from = planetId;
+      const orbit = Math.sqrt(PLANET_ORBIT[m.kind].mu / PLANET_ORBIT[m.kind].orbitKm);
+      if (!entry || !land) {
+        kmS = orbit;
+        burning = false;
+      } else {
+        const t = entry.t,
+          { fire, slow, chute } = MARS_ENTRY,
+          k = (a: number, b: number): number => Math.max(0, Math.min(1, (t - a) / (b - a)));
+        kmS =
+          t < fire
+            ? orbit + 0.9 * k(MARS_ENTRY.turned, fire)
+            : t < slow
+              ? orbit + 0.9 - (orbit + 0.4) * k(fire, slow)
+              : t < MARS_ENTRY_MS
+                ? 0.5 - 0.42 * k(slow, MARS_ENTRY_MS)
+                : 0.08 * (1 - Math.max(0, Math.min(1, (serverNow - land.at) / Math.max(1, land.down - land.at))));
+        // (the cruise stage's thrusters, then the landing engines at the end)
+        burning = marsEntryFiring(t) || (t > chute && serverNow < land.down && serverNow > land.down - 0.6 * (land.down - land.at));
+      }
+    }
+    // its small screen: the sun's plane, turned so that the way across bows upwards (worked out once per flight)
+    const key = `${m.id}:${t0}:${t1}`;
+    if (this.shipScope?.key !== key) {
+      const n = unitVec(cross(earthAt(clock(t0)), earthAt(clock(t0) + 86_400_000))),
+        flat = (p: readonly number[]): number[] => add(p, n, -dot(p, n));
+      let e2 = add(unitVec(flat(earthAt(clock(t0)))), unitVec(flat(planetAt(planetId, clock(t1)))));
+      if (len(e2) < 1e-6) e2 = cross(n, unitVec(flat(earthAt(clock(t0)))));
+      e2 = unitVec(e2);
+      this.shipScope = { key, e1: unitVec(cross(e2, n)), e2, path: [], pathAt: -Infinity };
+    }
+    const sc = this.shipScope;
+    const onScope = (p: readonly number[]): { x: number; y: number } => ({ x: dot(p, sc.e1), y: dot(p, sc.e2) });
+    // (the way across: thinned out, and looked at again now and then)
+    if (performance.now() - sc.pathAt > 1000) {
+      const v = cruiseView(tr, Math.max(serverNow, t0 + 1), earth, clock);
+      const all = [...v.flown, ...v.ahead],
+        step = Math.max(1, Math.floor(all.length / 160));
+      sc.path = all.filter((_, i) => i % step === 0).map(onScope);
+      sc.pathAt = performance.now();
+    }
+    const round = here.body === planetId ? { x: dot(here.p, tr.a), y: dot(here.p, tr.b) } : null;
+    if (round) {
+      const k = len(here.p) / Math.max(1e-9, Math.hypot(round.x, round.y));
+      round.x *= k;
+      round.y *= k;
+    }
+    const feed = shipFeed(m, serverNow, {
+      ...{ t0, t1, kmS, from, burning, path: sc.path, round },
+      ...{ earth: onScope(earth), planet: onScope(planet), craft: onScope(serverNow < t0 ? earth : pos) },
+    });
+    const bodies = new Map<BodyId, number[]>();
+    for (const id of feed.bodies) {
+      const b = this.sys.get(id);
+      if (b) bodies.set(id, b.pos);
+    }
+    return { m, pos, ahead: add(pos, unitVec(way), 1000), pole, bodies, feed };
+  }
+  /** shipInside's small screen for the flight in `key`: its axes in the sun's plane, and the way across on it */
+  private shipScope: { key: string; e1: number[]; e2: number[]; path: { x: number; y: number }[]; pathAt: number } | null = null;
 
   /** The camera inside the craft: at it (kept just off the ground at liftoff and touchdown), looking ahead or at a
    *  world, turned as dragged. Ahead, near a world, its horizon is level; out on a long coast, with no horizon, up is
@@ -2079,7 +2199,7 @@ export class GlobeView {
     // at is under the sight
     const { w, h } = this.host.cssSize(),
       f = this.focal(h);
-    const sight = this.cockpit.sightAt(w, h, ['ahead', ...l.feed.bodies]);
+    const sight = this.cockpit.sightAt(w, h, ['ahead', ...l.feed.bodies], l.feed.style);
     const right3 = unitVec(cross(lookDir, up2));
     const down = Math.atan((h / 2 - sight.y) / f),
       across = Math.atan((sight.x - w / 2) / f);
@@ -2134,6 +2254,8 @@ export class GlobeView {
       {
         ...feed,
         ranges: [...l.bodies].map(([id, c]) => ({ name: BODY[id].name, km: Math.max(0, len(sub(l.pos, c)) - BODY[id].r) })),
+        // (the ship's: a signal's time to the Earth)
+        delayS: feed.style === 'ship' && l.bodies.has('earth') ? len(sub(l.pos, l.bodies.get('earth')!)) / LIGHT_KM_S : undefined,
         looks: ['ahead', ...feed.bodies],
         // (dragged off where the button points: none lit)
         look: Math.hypot(this.lookYaw, this.lookPitch) > 0.01 ? null : this.look,
@@ -2627,6 +2749,7 @@ export class GlobeView {
       this.dashed(g, dpr, place, [...pts(before), at], 'rgba(255,200,120,0.22)');
       this.dashed(g, dpr, place, [at, ...pts(after)], 'rgba(255,200,120,0.65)');
     }
+    if (this.inCockpit && this.focus.kind === 'flight' && this.focus.key === key) return null; // (the one we sit in)
     const k = this.focus.kind === 'flight' && this.focus.key === key ? this.followedSize() : 2;
     if (serverNow < climbEnd(f)) {
       const nose = add(st.pos, climbNose(st.pos, sub(orbitAt(f, plan, serverNow + 100).pos, st.pos), this.earthPole()), NOSE_KM);
@@ -2760,6 +2883,8 @@ export class GlobeView {
       at = add(planet.pos, round);
       way = sub(planetOrbitAt(tr, serverNow + 60_000), round);
     }
+    // (the one we sit in: its path shows, not itself)
+    if (this.inCockpit && this.focus.kind === 'flight' && this.focus.key === key) return null;
     const k = followed ? this.followedSize() : 2;
     const lp = this.place(at);
     if (!lp) return null;
@@ -2862,6 +2987,7 @@ export class GlobeView {
     const times = Array.from({ length: 65 }, (_, i) => from + ((to - from) * i) / 64);
     this.dashed(g, dpr, place, [...times.filter((k) => k < t).map(W), at], 'rgba(235,245,255,0.35)');
     this.dashed(g, dpr, place, [at, ...times.filter((k) => k > t).map(W)], 'rgba(235,245,255,0.9)');
+    if (followed && this.inCockpit) return null; // (the one we sit in)
     const lp = this.place(at);
     if (!lp) return this.arrowTo(g, dpr, at, '#ffe2a8');
     const k = followed ? this.followedSize() : 2,
