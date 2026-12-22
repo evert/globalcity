@@ -1,10 +1,7 @@
 node_modules
 dist/
-data/world/
-data/world-*/
-data/save*/
-data/raw/
-data/notify.db*
+/data/
+__pycache__/
 *.log
 .DS_Store
 .env
