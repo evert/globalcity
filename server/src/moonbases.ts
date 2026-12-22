@@ -853,10 +853,6 @@ export class MoonBases extends BaseCore<BaseRec> {
     const b = this.baseOf(id);
     return !!b && (b.cx !== null || this.out(b).some((f) => awaitingSite(this.flights.info(f), now)));
   }
-  /** The flares changed (one flashed): the mayors on the Moon hear of a storm coming (stormNews). */
-  flaresChanged(now = this.now()): void {
-    this.stormNews(now);
-  }
 
   // ---- dust on the solar arrays (lunardust.ts) ----
 

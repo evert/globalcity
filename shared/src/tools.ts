@@ -292,7 +292,7 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     custom: 'helibase',
     hotkey: '',
     icon: T.CUSTOMCENTRE,
-    tradeoff: copy.buildings.tools.helibase.tradeoff(FIRE_COVER_RANGE_MAX),
+    tradeoff: copy.buildings.tools.helibase.tradeoff,
   },
   // the solar watch probe's (sunwatch.ts): hidden until it is in place
   groundstation: {

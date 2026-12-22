@@ -156,6 +156,7 @@ import { Cockpit, type CockpitButton, type CockpitLook } from './cockpit.ts';
 import { lunarFeed, shipFeed, type CockpitFeed } from './cockpitfeed.ts';
 import { addShortcuts } from './keys.ts';
 import { CONTAINER_SHIP, PASSENGER_SHIP, drawPlaneMark, drawShipMark } from './shipmark.ts';
+import { stormCam } from './stormview.ts';
 
 /** Globe radius as a share of the smaller screen side when it opens (and when one flies to a body). */
 const START_RADIUS = 0.42;
@@ -740,6 +741,19 @@ export class GlobeView {
     this.inCockpit = false;
     if (!this.fly) this.draw(); // (just opened: from where it is, for the flight to have a start)
     this.setFocus({ kind: 'body', id }, true);
+  }
+
+  /** Fly to the Sun as seen from world `id`, with a solar storm's cone in view (stormview.ts). */
+  flyToStorm(id: WorldId): void {
+    if (!this.shown || this.host.spaceLocked?.(true)) return;
+    this.flyTo('sun');
+    const b = this.sys.get(id);
+    if (!b) return;
+    const { k, dist } = stormCam(b.pos),
+      s = applyFrame(this.frameOf('sun', sunNow()), k);
+    this.lon = Math.atan2(s[0], s[2]);
+    this.lat = Math.asin(s[1]);
+    this.dist = dist;
   }
 
   /** The world on the screen ("this world" here). */
