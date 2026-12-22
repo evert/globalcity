@@ -2285,6 +2285,9 @@ export class Net {
     if (p.monument || base || !this.yardSolves(p) || !solveLevel(p, level, program)) return this.toast(client, copy.roverYard.notSolved, 'error');
     this.players.dirty = true;
     for (const c of this.yardSocketsOf(p.id)) this.send(c, { t: 'roverYard', yard: yardOf(p) });
+    // (its rovers on Mars run what the yard gives: their panels hear the new instructions and memory at once)
+    this.myMarsRoverChanged(p.id);
+    for (const c of this.socketsOf(p.id)) if (c.marsMachine) this.sendMachine(c, p, c.marsMachine);
     // (a new highest level: everyone sees it on the yard's roof)
     if (topLevel(p.roverYard) !== top && p.chunks.length > 0) this.toWatchers('earth', { t: 'claims', claims: this.players.claimInfosOf(p) });
   }

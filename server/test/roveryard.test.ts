@@ -82,7 +82,10 @@ describe('rover test yard', () => {
     expect(await solve(a, 12, 'FWD; LOOK'), 'not in its kit').toBeNull();
     expect(await solve(a, 1, 'FWD; FWD; LFT; FWD; FWD; RGT; FWD; FWD; FWD'), 'a level no longer there').toBeNull();
     const t0 = Date.now();
+    const told = a.log.length;
     const y = await solve(a, 12, GOOD[12]);
+    // (its rover's panel hears the yard's new memory at once)
+    await waitFor(() => a.log.slice(told).some((m) => m.t === 'marsRover') || null, 'its rover told');
     expect(y?.yard.solved[12]).toMatchObject({ size: 5, program: GOOD[12].replaceAll('; ', '\n') });
     const first = y!.yard.solved[12].at!;
     expect(first).toBeGreaterThanOrEqual(t0);
