@@ -27,7 +27,7 @@ as on the Moon.
 | mars_lab.png | 48x48 | 3x3 | 1 |
 | mars_hydroponics.png | 64x32 | 4x2 | 1 |
 | mars_icemine.png | 80x80 | 5x5 | 1 |
-| mars_tank.png | 32x32 | 2x2 | - |
+| mars_tank.png (lying on its side; the Moon's stands) | 32x32 | 2x2 | - |
 | mars_dish.png | 48x48 | 3x3 | 2 |
 | mars_garage.png | 48x32 | 3x2 | 1 |
 | mars_solar.png, -dusty, -verydusty | 32x32 | 2x2 | - |
