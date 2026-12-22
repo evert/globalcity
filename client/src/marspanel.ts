@@ -529,6 +529,7 @@ export class MarsPanel {
             shade: isOpen && this.mine?.stage === 'orbit',
             pick: pick && { x: pick.x, y: pick.y },
             plot: m.stage === 'orbit' ? this.spotSite : null,
+            over: surveyDone(m),
           }
         : null;
     this.renderer.invalidate();

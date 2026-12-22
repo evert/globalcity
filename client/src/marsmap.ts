@@ -62,6 +62,8 @@ export interface MarsMine {
   pick: { x: number; y: number } | null;
   /** the base site a landing there would have: the plot picked with it */
   plot?: { x: number; y: number; w: number; h: number } | null;
+  /** its survey complete: the markers gone, the holes drilled stay (Dec 22, the user) */
+  over?: boolean;
 }
 
 /** A tile's x as close to the view as the map's wrap allows (the rover near x 0 seen from x 8191). */
@@ -347,6 +349,12 @@ function goals(g: CanvasRenderingContext2D, v: RoverView, mine: MarsMine, u: num
     if (goal.kind === 'air') continue;
     const gx = near(goal.x, v);
     const done = mine.done[goal.kind] !== undefined;
+    // (the survey over: only the holes, nothing to click)
+    if (mine.over) {
+      if (under && done && (goal.kind === 'site' || goal.kind === 'river') && inView(gx, goal.y, v, goal.w + 1))
+        for (let dy = 0; dy < goal.h; dy++) for (let dx = 0; dx < goal.w; dx++) hole(g, v, gx + dx, goal.y + dy, u);
+      continue;
+    }
     // (the photo's hill a few tiles off, in view on its own)
     if (goal.hill && !done) {
       const hx = near(goal.hill.x, v);
