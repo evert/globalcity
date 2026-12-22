@@ -177,8 +177,9 @@ export const MARS_BASE: BaseWorld = {
   machines: ['rover'],
   kits: [
     // (Dec 22, the user: what makes the crew's fuel, first, on the bare ground; then on its pad, power for the night and
-    // the crew's habitat. The survey rover joins the first as a second)
-    { rover: 1, icemine: 1, fuelplant: 1, solar: 6, tank: 2, pad: 1 },
+    // the crew's habitat. The survey rover joins the first as a second. No pad in it: the drilled base site becomes
+    // one; two more solar arrays instead, Dec 22, the user)
+    { rover: 1, icemine: 1, fuelplant: 1, solar: 8, tank: 2 },
     { rover: 1, battery: 1, habitat: 1, solar: 2, cable: 20, water: 3_000, oxygen: 3_000, food: 3_000 },
   ],
 };
