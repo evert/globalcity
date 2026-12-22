@@ -808,9 +808,29 @@ export class MarsPanel {
     if (!m) return;
     const upOn = (!!m.uplink && now < m.uplink.arrives) || (!!m.landing && now < m.landing.arrives),
       stopOn = !!m.stop && now < m.stop.arrives;
-    this.sendBtn.disabled = p.landing
-      ? m.stage !== 'orbit' || !this.spot || !this.spotOk
-      : upOn || !this.program.length || size(this.program) > this.memory || !atWork(m);
+    // (greyed out: why, on hover, Dec 22, the user)
+    const C = copy.marsRover.cant;
+    const why = p.landing
+      ? m.stage !== 'orbit'
+        ? C.notInOrbit
+        : !this.spot
+          ? T.pickSpot
+          : this.spotOk === null
+            ? T.checking
+            : !this.spotOk
+              ? C.notThere
+              : null
+      : upOn
+        ? C.onItsWay
+        : !this.program.length
+          ? C.empty
+          : size(this.program) > this.memory
+            ? C.memory(this.memory)
+            : !atWork(m)
+              ? C.noRover
+              : null;
+    this.sendBtn.disabled = why !== null;
+    this.sendBtn.title = why ?? '';
     this.sendBtn.classList.toggle('busy', upOn);
     this.stopBtn.disabled = stopOn || !atWork(m) || (!m.running && !m.uplink);
     this.stopBtn.classList.toggle('busy', stopOn);
