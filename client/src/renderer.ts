@@ -2924,7 +2924,7 @@ export class Renderer extends Emitter<RendererEvents> {
   }
   /** My rover's goals' flags, pegs and board (marsmap.ts drawMarsMarks): after drawMarsRovers, over the night's shade. */
   private drawMarsMarks(g: CanvasRenderingContext2D): void {
-    if (this.state.myMars && this.marsMine) drawMarsMarks(g, this.roverView(), this.isTileMode(), this.marsMine);
+    if (this.state.myMars && this.marsMine) drawMarsMarks(g, this.roverView(), this.isTileMode(), this.marsMine, this.state.marsSites);
   }
   /** The rovers on Mars, their tracks and wrecks, and my rover's goals (marsmap.ts); again when one has moved on. */
   private drawMarsRovers(g: CanvasRenderingContext2D): void {
@@ -2945,6 +2945,7 @@ export class Renderer extends Emitter<RendererEvents> {
       this.customs.ready(LANDING_IMAGE),
       marsShields,
       this.customs.ready(SHIELD_IMAGE),
+      this.state.marsSites,
     );
     // (one driving in view: every frame)
     if (ms <= 0) this.invalidate();

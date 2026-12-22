@@ -193,12 +193,19 @@ describe('Landing goals', () => {
     const flag: MarsGoal = { kind: 'far', x: 50, y: 1500, w: 1, h: 1 };
     expect(goalsMet(hills, [flag], done, p, { op: 'FWD', x: 50, y: 1500, dir: 1, at: 0 })).toEqual(['far']);
     expect(goalsMet(hills, [flag], done, p, { op: 'LFT', x: 50, y: 1500, dir: 1, at: 0 })).toEqual([]);
-    // the site: all 16 tiles
+    // the site: all 25 tiles (5x5, a landing pad's size: Dec 22)
     const site = g('site');
+    expect([site.w, site.h]).toEqual([5, 5]);
     let last: MarsGoalKind[] = [];
-    for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 4; dx++) last = met('DRL', site.x + dx, site.y + dy);
+    for (let dy = 0; dy < 5; dy++) for (let dx = 0; dx < 5; dx++) last = met('DRL', site.x + dx, site.y + dy);
     expect(last).toEqual(['site']);
-    expect(inGoal(site, site.x + 4, site.y)).toBe(false);
+    expect(inGoal(site, site.x + 5, site.y)).toBe(false);
+    // (a site of before, 4x4: all 16)
+    const old: MarsGoal = { ...site, w: 4, h: 4 },
+      q = { site: 0, air: [] as [number, number][] };
+    for (let dy = 0; dy < 4; dy++)
+      for (let dx = 0; dx < 4; dx++) last = goalsMet(hills, [old], new Set(), q, { op: 'DRL', x: old.x + dx, y: old.y + dy, dir: 1, at: 0 });
+    expect(last).toEqual(['site']);
     // the photo: from its place, facing the hill
     const photo = g('photo');
     expect(met('PIC', photo.x, photo.y, ((photo.facing! + 1) % 4) as Dir)).toEqual([]);

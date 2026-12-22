@@ -3,7 +3,9 @@
 // are custom buildings, its power lines wire tiles, its plot the CHUNK x CHUNK plot its claimed site is in. Once a city's
 // rover survey is complete (marsrovers.ts; its Base Building rockets once the site is claimed: missions.ts), its cargo
 // rockets (launches.ts `marscargo`) wait in orbit till the mayor sends
-// Land, which reaches Mars a light time later: the first comes down on the bare ground, the rest on a free landing pad.
+// Land, which reaches Mars a light time later, on a free landing pad (or, with none, on the bare ground). The drilled
+// site becomes the base's first pad as the base starts (zoneUp): a rocket that takes a free pad at liftoff lands on it
+// by itself.
 // What a lander brings comes off round it: rovers drive off, modules stay packed as crates (moon_crate_<id>, the
 // base's cargo), cable and supplies go to the stock. Each rover runs its own program on the rover's machine (rovervm.ts),
 // sent with the light delay: with its arm it picks crates up and sets the modules up (GRAB, DROP, by the same rules as
@@ -147,6 +149,15 @@ const TRIP_MS = 30 * 24 * H;
 const HOME_MAX = 20;
 /** How far from the spot picked a bare lander may come down (tiles). */
 const LAND_NEAR = 4;
+/** How far off a landing pad being made a rover on it looks for a free tile (tiles); a tile of that drive (ms). */
+const OFF_R = 6;
+export const DRIVE_MS = SPEC.FWD.secs * 1000;
+/** A tile of a rover's short drive: where it is after it, facing the way it went. */
+export interface Step {
+  x: number;
+  y: number;
+  dir: Dir;
+}
 
 interface Mach {
   id: string;
@@ -205,6 +216,9 @@ interface MarsRec extends CoreRec {
   steps?: number;
   /** its blueprints (Dec 21): modules placed as ghosts by its mayor, for its rovers to build (at most PLANS_MAX) */
   plans?: MarsPlan[];
+  /** its drilled site made a landing pad (Dec 22), once: the pad's key, or null (none fitted). None yet: a base saved
+   *  before, or its site not drilled yet (zoneUp) */
+  zone?: string | null;
 }
 interface SaveFile {
   /** 3 since supplies are goods, by the kg (Dec 22); 2: by the 1 t unit (OLD_MARS_SUPPLY_UNIT_KG) */
@@ -246,6 +260,12 @@ export interface MarsBaseHooks {
   roverAt(x: number, y: number, not?: string): boolean;
   /** a lander came down on `at` at t: the survey rovers under it are crushed (marsrovers.ts) */
   crush(at: Rect, t: number): void;
+  /** the claimed sites changed: one is under its base's landing pad now (MarsSite zone) */
+  sites(): void;
+  /** a survey rover (any city's, at work or parked: not a wreck) on (x, y): it can drive off */
+  movable(x: number, y: number): boolean;
+  /** a landing pad is made on `at` at t: the survey rovers on it drive off it, each by the tiles `way` gives it */
+  moveOff(at: Rect, t: number, way: (x: number, y: number, not: string) => Step[] | null): void;
   /** mayor `id`'s base can take a crew for the first time: the Mars base milestone */
   milestone(id: string): void;
   /** mayor `id`'s base reached step `k` of those before it (marsmilestone.ts MARS_STEPS), with those before */
@@ -277,6 +297,9 @@ export class MarsBases extends BaseCore<MarsRec> {
     science: () => {},
     roverAt: () => false,
     crush: () => {},
+    sites: () => {},
+    movable: () => false,
+    moveOff: () => {},
     milestone: () => {},
     step: () => {},
   };
@@ -564,6 +587,8 @@ export class MarsBases extends BaseCore<MarsRec> {
     Object.assign(b, { cityName: p.cityName, mayor: p.name, color: p.color });
     b.launches++;
     b.cargo[fid] = { manifest: { ...manifest }, ...(crew ? { crew: crew.n, trip: crew.trip } : {}) };
+    // (its drilled site a landing pad first: the first rocket takes it, Dec 22)
+    this.zoneUp(b, now);
     // (a free pad: it's this rocket's, and it lands there by itself once at Mars: arrived; Dec 21, the user)
     const pad = this.freePads(b)[0];
     if (pad) b.cargo[fid].pad = pad;
@@ -732,9 +757,17 @@ export class MarsBases extends BaseCore<MarsRec> {
   }
   /** Can a lander come down on the bare ground with its top-left on (x, y)? (Tried on the world as it is.) */
   private bareFits(b: MarsRec, x: number, y: number): boolean {
+    const dry = this.dry();
+    if (!dry) return false;
+    const c = clickFor(3, 3, x, y);
+    // (machines under it not minded: crushed, touchdown, Dec 22)
+    return applyBuildRules(dry, this.builder(b), 'mars_lander', c.x, c.y, this.cableRules).ok;
+  }
+  /** The Mars world for trying a build on: nothing changes. */
+  private dry(): BuildWorld | null {
     const w = this.surface?.world;
-    if (!w) return false;
-    const dry: BuildWorld = {
+    if (!w) return null;
+    return {
       W: w.W,
       H: w.H,
       get: (tx, ty) => w.get(tx, ty),
@@ -742,10 +775,145 @@ export class MarsBases extends BaseCore<MarsRec> {
       frozen: (tx, ty) => w.frozen(tx, ty),
       buildings: { at: (tx, ty) => w.buildings.at(tx, ty), add: () => {}, remove: () => {} },
     };
-    const c = clickFor(3, 3, x, y);
-    // (machines under it not minded: crushed, touchdown, Dec 22)
-    return applyBuildRules(dry, this.builder(b), 'mars_lander', c.x, c.y, this.cableRules).ok;
   }
+
+  // ---- the landing zone (Dec 22) ----
+
+  /** Base b's drilled site becomes a landing pad, once (b.zone): free, by the rules a rover sets one up by; over the
+   *  site, else the nearest place touching it. Rovers on it drive off first. Whether a pad was made. (Its site claimed
+   *  is its site drilled: marsrovers.ts claims only a site its survey drilled.) */
+  private zoneUp(b: MarsRec, t: number): boolean {
+    if (b.zone !== undefined || !b.ownerId || !this.surface || b.cx === null || b.cy === null || !this.marsHooks.site(b.ownerId)) return false;
+    const s = b.site;
+    const covers = (r: Rect): boolean => r.x <= s.x && r.y <= s.y && r.x + r.w >= s.x + s.w && r.y + r.h >= s.y + s.h;
+    // (a pad over it already: a base saved before, its mayor's own)
+    const had = this.placed(b).find((q) => q.id === 'pad' && covers(q));
+    if (had) {
+      b.zone = had.key;
+      this.dirty = true;
+      return false;
+    }
+    const { w, h } = this.def('pad');
+    const dry = this.dry()!;
+    // (a rover can drive off; a wreck, rock, sand, a building or a blueprint can't)
+    const opts: BuildOpts = { moonBase: true, blocked: (x, y) => this.blockedAt(x, y, false) || (this.machineAt(x, y) && !this.movableAt(x, y)) };
+    const rovers = (r: Rect): number => {
+      let n = 0;
+      for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (this.movableAt(x, y)) n++;
+      return n;
+    };
+    const tries: (Rect & { d: number; n: number })[] = [];
+    for (let y = s.y - h; y <= s.y + s.h; y++)
+      for (let x = s.x - w; x <= s.x + s.w; x++) {
+        // (over it, or sharing an edge with it; not by a corner only)
+        const ox = Math.min(x + w, s.x + s.w) - Math.max(x, s.x),
+          oy = Math.min(y + h, s.y + s.h) - Math.max(y, s.y);
+        if (ox < 0 || oy < 0 || (ox === 0 && oy === 0)) continue;
+        const r = { x, y, w, h };
+        const d = covers(r) ? -1 : Math.hypot(x + w / 2 - (s.x + s.w / 2), y + h / 2 - (s.y + s.h / 2));
+        tries.push({ ...r, d, n: rovers(r) });
+      }
+    // (over the site first, the fewest rovers to move; then the nearest)
+    tries.sort((p, q) => p.d - q.d || p.n - q.n);
+    this.live(b, t); // (what was, worked out before the change)
+    for (const r of tries) {
+      const c = clickFor(w, h, wrapX(r.x), r.y);
+      if (!applyBuildRules(dry, this.builder(b), 'mars_pad', c.x, c.y, opts).ok) continue;
+      this.moveOff(r, t);
+      if (!this.setUp(b, null, 'pad', 'mars_pad', c.x, c.y, t).ok) continue;
+      b.zone = key(wrapX(r.x), r.y);
+      log(`Mars base ${b.cityName}: its site is a landing pad at ${b.zone}`);
+      this.saveNow();
+      this.marsHooks.mine(b.ownerId);
+      this.marsHooks.bases();
+      this.marsHooks.sites();
+      return true;
+    }
+    b.zone = null;
+    this.dirty = true;
+    log(`Mars base ${b.cityName}: no room for a landing pad by its site at ${s.x},${s.y}`);
+    return false;
+  }
+  /** Does mayor id's base's landing zone pad stand on its site (its square no longer drawn: MarsSite zone)? */
+  paved(id: string): boolean {
+    const b = this.baseOf(id);
+    if (!b?.zone || !this.surface) return false;
+    const [x, y] = b.zone.split(',').map(Number);
+    const at = this.surface.world.buildings.at(x, y);
+    return !!at && at.x === x && at.y === y && moduleOfKind(at.kind) === 'pad';
+  }
+  /** A rover that can drive off on (x, y): any base's, or a survey rover; not a wreck. */
+  private movableAt(x: number, y: number): boolean {
+    for (const b of this.bases.values()) for (const r of b.machines) if (!r.lost && r.m.pose.x === wrapX(x) && r.m.pose.y === y) return true;
+    return this.marsHooks.movable(wrapX(x), y);
+  }
+  /** The rovers on `at` (every base's, and the survey rovers) drive off it at t, each to the nearest free tile beside
+   *  it, with their tracks. One with no way off stays. */
+  private moveOff(at: Rect, t: number): void {
+    const under = (x: number, y: number): boolean => wrapX(x - at.x) < at.w && y >= at.y && y < at.y + at.h;
+    const way = (x: number, y: number, not: string): Step[] | null => this.wayOff(at, x, y, not);
+    for (const b of this.bases.values()) {
+      let moved = false;
+      for (const r of b.machines) {
+        if (r.lost || !under(r.m.pose.x, r.m.pose.y)) continue;
+        const steps = way(r.m.pose.x, r.m.pose.y, r.id);
+        if (!steps) continue;
+        let s = t;
+        for (const p of steps) {
+          r.m.pose = { ...p };
+          Object.assign(r.m.regs, { X: p.x, Y: p.y, H: p.dir });
+          this.entry(r, s, 'FWD', -1, DRIVE_MS);
+          s += DRIVE_MS;
+          r.tracks.push(p.x, p.y, s);
+        }
+        if (r.tracks.length > MACHINE_TRACKS_MAX * 3) r.tracks.splice(0, r.tracks.length - MACHINE_TRACKS_MAX * 3);
+        log(`${b.cityName}'s Mars rover ${r.n} drove off the new landing pad to ${r.m.pose.x},${r.m.pose.y}`);
+        if (b.ownerId) this.marsHooks.machine(b.ownerId, r.id);
+        moved = true;
+      }
+      if (moved && b.ownerId) this.marsHooks.mine(b.ownerId);
+    }
+    this.marsHooks.moveOff(at, t, way);
+    this.marsHooks.map();
+  }
+  /** The tiles a rover on (x, y) drives to get off `at`: to the nearest free tile beside it (cleared ground, no
+   *  building, no machine but itself `not`), round anything in its way; null: none within OFF_R. */
+  private wayOff(at: Rect, x0: number, y0: number, not: string): Step[] | null {
+    const w = this.surface?.world;
+    const inside = (x: number, y: number): boolean => wrapX(x - at.x) < at.w && y >= at.y && y < at.y + at.h;
+    const near = (x: number, y: number): boolean => x >= at.x - OFF_R && x < at.x + at.w + OFF_R && y >= at.y - OFF_R && y < at.y + at.h + OFF_R;
+    const open = (x: number, y: number): boolean => {
+      if (offMap(y) || (this.heights && groundAt(this.heights, wrapX(x), y) !== AHEAD.clear) || this.machineAt(x, y, not)) return false;
+      const q = w?.buildings.at(wrapX(x), y);
+      return !q || moduleOfKind(q.kind) === 'pad';
+    };
+    // (x unwrapped round the pad, so the search doesn't jump the map's seam)
+    const sx = at.x + wrapX(x0 - at.x);
+    const prev = new Map<string, { x: number; y: number; d: number } | null>([[`${sx},${y0}`, null]]);
+    const q: { x: number; y: number }[] = [{ x: sx, y: y0 }];
+    while (q.length) {
+      const c = q.shift()!;
+      if (!inside(c.x, c.y) && !w?.buildings.at(wrapX(c.x), c.y)) {
+        const out: Step[] = [];
+        for (let k = c; ;) {
+          const p = prev.get(`${k.x},${k.y}`);
+          if (!p) break;
+          out.unshift({ x: wrapX(k.x), y: k.y, dir: p.d as Dir });
+          k = p;
+        }
+        return out;
+      }
+      for (let d = 0; d < 4; d++) {
+        const nx = c.x + DX[d],
+          ny = c.y + DY[d];
+        if (prev.has(`${nx},${ny}`) || !near(nx, ny) || !open(nx, ny)) continue;
+        prev.set(`${nx},${ny}`, { x: c.x, y: c.y, d });
+        q.push({ x: nx, y: ny });
+      }
+    }
+    return null;
+  }
+
   /** A cargo lander coming down with no pad crashes: it and its cargo are lost (the Moon's crash). */
   private crash(b: MarsRec, l: { x: number; y: number }, t: number): void {
     const id = b.ownerId ?? '';
@@ -932,6 +1100,8 @@ export class MarsBases extends BaseCore<MarsRec> {
           this.touchdown(b, fid, c, c.land.down);
           map = true;
         }
+      // (its site a landing pad: a base saved before, or its site drilled since)
+      if (b.zone === undefined && this.zoneUp(b, now)) map = true;
       // the base's life (basecore.ts): power, the ice mine and fuel plant, the crew; then the crew's way out
       const was = b.lifeAt;
       this.live(b, now);
@@ -1629,6 +1799,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     const fid = `dev-${crypto.randomUUID()}`;
     this.launched(p, fid, manifest, now, crew ? { n: crew, trip: TRIP_MS } : undefined);
     const b = this.baseOf(p.id)!;
+    delete b.cargo[fid].pad; // (the pad it took: free to it again, as Land)
     const mid = homeOf(b.site);
     let spot = this.landingSpot(b, mid.x + (crew ? -6 : 3), mid.y - 1, false);
     if (typeof spot === 'string') {

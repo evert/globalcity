@@ -84,7 +84,7 @@ import {
   type RoverStep,
 } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
-import { MarsBases } from './marsbase.ts';
+import { DRIVE_MS, MarsBases, type Step } from './marsbase.ts';
 import type { World } from './world.ts';
 import type { PlayerRecord } from './players.ts';
 import type { MoonBaseHooks } from './moonbases.ts';
@@ -289,6 +289,9 @@ export class MarsRovers {
     this.base.marsHooks.adopt = (id, t) => this.adopt(id, t);
     this.base.marsHooks.roverAt = (x, y, not) => this.roverAt(x, y, not);
     this.base.marsHooks.crush = (at, t) => this.crush(at, t);
+    this.base.marsHooks.movable = (x, y) => [...this.rovers.values()].some((r) => this.works(r) && r.m.pose.x === x && r.m.pose.y === y);
+    this.base.marsHooks.moveOff = (at, t, way) => this.moveOff(at, t, way);
+    this.base.marsHooks.sites = () => this.hooks.sites();
     try {
       if (fs.existsSync(file)) {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile;
@@ -459,6 +462,40 @@ export class MarsRovers {
       this.wrecks.push({ ownerId: q.ownerId, cityName: q.cityName, color: q.color, x: q.x, y: q.y, dir: q.dir, at: t, seen: t });
       this.boundWrecks();
       told(q);
+      any = true;
+    }
+    if (!any) return;
+    this.dirty = true;
+    this.save();
+    this.hooks.map();
+  }
+  /** A landing pad is made on `at` at t (marsbase.ts zoneUp): the survey rovers on it, at work or parked, drive off
+   *  it by the tiles `way` gives each, with their tracks. */
+  private moveOff(at: { x: number; y: number; w: number; h: number }, t: number, way: (x: number, y: number, not: string) => Step[] | null): void {
+    const under = (x: number, y: number): boolean => wrapX(x - at.x) < at.w && y >= at.y && y < at.y + at.h;
+    let any = false;
+    for (const r of this.rovers.values()) {
+      if (!this.works(r) || r.landedAt > t || !under(r.m.pose.x, r.m.pose.y)) continue;
+      const steps = way(r.m.pose.x, r.m.pose.y, r.id);
+      if (!steps) continue;
+      const i = this.parkedIndex(r);
+      let s = t;
+      for (const p of steps) {
+        r.m.pose = { ...p };
+        Object.assign(r.m.regs, { X: p.x, Y: p.y, H: p.dir });
+        this.entry(r, s, 'FWD', -1, DRIVE_MS);
+        s += DRIVE_MS;
+        r.tracks.push(p.x, p.y, s);
+        if (i >= 0) this.parked[i].tracks.push(p.x, p.y);
+      }
+      if (r.tracks.length > TRACKS_MAX * 3) r.tracks.splice(0, r.tracks.length - TRACKS_MAX * 3);
+      if (i >= 0) {
+        const q = this.parked[i];
+        if (q.tracks.length > TRACKS_MAX * 2) q.tracks.splice(0, q.tracks.length - TRACKS_MAX * 2);
+        Object.assign(q, { x: r.m.pose.x, y: r.m.pose.y, dir: r.m.pose.dir });
+      }
+      log(`${r.cityName}'s Mars rover drove off a new landing pad to ${r.m.pose.x},${r.m.pose.y}`);
+      this.hooks.mine(r.ownerId);
       any = true;
     }
     if (!any) return;
@@ -1216,6 +1253,7 @@ export class MarsRovers {
           w: s.w,
           h: s.h,
           ...(c.claim!.plot ? { plot: c.claim!.plot } : {}),
+          ...(this.base.paved(ownerId) ? { zone: true as const } : {}),
         });
     }
     return out;

@@ -9,7 +9,7 @@ Mars comes in five stages, each its own kind of challenge:
 
 1. **Probe** (live): the `mars` mission, a satellite in orbit.
 2. **Rover** (live, docs/mars-rover.md): a programmed rover on the real Mars map. One survey a city. Its last goal
-   claims a 4x4 **base site** it drilled.
+   claims a 5x5 **base site** it drilled (4x4 before Dec 22), which becomes its first landing pad.
 3. **Base** (built): robots, then crew, on the city's first Mars plot.
 4. **Colony**: the base grows into a settlement: zones in domes, run by the city simulation.
 5. **Terraforming**: later, not in this doc.

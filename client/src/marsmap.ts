@@ -89,6 +89,7 @@ export function drawMars(
   landing: CanvasImageSource | null = null,
   shields: readonly MarsShield[] = [],
   shieldImg: CanvasImageSource | null = null,
+  sites: readonly MarsSite[] = [],
 ): number {
   const u = v.tile / 16;
   let next = Infinity;
@@ -112,7 +113,7 @@ export function drawMars(
       if (landingAge(rovers[n].landed, now) < LANDING_SHOWN_MS) covers.push(x - 1, y - 12, x + 1, y + 1);
       else covers.push(x - MID_X / 16 - 0.25, y - MID_Y / 16 - 0.25, x + (ROVER_W - MID_X) / 16 + 0.25, y + (ROVER_H - MID_Y) / 16 + 0.25);
     }
-  if (mine && close) goals(g, v, mine, u, 'under');
+  if (mine && close) goals(g, v, mine, u, 'under', sites);
   // wrecks: dusty, the mast snapped off (the sprite's own frames)
   for (const w of wrecks) {
     const x = near(w.x, v);
@@ -173,7 +174,8 @@ export function drawMarsSites(g: CanvasRenderingContext2D, v: RoverView, close: 
   const u = v.tile / 16;
   for (const s of sites) {
     const x = near(s.x, v);
-    if (!inView(x, s.y, v, s.w + 2)) continue;
+    // (its base's landing pad on it: the square gone, Dec 22, the user)
+    if (s.zone || !inView(x, s.y, v, s.w + 2)) continue;
     if (!close || u < 0.5) {
       // (an outline, a screen pixel or two wide, dark round it)
       const x0 = Math.round(v.dx(x)),
@@ -236,8 +238,8 @@ function shade(c: string): string {
 }
 /** My rover's goals' markers that stand up off the ground (flags, pegs, the photo's board), over the night's shade, but
  *  for those a rover stands in front of (drawn by drawMars, under it): after drawMars, in the same frame. */
-export function drawMarsMarks(g: CanvasRenderingContext2D, v: RoverView, close: boolean, mine: MarsMine | null): void {
-  if (mine && close) goals(g, v, mine, v.tile / 16, 'over');
+export function drawMarsMarks(g: CanvasRenderingContext2D, v: RoverView, close: boolean, mine: MarsMine | null, sites: readonly MarsSite[] = []): void {
+  if (mine && close) goals(g, v, mine, v.tile / 16, 'over', sites);
 }
 /** Rover boxes of the frame drawMars drew last (tiles: x0, y0, x1, y1 each, as near the view as drawn). */
 const covers: number[] = [];
@@ -343,10 +345,12 @@ const RUT: readonly (readonly [number, number])[] = [
 /** My rover's goals: open ones' survey gear, done ones' green flag and the holes left. Drawn in two passes: 'under'
  *  the night's shade, what lies on the ground (and the markers a rover stands in front of: covered); 'over' it, the
  *  markers that stand up (Mark). */
-function goals(g: CanvasRenderingContext2D, v: RoverView, mine: MarsMine, u: number, pass: Pass): void {
+function goals(g: CanvasRenderingContext2D, v: RoverView, mine: MarsMine, u: number, pass: Pass, sites: readonly MarsSite[]): void {
   const under = pass === 'under';
   for (const goal of mine.goals) {
     if (goal.kind === 'air') continue;
+    // (a base site its base's landing pad stands on: gone under it, Dec 22, the user)
+    if (goal.kind === 'site' && sites.some((s) => s.zone && s.x === goal.x && s.y === goal.y)) continue;
     const gx = near(goal.x, v);
     const done = mine.done[goal.kind] !== undefined;
     // (the survey over: only the holes, nothing to click)

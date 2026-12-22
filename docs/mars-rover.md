@@ -356,7 +356,7 @@ so each takes a loop that waits for power.
 
 | Goal         | What                                                 | Where       | Reward (Phase 3, to confirm)                             |
 | ------------ | ---------------------------------------------------- | ----------- | -------------------------------------------------------- |
-| Base site    | drill all 16 tiles of a marked 4x4 site, all clear   | the landing | the base site claimed; depot crews rebuild zones (built) |
+| Base site    | drill all 25 tiles of a marked 5x5 site, all clear   | the landing | the base site claimed; depot crews rebuild zones (built) |
 | Crater rim   | PIC on a marked rim tile, facing the crater's middle | 20–63 tiles | the repair depot (built)                                 |
 | Old riverbed | DRL on a marked tile where a dry channel ends        | 20–63 tiles | the repair depot (built)                                 |
 | Heat shield  | PIC from a tile beside it, facing it                 | 40–80 tiles | the repair depot (built)                                 |
@@ -364,7 +364,7 @@ so each takes a loop that waits for power.
 | Air          | air samples from 3 places, each 15 tiles apart       | anywhere    | (to decide)                                              |
 
 - **The base site is chosen at landing** (Dec 19, the user: "the base site should probably be in the plot that the user
-  clicked on for landing because it's kind of like picking the first plot"): the 4x4 site is the clear 4x4 within reach
+  clicked on for landing because it's kind of like picking the first plot"): the 5x5 site (4x4 before Dec 22) is the clear 5x5 within reach
   nearest the landing tile, one with the landing tile in it if there is one, else one at most 3 tiles off
   (`SITE_NEAR`, `baseSiteAt`); with none, no landing there ("It can't land there"), as for a dead end. Picking a spot
   in orbit shows that plot (white dashes) round the landing target. The Mars base and colony (docs/mars-colony.md) stand
@@ -460,7 +460,7 @@ Each shows in the city (the depot, its crews at work) as every reward from space
 
 Built with these defaults, to confirm:
 
-- **The first base site drilled is claimed by itself**: when a city's rover drills the last of its 4x4 base site (goal
+- **The first base site drilled is claimed by itself**: when a city's rover drills the last of its base site (5x5; 4x4 before Dec 22) (goal
   `site`), and the city has no claim yet, that site is its claim (`MarsRovers.autoClaim`). The mayor hears "Your Mars
   base site is claimed."; everyone else "<city> has claimed a base site on Mars." One claim a city (one colony a city,
   docs/mars-colony.md).

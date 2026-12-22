@@ -37,7 +37,6 @@ import {
   YARD_AFTER_LAUNCH_MS,
   type LaunchKind,
   CARGO_LANDING_MS,
-  lightMs,
   manifestPrice,
   missionPrice,
   MARS_BASE,
@@ -947,13 +946,11 @@ describe('the Mars rover mission', () => {
     expect(funds - p.funds).toBe(manifestPrice({ rover: 2, solar: 2 }, MARS_BASE));
     const g = l.list().find((x) => x.kind === 'marscargo')!;
     expect(mars.base.mine(p, done)!.cargo[0].stage).toBe('flying');
+    // (it took the landing zone, the drilled site's pad, at liftoff: it comes down on it by itself, Dec 22)
     l.tick(g.arriveAt);
-    expect(mars.base.mine(p, g.arriveAt)!.cargo[0].stage).toBe('orbit');
-    const site = mars.baseSite(p.id)!;
-    let x = site.x;
-    while (mars.base.land(p, g.id, x, site.y + site.h + 1, g.arriveAt + 1) && x < site.x + 40) x++;
+    expect(mars.base.mine(p, g.arriveAt)!.cargo[0].stage).toBe('landing');
     expect(l.list().find((q) => q.id === g.id)?.marsLand).toBeDefined();
-    const down = g.arriveAt + 1 + lightMs(g.arriveAt + 1) + CARGO_LANDING_MS;
+    const down = g.arriveAt + CARGO_LANDING_MS;
     mars.tick(down);
     expect(l.list().some((q) => q.id === g.id)).toBe(false);
     // (the survey rover joins the base with the first cargo: two rovers and it)

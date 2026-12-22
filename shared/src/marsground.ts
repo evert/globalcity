@@ -150,7 +150,7 @@ export type MarsGoalKind = 'ice' | 'site' | 'rim' | 'river' | 'shield' | 'far' |
 export const MARS_GOAL_KINDS: readonly MarsGoalKind[] = ['site', 'ice', 'rim', 'river', 'shield', 'far', 'photo', 'air'];
 export interface MarsGoal {
   kind: MarsGoalKind;
-  /** its area: top-left tile and size (the ice patch 3x3, the site 4x4, the flag, the photo's place, the rim's place,
+  /** its area: top-left tile and size (the ice patch 3x3, the site 5x5 (4x4 before Dec 22: kept by the rovers and sites that had it), the flag, the photo's place, the rim's place,
    *  the riverbed's end and the heat shield 1x1); air: none */
   x: number;
   y: number;
@@ -182,7 +182,7 @@ export const GOAL_FAR: Readonly<Record<Exclude<MarsGoalKind, 'air'>, readonly [n
   far: [60, 80],
   photo: [20, 30],
 };
-const SIZE: Readonly<Record<MarsGoalKind, number>> = { ice: 3, site: 4, rim: 1, river: 1, shield: 1, far: 1, photo: 1, air: 0 };
+const SIZE: Readonly<Record<MarsGoalKind, number>> = { ice: 3, site: 5, rim: 1, river: 1, shield: 1, far: 1, photo: 1, air: 0 };
 /** How far round where a goal should be its clear ground is looked for (tiles), and the photo's hill round its place. */
 const NEAR_R = 8,
   HILL_R = 8;
@@ -642,7 +642,7 @@ function near(x: number, y: number, ok: (x: number, y: number) => boolean): { x:
 /** How far from the landing tile its base site may be (tiles, to the site's nearest tile). */
 export const SITE_NEAR = 3;
 /** The base site of a landing on (x, y) (Dec 19: picking where to land is picking the plot of the city's Mars base,
- *  docs/mars-colony.md): the 4x4 of clear ground within reach nearest it, one with the landing tile in it if it can,
+ *  docs/mars-colony.md): the 5x5 (a landing pad's size, Dec 22) of clear ground within reach nearest it, one with the landing tile in it if it can,
  *  else one at most SITE_NEAR tiles off. Null: no room for a base there. */
 export function baseSiteAt(h: Heights, reach: Reach, x: number, y: number): { x: number; y: number } | null {
   const n = SIZE.site;

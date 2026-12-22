@@ -278,7 +278,7 @@ export interface MarsWreck {
 
 // --- the claimed base site (Phase 3) ------------------------------------------------------------------------------------
 
-/** A city's claimed base site on Mars (docs/mars-rover.md, Phase 3): the 4x4 base site one of its rovers drilled, where
+/** A city's claimed base site on Mars (docs/mars-rover.md, Phase 3): the base site one of its rovers drilled (5x5; 4x4 before Dec 22), where
  *  its Mars base goes (docs/mars-colony.md). On everyone's Mars map. One a city; moved to another site it surveyed
  *  till a base stands on it. */
 export interface MarsSite {
@@ -292,6 +292,8 @@ export interface MarsSite {
   h: number;
   /** its plot when not the one its middle is in (marsground marsPlotKey) */
   plot?: [number, number];
+  /** its base's landing pad stands on it (Dec 22): the site's square no longer drawn */
+  zone?: true;
 }
 /** Another city's claimed site in the plot of a site at (x, y, w, h) (marsground marsPlotKey: a city's first plot is
  *  the one its site is in, Dec 20), if any. */

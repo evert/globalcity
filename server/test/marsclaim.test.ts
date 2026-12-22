@@ -58,14 +58,14 @@ describe('the claimed Mars base site', () => {
     const mine = r.mine(a, t)!;
     const rep = mine.reports[0];
     expect(mine.claim).toBe(rep.id);
-    expect(r.sites()).toEqual([{ ownerId: 'a', cityName: 'Annville', color: '#00ff00', x: rep.site!.x, y: rep.site!.y, w: 4, h: 4 }]);
+    expect(r.sites()).toEqual([{ ownerId: 'a', cityName: 'Annville', color: '#00ff00', x: rep.site!.x, y: rep.site!.y, w: 5, h: 5 }]);
     expect(sites.length).toBeGreaterThan(0);
     // its mayor and everyone else hear of it
     expect(news).toContainEqual({ playerId: 'a', msg: copy.marsRover.news.claimed });
     expect(news.some((n) => n.playerId === '*' && n.msg === copy.marsRover.news.sClaimed('Annville'))).toBe(true);
     // what the base will be built on: the site, its latitude, ice and sun
     const q = r.siteOf('a', t)!;
-    expect(q).toMatchObject({ x: rep.site!.x, y: rep.site!.y, w: 4, h: 4, iceCm: rep.site!.iceCm, lat: rep.lat });
+    expect(q).toMatchObject({ x: rep.site!.x, y: rep.site!.y, w: 5, h: 5, iceCm: rep.site!.iceCm, lat: rep.lat });
     expect(q.dayH).toBeGreaterThanOrEqual(0);
   });
 
