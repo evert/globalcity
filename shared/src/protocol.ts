@@ -149,7 +149,7 @@ export interface PlayerStats {
   brownout?: number;
   // Fire
   fires: number; // burning tiles in this city right now
-  fireStations: number; // powered fire stations
+  fireStations: number; // powered fire stations and fire heliports
   // Neighbourhood
   neighbours: number; // distinct cities owning a chunk 8-adjacent to one of mine
   railLinks: number; // neighbour cities reachable from my zones over connected rail

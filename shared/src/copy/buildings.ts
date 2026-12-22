@@ -115,7 +115,7 @@ export const buildings = {
     },
     helibase: {
       name: 'Fire Heliport',
-      tradeoff: 'Its helicopter puts out fires anywhere in your city. Needs power.',
+      tradeoff: (range: number) => `Its helicopter puts out fires anywhere in your city. Covers ${range} tiles, like a Fire Department. Needs power.`,
     },
     groundstation: {
       name: 'Ground station',

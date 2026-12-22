@@ -358,6 +358,8 @@ export class OverlayLayer {
   /** how far a city's fire stations reach (shared venus.ts fireStationRange), and every city's with more than the usual */
   fireRangeOf: (owner: string | undefined) => number = () => FIRE_STATION_RANGE;
   farStations: () => string = () => '';
+  /** set by the renderer: centres of the powered fire heliports, and how far each covers */
+  heliports: () => { x: number; y: number; range: number }[] = () => [];
   /** set by the renderer: centres of the powered universities (a school for the homes around: facilities.ts) */
   universities: () => { x: number; y: number }[] = () => [];
   /** set by the renderer: centres of the rover test yards (a school for the homes around) */
@@ -558,6 +560,8 @@ export class OverlayLayer {
       .map((u) => `${u.x},${u.y}`)
       .join(';')}|${this.xmasTrees()
       .map((t) => `${t.x},${t.y}`)
+      .join(';')}|${this.heliports()
+      .map((h) => `${h.x},${h.y},${h.range}`)
       .join(';')}`;
     if (key === this.extrasKey) return false;
     this.extrasKey = key;
@@ -626,6 +630,8 @@ export class OverlayLayer {
     if (this.extrasChanged()) this.reach.clear(); // (what the coverage is worked out with)
     const R = CHRISTMAS_TREE_RANGE;
     for (const t of this.xmasTrees()) for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) this.xmasCover.add((t.y + dy) * 65536 + (t.x + dx));
+    for (const { x, y, range: r } of this.heliports())
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) this.fireCover.add((y + dy) * 65536 + (x + dx));
     const U = UNIVERSITY_SCHOOL_RANGE;
     for (const u of this.universities())
       for (let dy = -U; dy <= U; dy++) for (let dx = -U; dx <= U; dx++) this.uniSchoolCover.add((u.y + dy) * 65536 + (u.x + dx));

@@ -227,6 +227,7 @@ export const MUSEUM_RANGE = 12; // a powered Moon rock museum (the Moon base mil
 export const UPKEEP_MUSEUM = 200; // per year
 export const UPKEEP_HELIBASE = 12_500; // per year (Dec 21: 300 → 50,000 → cut 75%)
 export const HELIPORTS_MAX = 3; // a city
+export const HELIPORT_EXTRA_RANGE = 2; // a powered one covers what's around it as a fire station does, this many tiles further
 export const UPKEEP_DEPOT = 12_500; // per year (Dec 21: 300 → 50,000 → cut 75%, as the heliport) (the repair depot: shared/src/depot.ts)
 export const MUSEUM_COM_BOOST = 0.1; // tourists: commercial demand from a powered Moon rock museum
 export const UNIVERSITY_IND_BOOST = 0.1;
