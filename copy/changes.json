@@ -1,4 +1,12 @@
 {
+  "moonPanel.canisterRows.inThem": {
+    "text": "{icon} {inCans} in them: used first, then they go",
+    "new": "{icon} {inCans} in them: used up first"
+  },
+  "moonPanel.flightCard.roundMars": {
+    "text": "round Mars, at work",
+    "new": "in orbit of Mars"
+  },
   "moonPanel.power.notNow": {
     "text": "Idle",
     "comment": "check how this is used"
