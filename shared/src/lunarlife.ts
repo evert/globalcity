@@ -160,8 +160,10 @@ export interface LifeBase {
   cleaning?: number;
   /** the solar storms at the Moon (flares.ts: the Earth's), each start and end, ms epoch; absent: none */
   storms?: readonly (readonly [number, number])[];
-  /** each crew member's dose, mSv (flares.ts DOSE_*), as many as the crew; absent: all 0 */
+  /** each crew member's dose, mSv (flares.ts DOSE_*), as many as the crew, always in the same order; absent: all 0 */
   dose?: readonly number[];
+  /** beside `dose`: the module each works at (an index into `modules`), -1 for none (crewJobs); absent: not said yet */
+  jobs?: readonly number[];
   /** the world it stands on (baseworld.ts); absent: the Moon */
   world?: BaseWorld;
   /** helium 3 from the Earth in its store, kg: that much less room for what its mines dig; absent: none */
@@ -174,28 +176,51 @@ const worldOf = (b: Pick<LifeBase, 'world'>): BaseWorld => b.world ?? MOON_BASE;
 export const stormOn = (base: Pick<LifeBase, 'storms'>, ms: number): boolean => !!base.storms?.some(([a, b]) => a <= ms && ms < b);
 /** The crew over DOSE_LIMIT: grounded, no work and no cleaning. */
 export const groundedOf = (dose: readonly number[] | undefined): number => (dose ?? []).filter((d) => d >= DOSE_LIMIT).length;
-/** `dose` as many as `crew`: the ones who left are those with the most (the grounded first), the ones who came start
- *  at 0. */
-export function doseFor(dose: readonly number[] | undefined, crew: number): number[] {
-  const d = [...(dose ?? [])].sort((a, b) => a - b).slice(0, Math.max(0, crew));
-  while (d.length < crew) d.unshift(0);
-  return d;
+/** `dose` as many as `crew`, in the same order: the ones who came are last, at 0. (Who leaves: crewLeaving.) */
+export const doseFor = (dose: readonly number[] | undefined, crew: number): number[] => Array.from({ length: Math.max(0, crew) }, (_, i) => dose?.[i] ?? 0);
+
+/** Who works where: each of the crew keeps the job they had (`was`: LifeBase.jobs), so the same people take the dose
+ *  there. A module with more than its workers lets those with the highest dose go; one with fewer gets the jobless with
+ *  the lowest (the most needed modules first). The grounded have no job. */
+export function crewJobs(dose: readonly number[], was: readonly number[] | undefined, modules: readonly Pick<LifeModule, 'id' | 'workers'>[]): number[] {
+  const jobs = dose.map((d, i) => (d < DOSE_LIMIT && (was?.[i] ?? -1) in modules ? was![i] : -1));
+  const order = modules.map((_, i) => i).sort((a, b) => staffRank(modules[a].id) - staffRank(modules[b].id) || a - b);
+  const at = (m: number) => jobs.flatMap((j, i) => (j === m ? [i] : [])).sort((a, b) => dose[a] - dose[b] || a - b);
+  for (const m of order) for (const i of at(m).slice(Math.max(0, modules[m].workers))) jobs[i] = -1;
+  const free = at(-1).filter((i) => dose[i] < DOSE_LIMIT);
+  for (const m of order) for (const i of free.splice(0, Math.max(0, modules[m].workers - at(m).length))) jobs[i] = m;
+  return jobs;
 }
 
-/**
- * A step of `h` hours in a storm with `out` crew outside and `inside` in a work module or a lander: the dose (times
- * `factor`: NIGHT_DOSE by lunar night), given to the crew with the least first (the outside work rotates; the grounded last,
- * as they don't work), then (storm or not) everyone not grounded heals a little. In place.
- */
-export function stepDose(dose: number[], out: number, inside: number, h: number, factor = 1): void {
-  if (out + inside > 0) {
-    const over = (i: number) => (dose[i] >= DOSE_LIMIT ? 1 : 0);
-    const order = dose.map((_, i) => i).sort((a, b) => over(a) - over(b) || dose[a] - dose[b] || a - b);
-    order.forEach((i, k) => {
-      const rate = k < out ? DOSE_OUT : k < out + inside ? DOSE_IN : 0;
-      if (rate) dose[i] = Math.min(DOSE_MAX, dose[i] + rate * factor * h);
-    });
-  }
+/** Which `n` of the crew leave the base: the jobless first (the grounded, then by dose), then from the least needed
+ *  work, the highest dose first. */
+export function crewLeaving(dose: readonly number[], jobs: readonly number[], modules: readonly Pick<LifeModule, 'id'>[], n: number): number[] {
+  const rank = (i: number) => (jobs[i] < 0 ? STAFF_ORDER.length + 1 : staffRank(modules[jobs[i]].id));
+  return dose
+    .map((_, i) => i)
+    .sort((a, b) => rank(b) - rank(a) || jobs[a] - jobs[b] || dose[b] - dose[a] || b - a)
+    .slice(0, Math.max(0, n));
+}
+
+/** What each of the crew takes in a storm, mSv an hour (0: safe in a habitat): those at work where they work, and the
+ *  last of the others in a lander, as many as the habitats don't house. */
+export function crewRates(modules: readonly Pick<LifeModule, 'id'>[], jobs: readonly number[], f: LifeFlows): number[] {
+  if (!f.storm) return jobs.map(() => 0);
+  const seats = [...f.workers];
+  const rates = jobs.map((m) => (m >= 0 && seats[m]-- > 0 ? (f.running.includes(m) ? stormRate(modules[m].id, f.sunUp) : 0) : null));
+  let landers = f.inLander;
+  for (let i = rates.length - 1; i >= 0; i--) if (rates[i] === null && landers-- > 0) rates[i] = stormRate('lander', f.sunUp);
+  return rates.map((r) => r ?? 0);
+}
+/** The dose at work in a module of `id` in a storm (or living in a lander), mSv an hour: by lunar night, less. */
+export const stormRate = (id: ModuleId, sunUp: boolean): number =>
+  ((STORM_OUTSIDE as readonly ModuleId[]).includes(id) ? DOSE_OUT : id === 'lander' || (STORM_INSIDE as readonly ModuleId[]).includes(id) ? DOSE_IN : 0) *
+  (sunUp ? 1 : NIGHT_DOSE);
+
+/** A step of `h` hours: each of the crew takes their `rates` (crewRates), then everyone not grounded heals a little. In
+ *  place. */
+export function stepDose(dose: number[], rates: readonly number[], h: number): void {
+  for (let i = 0; i < dose.length; i++) if (rates[i]) dose[i] = Math.min(DOSE_MAX, dose[i] + rates[i] * h);
   for (let i = 0; i < dose.length; i++) if (dose[i] < DOSE_LIMIT && dose[i] > 0) dose[i] = Math.max(0, dose[i] - (DOSE_HEAL * h) / 24);
 }
 
@@ -597,6 +622,10 @@ export interface LifeResult {
   cleaning?: number;
   /** each crew member's dose then (LifeBase.dose, as many as the crew) */
   dose: number[];
+  /** the module each works at then (LifeBase.jobs), and each module's workers: those grounded left their work, no one
+   *  takes it over, and a mine short of its shift lets the rest go too */
+  jobs: number[];
+  workers: number[];
   /** the first step on which more of the crew were grounded than at `from`, or null */
   grounded: number | null;
 }
@@ -702,7 +731,7 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
   const end = gridFloor(to);
   // (the solar arrays, copied: their dust moves on with each step)
   const arrays: number[] = [];
-  const modules = base.modules.map((m, i) => (m.id === 'solar' ? (arrays.push(i), { ...m, dust: dustless ? 0 : (m.dust ?? 0) }) : m));
+  const modules = base.modules.map((m, i) => (m.id === 'solar' ? (arrays.push(i), { ...m, dust: dustless ? 0 : (m.dust ?? 0) }) : { ...m }));
   const now = { ...base, modules };
   const dust = arrays.map((i) => modules[i].dust ?? 0);
   const mined = arrays.some((i) => modules[i].mines?.length);
@@ -710,6 +739,7 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
   // (the doses move on with each step too: who is grounded changes who works)
   const dose = doseFor(base.dose, base.crew);
   now.dose = dose;
+  const jobs = crewJobs(dose, base.jobs, modules);
   const wasGrounded = groundedOf(dose);
   let grounded: number | null = null;
   const done = (at: number, ranOut: Resource | null): LifeResult => ({
@@ -723,6 +753,8 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
     dust: modules.map((m) => m.dust ?? 0),
     ...(cleaning >= 0 ? { cleaning: arrays[cleaning] } : {}),
     dose: [...dose],
+    jobs: [...jobs],
+    workers: modules.map((m) => m.workers),
     grounded,
   });
   if ((base.crew <= 0 && worldOf(base).standby) || t >= end) return done(Math.max(t, end), null);
@@ -738,9 +770,15 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
       arrays.forEach((i, k) => (modules[i].dust = dust[k]));
     }
     if (dose.length) {
-      // (by lunar night, at the base's own sun, less)
-      const exposed = r.f.outside + r.f.inside > 0;
-      stepDose(dose, r.f.outside, r.f.inside, STEP_H, exposed && !(sunAt(now, t) > 0) ? NIGHT_DOSE : 1);
+      stepDose(dose, crewRates(modules, jobs, r.f), STEP_H);
+      // (the grounded leave their work, and no one takes it over: a mine short of its shift stops)
+      jobs.forEach((m, i) => {
+        if (m < 0 || dose[i] < DOSE_LIMIT) return;
+        jobs[i] = -1;
+        if (--modules[m].workers >= moduleMinWorkers(modules[m].id, worldOf(base))) return;
+        modules[m].workers = 0;
+        jobs.forEach((q, k) => q === m && (jobs[k] = -1));
+      });
       if (grounded === null && groundedOf(dose) > wasGrounded) grounded = t;
     }
     if (r.inLander > 0) lander ??= t;

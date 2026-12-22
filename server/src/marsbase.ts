@@ -929,8 +929,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     } finally {
       this.evacuating = false;
     }
-    b.crew -= n;
-    this.crewChanged(b);
+    this.crewLeave(b, n);
     this.fitWorkers(b);
     this.changedNow(b, now);
     this.save();
@@ -976,7 +975,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (c.crew) {
       b.crew += c.crew;
       b.trip = c.trip ?? b.trip;
-      this.crewChanged(b);
+      this.seat(b);
       const days = c.crew * CREW_BRINGS_DAYS;
       b.stocks.food += days * 1.2;
       b.stocks.water += days * 3;

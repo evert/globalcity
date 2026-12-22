@@ -107,6 +107,9 @@ import {
   isSupplyId,
   type GoodId,
   type GoodsStock,
+  crewJobs,
+  crewLeaving,
+  stormRate,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import type { PlayerRecord } from './players.ts';
@@ -179,6 +182,8 @@ export interface CoreRec {
   suppliedAt?: number;
   /** each crew member's dose from solar storms, mSv (lunarlife.ts doseFor: as many as the crew); absent: all 0 */
   dose?: number[];
+  /** beside `dose`: the module each works at (its key), '' for none (lunarlife.ts crewJobs) */
+  doseAt?: string[];
   /** the start of the last solar storm its mayor was told is coming, and was told crew got grounded in */
   stormTold?: number;
   groundTold?: number;
@@ -455,11 +460,14 @@ export abstract class BaseCore<B extends CoreRec> {
     if (!this.stormSwitches(b)) for (const m of modules) delete m.storm;
     const cleaning = b.cleaning === undefined ? -1 : placed.findIndex((p) => p.key === b.cleaning);
     const storms = stormsOn(this.flares(), this.world.storms);
+    const dose = b.dose?.length ? doseFor(b.dose, b.crew) : undefined;
+    // (a save from before jobs were kept: they're given out now)
+    const was = b.doseAt?.length === b.dose?.length ? b.doseAt?.map((k) => (k ? placed.findIndex((p) => p.key === k) : -1)) : undefined;
     return {
       ...{ lat, lon, crew: b.crew, seats: this.seats(b), modules, keys: placed.map((p) => p.key), world: this.world },
       ...(cleaning >= 0 ? { cleaning } : {}),
       ...(storms.length ? { storms } : {}),
-      ...(b.dose?.length ? { dose: doseFor(b.dose, b.crew) } : {}),
+      ...(dose ? { dose, jobs: crewJobs(dose, was, modules) } : {}),
       ...(b.goods?.he3 ? { he3Kept: b.goods.he3 } : {}),
     };
   }
@@ -602,6 +610,7 @@ export abstract class BaseCore<B extends CoreRec> {
           freed += n;
         }
     }
+    if (freed) this.seat(b);
     return freed;
   }
 
@@ -794,9 +803,22 @@ export abstract class BaseCore<B extends CoreRec> {
     this.lifeMade(b, r);
     b.stocks = r.stocks;
     b.lifeAt = r.at;
-    this.setDose(b, r.dose);
+    this.setDose(b, r.dose, r.jobs, lb.keys);
+    // (the grounded left their work)
+    r.workers.forEach((n, i) => {
+      const sw = b.switches[lb.keys[i]];
+      if (!sw?.workers || n >= sw.workers) return;
+      if (n) sw.workers = n;
+      else delete sw.workers;
+    });
     // (crew over the dose limit: their work stops, and their mayor hears once a storm)
-    if (r.grounded !== null) this.grounded(b, lb, r.grounded);
+    if (r.grounded !== null)
+      this.grounded(
+        b,
+        lb,
+        r.grounded,
+        lb.modules.reduce((n, m, i) => n + m.workers - r.workers[i], 0),
+      );
     lb.modules.forEach((m, i) => m.id === 'solar' && this.setDust(b, lb.keys[i], r.dust[i]));
     if (r.cleaning === undefined) delete b.cleaning;
     else b.cleaning = lb.keys[r.cleaning];
@@ -816,22 +838,43 @@ export abstract class BaseCore<B extends CoreRec> {
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
   }
 
-  /** The crew came or went: their doses, as many as the crew (those who left took the most with them, the grounded
-   *  first; those who came start at 0). */
-  protected crewChanged(b: B): void {
-    this.setDose(b, doseFor(b.dose, b.crew));
+  /** The crew's work changed, or some came: who works where, kept beside their doses (lunarlife.ts crewJobs). */
+  protected seat(b: B): void {
+    if (!b.dose) return;
+    const lb = this.lifeBase(b);
+    this.setDose(b, lb.dose ?? [], lb.jobs ?? [], lb.keys);
+  }
+  /** `n` of the crew leave the base (lunarlife.ts crewLeaving), and their work with them: a mine short of its shift
+   *  stops. */
+  protected crewLeave(b: B, n: number): void {
+    const lb = this.lifeBase(b);
+    const dose = doseFor(lb.dose, b.crew),
+      jobs = lb.jobs ?? crewJobs(dose, undefined, lb.modules);
+    const gone = new Set(crewLeaving(dose, jobs, lb.modules, n));
+    for (const i of gone) {
+      const sw = jobs[i] < 0 ? undefined : b.switches[lb.keys[jobs[i]]];
+      if (sw?.workers && --sw.workers < moduleMinWorkers(lb.modules[jobs[i]].id, this.world)) delete sw.workers;
+    }
+    b.crew -= n;
+    const stay = <T>(list: readonly T[]) => list.filter((_, i) => !gone.has(i));
+    this.setDose(b, stay(dose), stay(jobs), lb.keys);
+    this.seat(b);
+  }
+  /** Kept only while some of the crew has a dose (with none, who is who makes no difference). */
+  protected setDose(b: B, dose: readonly number[], jobs: readonly number[], keys: readonly string[]): void {
+    if (dose.some((d) => d > 0)) {
+      // (rounding grounds no one)
+      b.dose = dose.map((d) => (d < DOSE_LIMIT ? Math.min(DOSE_LIMIT - 0.001, Math.round(d * 1000) / 1000) : d));
+      b.doseAt = jobs.map((m) => keys[m] ?? '');
+    } else {
+      delete b.dose;
+      delete b.doseAt;
+    }
   }
 
-  /** Kept only while some of the crew has a dose. */
-  protected setDose(b: B, dose: number[]): void {
-    if (dose.some((d) => d > 0)) b.dose = dose.map((d) => Math.round(d * 1000) / 1000);
-    else delete b.dose;
-  }
-
-  /** Crew went over DOSE_LIMIT at step `at` of a life run from `lb`: their work stops, and their mayor hears, once in a
-   *  storm. */
-  protected grounded(b: B, lb: LifeBase, at: number): void {
-    const freed = this.fitWorkers(b);
+  /** Crew went over DOSE_LIMIT at step `at` of a life run from `lb`: their work stopped (`freed` jobs), and their mayor
+   *  hears, once in a storm. */
+  protected grounded(b: B, lb: LifeBase, at: number, freed: number): void {
     const n = groundedOf(b.dose);
     log(`${this.name} base ${b.cityName}: ${n} crew over ${DOSE_LIMIT} mSv${freed ? `, ${freed} jobs freed` : ''}`);
     const storm = lb.storms?.find(([s, e]) => s <= at && at < e);
@@ -1007,9 +1050,8 @@ export abstract class BaseCore<B extends CoreRec> {
       const crew = Math.min(this.seatsIn(l), b.crew, this.fuelFor(b));
       if (crew <= 0) break;
       this.leave(b, l, crew, now);
-      b.crew -= crew;
+      this.crewLeave(b, crew);
     }
-    this.crewChanged(b);
     this.fitWorkers(b);
   }
 
@@ -1051,8 +1093,7 @@ export abstract class BaseCore<B extends CoreRec> {
   protected lose(b: B): void {
     const n = b.crew;
     b.lost += n;
-    b.crew = 0;
-    this.crewChanged(b);
+    this.crewLeave(b, n);
     this.fitWorkers(b);
     b.emergency = null;
     this.changedNow(b, this.now());
@@ -1106,6 +1147,7 @@ export abstract class BaseCore<B extends CoreRec> {
       night = undefined; // (just on or off)
       if (on === false && !this.fitsWithout(b, mod.key, now)) return copy.moonEvents.switch.crewDoesntFit;
     }
+    this.seat(b); // (who works where before the change)
     const sw = b.switches[mod.key];
     const cur = { on: sw?.on ?? true, night: sw?.night ?? def.nightOn, workers: sw?.workers ?? 0, mode: mode ?? sw?.mode ?? 'auto' };
     if (workers !== undefined) {
@@ -1126,6 +1168,7 @@ export abstract class BaseCore<B extends CoreRec> {
       ...(sw?.dust ? { dust: sw.dust } : {}),
       ...((storm ?? sw?.storm) ? { storm: storm ?? sw?.storm } : {}),
     };
+    this.seat(b);
     // (a fuel cell plant's worker taken off, or its mode, can take the habitats' power by night; a habitat off, its room)
     this.fitHoused(b, now);
     if (this.changedNow(b, now)) this.hooks.changed();
@@ -1190,8 +1233,7 @@ export abstract class BaseCore<B extends CoreRec> {
     const { inLander, must } = this.livingIn(b, now, l);
     if (crew < must) return copy.moonEvents.sendHome.crewLiveInLanderS(inLander, b.landers.length, must);
     this.leave(b, l, crew, now, at, take);
-    b.crew -= crew;
-    this.crewChanged(b);
+    this.crewLeave(b, crew);
     this.fitWorkers(b);
     this.changedNow(b, now);
     log(`${this.name} base ${b.cityName}: a lander went home with ${crew} crew`);
@@ -1339,6 +1381,7 @@ export abstract class BaseCore<B extends CoreRec> {
           // (its dust goes with it)
           if (mod === 'solar') b.stockDust = (b.stockDust ?? 0) + (b.switches[key(at.x, at.y)]?.dust ?? 0);
           delete b.switches[key(at.x, at.y)];
+          this.seat(b);
         }
         if (holds && vent) b.stocks[holds] -= vent;
         // (a store taken up: what's left over goes into supply canisters where it stood)
@@ -1461,13 +1504,24 @@ export abstract class BaseCore<B extends CoreRec> {
     const jobs = lb.modules.reduce((n, m) => n + m.workers, 0);
     const force = this.workforce(b, lb, now);
     const free = Math.max(0, Math.min(force.crew, force.room) - jobs);
-    const dose = doseFor(b.dose, b.crew);
+    const dose = doseFor(lb.dose, b.crew);
     return {
       crew: b.crew,
       // (those given no work: crew given work in a mine short of its shift wait there. The grounded don't work)
       idle: Math.max(0, Math.min(housed, b.crew - f.grounded) - jobs),
-      dose: dose.map((d) => Math.round(d)),
+      dose: dose.map((d) => Math.round(d)).sort((p, q) => p - q),
       grounded: f.grounded,
+      ...(f.storm && b.crew > 0 && !b.emergency
+        ? {
+            storm: {
+              outside: f.outside,
+              modules: f.inside - f.inLander,
+              landers: f.inLander,
+              rateOut: stormRate('icemine', f.sunUp),
+              rateIn: stormRate('lander', f.sunUp),
+            },
+          }
+        : {}),
       free,
       // (the habitats that work: one that's off or has no power houses no one)
       room,
@@ -1508,6 +1562,9 @@ export abstract class BaseCore<B extends CoreRec> {
         if (m.id === 'fuelcell') info.mode = m.mode ?? 'auto';
         if (m.id === 'tank') info.holds = m.holds ?? 'water';
         if (hasStormSwitch(m.id) && this.stormSwitches(b)) info.storm = shelters(m) ? 'shelter' : 'work';
+        const doses = dose.flatMap((d, c) => (lb.jobs?.[c] === i ? [Math.round(d)] : []));
+        if (doses.length) info.dose = doses.sort((p, q) => p - q);
+        if (f.storm && !b.emergency && f.running.includes(i) && f.workers[i] && stormRate(m.id, f.sunUp)) info.rate = stormRate(m.id, f.sunUp);
         if (m.contents) info.contents = m.contents;
         if (m.rich) info.rich = true;
         if ((m.dust ?? 0) >= DUST_SEEN) info.dust = Math.round(m.dust! * 1000) / 1000;

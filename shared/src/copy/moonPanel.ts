@@ -182,7 +182,12 @@ export const moonPanel = {
     nothingBuiltYet: 'Nothing built yet. Place modules from the toolbar.',
     stormIn: (t: string) => `☀ Solar storm in ${t}`,
     stormLeft: (t: string) => `☀ Solar storm: ${t} left`,
-    dose: (doses: string) => `Dose ${doses} mSv`,
+    // while a storm is on: the crew outside, at work in modules and living in landers, and what each takes
+    stormOutside: (crew: number, rate: number) => (crew ? `${crew} outside: +${rate} mSv/h each` : 'No one outside'),
+    stormModules: (crew: number, rate: number) => `${crew} in modules: +${rate} mSv/h each`,
+    stormLanders: (crew: number, rate: number) => `${crew} in landers: +${rate} mSv/h each`,
+    highestDose: (dose: number, limit: number) => `Highest dose: ${dose} of ${limit} mSv`,
+    dose: (doses: string, limit: number) => `Dose: ${doses} of ${limit} mSv`,
     grounded: (count: number) => `Grounded: ${count}`,
   },
   canisterRows: {
@@ -203,6 +208,8 @@ export const moonPanel = {
     // the landing pads' row, with a lander on a pad or on its way
     clickForLander: (defName: string, blurb: string, parked: number) =>
       `${defName}: ${blurb}. Click for ${parked === 0 ? 'the first lander coming in' : parked === 1 ? 'the parked lander' : 'the next parked lander'}`,
+    // a module's crew: their doses, and in a storm what each takes now
+    doses: (doses: string, limit: number, rate: number) => `☢ ${doses} of ${limit} mSv${rate ? ` · +${rate}/h` : ''}`,
     atWork: (workers: number, defWorkers: number) => `${workers} of ${defWorkers} at work`,
     switchItOff: 'Switch it off',
     switchItOn: 'Switch it on',
@@ -357,6 +364,9 @@ export const moonPanel = {
     offAtNight: '🌙 Off at night',
     worksInStorms: '☀ Works in storms',
     sheltersInStorms: '☀ Shelters in storms',
+    // an outside module's crew, while a storm is on
+    bringCrewIn: 'Bring crew in',
+    sendCrewOut: 'Send crew out',
     atNightOnlyFuelCells: 'At night only hydrogen gives power',
   },
   flyHome: {

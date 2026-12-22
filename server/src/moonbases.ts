@@ -372,6 +372,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       delete b.switches[k];
       if (at) {
         if (sw) b.switches[key(at.x, at.y)] = sw;
+        if (b.doseAt) b.doseAt = b.doseAt.map((q) => (q === k ? key(at.x, at.y) : q));
         log(`moon base ${b.cityName}: its ${def.name.toLowerCase()} at ${k} grew to ${def.w}×${def.h} at ${key(at.x, at.y)}`);
       } else {
         b.stock = addManifest(b.stock, { [id]: 1 });
@@ -700,7 +701,7 @@ export class MoonBases extends BaseCore<BaseRec> {
     b.landers.push({ pad: m.landPad ?? null, ...(m.n ? { n: m.n } : {}) });
     const crew = m.crew ?? 0;
     b.crew += crew;
-    this.crewChanged(b);
+    this.seat(b);
     const manifest = m.manifest ?? {};
     // (fuel cell charge, by the tonne: hydrogen and 8 times as much oxygen. Not packed since Dec 16: this can go once
     // the landers launched before then have landed, when flights.json has no "charge")
@@ -1038,8 +1039,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       return;
     }
     if (b.crew > 0) log(`Moon base ${b.cityName}: its city is gone; ${b.crew} crew flown home`);
-    b.crew = 0;
-    this.crewChanged(b);
+    this.crewLeave(b, b.crew);
     this.fitWorkers(b);
     b.emergency = null;
     this.flights.dropWhere((f) => f.base === b.id && !f.home);
