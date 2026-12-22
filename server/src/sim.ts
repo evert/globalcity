@@ -232,7 +232,7 @@ import {
   UPKEEP_HELIBASE,
   UPKEEP_DEPOT,
   UPKEEP_TERMINAL,
-  TERMINAL_STOCK_KG,
+  GOODS,
   TERMINAL_W,
   isTerminal,
   openWater,
@@ -2891,7 +2891,7 @@ export class Sim {
       }
       const fuel = n === 0 ? 0 : burn > 0 ? Math.min(1, had / burn) : had > 0 ? 1 : 0;
       this.fusionFuel.set(p.id, fuel);
-      const left = Math.min(TERMINAL_STOCK_KG, Math.max(0, had - burn));
+      const left = Math.min(GOODS.he3.terminalMax, Math.max(0, had - burn));
       if (had !== left) {
         p.goods = addGood(p.goods, 'he3', left - had);
         this.players.dirty = true;

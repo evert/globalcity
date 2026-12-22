@@ -13,7 +13,7 @@ import {
   PORT,
   PRICE_MAX,
   PWRBIT,
-  TRADE_STEP_KG,
+  steelDay,
   TERMINAL_TRANSFER_MS,
   TRANSFER_MS,
   CHUNK,
@@ -41,7 +41,7 @@ import {
 import { config } from './config.ts';
 import { waysFrom, type NetWorld, type Station, type Way, type WayLeg } from './goodsnet.ts';
 import { atomicWrite } from './persist.ts';
-import { earn, refreshMilestoneStats, spend, type PlayerRecord, type Players } from './players.ts';
+import { earn, refreshMilestoneStats, spend, steelStats, type PlayerRecord, type Players } from './players.ts';
 import type { Sim, SimToast } from './sim.ts';
 import { log, warn } from './util.ts';
 import type { World } from './world.ts';
@@ -58,6 +58,7 @@ const dollars = (n: number): string => `$${Math.round(n).toLocaleString('en-US')
 const cityOf = (p: PlayerRecord): string => p.cityName || p.name;
 /** the ways from a city are worked out again at most this often, for its open market */
 const WAYS_MS = 10_000;
+const STEEL_STEP_MS = 5000;
 
 export class GoodsMarket implements NetWorld {
   private offers: OfferRec[] = [];
@@ -65,6 +66,9 @@ export class GoodsMarket implements NetWorld {
   /** what's on its way changed */
   changed: () => void = () => {};
   toast: (t: SimToast) => void = () => {};
+  /** the cities with a spaceport have had the steel they start with (Dec 21 2026, when launches came to need it) */
+  private stocked = false;
+  private madeAt = 0;
   private readonly ways = new Map<string, { at: number; list: Way[] }>();
   readonly W: number;
   readonly H: number;
@@ -79,9 +83,10 @@ export class GoodsMarket implements NetWorld {
     this.H = world.H;
     try {
       if (fs.existsSync(file)) {
-        const f = JSON.parse(fs.readFileSync(file, 'utf8')) as { offers?: OfferRec[]; shipments?: Shipment[] };
+        const f = JSON.parse(fs.readFileSync(file, 'utf8')) as { offers?: OfferRec[]; shipments?: Shipment[]; steel?: boolean };
         this.offers = f.offers ?? [];
         this.shipments = f.shipments ?? [];
+        this.stocked = f.steel ?? false;
       }
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
@@ -89,7 +94,7 @@ export class GoodsMarket implements NetWorld {
   }
 
   private save(): void {
-    atomicWrite(this.file, JSON.stringify({ offers: this.offers, shipments: this.shipments }));
+    atomicWrite(this.file, JSON.stringify({ offers: this.offers, shipments: this.shipments, steel: this.stocked }));
   }
   reset(): void {
     this.offers = [];
@@ -239,13 +244,14 @@ export class GoodsMarket implements NetWorld {
   // ---- what a mayor does (each returns why not, or null) ----
   offer(p: PlayerRecord, good: GoodId, kg: number, price: number): string | null {
     const T = copy.market;
-    if (!(kg >= TRADE_STEP_KG - 1e-9)) return T.badAmount;
+    if (!(kg >= GOODS[good].step - 1e-9)) return T.badAmount;
     if (!Number.isInteger(price) || price < 1 || price > PRICE_MAX) return T.badPrice;
     const had = p.goods?.[good] ?? 0;
-    if (kg > had + TRADE_STEP_KG / 2) return T.notInStock;
+    if (kg > had + GOODS[good].step / 2) return T.notInStock;
     if (this.offers.filter((o) => o.sellerId === p.id).length >= OFFERS_MAX) return T.tooManyOffers(OFFERS_MAX);
     kg = Math.min(kg, had);
     p.goods = addGood(p.goods, good, -kg);
+    steelStats(p);
     this.offers.push({ id: crypto.randomUUID(), sellerId: p.id, good, kg, price });
     this.kept();
     log(`market: ${p.name} (${p.cityName}) offers ${GOODS[good].fmt(kg)} of ${good} at $${price}`);
@@ -256,6 +262,7 @@ export class GoodsMarket implements NetWorld {
     if (!o) return copy.market.gone;
     this.offers = this.offers.filter((x) => x !== o);
     p.goods = addGood(p.goods, o.good, o.kg);
+    steelStats(p);
     this.kept();
     return null;
   }
@@ -265,10 +272,10 @@ export class GoodsMarket implements NetWorld {
       seller = o && this.players.players.get(o.sellerId);
     if (!o || !seller || seller === p) return T.gone;
     const def = GOODS[o.good];
-    if (!(kg >= TRADE_STEP_KG - 1e-9) && kg < o.kg) return T.badAmount;
-    if (kg > o.kg + TRADE_STEP_KG / 2) return T.onlyLeft(def.fmt(o.kg));
+    if (!(kg >= def.step - 1e-9) && kg < o.kg) return T.badAmount;
+    if (kg > o.kg + def.step / 2) return T.onlyLeft(def.fmt(o.kg));
     // (no crumbs left behind)
-    if (o.kg - kg < TRADE_STEP_KG / 2) kg = o.kg;
+    if (o.kg - kg < def.step / 2) kg = o.kg;
     const room = this.room(p, o.good);
     if (kg > room + 1e-9) return T.noRoom(def.fmt(room));
     const cost = Math.round(kg * o.price);
@@ -299,8 +306,28 @@ export class GoodsMarket implements NetWorld {
     return null;
   }
 
+  /** Every city's industry makes steel, as far as there is room for it: also while its mayor is away. */
+  private makeSteel(now: number): void {
+    if (now - this.madeAt < STEEL_STEP_MS) return;
+    const days = this.madeAt ? Math.min(60_000, now - this.madeAt) / 86_400_000 : 0; // (after a long pause: a minute's)
+    this.madeAt = now;
+    const first = !this.stocked;
+    this.stocked = true;
+    for (const p of this.players.players.values()) {
+      if (p.monument || !p.chunks.length) continue;
+      if (first && (p.stats.built?.spaceport ?? 0) > 0) p.goods = { ...p.goods, steel: cityHolds('steel', undefined) };
+      const day = steelDay(p.stats.indPop ?? 0),
+        more = Math.min(day * days, this.room(p, 'steel'));
+      if (more > 0) p.goods = addGood(p.goods, 'steel', more);
+      steelStats(p);
+    }
+    this.players.progress = true;
+    if (first) this.kept();
+  }
+
   /** What has arrived is its buyer's. */
   tick(now = Date.now()): void {
+    this.makeSteel(now);
     const here = this.shipments.filter((s) => shipmentArrives(s) <= now);
     if (!here.length) return;
     this.shipments = this.shipments.filter((s) => !here.includes(s));

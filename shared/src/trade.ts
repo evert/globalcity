@@ -13,9 +13,7 @@ export const LEG_MIN_MS = 15_000;
 export const PORT_RAIL_RANGE = 20;
 /** Offers a city may have up at once. */
 export const OFFERS_MAX = 10;
-/** The least one offers or buys, and the step, kg. */
-export const TRADE_STEP_KG = 0.1;
-/** The most a mayor may ask, $ a kg. */
+/** The most a mayor may ask, $ a kg or tonne. */
 export const PRICE_MAX = 100_000_000;
 
 export type TradeMode = 'rail' | 'sea';

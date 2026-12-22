@@ -9,7 +9,6 @@ import {
   CHUNK,
   GOODS,
   PWRBIT,
-  TERMINAL_STOCK_KG,
   TERMINAL_TRANSFER_MS,
   TRADE_MILESTONE,
   TRAIN_CARS,
@@ -18,6 +17,8 @@ import {
   shipmentArrives,
   shipmentAt,
   shipmentCraft,
+  steelDay,
+  checkManifest,
   techById,
   type PortInfo,
   type SeaRoute,
@@ -219,7 +220,7 @@ describe('the goods market', () => {
     b.goods = { he3: GOODS.he3.cityMax };
     expect(m.room(b, 'he3')).toBe(0);
     b.stats.built = { terminal: 1 };
-    expect(m.room(b, 'he3')).toBe(TERMINAL_STOCK_KG - GOODS.he3.cityMax);
+    expect(m.room(b, 'he3')).toBe(GOODS.he3.terminalMax - GOODS.he3.cityMax);
   });
 
   it('refuses what can’t be: too much, no money, no room, bad numbers; a taken back offer is whole', () => {
@@ -250,6 +251,52 @@ describe('the goods market', () => {
     expect(m.shipments).toEqual([]);
     m.cityEnded(a);
     expect(m.info(b).offers).toEqual([]);
+  });
+});
+
+describe('steel', () => {
+  const HOUR = 3_600_000;
+  /** Tick for `ms`, a minute at a time. */
+  const run = (m: GoodsMarket, from: number, ms: number): void => {
+    for (let t = 0; t <= ms; t += 60_000) m.tick(from + t);
+  };
+  it('is made by industry, until the city is full', () => {
+    const { a, b, m } = setup();
+    a.stats.indPop = 1200;
+    b.stats.indPop = 0;
+    run(m, T0, 24 * HOUR);
+    expect(a.goods!.steel).toBeCloseTo(steelDay(1200), 1);
+    expect(a.stats.steel!.day).toBe(24);
+    expect(b.goods?.steel ?? 0).toBe(0);
+    a.goods = { steel: GOODS.steel.cityMax - 1 };
+    m.offer(a, 'steel', 400, 100);
+    run(m, T0 + 25 * HOUR, 24 * HOUR);
+    expect(a.goods.steel, 'what is on offer takes room too').toBeCloseTo(GOODS.steel.cityMax - 400, 5);
+  });
+  it('is there from the start for a city with a spaceport, once', () => {
+    const { a, b, m, boot } = setup();
+    a.stats.built = { spaceport: 1 };
+    m.tick(T0);
+    expect(a.goods).toEqual({ he3: 20, steel: GOODS.steel.cityMax });
+    expect(b.goods?.steel).toBeUndefined();
+    a.goods = {};
+    boot().tick(T0 + HOUR);
+    expect(a.goods, 'not again after a restart').toEqual({});
+  });
+  it('is sold by the tonne, and its arrival is no helium 3', () => {
+    const { a, b, m } = setup();
+    a.goods = { steel: 300 };
+    expect(m.offer(a, 'steel', 0.5, 1000)).toBe(copy.market.badAmount);
+    expect(m.offer(a, 'steel', 100, 1000)).toBeNull();
+    expect(m.buy(b, m.info(b).offers[0].id, 60, T0)).toBeNull();
+    expect(b.funds).toBe(940_000);
+    m.tick(shipmentArrives(m.shipments[0]));
+    expect(b.goods!.steel).toBe(60);
+    expect([b.helium3 ?? false, b.traded]).toEqual([false, true]);
+  });
+  it('is not taken to the Moon', () => {
+    expect(checkManifest({ steel: 1 }, 0)).not.toBeNull();
+    expect(checkManifest({ he3: 1 }, 0)).toBeNull();
   });
 });
 

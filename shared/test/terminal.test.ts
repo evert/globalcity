@@ -1,6 +1,6 @@
 // The container terminal's quay (terminal.ts): to whichever side has water a ship can lie in, or none.
 import { describe, it, expect } from 'vitest';
-import { STACK_LEVELS, TERMINAL_H, TERMINAL_STOCK_KG, TERMINAL_W, cityHolds, stacksOf, terminalBerth, terminalKindAt, terminalRailRow } from '../src/index.ts';
+import { STACK_LEVELS, TERMINAL_H, GOODS, TERMINAL_W, cityHolds, stacksOf, terminalBerth, terminalKindAt, terminalRailRow } from '../src/index.ts';
 
 const X = 20,
   Y = 20;
@@ -41,6 +41,8 @@ describe('the container terminal', () => {
     expect(cityHolds('he3', undefined)).toBeLessThan(cityHolds('he3', { terminal: 1 }));
     expect(stacksOf(undefined)).toBe(0);
     expect(stacksOf({ he3: 1 })).toBe(1);
-    expect(stacksOf({ he3: TERMINAL_STOCK_KG })).toBe(STACK_LEVELS - 1);
+    expect(stacksOf({ he3: GOODS.he3.terminalMax })).toBe(STACK_LEVELS - 1);
+    expect(stacksOf({ steel: 1 }), 'no coils for a little').toBeLessThan(STACK_LEVELS);
+    expect(stacksOf({ steel: GOODS.steel.terminalMax })).toBe(2 * STACK_LEVELS - 1);
   });
 });

@@ -76,6 +76,7 @@ export default async function setup(project: TestProject): Promise<() => Promise
   env.ROUTE_CHECK = '0';
   // missions in the tests fly a hundred thousand times faster than real: no wait for the pad's liftoff
   env.LIFTOFF_MS = '0';
+  env.LAUNCH_STEEL = '0'; // (nor steel for the rocket)
   env.COUNTDOWN_MS = '0'; // (no countdown on the pad: liftoff at the press of Launch, as the tests count on)
   // and a Venus lander's hour goes by in a second
   env.LANDER_MINUTE_MS = '15';

@@ -156,7 +156,18 @@ def office_at(side):
     return {'s': (101, 40), 'n': (101, 46), 'e': (92, 30), 'w': (101, 30), 'inland': (102, 34)}[side]
 
 
-def building(side, level):
+COIL, COIL_TOP, COIL_EYE = (150, 160, 176), (222, 228, 236), (40, 44, 54)
+
+
+def coils(s, side):
+    """Coils of steel by the office, on their sides in two rows."""
+    x0, y0 = {'s': (103, 55), 'n': (103, 28), 'e': (87, 46), 'w': (102, 47), 'inland': (103, 50)}[side]
+    for r in range(2):
+        for n in range(3 if r else 4):
+            s.box(x0 + n * 5 - r * 2, y0 + r * 5, 0, 4, 3, 4, lambda i, j, k: None if k == 3 and i in (0, 3) else COIL_EYE if j == 2 and k in (1, 2) and i in (1, 2) else COIL_TOP if k >= 2 else COIL)
+
+
+def building(side, level, steel=False):
     im = ground(side, random.Random(7))
     s = Scene()
     stacks(s, side, level, 3)
@@ -164,6 +175,8 @@ def building(side, level):
     if side == 'e':
         ox = 86
     office(s, ox, oy)
+    if steel:
+        coils(s, side)
     s.paint(im, shadow=(110, 110, 110))
     lamps = Scene()
     for mx, my in masts(side):
@@ -294,12 +307,12 @@ S = 3
 prev = Image.new('RGBA', (2 * (FW + 8), 5 * FH), (58, 86, 170, 255))
 trade = Image.open(os.path.join(ASSETS, 'vehicles/trade.png')).convert('RGBA')
 for r, side in enumerate(SIDES):
-    strip = Image.new('RGBA', (W * LEVELS, H))
-    for lv in range(LEVELS):
-        strip.paste(building(side, lv), (lv * W, 0))
+    strip = Image.new('RGBA', (W * LEVELS * 2, H))
+    for lv in range(LEVELS * 2):
+        strip.paste(building(side, lv % LEVELS, lv >= LEVELS), (lv * W, 0))
     strip.save(os.path.join(ASSETS, f'buildings/terminal_{side}.png'), optimize=True)
     night(side).save(os.path.join(ASSETS, f'buildings/terminal_{side}-night.png'), optimize=True)
-    for col, lv in enumerate((1, 4)):
+    for col, lv in enumerate((6, 9)):
         x, y = col * (FW + 8), r * FH
         if side == 'inland':
             prev.paste((0, 200, 0, 255), (x, y, x + FW, y + FH))

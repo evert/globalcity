@@ -20,7 +20,7 @@ import {
   LASTFIRE,
   TOOLS,
   CUSTOM_BUILDINGS,
-  STACK_LEVELS,
+  STACK_FRAMES,
   isTerminal,
   isWater,
   terminalKindAt,
@@ -1855,9 +1855,9 @@ export class Renderer extends Emitter<RendererEvents> {
           if (ms) customAnimMs = Math.min(customAnimMs, ms - (Date.now() % ms) + 5);
         } else if (img && isTerminal(b.kind)) {
           // its stacks stand as high as what the city holds
-          const fw = img.naturalWidth / STACK_LEVELS,
+          const fw = img.naturalWidth / STACK_FRAMES,
             n = this.state.here.claimAt(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK))?.stacks ?? 0;
-          g.drawImage(img, Math.min(n, STACK_LEVELS - 1) * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
+          g.drawImage(img, Math.min(n, STACK_FRAMES - 1) * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
         } else if (img) g.drawImage(def?.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img, x0, y0, x1 - x0, y1 - y0);
         // a container terminal's cranes: at work they are drawn over the ship and the train (renderFlights)
         if (img && isTerminal(b.kind)) {
@@ -2189,7 +2189,7 @@ export class Renderer extends Emitter<RendererEvents> {
       if (img) {
         g.globalAlpha = 0.6;
         g.imageSmoothingEnabled = false;
-        g.drawImage(img, 0, 0, img.naturalWidth / STACK_LEVELS, img.naturalHeight, px0, py0, px1 - px0, py1 - py0);
+        g.drawImage(img, 0, 0, img.naturalWidth / STACK_FRAMES, img.naturalHeight, px0, py0, px1 - px0, py1 - py0);
         this.tradeLayer.drawCranes(g, { kind, x: x0, y: y0 }, px0, py0, (px1 - px0) / (16 * fw), this.openWater, null);
         g.globalAlpha = 1;
       }

@@ -3,7 +3,6 @@
 import {
   GOODS,
   GOOD_IDS,
-  TRADE_STEP_KG,
   configuredSize,
   copy,
   shipmentArrives,
@@ -30,7 +29,7 @@ const money = (n: number): string => `$${Math.round(n).toLocaleString('en-US')}`
 /** About how long, to the minute. */
 const about = (ms: number): string => fmtDuration(ms < 60_000 ? ms : Math.round(ms / 60_000) * 60_000);
 /** `kg` in whole steps, never more than there is. */
-const inSteps = (kg: number): number => Math.floor(kg / TRADE_STEP_KG + 1e-6) / Math.round(1 / TRADE_STEP_KG);
+const inSteps = (kg: number, id: GoodId): number => Math.floor(kg / GOODS[id].step + 1e-6) / Math.round(1 / GOODS[id].step);
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -44,13 +43,14 @@ function button(cls: string, label: string, run: () => void): HTMLButtonElement 
   b.onclick = run;
   return b;
 }
-function numberField(label: string, step: string): { row: HTMLElement; input: HTMLInputElement } {
+function numberField(label: string, step: string): { row: HTMLElement; label: HTMLElement; input: HTMLInputElement } {
   const input = el('input', 'mk-num');
   input.type = 'number';
   input.min = step;
   input.step = step;
   input.inputMode = 'decimal';
-  return { row: el('label', 'mk-field', el('span', 'muted small', label), input), input };
+  const name = el('span', 'muted small', label);
+  return { row: el('label', 'mk-field', name, input), label: name, input };
 }
 
 export interface MarketHost {
@@ -74,8 +74,8 @@ export class MarketPanel {
   private readonly cityList = el('div', 'mk-cities');
   private readonly why = el('div', 'mk-why');
   private readonly sellGood = el('select', 'mk-good');
-  private readonly sellKg = numberField(T.amount, String(TRADE_STEP_KG));
-  private readonly sellPrice = numberField(T.price, '1');
+  private readonly sellKg = numberField(T.amountIn(GOODS.he3.unit), String(GOODS.he3.step));
+  private readonly sellPrice = numberField(T.pricePer(GOODS.he3.unit), '1');
   private readonly sellTotal = el('span', 'muted small mk-total');
   /** the offer being bought from, and its form (kept as the list is drawn again, so typing isn't lost) */
   private buying: { id: string; form: HTMLElement; input: HTMLInputElement; refresh: () => void } | null = null;
@@ -160,9 +160,20 @@ export class MarketPanel {
 
   // ---- buying and selling ----
   private renderMarket(m: MarketInfo): void {
+    const steel = this.host.state.stats?.steel;
     this.stock.replaceChildren(
       ...GOOD_IDS.map((id) =>
-        el('div', '', el('b', '', `${GOODS[id].icon} ${GOODS[id].name}`), ' ', el('span', 'muted', T.inStock(GOODS[id].fmt(m.stock[id] ?? 0)))),
+        el(
+          'div',
+          '',
+          el('b', '', `${GOODS[id].icon} ${GOODS[id].name}`),
+          ' ',
+          el(
+            'span',
+            'muted',
+            [T.inStock(GOODS[id].fmt(m.stock[id] ?? 0)), ...(id === 'steel' && steel?.day ? [T.makes(GOODS.steel.fmt(steel.day))] : [])].join(' · '),
+          ),
+        ),
       ),
     );
     if (this.buying && !m.offers.some((o) => o.id === this.buying!.id)) this.buying = null;
@@ -195,17 +206,17 @@ export class MarketPanel {
       lbSwatch(o.color),
       name,
       el('span', 'mk-amt', `${GOOD_IDS.length > 1 ? `${good.icon} ` : ''}${good.fmt(o.kg)}`),
-      el('span', 'mk-price', T.perKg(money(o.price))),
+      el('span', 'mk-price', T.per(money(o.price), good.unit)),
       go,
     );
   }
   private pick(o: MarketOffer): void {
     if (this.buying?.id === o.id) this.buying = null;
     else {
-      const f = numberField(T.amount, String(TRADE_STEP_KG));
+      const f = numberField(T.amountIn(GOODS[o.good].unit), String(GOODS[o.good].step));
       const most = (): number => {
         const now = this.info?.offers.find((x) => x.id === o.id) ?? o;
-        return Math.max(0, inSteps(Math.min(now.kg, this.info?.room[o.good] ?? 0, this.host.state.funds / o.price)));
+        return Math.max(0, inSteps(Math.min(now.kg, this.info?.room[o.good] ?? 0, this.host.state.funds / o.price), o.good));
       };
       const total = el('span', 'muted small mk-total'),
         go = el('button', 'btn primary', T.buy);
@@ -229,9 +240,13 @@ export class MarketPanel {
   }
   private refreshSell(): void {
     const id = this.sellGood.value as GoodId,
-      have = inSteps(this.info?.stock[id] ?? 0),
+      have = inSteps(this.info?.stock[id] ?? 0, id),
       kg = Number(this.sellKg.input.value),
       price = Number(this.sellPrice.input.value);
+    const { unit, step } = GOODS[id];
+    this.sellKg.label.textContent = T.amountIn(unit);
+    this.sellPrice.label.textContent = T.pricePer(unit);
+    this.sellKg.input.step = this.sellKg.input.min = String(step);
     this.sellKg.input.max = String(have);
     this.sellTotal.textContent = kg > 0 && price > 0 ? T.total(money(kg * price)) : '';
     (this.views.market.querySelector('.mk-form:not(.mk-buy) button') as HTMLButtonElement).disabled = !(kg > 0 && kg <= have + 1e-9 && price >= 1);

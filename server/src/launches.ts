@@ -42,7 +42,7 @@ import {
   copy,
 } from '@globalcity/shared';
 import { settings } from './settings.ts';
-import { atCity, refreshMilestoneStats, spend, type Players, type PlayerRecord } from './players.ts';
+import { atCity, refreshMilestoneStats, spend, steelShort, useSteel, type Players, type PlayerRecord } from './players.ts';
 import { mapLink, type MoonBaseHooks } from './moonbases.ts';
 import { atomicWrite } from './persist.ts';
 import { SpaceFlights, flightNews, type FlightRec } from './spaceflights.ts';
@@ -291,7 +291,7 @@ export class Launches {
     } else if (this.hasDone(p.id, kind) && !m.repeatable) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
     if (this.flying(p.id, kind)) return copy.launchEvents.cantLaunch.yourCitysUnderWay(missionLower(kind));
     if (p.funds < m.price) return copy.launchEvents.cantLaunch.thisLaunchCosts(m.price);
-    return null;
+    return steelShort(p);
   }
 
   /** Launch mission `kind` for p: paid for, its failure rolled now. Returns why not, or null. */
@@ -300,6 +300,7 @@ export class Launches {
     if (why) return why;
     const m = MISSIONS[kind];
     spend(p, 'construction', m.price);
+    useSteel(p);
     this.players.dirty = true;
     const pace = (ms: number): number => Math.round(ms / Math.max(1e-6, config.missionSpeed));
     // (it counts down on the pad first: the flight is from its ignition, no sooner over than its rocket is seen to leave

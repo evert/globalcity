@@ -1,6 +1,6 @@
 # Goods market
 
-Mayors sell goods to each other on the Earth. Helium 3 is the first good; `shared/src/goods.ts` lists them all.
+Mayors sell goods to each other on the Earth. The goods: helium 3 and steel; `shared/src/goods.ts` lists them all.
 
 - **Opening it**: click your own seaport, Grand Central or container terminal. Tabs: Market, Network, In transit.
 - **Who you see**: cities a train or ship can reach from yours, directly or through others (`server/src/goodsnet.ts`).
@@ -17,6 +17,18 @@ Mayors sell goods to each other on the Earth. Helium 3 is the first good; `share
 - **Saved** in `market.json`. `TRADE_SPEED` speeds up trains and ships.
 - **Art**: `art/prototype/vehicles/trade.py` renders the train and the ship in eight headings.
 
+## Steel
+
+`shared/src/steel.ts`, sold by the tonne.
+
+- **Made** by every city's industry: `STEEL_DAY_PER_IND` tonnes a real day for each unit (`stats.indPop`), 20 t a day per
+  1,000, also while its mayor is away, until the city is full (500 t, 1,500 t with a container terminal; what it has on
+  offer or on its way counts).
+- **Used** by every rocket: `LAUNCH_STEEL_T` (50 t; the server's `LAUNCH_STEEL`), a failed launch's too.
+- **At the start** (Dec 21 2026) every city with a spaceport got 500 t, once (`market.json` `steel`).
+- It isn't taken into space (`baseMax` 0).
+- **Looks**: flat wagons with coils, and coils in the terminal's yard from 100 t (`stacksOf`, the strip's second half).
+
 ## Container terminal
 
 `shared/src/terminal.ts`. A city's first trade, bought or sold, unlocks it once the goods are delivered
@@ -25,7 +37,7 @@ Mayors sell goods to each other on the Earth. Helium 3 is the first good; `share
 - **Where**: any clear land. With room for a ship in open water beside it (4 tiles long; the shore may slant) it has a quay and cranes on
   that side; inland it is a rail yard only. The kind (`terminal_n/s/e/w/inland`) is chosen when it is built and stays.
 - **Trade**: with power it is a station on its own track, and with a quay a port too. No seaport or Grand Central needed.
-- **Storage**: the city holds 500 kg of each good instead of 200 kg. What is over that stays if the terminal goes.
+- **Storage**: the city holds more of each good (`GOODS` terminalMax): 500 kg of helium 3 instead of 200 kg. What is over that stays if the terminal goes.
 - **Transfers**: 5 s between train and ship instead of 15 s, for anyone's goods passing through. Trains and ships stand
   there as they load and unload (`ShipmentLeg.load`, `unload`), 5 s at either end.
 - **Looks**: the stacks have five heights, for what the city holds (`ClaimInfo.stacks`). The client draws the cranes and

@@ -3,7 +3,7 @@ import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
 import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
 import { DEPOT_MILESTONE } from './depot.ts';
-import { STACK_LEVELS, TERMINAL_H, TERMINAL_KINDS, TERMINAL_W, TRADE_MILESTONE, terminalRailRow } from './terminal.ts';
+import { STACK_FRAMES, TERMINAL_H, TERMINAL_KINDS, TERMINAL_W, TRADE_MILESTONE, terminalRailRow } from './terminal.ts';
 import { CANISTER_HOLDS, canisterKind, MODULES, MOONBASE_MILESTONE, type CanisterHolds, type ModuleId } from './lunar.ts';
 import {
   UPKEEP_OFFSHORE,
@@ -910,7 +910,7 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
         w: TERMINAL_W,
         h: TERMINAL_H,
         image: `/assets/buildings/${k}.png`,
-        frames: STACK_LEVELS,
+        frames: STACK_FRAMES,
         railRow: terminalRailRow(k),
       },
     ]),

@@ -15,6 +15,7 @@ import type { BurstInfo } from './burst.ts';
 import type { SplashInfo } from './splash.ts';
 import type { LanderSpan, MyVenus, VenusCityInfo, VenusLanderInfo, VenusRecord } from './venuslander.ts';
 import type { He3Stats } from './helium3.ts';
+import type { SteelStats } from './steel.ts';
 import type { GoodId, GoodsStock } from './goods.ts';
 import type { PassengerLine } from './passenger.ts';
 import type { MarketInfo, Shipment } from './trade.ts';
@@ -136,6 +137,8 @@ export interface PlayerStats {
   powerSources?: { kind: PowerSourceKind; count: number; mw: number; max?: number; upkeep?: number }[];
   /** its helium 3 (helium3.ts): absent until it has some or has a fusion plant */
   he3?: He3Stats;
+  /** its steel (steel.ts): absent until it has or makes some */
+  steel?: SteelStats;
   /** buildings (zones included) that need power and have had none for a while (UNPOWERED_WARN_STEPS; absent from old
    *  servers), and the centres of the first UNPOWERED_LIST of them */
   unpowered?: number;
