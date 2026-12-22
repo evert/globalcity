@@ -26,6 +26,25 @@ C = {'K': BLACK, 'D': DARK, 'M': MID, 'L': LIGHT, 'W': WHITE, 'd': DIRT, 's': SA
 
 # '.' is clear; the outline pass turns clear pixels next to a shape black
 ICONS = {
+    # Market: shipping containers, stacked
+    'market': [
+        '................',
+        '................',
+        '................',
+        '....ooooooooo...',
+        '...osososososB..',
+        '...osososososB..',
+        '...osososososB..',
+        '...oBBBBBBBBBB..',
+        '.wwwwwwwrrrrrrr.',
+        'wbwbwbwbrBrBrBrn',
+        'wbwbwbwbrBrBrBrn',
+        'wbwbwbwbrBrBrBrn',
+        'wbbbbbbbrnnnnnnn',
+        '................',
+        '................',
+        '................',
+    ],
     # My city: three towers in the game's oblique view (roof up and to the right)
     'city': [
         '................',
@@ -415,7 +434,7 @@ PLANETS = {
     ]),
 }
 NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control', 'landers', 'orbiter', 'venusstats',
-         'phone', 'rover', 'earth', 'mars', 'venus']
+         'phone', 'rover', 'earth', 'mars', 'venus', 'market']
 CELL = 18
 PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
 

@@ -119,6 +119,11 @@ export class MarketPanel {
     this.show('market');
   }
 
+  /** The dock's Market. */
+  toggle(): void {
+    if (this.host.panels.isOpen(this.root)) this.host.panels.close(this.root);
+    else this.open();
+  }
   open(): void {
     this.host.panels.open(this.root);
     if (!this.host.panels.isOpen(this.root)) return;

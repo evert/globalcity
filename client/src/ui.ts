@@ -442,7 +442,7 @@ export class UI {
   private offline!: HTMLElement;
   private claimBtn!: HTMLButtonElement;
   private findBtn!: HTMLButtonElement;
-  /** the dock (bottom centre, desktop): My city, Budget, Missions, Milestones, Research, World stats */
+  /** the dock (bottom centre, desktop): My city, Budget, Market, Missions, Milestones, Research, World stats */
   private dock!: HTMLElement;
   /** the dock's first button: fly to my city (☰'s homeItem on phones, which have no dock) */
   private homeBtn!: HTMLButtonElement;
@@ -458,6 +458,8 @@ export class UI {
   private venusStatsBtn!: HTMLButtonElement;
   private marsStatsBtn!: HTMLButtonElement;
   private missionsBtn!: HTMLButtonElement;
+  private marketBtn!: HTMLButtonElement;
+  private marketItem!: HTMLButtonElement;
   /** what needs the mayor now: the pill beside the 🔔 (alerts.ts) */
   private alerts!: AlertTray;
   private toolButtons = new Map<ToolId, HTMLButtonElement>();
@@ -794,6 +796,7 @@ export class UI {
       this.toggleResearch(),
     );
     this.budgetBtn = dockBtn('budgetBtn', 'budget', copy.topbar.topBar.budget, copy.topbar.topBar.budgetWhatYourCityEarns, () => this.toggleBudget());
+    this.marketBtn = dockBtn('marketBtn', 'market', copy.market.title, copy.market.title, () => this.market.toggle());
     // (on the Moon: my base's panel in the Budget's place; its title says how the base is doing, refreshDock)
     this.baseBtn = dockBtn('baseBtn', 'control', copy.topbar.topBar.base, copy.topbar.topBar.yourMoonBase, () => this.moon.base.toggle());
     this.missionsBtn = dockBtn('missionsBtn', 'missions', copy.topbar.topBar.missions, copy.topbar.topBar.missionsLaunchFromYourSpaceport, () =>
@@ -810,6 +813,7 @@ export class UI {
       this.msBtn,
       this.researchBtn,
       this.budgetBtn,
+      this.marketBtn,
       this.baseBtn,
       this.venusBtn,
       this.missionsBtn,
@@ -868,6 +872,7 @@ export class UI {
       (this.msItem = item('milestones', copy.topbar.topBar.milestones, () => this.toggleMilestones())),
       (this.researchItem = item('research', copy.topbar.topBar.research, () => this.toggleResearch())),
       (this.budgetItem = item('budget', copy.topbar.topBar.budget, () => this.toggleBudget())),
+      (this.marketItem = item('market', copy.market.title, () => this.market.toggle())),
       (this.baseItem = item('control', copy.topbar.topBar.base, () => this.moon.base.toggle())),
       (this.venusItem = item('orbiter', copy.worlds.worldNames.venus, () => this.venus.toggle())),
       (this.missionsItem = item('missions', copy.topbar.topBar.missions, () => this.launchPanel.toggle())),
@@ -883,6 +888,7 @@ export class UI {
       milestones: [this.msBtn, this.msItem],
       research: [this.researchBtn, this.researchItem],
       budget: [this.budgetBtn, this.budgetItem],
+      market: [this.marketBtn, this.marketItem],
       base: [this.baseBtn, this.baseItem],
       venus: [this.venusBtn, this.venusItem],
       rover: [this.marsBtn, this.marsItem],
@@ -1771,6 +1777,8 @@ export class UI {
       milestones: city,
       research: uni,
       budget: city,
+      // (from the city's first trade on)
+      market: city && (s?.unlocked?.includes(TRADE_MILESTONE.id) ?? false),
       base: landed,
       venus: venus && open,
       rover: this.mars.available,
@@ -1908,6 +1916,7 @@ export class UI {
       [this.budgetBtn, this.budgetPanel],
       [this.baseBtn, this.moon.base.root],
       [this.missionsBtn, this.launchPanel.root],
+      [this.marketBtn, this.market.root],
     ];
     for (const [btn, panel] of pairs) {
       const sync = (): void => {
