@@ -169,6 +169,16 @@ function buildPlayer(ctx: BuildCtx, p: PlayerRecord): BuildPlayer {
   };
 }
 
+/** Build in p's city at no cost (the admin's build): every other rule as when they build it themselves. */
+export function applyFreeBuild(ctx: BuildCtx, p: PlayerRecord, toolId: ToolId, x: number, y: number): BuildResult {
+  const result = applyBuildRules(ctx.world, { ...buildPlayer(ctx, p), funds: Infinity }, toolId, x, y, {}, randInt);
+  if (result.ok) {
+    p.active = true;
+    ctx.players.dirty = true;
+  }
+  return result;
+}
+
 export function applyBuild(ctx: BuildCtx, p: PlayerRecord, toolId: ToolId, x: number, y: number, opts: BuildOpts = {}): BuildResult {
   const result = applyBuildRules(ctx.world, buildPlayer(ctx, p), toolId, x, y, opts, randInt);
   if (result.ok) {
