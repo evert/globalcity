@@ -3,9 +3,12 @@
 // a weather satellite flies ASCENT → POLAR ORB, a communications satellite ASCENT → EARTH ORB → GTO BURN → TRANSFER →
 // GEO BURN → GEO ORBIT, a Moon lander on to CONTACT. A new leg (out to Mars, say) is a new row in LEG_STAGES; a new
 // kind of flight, a feed that says where along them it is, what the green screen shows and which worlds matter.
-// Today only the flights to the Moon fly (lander and orbiter: lunarFeed).
+// The flights to the Moon (lander and orbiter: lunarFeed) have the lander's panel; a crew on the long way to Mars
+// (shipFeed) the ship's, its stages from the times of its cruise.
 import {
   BODY,
+  MARS_ENTRY_MS,
+  PLANET_ORBIT,
   FLIGHT_BURN_H,
   FLIGHT_H,
   MISSIONS,
@@ -19,8 +22,14 @@ import {
   type FlightInfo,
   type MissionKind,
   copy,
+  isPlanetKind,
+  planetOf,
+  CREW_FOOD_KG_DAY,
+  CREW_O2_KG_DAY,
+  CREW_WATER_KG_DAY,
 } from '@globalcity/shared';
-import type { ScopePicture } from './cockpit.ts';
+import type { CockpitStyle, LifeLamp, ScopePicture } from './cockpit.ts';
+import { cruiseBurns } from './venuscraft.ts';
 
 /** Each leg on the lamps: its burn, what the craft is in once it is done (10 letters at most), and the short names of
  *  the burn's start and of the arrival after it, if worth a countdown (4 letters at most). */
@@ -49,7 +58,8 @@ export const missionKind = (m: FlightInfo): MissionKind => m.kind;
 
 /** The worlds that matter to a mission: a range row and a view button each (the destination first). */
 export function bodiesOf(kind: MissionKind): BodyId[] {
-  return MISSIONS[kind].earthOrbit ? ['earth'] : ['moon', 'earth'];
+  if (MISSIONS[kind].earthOrbit) return ['earth'];
+  return isPlanetKind(kind) ? [planetOf(kind), 'earth'] : ['moon', 'earth'];
 }
 
 /** What a mission's instruments show, but for what the globe works out from where the craft is (the ranges, the
@@ -65,6 +75,11 @@ export interface CockpitFeed {
   next: { name: string; ms: number } | null;
   scope: ScopePicture;
   bodies: readonly BodyId[];
+  /** the ship's panel (CockpitData) */
+  style?: CockpitStyle;
+  kmSFrom?: BodyId;
+  crew?: { aboard: number; seats: number };
+  life?: Record<'o2' | 'h2o' | 'food' | 'power', LifeLamp>;
 }
 
 /** The lunar timeline (lunar.ts), flight hours: when each stage starts, two per leg (climb, tli, loi, descent). */
@@ -156,5 +171,140 @@ export function lunarFeed(
     next: waits && serverNow >= arrivesAt(m) ? null : next,
     scope,
     bodies: bodiesOf(kind),
+  };
+}
+
+/** Seats in a crew's ship to Mars. */
+export const SHIP_SEATS = 8;
+/** The days of water, oxygen and food a crew rocket brings each of its crew (Dec 22, the user: 14). */
+export const SHIP_SUPPLY_DAYS = 14;
+/** With less than this to spare (days) a life lamp goes amber. */
+const SPARE_DAYS = 2;
+const DAY_MS = 86_400_000;
+
+/** A life lamp for what `crew` carry of one thing used at `kgDay` each a day: `sinceMs` into their flight, `leftMs` of
+ *  it still to go (to touchdown, or to Mars while that isn't known). */
+export function lifeLamp(crew: number, kgDay: number, sinceMs: number, leftMs: number): LifeLamp {
+  if (crew <= 0) return 'off';
+  const carried = crew * SHIP_SUPPLY_DAYS * kgDay,
+    left = carried - crew * kgDay * Math.max(0, sinceMs / DAY_MS),
+    need = crew * kgDay * Math.max(0, leftMs / DAY_MS),
+    spare = crew * kgDay * SPARE_DAYS;
+  if (left <= 0 || left < need) return 'out';
+  return left < need + spare ? 'low' : 'ok';
+}
+
+type XY = { x: number; y: number };
+/** Where a ship to a planet is, as the globe works it out (km, flat): round the sun, the sun in the middle (the Earth
+ *  and the planet now, the ship, its way flown and ahead), or once there round the planet, from its middle (`round`:
+ *  null till then); and its speed, and what from. */
+export interface ShipPlaces {
+  t0: number;
+  t1: number;
+  kmS: number;
+  from: BodyId;
+  burning: boolean;
+  earth: XY;
+  planet: XY;
+  craft: XY;
+  path: readonly XY[];
+  round: XY | null;
+}
+
+/** A crew's flight to Mars, its stages by time (server ms): the climb, the burn out of the Earth's orbit, the cruise,
+ *  the burn into Mars orbit, round Mars till its mayor picks where it lands, the way down from orbit (the space
+ *  view's), the landing (the map's), down. */
+export function shipStages(m: FlightInfo, t0: number, t1: number): { name: string; at: number; event?: string }[] {
+  const { out, brake } = cruiseBurns(t0, t1),
+    f = copy.cockpit.marsFeed,
+    land = m.marsLand;
+  return [
+    { name: f.ascent, at: m.launchAt },
+    { name: f.tmiBurn, at: t0, event: f.tmi },
+    { name: f.cruise, at: t0 + out },
+    { name: f.moiBurn, at: t1 - brake, event: f.moi },
+    { name: f.marsOrbit, at: t1 },
+    { name: f.entry, at: land ? land.at - MARS_ENTRY_MS : Infinity, event: f.edl },
+    { name: f.descent, at: land ? land.at : Infinity },
+    { name: f.landed, at: land ? land.down : Infinity, event: f.land },
+  ];
+}
+
+/** A crew's ship on its way to a planet (Mars): the ship's panel. */
+export function shipFeed(m: FlightInfo, serverNow: number, g: ShipPlaces): CockpitFeed {
+  const kind = missionKind(m),
+    def = MISSIONS[kind];
+  const steps = shipStages(m, g.t0, g.t1);
+  let stage = 0;
+  while (stage + 1 < steps.length && serverNow >= steps[stage + 1].at) stage++;
+  let next: CockpitFeed['next'] = null;
+  for (let i = stage + 1; i < steps.length && !next; i++) {
+    const e = steps[i];
+    if (e.event && Number.isFinite(e.at)) next = { name: e.event, ms: e.at - serverNow };
+  }
+  const planet = isPlanetKind(kind) ? planetOf(kind) : 'mars';
+  let scope: ScopePicture;
+  if (g.round) {
+    // round the planet: its orbit drawn well clear of it, the ship lower on its way down
+    const R = BODY[planet].r,
+      orbitKm = isPlanetKind(kind) ? PLANET_ORBIT[kind].orbitKm : R * 1.18,
+      r = Math.hypot(g.round.x, g.round.y),
+      up = Math.max(0, Math.min(1.5, (r - R) / (orbitKm - R))),
+      a = Math.atan2(g.round.y, g.round.x),
+      rr = 11 + 6 * up;
+    scope = {
+      title: copy.cockpit.marsFeed.orbitScope,
+      box: { x0: -18, y0: -18, x1: 18, y1: 18 },
+      bodies: [{ x: 0, y: 0, r: 11 }],
+      rings: [{ x: 0, y: 0, r: 17, on: true }],
+      path: [],
+      craft: { x: rr * Math.cos(a), y: rr * Math.sin(a) },
+    };
+  } else {
+    // round the sun: the two orbits, the worlds where they are now, the way across
+    const re = Math.hypot(g.earth.x, g.earth.y),
+      rp = Math.hypot(g.planet.x, g.planet.y),
+      R = Math.max(re, rp) * 1.12;
+    scope = {
+      title: copy.cockpit.marsFeed.transfer,
+      box: { x0: -R, y0: -R, x1: R, y1: R },
+      bodies: [
+        { x: 0, y: 0, r: BODY.sun.r, px: 2 },
+        { x: g.earth.x, y: g.earth.y, r: BODY.earth.r, px: 1 },
+        { x: g.planet.x, y: g.planet.y, r: BODY[planet].r, px: 1 },
+      ],
+      rings: [
+        { x: 0, y: 0, r: re },
+        { x: 0, y: 0, r: rp },
+      ],
+      path: g.path,
+      craft: g.craft,
+    };
+  }
+  const arrived = serverNow >= g.t1;
+  // (what they carry lasts them to touchdown, or round Mars as long as it may be)
+  const since = serverNow - m.launchAt,
+    left = Math.max(0, (m.marsLand?.down ?? g.t1) - serverNow);
+  return {
+    title: `${m.cityName} · ${def.name}`,
+    stages: steps.map((s) => s.name),
+    stage,
+    burning: g.burning && serverNow >= m.launchAt,
+    // (round Mars, till its mayor picks where it lands)
+    hold: arrived && !m.marsLand ? copy.cockpit.lunarFeed.pickSite : null,
+    kmS: g.kmS,
+    sinceMs: serverNow - m.launchAt,
+    next,
+    scope,
+    bodies: bodiesOf(kind),
+    style: 'ship',
+    kmSFrom: g.from,
+    crew: { aboard: m.crew, seats: Math.max(SHIP_SEATS, m.crew) },
+    life: {
+      o2: lifeLamp(m.crew, CREW_O2_KG_DAY, since, left),
+      h2o: lifeLamp(m.crew, CREW_WATER_KG_DAY, since, left),
+      food: lifeLamp(m.crew, CREW_FOOD_KG_DAY, since, left),
+      power: 'ok',
+    },
   };
 }
