@@ -40,12 +40,11 @@ import {
   fmtHe3,
   shownHe3,
   type SupplyId,
+  type GoodId,
+  type PlayerStats,
   type MyMoonBase,
   type LifeStocks,
-  SUPPLIES,
   CABLE,
-  SUPPLY_IDS,
-  supplyKg,
   PAYLOAD_PER_LAUNCH,
   PHASE_NAMES,
   MISSIONS,
@@ -177,13 +176,15 @@ function thumb(id: ModuleId, kind = moduleKind(id)): HTMLElement {
   return c;
 }
 
-/** What each supply is for: how long a packed unit of it keeps a lander's full crew. */
-const SUPPLY_USE: Record<SupplyId, { icon: string; perDay: number }> = {
-  water: { icon: '💧', perDay: CREW_WATER_KG_DAY },
-  oxygen: { icon: '🫧', perDay: CREW_O2_KG_DAY },
-  food: { icon: '🥫', perDay: CREW_FOOD_KG_DAY },
-  hydrogen: { icon: '🔋', perDay: 0 }, // (for the fuel cells, not the crew)
+/** What each supply is for: how much of it a crew member uses a day. */
+const SUPPLY_USE: Record<SupplyId, { perDay: number }> = {
+  water: { perDay: CREW_WATER_KG_DAY },
+  oxygen: { perDay: CREW_O2_KG_DAY },
+  food: { perDay: CREW_FOOD_KG_DAY },
+  hydrogen: { perDay: 0 }, // (for the fuel cells, not the crew)
 };
+/** What a city keeps of good `id` on the Earth, as its stats say. */
+const cityStock = (stats: PlayerStats | null | undefined, id: GoodId): number => (id === 'he3' ? (stats?.he3?.kg ?? 0) : (stats?.made?.[id]?.t ?? 0));
 /** Power cable packs this many tiles at a time. */
 const CABLE_STEP = 10;
 
@@ -750,7 +751,7 @@ export class LaunchPanel {
   }
   /** The steel a launch takes, and what the city has. */
   private steelLine(): HTMLElement {
-    return el('p', { class: 'muted small', text: copy.market.launchSteel(GOODS.steel.fmt(LAUNCH_STEEL_T), GOODS.steel.fmt(this.state.stats?.steel?.t ?? 0)) });
+    return el('p', { class: 'muted small', text: copy.market.launchSteel(GOODS.steel.fmt(LAUNCH_STEEL_T), GOODS.steel.fmt(this.state.stats?.made?.steel?.t ?? 0)) });
   }
 
   /** One of my flights under way. */
@@ -1002,48 +1003,43 @@ export class LaunchPanel {
     );
     if (presets.childElementCount) out.splice(0, 0, presets);
 
-    // supplies
+    // goods: the base's supplies (those free on the Earth, and the city's hydrogen), then the city's helium 3, each as
+    // far as the base has room for it (goods.ts)
     const crewFor = Math.max(1, this.crew || LANDER_SEATS);
     out.push(el('div', { class: 'mb-sect' }, el('h3', { text: copy.moonPanel.cargo.supplies })));
-    for (const id of SUPPLY_IDS) {
-      const sup = SUPPLIES[id];
-      const n = this.pack[id] ?? 0;
-      const days = (sup.tonnes * 1000) / SUPPLY_USE[id].perDay / crewFor;
-      out.push(
-        this.row(
-          el('span', { class: 'mb-icon', text: SUPPLY_USE[id].icon }),
-          sup.name,
-          id === 'hydrogen'
-            ? copy.moonPanel.cargo.burnsWithOxygen(Math.round(supplyKg(id, 1) * 8))
-            : id === 'water'
-              ? copy.moonPanel.cargo.waterForDays(
-                  crewFor,
-                  Math.round(days),
-                  Math.round((sup.tonnes * 1000) / (MODULES.hydroponics.workers * HYDRO_WATER_KG_DAY)),
-                )
-              : copy.moonPanel.cargo.crewForDays(crewFor, Math.round(days)),
-          `${Math.round(supplyKg(id, 1))} kg`,
-          this.stepper(n, sup.name, { less: n > 0, more: fits(sup.tonnes) && n < sup.max }, (k) => this.setPack(id, k)),
-        ),
-      );
-    }
-
-    // goods from the city's stock (goods.ts), as far as the base has room for them
     const base = this.state.myMoonBase ?? null;
     for (const id of SPACE_GOOD_IDS) {
       const good = GOODS[id],
-        have = Math.floor((this.state.stats?.he3?.kg ?? 0) + 1e-6),
-        n = this.pack[id] ?? 0;
-      if (have < 1 && !n) continue;
-      const there = base?.goodsHeld?.[id] ?? 0;
-      const most = Math.max(0, Math.min(have, Math.floor(good.baseMax - there + 1e-6)));
+        n = this.pack[id] ?? 0,
+        have = good.free ? Infinity : Math.floor(cityStock(this.state.stats, id) + 1e-6);
+      if (!good.supply && have < 1 && !n) continue;
+      const room = good.baseMax === undefined ? Infinity : Math.floor(good.baseMax - (base?.goodsHeld?.[id] ?? 0) + 1e-6);
+      const most = Math.max(0, Math.min(have, room, good.landerMax));
+      const use = SUPPLY_USE[id as SupplyId];
+      const about = !use
+        ? ''
+        : id === 'hydrogen'
+          ? copy.moonPanel.cargo.burnsWithOxygen(Math.round(good.landerMax * 8))
+          : id === 'water'
+            ? copy.moonPanel.cargo.waterForDays(
+                crewFor,
+                Math.round(good.landerMax / use.perDay / crewFor),
+                Math.round(good.landerMax / (MODULES.hydroponics.workers * HYDRO_WATER_KG_DAY)),
+              )
+            : copy.moonPanel.cargo.crewForDays(crewFor, Math.round(good.landerMax / use.perDay / crewFor));
       out.push(
         this.row(
           el('span', { class: 'mb-icon', text: good.icon }),
           good.name,
-          copy.market.inStock(good.fmt(have)),
-          `${n} kg`,
-          this.stepper(n, good.name, { less: n > 0, more: n < most && fits(0.001) }, (k) => this.setPack(id, Math.min(k, most)), 5),
+          [about, good.free ? '' : copy.market.inStock(good.fmt(have))].filter(Boolean).join(' · '),
+          `${good.supply ? good.landerMax : n} kg`,
+          this.stepper(
+            n,
+            good.name,
+            { less: n > 0, more: n < most && fits(Math.min(good.packStep, most - n) / 1000) },
+            (k) => this.setPack(id, Math.min(k, most)),
+            good.packStep,
+          ),
         ),
       );
     }

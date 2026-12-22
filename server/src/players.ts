@@ -4,7 +4,8 @@ import crypto from 'node:crypto';
 import {
   addGood,
   GOODS,
-  steelDay,
+  MADE_GOOD_IDS,
+  madeDay,
   type GoodsStock,
   type YardBest,
   type YardSolves,
@@ -465,11 +466,15 @@ export function orderUnlocks(p: PlayerRecord): string[] {
   return [...order];
 }
 
-/** Its steel as its mayor sees it (PlayerStats.steel), after it changed. */
-export function steelStats(p: PlayerRecord): void {
-  const t = p.goods?.steel ?? 0,
-    day = Math.round(steelDay(p.stats.indPop ?? 0));
-  p.stats.steel = t > 0 || day > 0 ? { t: Math.floor(t + 1e-6), day } : undefined;
+/** The goods its industry makes as its mayor sees them (PlayerStats.made), after they changed. */
+export function madeStats(p: PlayerRecord): void {
+  const made: NonNullable<PlayerStats['made']> = {};
+  for (const id of MADE_GOOD_IDS) {
+    const t = p.goods?.[id] ?? 0,
+      day = Math.round(madeDay(id, p.stats.indPop ?? 0));
+    if (t > 0 || day > 0) made[id] = { t: Math.floor(t + 1e-6), day };
+  }
+  p.stats.made = Object.keys(made).length ? made : undefined;
 }
 /** Why p's city has too little steel for a launch, or null. */
 export const steelShort = (p: PlayerRecord): string | null =>
@@ -477,7 +482,7 @@ export const steelShort = (p: PlayerRecord): string | null =>
 /** A rocket's steel, out of p's stock. */
 export function useSteel(p: PlayerRecord): void {
   p.goods = addGood(p.goods, 'steel', -config.launchSteel);
-  steelStats(p);
+  madeStats(p);
 }
 /** Recompute the milestone part of a player's stats from their record. */
 export function refreshMilestoneStats(p: PlayerRecord): void {
@@ -1097,6 +1102,7 @@ export class Players {
       const legacy = raw as Partial<PlayerRecord>;
       const stats = { ...emptyStats(raw.funds), ...raw.stats };
       delete (stats as { neighbourDemand?: unknown }).neighbourDemand; // old saves: neighbour demand is gone
+      delete (stats as { steel?: unknown }).steel; // (saves from before PlayerStats.made, Dec 21)
       if (stats.he3) {
         // old saves: the helium 3 market is gone
         const { kg, plants, fuel } = stats.he3;

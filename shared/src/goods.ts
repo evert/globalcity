@@ -1,9 +1,17 @@
 // Goods: what a city keeps in stock, sells to the cities it is linked with (trade.ts) and packs on its rockets
-// (lunar.ts Manifest). Another is a new entry in GOODS. Amounts called kg here and in trade.ts are in the good's own unit.
+// (lunar.ts Manifest), and what a base on another world holds. Another is a new entry in GOODS. Amounts called kg here
+// and in trade.ts are in the good's own unit.
+//
+// Some are free on the Earth (water, oxygen, food): plenty everywhere, so no city keeps them, a launch packs them for
+// nothing, and nobody sells them there. Off the Earth they are a base's supplies (lunarlife.ts LifeStocks), as
+// hard to come by as anything else it has.
 import { copy } from './copy/index.ts';
 import { HE3_CITY_MAX_KG, fmtHe3 } from './helium3.ts';
+import { STEEL_DAY_PER_IND } from './steel.ts';
 
-export type GoodId = 'he3' | 'steel';
+export type GoodId = 'he3' | 'steel' | 'hydrogen' | 'water' | 'oxygen' | 'food';
+/** The goods a base lives on (lunarlife.ts LifeStocks): its crew and modules use them up. */
+export type SupplyId = 'water' | 'oxygen' | 'food' | 'hydrogen';
 export interface GoodDef {
   id: GoodId;
   name: string;
@@ -11,16 +19,55 @@ export interface GoodDef {
   unit: 'kg' | 't';
   /** the least one offers or buys, and the step */
   step: number;
-  /** the most a city keeps on the Earth, and one with a container terminal */
+  /** plenty on the Earth: no city keeps it, a launch packs it for nothing, and it isn't sold there */
+  free?: boolean;
+  /** the most a city keeps on the Earth, and one with a container terminal (0 for a free one) */
   cityMax: number;
   terminalMax: number;
-  /** the most a base on another world holds (0: it isn't taken there) */
-  baseMax: number;
+  /** a city's industry makes it: so much a real day for each unit of it (PlayerStats.indPop) */
+  perInd?: number;
+  /** what each city with a spaceport got of it, once, when launches came to use it (market.ts) */
+  startWith?: number;
+  /** the most a lander takes of it to a base (0: it isn't taken there), and the packing list's step */
+  landerMax: number;
+  packStep: number;
+  /** the most a base holds of it, all told; absent: as much as its stores do (lunarlife.ts lifeCaps) */
+  baseMax?: number;
+  /** a base's supply: into its stocks as it lands (lunarlife.ts LifeStocks) */
+  supply?: boolean;
   /** an amount of it, as shown */
   fmt: (kg: number) => string;
 }
+const fmtKg = (kg: number): string => `${Math.floor(kg + 1e-6).toLocaleString('en-US')} kg`;
+/** A supply free on the Earth: 100 kg of each a lander (Dec 14), so a base has to make its own soon. */
+const freeSupply = (id: SupplyId, name: string, icon: string): GoodDef => ({
+  id,
+  name,
+  icon,
+  unit: 'kg',
+  step: 1,
+  free: true,
+  cityMax: 0,
+  terminalMax: 0,
+  landerMax: 100,
+  packStep: 100,
+  supply: true,
+  fmt: fmtKg,
+});
 export const GOODS: Record<GoodId, GoodDef> = {
-  he3: { id: 'he3', name: copy.market.goods.he3, icon: '⚛', unit: 'kg', step: 0.1, cityMax: HE3_CITY_MAX_KG, terminalMax: 500, baseMax: 25, fmt: fmtHe3 },
+  he3: {
+    id: 'he3',
+    name: copy.market.goods.he3,
+    icon: '⚛',
+    unit: 'kg',
+    step: 0.1,
+    cityMax: HE3_CITY_MAX_KG,
+    terminalMax: 500,
+    landerMax: 25,
+    packStep: 5,
+    baseMax: 25,
+    fmt: fmtHe3,
+  },
   steel: {
     id: 'steel',
     name: copy.market.goods.steel,
@@ -29,14 +76,46 @@ export const GOODS: Record<GoodId, GoodDef> = {
     step: 1,
     cityMax: 500,
     terminalMax: 1500,
-    baseMax: 0,
+    perInd: STEEL_DAY_PER_IND,
+    startWith: 500,
+    landerMax: 0,
+    packStep: 0,
     fmt: (t) => `${Math.floor(t + 1e-6).toLocaleString('en-US')} t`,
   },
+  // (for the fuel cells, which burn it with 8 times its weight of oxygen. Made by industry as steel is (Dec 21), and as
+  // many landers' worth a day as steel makes launches' worth: 50 kg a day for each 1,000 of industry, the most a city
+  // keeps 10 landers' worth, and 5 to start with)
+  hydrogen: {
+    id: 'hydrogen',
+    name: copy.moonBuildings.supplies.hydrogen.name,
+    icon: '🔋',
+    unit: 'kg',
+    step: 1,
+    cityMax: 1000,
+    terminalMax: 3000,
+    perInd: 0.05,
+    startWith: 500,
+    landerMax: 100,
+    packStep: 100,
+    supply: true,
+    fmt: fmtKg,
+  },
+  water: freeSupply('water', copy.moonBuildings.supplies.water.name, '💧'),
+  oxygen: freeSupply('oxygen', copy.moonBuildings.supplies.oxygen.name, '🫧'),
+  food: freeSupply('food', copy.moonBuildings.supplies.food.name, '🥫'),
 };
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
-/** Those that rockets carry to a base and home. */
-export const SPACE_GOOD_IDS = GOOD_IDS.filter((id) => GOODS[id].baseMax > 0);
+/** Those kept, made and sold on the Earth (not free there). */
+export const MARKET_GOOD_IDS = GOOD_IDS.filter((id) => !GOODS[id].free);
+/** A base's supplies, in the packing list's order. */
+export const SUPPLY_IDS = (['water', 'oxygen', 'food', 'hydrogen'] as const).filter((id) => GOODS[id].supply);
+/** Those that rockets carry to a base: its supplies first. */
+export const SPACE_GOOD_IDS: readonly GoodId[] = [...SUPPLY_IDS, ...GOOD_IDS.filter((id) => GOODS[id].landerMax > 0 && !GOODS[id].supply)];
+/** Those a city's industry makes. */
+export const MADE_GOOD_IDS = GOOD_IDS.filter((id) => (GOODS[id].perInd ?? 0) > 0);
 export const isGoodId = (v: unknown): v is GoodId => typeof v === 'string' && Object.hasOwn(GOODS, v);
+export const isMarketGood = (v: unknown): v is GoodId => isGoodId(v) && !GOODS[v].free;
+export const isSupplyId = (v: unknown): v is SupplyId => isGoodId(v) && !!GOODS[v].supply;
 
 /** Goods held somewhere, kg of each (absent: none). */
 export type GoodsStock = Partial<Record<GoodId, number>>;
@@ -48,4 +127,12 @@ export function addGood(stock: GoodsStock | undefined, id: GoodId, kg: number): 
   if (n > 1e-9) out[id] = n;
   else delete out[id];
   return out;
+}
+
+/** What a city's industry makes of good `id` a real day. */
+export const madeDay = (id: GoodId, industry: number): number => industry * (GOODS[id].perInd ?? 0);
+/** A good a city makes, in its stats (PlayerStats.made): in stock and made a day, in whole units. */
+export interface MadeStats {
+  t: number;
+  day: number;
 }

@@ -100,7 +100,7 @@ import {
   CARGO_IDS,
   GOOD_IDS,
   addGood,
-  isGoodId,
+  isMarketGood,
   type GoodsStock,
   topLevel,
   YARD_RATES,
@@ -1039,7 +1039,7 @@ export class Net {
     if (m.t === 'devHe3') {
       // {t:'devHe3', kg: 20}: set this player's city's helium 3 stock (helium3.ts); answered {t:'devHe3', ok}
       // (or `good`: another good's)
-      const good = isGoodId(m.good) ? m.good : 'he3',
+      const good = isMarketGood(m.good) ? m.good : 'he3',
         ok = isNum(m.kg) && m.kg >= 0 && m.kg <= GOODS[good].terminalMax;
       if (ok) {
         client.player.goods = addGood({ ...client.player.goods, [good]: 0 }, good, m.kg as number);
@@ -2616,7 +2616,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'market':
       return { t: 'market' };
     case 'marketOffer':
-      return isGoodId(m.good) && isNum(m.kg) && isNum(m.price) ? { t: 'marketOffer', good: m.good, kg: m.kg, price: m.price } : null;
+      return isMarketGood(m.good) && isNum(m.kg) && isNum(m.price) ? { t: 'marketOffer', good: m.good, kg: m.kg, price: m.price } : null;
     case 'marketCancel':
       return typeof m.id === 'string' ? { t: 'marketCancel', id: m.id } : null;
     case 'marketBuy':

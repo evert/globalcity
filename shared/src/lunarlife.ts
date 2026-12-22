@@ -14,14 +14,12 @@ import {
   HABITAT_ROOM,
   LAB_RESEARCHERS_MAX,
   MODULES,
-  SUPPLIES,
   moduleKw,
   moduleMinWorkers,
   TANK_KG,
   type CanisterHolds,
   type FuelCellMode,
   type ModuleId,
-  type SupplyId,
   type TankHolds,
 } from './lunar.ts';
 import { GOODS } from './goods.ts';
@@ -55,7 +53,7 @@ export const HE3_KG_DAY = 0.5;
 /** ... and what a base can hold of it, kg, however many mines it has: its helium 3 waits there for a lander home
  *  (moonbases.ts). Small on purpose (Dec 14): a full shift of 9 fills it in under a week of sun, so the landers home
  *  have to keep coming. */
-export const HE3_STORE_KG = GOODS.he3.baseMax;
+export const HE3_STORE_KG = GOODS.he3.baseMax ?? 0;
 /** A mine on a rich patch its base's rover found (rover.ts Deposit: an ice mine on an ice-rich one, a helium 3 mine on
  *  a helium 3-rich one) digs this much more. */
 export const RICH_BONUS = 0.5;
@@ -249,9 +247,6 @@ export function cantHire(jobs: number, crew: number, room: number): string | nul
 
 /** When power falls short, modules are shut down in this order; habitats only after them all (lifeFlows). */
 export const SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics'];
-
-/** What `units` of supply `id` (as packed: SUPPLIES' tonnes each) add to a base's stock of it, kg. */
-export const supplyKg = (id: SupplyId, units: number): number => units * SUPPLIES[id].tonnes * 1000;
 
 /** What a base can hold: its stores, and (unless `canisters` is false) its supply canisters, CANISTER_KG each. The
  *  life steps fill only the stores (they pass false): what the canisters hold is cargo the stores had no room for,

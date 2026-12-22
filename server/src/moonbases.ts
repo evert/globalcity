@@ -51,6 +51,7 @@ import {
   RESOURCE_NAMES,
   SOLAR_NIGHT,
   SUPPLY_IDS,
+  type SupplyId,
   arrivesAt,
   advanceLife,
   CORE_MODULES,
@@ -83,7 +84,6 @@ import {
   lifeFlows,
   lifeRates,
   STAFF_ORDER,
-  supplyKg,
   forecastLife,
   dustTrouble,
   lifeCaps,
@@ -165,7 +165,7 @@ import {
   type NewsAt,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
-import { spend, steelShort, useSteel, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
+import { madeStats, spend, steelShort, useSteel, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
 import type { Launches } from './launches.ts';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
@@ -994,12 +994,14 @@ export class MoonBases {
     if ((man.icemine ?? 0) > 0 && !b?.ice) return ICE_LOCK;
     const first = b ? null : checkFirstLander(man, crew);
     if (first) return first;
-    // goods come out of the city's stock, as far as the base's store has room for them
+    // goods come out of the city's stock (those free on the Earth: from nowhere), as far as the base's store has room
+    // for them (its supplies: what its stores can't hold goes into canisters, stow)
     for (const id of SPACE_GOOD_IDS) {
       const kg = man[id] ?? 0;
       if (!kg) continue;
       const def = GOODS[id];
-      if (kg > (p.goods?.[id] ?? 0) + 1e-9) return copy.market.notInStock;
+      if (!def.free && kg > (p.goods?.[id] ?? 0) + 1e-9) return copy.market.notInStock;
+      if (def.baseMax === undefined) continue;
       const room = def.baseMax - (b ? this.goodsHeld(b, id) : 0);
       if (kg > room + 1e-9) return copy.moonEvents.launch.goodsRoom(def.fmt(Math.max(0, room)), def.name.toLowerCase());
     }
@@ -1023,7 +1025,8 @@ export class MoonBases {
     }
     spend(p, 'construction', LAUNCH_COST);
     useSteel(p);
-    for (const id of SPACE_GOOD_IDS) if (man[id]) p.goods = addGood(p.goods, id, -man[id]!);
+    for (const id of SPACE_GOOD_IDS) if (man[id] && !GOODS[id].free) p.goods = addGood(p.goods, id, -man[id]!);
+    madeStats(p);
     this.earth.players.dirty = true;
     // (it counts down on the pad first: the flight is from its ignition)
     const ignite = now + config.countdownMs;
@@ -1142,18 +1145,20 @@ export class MoonBases {
     b.crew += crew;
     this.seat(b);
     const manifest = m.manifest ?? {};
-    for (const s of SUPPLY_IDS) b.stocks[s] += supplyKg(s, manifest[s] ?? 0);
     // (fuel cell charge, by the tonne: hydrogen and 8 times as much oxygen. Not packed since Dec 16: this can go once
     // the landers launched before then have landed, when flights.json has no "charge")
     const charge = (manifest as { charge?: number }).charge ?? 0;
     b.stocks.hydrogen += (charge * 1000) / 9;
     b.stocks.oxygen += (charge * 8000) / 9;
     if (charge > 0 || SUPPLY_IDS.some((s) => (manifest[s] ?? 0) > 0)) b.suppliedAt = now;
+    // its goods into the base's store: its supplies into the stocks the base lives on, the rest kept apart
     const modules = { ...manifest };
-    for (const s of SUPPLY_IDS) delete modules[s];
     for (const id of SPACE_GOOD_IDS) {
-      if (modules[id]) b.goods = addGood(b.goods, id, modules[id]!);
+      const kg = modules[id] ?? 0;
       delete modules[id];
+      if (!kg) continue;
+      if (GOODS[id].supply) b.stocks[id as SupplyId] += kg;
+      else b.goods = addGood(b.goods, id, kg);
     }
     b.stock = addManifest(b.stock, modules);
     // (what the stores can't hold goes into supply canisters by the pad, or by the lander module: the first lander's)
@@ -2396,7 +2401,7 @@ export class MoonBases {
       ...this.info(b),
       stock: { ...b.stock },
       ...(b.goods ? { goods: { ...b.goods } } : {}),
-      goodsHeld: Object.fromEntries(SPACE_GOOD_IDS.map((id) => [id, this.goodsHeld(b, id)])),
+      goodsHeld: Object.fromEntries(SPACE_GOOD_IDS.filter((id) => GOODS[id].baseMax !== undefined).map((id) => [id, this.goodsHeld(b, id)])),
       inFlight: this.out(b).map((m) => this.flights.info(m)),
       homeward: this.homeward(b).map((h) => this.flights.info(h)),
       uniques: MODULE_IDS.filter((id) => MODULES[id].unique && this.has(b, id)),
