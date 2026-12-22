@@ -22,7 +22,7 @@ export const marsBase = {
   cant: {
     noSite: 'No base site claimed',
     empty: 'Nothing packed',
-    tooMany: 'Too many rockets on their way',
+    tooMany: 'Too many rockets on the way',
     machines: (max: number) => `At most ${max} rovers`,
     notInOrbit: 'No cargo waiting in orbit',
     // a lander or module can't go there: uncleared rock or sand (build.ts blocked)

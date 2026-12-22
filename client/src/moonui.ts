@@ -5,6 +5,8 @@ import {
   stockOf,
   DOSE_LIMIT,
   hasStormSwitch,
+  MOON_BASE,
+  type FlareWorld,
   stormHeard,
   climbEnd,
   arrivesAt,
@@ -1541,7 +1543,7 @@ export class BasePanel {
       }),
     );
     // solar storms: the one coming or on, and the crew's doses
-    const storm = life.crew > 0 ? stormLine(this.state) : null;
+    const storm = life.crew > 0 ? stormLine(this.state, mars ? 'mars' : 'earth') : null;
     if (storm) parts.push(el('p', { class: `mb-storm${storm.on ? ' on' : ''}`, text: storm.text }));
     if (storm?.on) for (const text of stormCrew(life)) parts.push(el('p', { class: 'mb-dose mb-rad', text }));
     if (life.dose?.some((d) => d > 0)) parts.push(el('p', { class: 'mb-dose', text: copy.moonPanel.basePanel.dose(life.dose.join(' · '), DOSE_LIMIT) }));
@@ -1881,7 +1883,7 @@ export class MoonHud {
           : copy.moonPanel.moonHud.noSun;
     // (there to use, as the Earth's capacity: baseenergy.ts)
     const supply = baseSupply(life, baseWorldHere(this.state));
-    const storm = life.crew > 0 ? stormLine(this.state) : null;
+    const storm = life.crew > 0 ? stormLine(this.state, mars ? 'mars' : 'earth') : null;
     this.box.replaceChildren(
       el('div', { class: `mb-hud-verdict ${v.level}`, text: v.text }),
       ...(storm ? [el('div', { class: `mb-hud-storm${storm.on ? ' on' : ''}`, text: storm.text })] : []),
@@ -2341,7 +2343,7 @@ export class ModulePanel {
   /** While a storm is on, an outside module's crew: in from work there, or back out to it. */
   private stormCall(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
     const out = m.state === 'running';
-    if (!life.storm || !hasStormSwitch(m.id) || !(out || (!m.on && m.workers > 0))) return [];
+    if (!life.storm || !hasStormSwitch(m.id, this.state.here.world === 'mars' ? MARS_BASE : MOON_BASE) || !(out || (!m.on && m.workers > 0))) return [];
     const b = el('button', { class: 'btn mb-toggle mb-call', type: 'button' }, out ? copy.moonPanel.power.bringCrewIn : copy.moonPanel.power.sendCrewOut);
     b.onclick = () => this.actions.moonSwitch(m.x, m.y, { on: !out });
     return [el('div', { class: 'mb-switches' }, b)];
@@ -2819,12 +2821,16 @@ export class MoonToolbar {
   private landAt = '';
 }
 
-/** The solar storm at the Moon (the Earth's: flares.ts) coming or on, as a line; null: none. `minutes`: to the
+/** The solar storm at `world` (the Moon's: 'earth', flares.ts) coming or on, as a line; null: none. `minutes`: to the
  *  minute (the alert tray, redrawn every 15 s). */
-export function stormLine(state: AppState, minutes = false): { text: string; on: boolean } | null {
+export function stormLine(
+  state: Pick<AppState, 'flares' | 'flaresOffset' | 'space'>,
+  world: FlareWorld,
+  minutes = false,
+): { text: string; on: boolean } | null {
   const now = Date.now() + state.flaresOffset;
   // (heard of at the flare with a solar watch probe, else shortly before: sunwatch.ts)
-  const s = stormHeard(state.flares, 'earth', now, watchesSun(state));
+  const s = stormHeard(state.flares, world, now, watchesSun(state));
   if (!s) return null;
   const t = (ms: number): string => fmtDuration(minutes ? Math.ceil(ms / 60_000) * 60_000 : ms);
   return s.start > now

@@ -25,7 +25,7 @@ export const VENUS_LANDERS: readonly VenusLander[] = [
   { name: sensors.name, news: sensors.news, does: sensors.does },
   { name: pumps.name, news: pumps.news, does: pumps.does(FIRE_STATION_RANGE_MAX) },
   // (as the toolbar has it)
-  { name: helibase.name, news: helicopters.news, does: helibase.tradeoff(FIRE_COVER_RANGE_MAX) },
+  { name: helibase.name, news: helicopters.news, does: helibase.tradeoff },
 ];
 
 /** The milestone of Venus, for good: all of a city's requests answered. In the percentage of its milestones each request is

@@ -32,6 +32,9 @@ export const FLARES_KEPT_MS = 2 * DAY_MS;
 const MISSED_MS = FLARE_SHOWN_MS;
 const TURN_MS = SUN_TURN_DAYS * DAY_MS;
 
+/** `flares` without the storms that were over by `ms`. */
+export const stormsFrom = (flares: readonly FlareInfo[], ms: number): FlareInfo[] => flares.map((f) => ({ ...f, hits: f.hits.filter((h) => h.end > ms) }));
+
 interface Region {
   id: number;
   born: number;

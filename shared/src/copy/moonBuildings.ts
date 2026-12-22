@@ -41,7 +41,7 @@ export const moonBuildings = {
         `Holds ${n(water)} kg of water, ${n(oxygen)} kg of oxygen or ${hydrogen} kg of hydrogen: you pick which`,
     },
     tankMethane: (water: number, oxygen: number, methane: number) =>
-      `Holds ${n(water)} kg of water, ${n(oxygen)} kg of oxygen or ${n(methane)} kg of methane: you pick which`,
+      `Holds ${n(water)} kg of water, ${n(oxygen)} kg of oxygen or ${n(methane)} kg of methane.`,
     canister: {
       name: 'Supply canister',
       blurb: 'Supplies that didn’t fit the stores. Used up first, then removed',

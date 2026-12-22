@@ -27,8 +27,7 @@ The cloud thrown out with it (the CME) is a cone of about 30–90°; a rare wide
 - **The Moon shares the Earth's storms.** The Earth's field and air shield it: no dose there, but **auroras** on the
   Earth map, for everyone (no Moon base needed).
 - **Mars gets its own storms**, when a cone points its way: the Earth and Mars are mostly hit at different times, both
-  only near alignment or by a wide one. Mars's dose waits for the Mars crew stage; for now a flare only knows whether it
-  hits Mars.
+  only near alignment or by a wide one. Its dose: "On Mars" below.
 - **Active regions** (sunspot groups) live 10–40 days and turn with the Sun (25.38 days, sidereal). Each fires now and
   then, each time aimed where it is then: one can hit the Earth and, about two weeks later, Mars (as in May 2024).
   Two to four are active at a time.
@@ -150,6 +149,17 @@ Default: **Work**, so bases behave as they do today until the mayor acts (see Q1
   like everyone else.
 - **Milestone:** grounding isn't an emergency, so it doesn't break the full-cycle run.
 - **Forecast:** unchanged (simple on purpose). The storm line is the warning.
+
+## On Mars (Dec 22)
+
+The same engine and numbers (`BaseWorld.storms`: 'mars'), from the flares that hit Mars.
+
+- **Who takes a dose:** only crew in the lab, the hydroponics bay or a parked lander (`DOSE_IN`, half by night): at most
+  60 mSv a storm. No one works outside: the ice mine digs with no crew, so it has no storm switch and never stops for a
+  storm (`hasStormSwitch`). Rovers and modules without crew go on as ever.
+- **News** only for mayors with crew there; no push, since no one is out. Needs you has a line for each world of mine that
+  is hit (`client/src/stormalerts.ts`): with the probe to the Sun from there, else to that base.
+- **A storm over before the server started** gives no dose as a base catches up (`stormsFrom`).
 
 ## Solar watch probe (Dec 19)
 

@@ -397,8 +397,9 @@ export class MarsBases extends BaseCore<MarsRec> {
   flush(): void {
     if (this.dirty) this.saveNow();
   }
+  /** (Mars' solar storms are news only for a mayor with crew there) */
   protected unlocked(id: string): boolean {
-    return !!this.baseOf(id);
+    return (this.baseOf(id)?.crew ?? 0) > 0;
   }
   protected override iceLocked(): boolean {
     return false;
@@ -1159,6 +1160,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       for (const c of Object.values(b.cargo)) if (c.land && now >= c.land.down - CARGO_LANDING_MS - LANDING_LEAD_MS && c.land.at > b.told) map = true;
       b.told = now;
     }
+    this.stormNews(now);
     if (map) this.marsHooks.map();
     if (this.dirty && Date.now() - this.savedAt >= SAVE_MS) this.saveNow();
   }
