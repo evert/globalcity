@@ -56,7 +56,7 @@ import { EMPTY, atWork, landerRover, linkView, panelModel, shownNext, shownRover
 import { baseBlock } from './marsbasepanel.ts';
 import { reportTable, surveyDone } from './marssurvey.ts';
 import type { BaseGhosts } from './marsbaseart.ts';
-import { cargoLabel, fmtDuration } from './moonui.ts';
+import { baseCentre, cargoLabel, fmtDuration } from './moonui.ts';
 import type { Renderer } from './renderer.ts';
 import { insertLine, nudged, removeLine } from './roveredit.ts';
 import { drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
@@ -1197,6 +1197,14 @@ export class MarsPanel {
   }
   private insert(op: Op): void {
     if (op === 'LAND') {
+      // (a lander: by the base, the map going there from wherever it is, the globe too, Dec 22, the user)
+      const base = this.lander ? baseCentre(this.state.myBase ?? null) : null;
+      if (base) {
+        const at = { x: Math.floor(base.x), y: Math.floor(base.y) };
+        this.spot ??= at;
+        if (this.state.here.world === 'mars' && !this.globe) this.actions.flyToTile(at.x + 0.5, at.y + 0.5, Math.max(this.renderer.cam.zoom, 2));
+        else goToWorld('mars', false, { x: at.x + 0.5, y: at.y + 0.5, zoom: 2 });
+      }
       // (at the tile picked, else the middle of the view: picking on the map moves it)
       const v = this.renderer.viewRect();
       this.spot ??= { x: Math.floor((v.x0 + v.x1) / 2), y: Math.floor((v.y0 + v.y1) / 2) };
