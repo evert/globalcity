@@ -936,6 +936,8 @@ export interface MoonModuleInfo {
   rich?: boolean;
   /** a solar array's: the share of its power lost to dust (lunardust.ts); absent: clean */
   dust?: number;
+  /** its power grid: an index into MoonLife.power.grids (absent: an older server) */
+  grid?: number;
 }
 /** Life on a mayor's base (lunarlife.ts), for its panel. */
 export interface MoonLife {
@@ -975,9 +977,32 @@ export interface MoonLife {
   /** the first supply to run out at the rate they go now, within a lunar day, and when (lunarlife.ts forecastLife) */
   runsOut: { resource: Resource; at: number } | null;
   /** kW */
-  /** battery: kW out of the batteries now (a world with batteries: Mars) */
-  power: { load: number; solar: number; fuelCell: number; split: number; waste: number; battery?: number };
+  /** battery: kW out of the batteries now, charge: kW into them (a world with batteries: Mars); sun: 0 (night) to 1
+   *  (overhead); grids: each power grid's (MoonModuleInfo.grid: its index here). Absent: an older server */
+  power: {
+    load: number;
+    solar: number;
+    fuelCell: number;
+    split: number;
+    waste: number;
+    battery?: number;
+    charge?: number;
+    sun?: number;
+    grids?: GridKw[];
+  };
   modules: MoonModuleInfo[];
+}
+/** One power grid's power now, kW (MoonLife.power.grids): its modules' draw, and what feeds it. lit: something on it
+ *  makes power. */
+export interface GridKw {
+  lit: boolean;
+  load: number;
+  solar: number;
+  fuelCell: number;
+  battery: number;
+  charge: number;
+  split: number;
+  waste: number;
 }
 /** A mayor's own base, with what's waiting to be placed (sent to its owner). */
 export interface MyMoonBase extends MoonBaseInfo {

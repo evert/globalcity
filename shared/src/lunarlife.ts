@@ -344,9 +344,27 @@ export function tankVent(stocks: LifeStocks, caps: LifeStocks, holds: TankHolds,
 /** A storage tank's size on `world`, kg of `holds`. */
 export const tankKg = (holds: TankHolds, world: BaseWorld = MOON_BASE): number => world.tankKg[holds] ?? (holds === 'methane' ? 0 : TANK_KG[holds]);
 
+/** One power grid's power for a moment (LifeFlows.grids), kW: the modules' draw, and what feeds it. */
+export interface GridPower {
+  /** its modules (indexes into the base's modules) */
+  modules: number[];
+  /** something on it makes power (a solar array, a fuel cell plant, a battery) */
+  lit: boolean;
+  load: number;
+  solar: number;
+  fuelCell: number;
+  battery: number;
+  charge: number;
+  split: number;
+  waste: number;
+}
+
 /** How a base runs for a moment: which modules work, the power, the fuel cells. */
 export interface LifeFlows {
   sunUp: boolean;
+  /** (lifeFlows `detail`) the sun: 0 (night) to 1 (overhead); each power grid's power */
+  sun?: number;
+  grids?: GridPower[];
   /** modules that run (indexes into the base's modules) */
   running: number[];
   /** switched on (for this time of day) but not running: no one works there (or fewer than it runs with) */
@@ -406,7 +424,7 @@ export interface LifeFlows {
 /** How the base runs with `stocks` at a moment when the sun is up or not. Each power grid (LifeModule.grid) balances
  *  its own power: its solar arrays and fuel cell plants feed only the modules on it. The stores (water, oxygen,
  *  hydrogen, food) are the whole base's, shared in grid order. */
-export function lifeFlows(base: LifeBase, stocks: LifeStocks, sun: boolean | number, storm = false): LifeFlows {
+export function lifeFlows(base: LifeBase, stocks: LifeStocks, sun: boolean | number, storm = false, detail = false): LifeFlows {
   // Only the crew the habitats house works: the server keeps the base's jobs within them (moonbases.ts fitWorkers),
   // but between its checks a habitat can lose power partway through a stretch of steps. So: first the base as if all
   // the crew could work, for which habitats have power (the habitats are shed last, so the crew's work only takes
@@ -414,17 +432,18 @@ export function lifeFlows(base: LifeBase, stocks: LifeStocks, sun: boolean | num
   // (least needed first to stop, STAFF_ORDER). Less work only frees power, so the habitats that ran still run.
   // (the grounded crew don't work)
   const able = Math.max(0, base.crew - groundedOf(base.dose));
-  const all = flowsWith(base, stocks, sun, storm, workersAt(base, able));
-  return all.workers.reduce((t, w) => t + w, 0) > all.housed ? flowsWith(base, stocks, sun, storm, workersAt(base, Math.min(able, all.housed))) : all;
+  const all = flowsWith(base, stocks, sun, storm, workersAt(base, able), detail);
+  return all.workers.reduce((t, w) => t + w, 0) > all.housed ? flowsWith(base, stocks, sun, storm, workersAt(base, Math.min(able, all.housed)), detail) : all;
 }
 
-function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | number, storm: boolean, workers: number[]): LifeFlows {
+function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | number, storm: boolean, workers: number[], detail: boolean): LifeFlows {
   // (the sun: how high, 0 at night; the Moon's is all or nothing)
   const sunK = typeof sunLevel === 'number' ? Math.max(0, Math.min(1, sunLevel)) : sunLevel ? 1 : 0;
   const sunUp = sunK > 0;
   const world = worldOf(base);
   const f: LifeFlows = {
     sunUp,
+    ...(detail ? { sun: sunK } : {}),
     running: [],
     unstaffed: [],
     shed: [],
@@ -536,6 +555,7 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | numbe
         off.splice(k, 1);
       }
     (sources ? f.shed : f.dark).push(...off);
+    const g: GridPower | null = detail ? { modules: on, lit: sources, load: load(), solar, fuelCell: 0, battery: 0, charge: 0, split: 0, waste: 0 } : null;
     f.solarKw += solar;
     f.loadKw += load();
     if (deficit > 0) {
@@ -543,23 +563,34 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | numbe
       const cell = bats ? Math.min(deficit, fcMax) : deficit;
       f.fuelCellKw += cell;
       fcLeft -= cell;
+      if (g) g.fuelCell = cell;
       if (bats) {
         f.batteryKw! += deficit - cell;
         batLeft -= deficit - cell;
+        if (g) g.battery = deficit - cell;
       }
     } else {
       // spare solar: split water, as far as the plants and the shared stores allow
       const split = Math.min(-deficit, cells('power') * FC_IN_KW, splitLeft);
       f.splitKw += split;
       splitLeft -= split;
+      if (g) g.split = Math.max(0, split);
       if (bats) {
         // (then into the batteries, as far as they take it)
         const charge = Math.min(-deficit - split, bats * world.battery.kw, batRoom);
         f.chargeKw! += charge;
         batRoom -= charge;
         f.wasteKw += -deficit - split - charge;
-      } else f.wasteKw += -deficit - split;
+        if (g) {
+          g.charge = charge;
+          g.waste = -deficit - split - charge;
+        }
+      } else {
+        f.wasteKw += -deficit - split;
+        if (g) g.waste = -deficit - split;
+      }
     }
+    if (g) (f.grids ??= []).push(g);
   }
   mods.forEach((_, i) => run[i] && f.running.push(i));
   // (the plants that run make what the water and the methane stores' room let them)
@@ -818,9 +849,9 @@ export interface LifeForecast {
 /** How long the base's supplies last at the rate they go now, up to `horizonMs` (default a lunar day). On purpose no
  *  more than that: it knows nothing of the night to come, nor of the power. Getting through the night is the mayor's
  *  to work out (Dec 16). */
-export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, horizonMs = 30 * 86_400_000): LifeForecast {
+export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, horizonMs = 30 * 86_400_000, detail = false): LifeForecast {
   const t0 = gridFloor(from);
-  const now = lifeFlows(base, stocks, sunAt(base, t0), stormOn(base, t0));
+  const now = lifeFlows(base, stocks, sunAt(base, t0), stormOn(base, t0), detail);
   const rates = lifeRates(base, stocks, t0);
   // (the water a fuel cell plant splits doesn't count: it stops by itself, well above the crew's reserve; nor does a
   // fuel plant's)

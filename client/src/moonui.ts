@@ -158,6 +158,7 @@ import {
   workOutput,
   type ModuleRow,
 } from './moonwork.ts';
+import { baseSupply } from './baseenergy.ts';
 
 /** "2 d 4 h", "3 h 12 min", "45 s" */
 export function fmtDuration(ms: number): string {
@@ -1751,6 +1752,9 @@ export class MoonHud {
   private readonly pads = stat('🛬', copy.moonPanel.moonHud.landingPadsFree);
   private readonly sun = stat('☀', copy.moonPanel.moonHud.lunarDay);
 
+  /** a click on the ⚡ line: the base's Energy panel (baseenergy.ts) */
+  onEnergy: (() => void) | null = null;
+
   constructor(
     private readonly state: AppState,
     open: () => void,
@@ -1764,6 +1768,26 @@ export class MoonHud {
     state.on('flares', () => this.render());
     setInterval(() => this.render(), 15_000); // (the countdowns)
     this.render();
+  }
+
+  /** The ⚡ line opens the Energy panel (as Earth's power line), not the box's own. */
+  private powerLine(line: HTMLElement): HTMLElement {
+    const go = this.onEnergy;
+    if (!go) return line;
+    line.classList.add('clickable');
+    line.setAttribute('role', 'button');
+    line.tabIndex = 0;
+    line.onclick = (e) => {
+      e.stopPropagation();
+      go();
+    };
+    line.onkeydown = (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      e.stopPropagation();
+      go();
+    };
+    return line;
   }
 
   render(): void {
@@ -1837,11 +1861,8 @@ export class MoonHud {
         : (p.battery ?? 0) > 0
           ? copy.moonPanel.moonHud.fromBatteries(kw(p.battery ?? 0))
           : copy.moonPanel.moonHud.noSun;
-    // (there to use, as the Earth's capacity: the sun's now, the fuel cells', and the batteries' full output while
-    // they hold a charge)
-    const W = mars ? MARS_BASE : null;
-    const cells = W && stockOf(st, 'kwh' as keyof typeof st) > 0 ? life.modules.filter((m) => m.id === 'battery' && m.state !== 'dark').length * W.battery.kw : 0;
-    const supply = p.solar + p.fuelCell + Math.max(cells, p.battery ?? 0);
+    // (there to use, as the Earth's capacity: baseenergy.ts)
+    const supply = baseSupply(life, mars ? MARS_BASE : null);
     const storm = life.crew > 0 ? stormLine(this.state) : null;
     this.box.replaceChildren(
       el('div', { class: `mb-hud-verdict ${v.level}`, text: v.text }),
@@ -1858,11 +1879,13 @@ export class MoonHud {
       // (once the base mines it)
       ...(cap.he3 > 0 || st.he3 > 0 ? [row('he3', copy.moonPanel.moonHud.helium3(fmtHe3(st.he3), fmtHe3(cap.he3)), fmtHe3(st.he3), false)] : []),
       // (Earth's top-right box: ⚡ in use / there to use; where it comes from, on hover)
-      el('div', {
-        class: `mb-hud-power${p.load > supply + 0.05 ? ' bad' : ''}`,
-        title: made,
-        text: copy.moonPanel.moonHud.used(kwNum(p.load), kwNum(supply)),
-      }),
+      this.powerLine(
+        el('div', {
+          class: `mb-hud-power${p.load > supply + 0.05 ? ' bad' : ''}`,
+          title: made,
+          text: copy.moonPanel.moonHud.used(kwNum(p.load), kwNum(supply)),
+        }),
+      ),
       // (the search for ice, till it's found; Mars': the survey found it)
       ...(b.ice || mars
         ? []

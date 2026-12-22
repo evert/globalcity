@@ -1,5 +1,6 @@
 export { alerts } from './alerts.ts';
 export { app } from './app.ts';
+export { baseEnergy } from './baseEnergy.ts';
 export { buildRules } from './buildRules.ts';
 export { buildings } from './buildings.ts';
 export { cargo } from './cargo.ts';

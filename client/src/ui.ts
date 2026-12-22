@@ -156,6 +156,7 @@ import { gameYard } from './roverhost.ts';
 import { RoverYardPanel } from './roveryard.ts';
 import { venusOn } from './venussurface.ts';
 import { BasePanel, baseCentre, baseVerdict, fmtDuration, LaunchPanel, ModulePanel, MoonHud, MoonToolbar, stormLine } from './moonui.ts';
+import { BaseEnergy } from './baseenergy.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { VenusStats } from './venusstats.ts';
 import { MarsStats } from './marsstats.ts';
@@ -3066,6 +3067,9 @@ export class UI {
     base.onOpen = () => this.mars.close();
     this.mars.onOpen = () => this.panels.close(base.root);
     const hud = new MoonHud(this.state, () => base.toggle());
+    this.baseEnergy = new BaseEnergy(this.state, this.panels);
+    hud.onEnergy = () => this.baseEnergy?.toggle();
+    hud.render();
     this.dateStat.after(...hud.stats);
     this.root.append(
       this.launchPanel.root,
@@ -3074,6 +3078,7 @@ export class UI {
       base.root,
       mods.root,
       hud.box,
+      this.baseEnergy.root,
       stats.root,
       this.venus.root,
       this.mars.root,
@@ -3313,7 +3318,11 @@ export class UI {
       }
     };
   }
+  /** the Energy panel on the Moon and Mars: a base's */
+  private baseEnergy: BaseEnergy | null = null;
   toggleEnergy(): void {
+    // (on a world with my base: its own)
+    if (this.state.here.world === 'moon' || this.state.here.world === 'mars') return void this.baseEnergy?.toggle();
     if (this.panels.isOpen(this.energyPanel)) {
       this.panels.close(this.energyPanel);
       return;

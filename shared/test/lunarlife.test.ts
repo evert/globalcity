@@ -327,6 +327,19 @@ describe('power grids', () => {
     expect(f.powerOut).toBe(false);
     expect(f.wasteKw, 'the 5 spare kW stay on grid 1').toBeCloseTo(5, 6);
   });
+  it('each grid’s power, when asked for: its own made and used, adding up to the base’s', () => {
+    const b = { lat: 0, lon: 0, crew: 4, modules: [on('habitat', 1), on('solar', 1), on('lab', 2), on('icemine', 2), on('solar', 3)] };
+    const plain = lifeFlows(b, lifeCaps(b.modules), true);
+    expect([plain.grids, plain.sun], 'only when asked').toEqual([undefined, undefined]);
+    const f = lifeFlows(b, lifeCaps(b.modules), true, false, true);
+    expect(f.grids!.map((g) => g.modules)).toEqual([[0, 1], [2, 3], [4]]);
+    expect(f.grids!.map((g) => g.lit)).toEqual([true, false, true]);
+    expect(f.grids![0].load).toBeCloseTo(5, 6);
+    expect(f.grids![0].waste).toBeCloseTo(5, 6);
+    expect(f.grids![2].waste).toBeCloseTo(10, 6);
+    for (const k of ['load', 'solar', 'waste'] as const) expect(f.grids!.reduce((t, g) => t + g[k], 0)).toBeCloseTo(f[`${k}Kw`], 6);
+    expect(f.sun).toBe(1);
+  });
   it('a habitat with nothing powering its grid just doesn’t work: the power hasn’t run out', () => {
     const b = { lat: 0, lon: 0, crew: 4, modules: [on('habitat', 1), on('solar', 2), on('solar', 2)] };
     const f = lifeFlows(b, lifeCaps(b.modules), true);

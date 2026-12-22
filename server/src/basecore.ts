@@ -1476,7 +1476,7 @@ export abstract class BaseCore<B extends CoreRec> {
   protected life(b: B, now: number): MoonLife | null {
     if (b.cx === null) return null;
     const lb = this.lifeBase(b);
-    const fc = forecastLife(lb, b.stocks, Math.max(now, b.lifeAt));
+    const fc = forecastLife(lb, b.stocks, Math.max(now, b.lifeAt), undefined, true);
     const f = fc.now;
     const lit = this.lit(lb);
     const state = (i: number): MoonModuleInfo['state'] =>
@@ -1497,6 +1497,8 @@ export abstract class BaseCore<B extends CoreRec> {
                     : f.full?.includes(i)
                       ? 'full'
                       : 'off';
+    // (the power grids with something on them that makes or draws power: not a supply canister's, nor a pad's)
+    const grids = (f.grids ?? []).filter((g) => g.lit || g.modules.some((i) => this.def(lb.modules[i].id).kw > 0));
     const pads = lb.modules.filter((m) => m.id === 'pad').length;
     const home = habitatCrew(lb, f);
     const room = lb.modules.filter((m, i) => m.id === 'habitat' && m.on && state(i) !== 'dark' && state(i) !== 'shed').length * HABITAT_ROOM;
@@ -1544,7 +1546,18 @@ export abstract class BaseCore<B extends CoreRec> {
         fuelCell: f.fuelCellKw,
         split: f.splitKw,
         waste: f.wasteKw,
-        ...(f.batteryKw !== undefined ? { battery: f.batteryKw } : {}),
+        ...(f.batteryKw !== undefined ? { battery: f.batteryKw, charge: f.chargeKw ?? 0 } : {}),
+        sun: f.sun,
+        grids: grids.map((g) => ({
+          lit: g.lit,
+          load: g.load,
+          solar: g.solar,
+          fuelCell: g.fuelCell,
+          battery: g.battery,
+          charge: g.charge,
+          split: g.split,
+          waste: g.waste,
+        })),
       },
       modules: lb.modules.map((m, i) => {
         const [x, y] = lb.keys[i].split(',').map(Number);
@@ -1556,6 +1569,8 @@ export abstract class BaseCore<B extends CoreRec> {
               ? ('coming' as const)
               : undefined;
         const info: MoonModuleInfo = { id: m.id, x, y, on: m.on, night: m.night, state: state(i), workers: m.workers };
+        const grid = grids.findIndex((g) => g.modules.includes(i));
+        if (grid >= 0) info.grid = grid;
         // (none free, but staffing it gives a habitat the power to house one more: by night, a fuel cell plant)
         if (!free && m.id === 'fuelcell' && m.workers < this.def('fuelcell').workers && !this.cantWork(b, k, m.workers + 1, now)) info.hire = true;
         if (m.id === 'habitat') info.crew = home[i];

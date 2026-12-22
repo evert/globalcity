@@ -2253,13 +2253,40 @@ a.btn {
 .em-table tr.me td {
   background: rgba(255, 255, 255, 0.06);
 }
-#energyPanel {
+#energyPanel,
+#baseEnergyPanel {
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 80px);
   overflow-y: auto;
 }
-#energyPanel p {
+#energyPanel p,
+#baseEnergyPanel p {
   margin: 8px 0;
+}
+#baseEnergyPanel h3 {
+  margin: 12px 0 4px;
+  font-size: 14px;
+}
+.be-store {
+  margin: 4px 0 8px;
+  font-size: 13px;
+}
+.be-store-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.be-store-val {
+  font-variant-numeric: tabular-nums;
+}
+.be-store-rate {
+  font-size: 12px;
+}
+.be-store-rate .bad {
+  color: var(--bad, #ff7b6b);
+}
+.en-table tr.muted td {
+  color: var(--muted);
 }
 .en-use-text strong {
   font-size: 18px;
@@ -3250,6 +3277,10 @@ body.bare > :not(canvas) {
 #moonHud .mb-hud-power {
   font-size: 11px;
   white-space: nowrap;
+}
+/* it opens the base's Energy dialog, as Earth's power line */
+#moonHud .mb-hud-power.clickable:hover {
+  text-decoration: underline;
 }
 @media (max-width: 760px) {
   #moonHud {
