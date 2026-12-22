@@ -95,6 +95,7 @@ import {
   POWER_PRICE_PER_UNIT,
   fmtPower,
   fmtPowerPair,
+  TILE_PX,
   TOOLS,
   TOOL_ORDER,
   PLANT_OUTPUT,
@@ -3067,7 +3068,10 @@ export class UI {
     base.onOpen = () => this.mars.close();
     this.mars.onOpen = () => this.panels.close(base.root);
     const hud = new MoonHud(this.state, () => base.toggle());
-    this.baseEnergy = new BaseEnergy(this.state, this.panels);
+    this.baseEnergy = new BaseEnergy(this.state, this.panels, (x, y, aside) => {
+      const zoom = Math.max(this.renderer.cam.zoom, 2);
+      this.actions.flyToTile(x - aside / (TILE_PX * zoom), y, zoom);
+    });
     hud.onEnergy = () => this.baseEnergy?.toggle();
     hud.render();
     this.dateStat.after(...hud.stats);
