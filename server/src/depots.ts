@@ -1,12 +1,12 @@
 // The repair depots' robot crews (shared/src/depot.ts, docs/mars-rover.md Phase 3). In a city with a depot, what a
 // disaster or a fire destroys is written down as it goes (`wrecked`, before the tile is overwritten): a road, rail or
 // power line tile (a crossing is two layers), or a zone's centre and kind (residential, commercial, industrial). Each
-// powered depot has CREWS_A_DEPOT crews. A crew with nothing to do looks for the nearest thing to rebuild within
-// DEPOT_REACH of its depot that it can drive to (roads first: a road tile is quicker than open ground), drives there
-// along its path, works, and lays it again for the tool's price; then the next, or home to its bay. Something not
+// powered depot has CREWS_A_DEPOT crews, which go anywhere in the city they can drive to (a road tile is quicker than
+// open ground): what is to be rebuilt goes to the free crew that is there soonest, whichever depot it's of, so a city
+// with fewer depots waits longer. It drives there along its path, works, and lays it again for the tool's price; then the next, or home to its bay. Something not
 // ready yet (still burning, flooded, fallout) waits; something built over by the mayor is forgotten. Bounded: the
 // records (DAMAGE_MAX a city, the oldest go first), the crews (a few a depot, DEPOTS_MAX a city), one search a crew a
-// step at most, over the depot's reach only. The records are saved (depots.json); the crews are not (home after a
+// step at most, over the city's box only (and what none can get to is left alone for CUT_OFF_STEPS). The records are saved (depots.json); the crews are not (home after a
 // restart).
 import fs from 'node:fs';
 import {
@@ -15,7 +15,6 @@ import {
   CREW_ROAD_MS,
   CREW_WORK_MS,
   CREW_FIRE_CLEAR,
-  DEPOT_REACH,
   MARS_GOAL_SCIENCE,
   FIRE,
   LASTFIRE,
@@ -55,6 +54,8 @@ import type { World } from './world.ts';
 
 /** Records kept a city at most (the oldest go first). */
 export const DAMAGE_MAX = 500;
+/** What no free crew could drive to isn't looked for again for this long (steps): each such search covers all of the city. */
+const CUT_OFF_STEPS = 12;
 /** Saved at most this often. */
 const SAVE_MS = 30_000;
 /** Legs started and not yet taken (nobody takes them: a simulation on its own), at most. */
@@ -72,6 +73,12 @@ export interface DepotSite {
   i: number;
   powered: boolean;
 }
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
 export interface DepotHost {
   world: World;
   /** the city whose tile (x, y) is */
@@ -79,6 +86,8 @@ export interface DepotHost {
   /** what a city may do: its crews go out (playing, not frozen), its funds, its crews rebuild zones too; frozen (its
    *  mayor away: its depots weren't looked at, what it has to rebuild is kept) */
   city(id: string): { working: boolean; frozen: boolean; funds: number; zones: boolean } | null;
+  /** the box round all its plots (tiles, the last ones in it), null without any */
+  bounds(id: string): Box | null;
   /** lay `lay` on (x, y) for city `id`, charged its price: whether it was */
   build(id: string, lay: RepairLay, x: number, y: number): boolean;
 }
@@ -97,6 +106,12 @@ interface Crew {
   from: number;
   due: number;
 }
+/** A crew free to go out: its depot, its bay, and itself if it is out already. */
+interface Free {
+  d: DepotSite;
+  bay: number;
+  c: Crew | undefined;
+}
 type Ready = 'ready' | 'wait' | 'gone';
 
 const isFire = (v: number): boolean => (v & LOMASK) >= FIRE && (v & LOMASK) <= LASTFIRE;
@@ -114,6 +129,18 @@ export function driveMs(v: number): number {
   if (isBuildingTile(v) || isCustomTile(v) || isZoneTile(v) || isHouse(v)) return Infinity;
   if (isDirt(v) || isRubble(v) || isTree(v) || isRail(v) || isWire(v)) return CREW_OFFROAD_MS;
   return Infinity;
+}
+/** driveMs by tile value (0: can't), as a search asks it of every tile of a city: a few thousand values at most. */
+const driveOf = new Map<number, number>();
+function driveCost(v: number): number {
+  let ms = driveOf.get(v);
+  if (ms === undefined) {
+    ms = driveMs(v);
+    if (ms === Infinity) ms = 0;
+    if (driveOf.size >= 20_000) driveOf.clear();
+    driveOf.set(v, ms);
+  }
+  return ms;
 }
 /** What to lay on a line tile again (a crossing is two layers), none if it isn't one. */
 function linesOf(v: number): RepairLay[] {
@@ -139,21 +166,22 @@ export function marsRewards(p: PlayerRecord, done: MarsGoalKind[]): { depot: boo
   return { depot: after.depot && !before.depot, zones: after.zones && !before.zones, science };
 }
 
-/** The crews' path search's scratch, the size of a depot's reach (DEPOT_REACH, and 2 tiles round it): one search
- *  runs at a time (the server's one thread), each stamped with its number (gen) so none is cleared. */
-const SCRATCH_SIDE = 2 * (DEPOT_REACH + 2) + 1,
-  SCRATCH_CELLS = SCRATCH_SIDE * SCRATCH_SIDE;
-const scratch = {
+/** The crews' path search's scratch, as large as the largest city's box so far: one search runs at a time (the server's
+ *  one thread), each stamped with its number (gen) so none is cleared. */
+const makeScratch = (cells: number) => ({
+  cells,
   gen: 0,
-  seen: new Uint32Array(SCRATCH_CELLS),
+  seen: new Uint32Array(cells),
   /** ms to drive onto a cell: 0 can't, -1 a goal */
-  walk: new Int32Array(SCRATCH_CELLS),
-  dist: new Int32Array(SCRATCH_CELLS),
-  prev: new Int32Array(SCRATCH_CELLS),
-  // (a cell is pushed at most once for each of its 4 sides)
-  heapCost: new Int32Array(4 * SCRATCH_CELLS + 4),
-  heapAt: new Int32Array(4 * SCRATCH_CELLS + 4),
-};
+  walk: new Int32Array(cells),
+  dist: new Int32Array(cells),
+  prev: new Int32Array(cells),
+});
+let scratch = makeScratch(0);
+/** What is still to be looked at, by its cost in turn: a step costs a few whole COST_MS, so as many lists as the dearest
+ *  step has, used round and round, keep it in order. */
+const COST_MS = 100,
+  buckets: number[][] = Array.from({ length: CREW_OFFROAD_MS / COST_MS + 1 }, () => []);
 
 export class Depots {
   /** what is to be rebuilt, by city, the oldest first */
@@ -162,6 +190,8 @@ export class Depots {
   private readonly crews = new Map<string, Crew>();
   /** the cities with a depot (powered or not), as of the last step: only theirs is written down */
   private withDepot = new Set<string>();
+  /** what no free crew could drive to, and the step it's looked for again */
+  private readonly cutOff = new WeakMap<Damage, number>();
   private started: CrewLeg[] = [];
   private nextId = 1;
   private dirty = false;
@@ -285,18 +315,30 @@ export class Depots {
         c.target = null;
       } else if (c.end < 0) this.crews.delete(key);
     }
-    for (const d of depots) {
-      const city = this.host.city(d.ownerId);
+    const free = new Map<string, Free[]>();
+    for (const d of depots)
       for (let bay = 0; bay < CREWS_A_DEPOT; bay++) {
-        const key = `${d.i}:${bay}`;
-        const c = this.crews.get(key);
+        const c = this.crews.get(`${d.i}:${bay}`);
         if (c && c.due > step) continue;
-        // (at home: nothing to do while it isn't powered, or its city can't pay or isn't playing)
-        const go = d.powered && !!city?.working && city.funds > 0;
-        const job = go ? this.nextJob(d, c, city!.zones) : null;
-        if (job) this.start(step, now, d, bay, c, job.path, job.damage);
-        else if (c && c.end >= 0) this.start(step, now, d, bay, c, this.pathHome(d, c.end), null);
+        const list = free.get(d.ownerId);
+        if (list) list.push({ d, bay, c });
+        else free.set(d.ownerId, [{ d, bay, c }]);
       }
+    for (const [owner, crews] of free) {
+      const city = this.host.city(owner);
+      // (at home: nothing to do while its depot isn't powered, or its city can't pay or isn't playing)
+      const go = city?.working && city.funds > 0 ? crews.filter((f) => f.d.powered) : [];
+      const want = go.length ? this.wanted(owner, city!.zones, step) : [];
+      while (go.length && want.length) {
+        const job = this.nextJob(owner, go, want, step);
+        if (!job) break;
+        const { d, bay, c } = job.crew;
+        this.start(step, now, d, bay, c, job.path, job.damage);
+        go.splice(go.indexOf(job.crew), 1);
+        crews.splice(crews.indexOf(job.crew), 1);
+        want.splice(want.indexOf(job.damage), 1);
+      }
+      for (const { d, bay, c } of crews) if (c && c.end >= 0) this.start(step, now, d, bay, c, this.pathHome(d, c.end), null);
     }
     if (this.dirty && now - this.savedAt >= SAVE_MS) {
       this.savedAt = now;
@@ -325,47 +367,47 @@ export class Depots {
     this.dirty = true;
   }
 
-  /** The nearest thing for a crew of depot d to rebuild (from where it is, or its depot), and the way there. */
-  private nextJob(d: DepotSite, c: Crew | undefined, zones: boolean): { damage: Damage; path: number[] } | null {
-    const list = this.damage.get(d.ownerId);
-    if (!list?.length) return null;
-    const W = this.host.world.W;
-    const dx0 = d.i % W,
-      dy0 = Math.floor(d.i / W);
-    const taken = new Set<number>();
-    for (const o of this.crews.values()) if (o.target && o !== c) taken.add(o.target.i);
-    const want = new Map<number, Damage>();
+  /** What a free crew of city `owner` could rebuild now: ready, nobody on the way to it, not lately found cut off. */
+  private wanted(owner: string, zones: boolean, step: number): Damage[] {
+    const list = this.damage.get(owner);
+    if (!list?.length) return [];
+    const taken = new Set<Damage>();
+    for (const o of this.crews.values()) if (o.target) taken.add(o.target);
+    const want: Damage[] = [];
     for (let k = list.length - 1; k >= 0; k--) {
       const q = list[k];
-      if (taken.has(q.i) || (!zones && ZONE_LAYS.includes(q.lay[0]))) continue;
-      const x = q.i % W,
-        y = Math.floor(q.i / W);
-      if (Math.abs(x - dx0 - 1.5) > DEPOT_REACH + 2 || Math.abs(y - dy0 - 1.5) > DEPOT_REACH + 2) continue;
-      const s = this.ready(d.ownerId, q);
+      if (taken.has(q) || (!zones && ZONE_LAYS.includes(q.lay[0])) || (this.cutOff.get(q) ?? 0) > step) continue;
+      const s = this.ready(owner, q);
       if (s === 'gone') {
         list.splice(k, 1);
         this.dirty = true;
-        continue;
-      }
-      if (s === 'ready') want.set(q.i, q);
+      } else if (s === 'ready') want.push(q);
     }
-    if (!want.size) return null;
-    const from = c && c.end >= 0 ? [c.end] : this.exits(d);
-    // (the first in repairOrder it can reach, the nearest of that)
-    const tiers = [...new Set([...want.values()].map((q) => repairOrder(q.lay)))].sort((a, b) => a - b);
-    for (const t of tiers) {
-      const path = this.search(d, from, (i) => {
-        const q = want.get(i);
-        return !!q && repairOrder(q.lay) === t;
-      });
-      if (path) return { damage: want.get(path[path.length - 1])!, path };
+    return want;
+  }
+  /** The next of `want` to rebuild, which of the crews `free` is there soonest (from where it is, or its depot), and its
+   *  way there. What none of them can drive to is taken out of `want`. */
+  private nextJob(owner: string, free: readonly Free[], want: Damage[], step: number): { damage: Damage; crew: Free; path: number[] } | null {
+    const crewAt = new Map<number, Free>();
+    for (const f of free) for (const i of f.c && f.c.end >= 0 ? [f.c.end] : this.exits(f.d)) if (!crewAt.has(i)) crewAt.set(i, f);
+    if (!crewAt.size) return null;
+    // (the first in repairOrder they can reach, the nearest of that)
+    while (want.length) {
+      const tier = Math.min(...want.map((q) => repairOrder(q.lay)));
+      const goals = new Map(want.filter((q) => repairOrder(q.lay) === tier).map((q) => [q.i, q]));
+      const path = this.search(owner, [...crewAt.keys()], (i) => goals.has(i));
+      if (path) return { damage: goals.get(path[path.length - 1])!, crew: crewAt.get(path[0])!, path };
+      for (const q of goals.values()) {
+        this.cutOff.set(q, step + CUT_OFF_STEPS);
+        want.splice(want.indexOf(q), 1);
+      }
     }
     return null;
   }
   /** The way home from tile `at` to a tile by its depot. */
   private pathHome(d: DepotSite, at: number): number[] {
     const exits = new Set(this.exits(d));
-    return this.search(d, [at], (i) => exits.has(i)) ?? [at];
+    return this.search(d.ownerId, [at], (i) => exits.has(i)) ?? [at];
   }
   /** The tiles round a depot's footprint a crew leaves and comes home by: the south side first (its yard opens
    *  south), those it can drive on. */
@@ -386,46 +428,26 @@ export class Depots {
     return out;
   }
   /** The quickest drive (tile indices, the first a start) from any of `from` to a tile `goal` says yes to, within the
-   *  depot's reach: a road tile is quicker than open ground. The goal itself needn't be drivable (a zone's rubble is). */
-  private search(d: DepotSite, from: readonly number[], goal: (i: number) => boolean): number[] | null {
+   *  box round city `owner`: a road tile is quicker than open ground. The goal itself needn't be drivable (a zone's rubble is). */
+  private search(owner: string, from: readonly number[], goal: (i: number) => boolean): number[] | null {
     const w = this.host.world,
       W = w.W;
-    const R = DEPOT_REACH + 2,
-      S = 2 * R + 1,
-      x0 = (d.i % W) + 1 - R,
-      y0 = Math.floor(d.i / W) + 1 - R;
+    const box = this.host.bounds(owner);
+    if (!box) return null;
+    // (2 tiles round it too: the way round a depot at its edge)
+    const x0 = box.x0 - 2,
+      y0 = box.y0 - 2,
+      S = box.x1 - x0 + 3,
+      H = box.y1 - y0 + 3;
+    if (S * H > scratch.cells) scratch = makeScratch(S * H);
     // (the scratch arrays are shared and stamped with the search's number, so nothing is cleared or made a search)
     const g = ++scratch.gen;
-    const { seen, dist, prev, heapCost, heapAt, walk } = scratch;
-    let n = 0;
+    const { seen, dist, prev, walk } = scratch;
+    for (const b of buckets) b.length = 0;
+    let left = 0;
     const push = (cost: number, j: number): void => {
-      let k = n++;
-      while (k > 0) {
-        const p = (k - 1) >> 1;
-        if (heapCost[p] <= cost) break;
-        heapCost[k] = heapCost[p];
-        heapAt[k] = heapAt[p];
-        k = p;
-      }
-      heapCost[k] = cost;
-      heapAt[k] = j;
-    };
-    // (the top's cost and place, read before popping)
-    const pop = (): void => {
-      const cost = heapCost[--n],
-        j = heapAt[n];
-      let k = 0;
-      for (;;) {
-        let m = 2 * k + 1;
-        if (m >= n) break;
-        if (m + 1 < n && heapCost[m + 1] < heapCost[m]) m++;
-        if (heapCost[m] >= cost) break;
-        heapCost[k] = heapCost[m];
-        heapAt[k] = heapAt[m];
-        k = m;
-      }
-      heapCost[k] = cost;
-      heapAt[k] = j;
+      buckets[(cost / COST_MS) % buckets.length].push(j);
+      left++;
     };
     /** what it takes to drive onto local cell j (ms; -1: a goal, reached from beside it whatever it is; 0: can't) */
     const onto = (j: number): number => {
@@ -436,10 +458,7 @@ export class Depots {
       if (gx >= 0 && gy >= 0 && gx < W && gy < w.H) {
         const gi = gy * W + gx;
         if (goal(gi)) v = -1;
-        else {
-          const ms = driveMs(w.tiles[gi]);
-          v = ms === Infinity ? 0 : ms;
-        }
+        else v = driveCost(w.tiles[gi]);
       }
       seen[j] = g;
       walk[j] = v;
@@ -450,7 +469,7 @@ export class Depots {
     for (const i of from) {
       const x = (i % W) - x0,
         y = Math.floor(i / W) - y0;
-      if (x < 0 || y < 0 || x >= S || y >= S) continue;
+      if (x < 0 || y < 0 || x >= S || y >= H) continue;
       const j = y * S + x;
       onto(j);
       dist[j] = 0;
@@ -462,10 +481,13 @@ export class Depots {
       for (let k = j; k >= 0; k = prev[k]) path.push((y0 + Math.floor(k / S)) * W + x0 + (k % S));
       return path.reverse();
     };
-    while (n > 0) {
-      const cost = heapCost[0],
-        j = heapAt[0];
-      pop();
+    for (let cost = 0; left > 0;) {
+      const j = buckets[(cost / COST_MS) % buckets.length].pop();
+      if (j === undefined) {
+        cost += COST_MS;
+        continue;
+      }
+      left--;
       if (cost > dist[j]) continue;
       const here = walk[j];
       if (here === -1) return back(j);
@@ -473,7 +495,7 @@ export class Depots {
       if (cost > 0 && here === 0) continue;
       const lx = j % S;
       for (let a = 0; a < 4; a++) {
-        const k = a === 0 ? (lx + 1 < S ? j + 1 : -1) : a === 1 ? (lx > 0 ? j - 1 : -1) : a === 2 ? (j + S < S * S ? j + S : -1) : j - S;
+        const k = a === 0 ? (lx + 1 < S ? j + 1 : -1) : a === 1 ? (lx > 0 ? j - 1 : -1) : a === 2 ? (j + S < S * H ? j + S : -1) : j - S;
         if (k < 0) continue;
         const v = onto(k);
         if (v === 0) continue;

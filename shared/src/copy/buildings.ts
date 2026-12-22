@@ -126,7 +126,7 @@ export const buildings = {
     },
     depot: {
       name: 'Repair Depot',
-      tradeoff: 'Its robot crews automatically rebuild infrastructure after disasters',
+      tradeoff: 'Its robot crews automatically rebuild infrastructure anywhere in your city after disasters',
     },
     terminal: {
       name: 'Container Terminal',

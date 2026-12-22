@@ -5,7 +5,8 @@ import {
   CREWS_A_DEPOT,
   DEPOT_MILESTONE,
   CREW_FIRE_CLEAR,
-  DEPOT_REACH,
+  CREW_ROAD_MS,
+  crewLegMs,
   MARS_GOAL_SCIENCE,
   DEPOTS_MAX,
   FIRE,
@@ -216,19 +217,13 @@ describe('the repair depot', () => {
     expect(zoneKind(c.world.get(40, 15))).toBe('com');
   });
 
-  it("is bounded: what it writes down, its reach, an unpowered depot's or a broke city's crews stay home", () => {
+  it("is bounded: what it writes down; an unpowered depot's or a broke city's crews stay home", () => {
     const c = city();
     c.sim.tick();
     // (more road tiles than it keeps)
     for (let x = 0; x < 120; x++) for (let y = 20; y < 28; y++) c.build('road', x, y);
     for (let x = 0; x < 120; x++) for (let y = 20; y < 28; y++) c.sim.depots.wrecked(x, y);
     expect(c.sim.depots.damageOf(c.p.id)).toHaveLength(DAMAGE_MAX);
-    // beyond its reach: never
-    const far = city();
-    far.sim.tick();
-    far.wreck(21 + DEPOT_REACH + 10, 12);
-    far.sim.tick();
-    expect(far.sim.depots.legs()).toHaveLength(0);
     // unpowered
     const dark = city([20, 6], false);
     dark.sim.tick();
@@ -247,6 +242,49 @@ describe('the repair depot', () => {
     none.sim.tick();
     none.wreck(30, 12);
     expect(none.sim.depots.damageOf(none.p.id)).toHaveLength(0);
+  });
+
+  it('goes anywhere in its city, a longer drive for what is further off', () => {
+    const c = city();
+    for (let x = 120; x < 250; x++) c.build('road', x, 12);
+    c.sim.tick();
+    c.wreck(240, 12);
+    c.sim.tick();
+    const [far] = c.sim.depots.takeStarted();
+    expect(far.path.slice(-2)).toEqual([240, 12]);
+    expect(crewLegMs(far)).toBeGreaterThan(200 * CREW_ROAD_MS);
+    expect(c.until(() => isRoad(c.world.get(240, 12)))).toBeLessThan(60);
+  });
+
+  it('sends the crew that is there soonest, of whichever depot', () => {
+    const c = city();
+    for (let x = 120; x < 250; x++) c.build('road', x, 12);
+    for (let x = 30; x < 202; x++) c.build('wire', x, 2);
+    for (let y = 3; y < 7; y++) c.build('wire', 201, y);
+    c.build('depot', 201, 7);
+    c.sim.tick();
+    c.sim.tick();
+    c.wreck(240, 12);
+    c.wreck(30, 12);
+    c.sim.tick();
+    const to = Object.fromEntries(c.sim.depots.takeStarted().map((l) => [l.path.slice(-2).join(','), l.depot[0]]));
+    expect(to).toEqual({ '240,12': 200, '30,12': 20 });
+  });
+
+  it('leaves alone what it cannot drive to, and still does the rest', () => {
+    const c = city();
+    c.sim.tick();
+    c.wreck(100, 40); // (nothing there: noted below)
+    c.build('wire', 100, 40);
+    c.wreck(100, 40);
+    for (let y = 38; y <= 42; y++) for (let x = 98; x <= 102; x++) if (Math.max(Math.abs(x - 100), Math.abs(y - 40)) === 2) c.world.set(x, y, 2); // (water round it)
+    c.wreck(40, 12);
+    c.sim.tick();
+    expect(c.sim.depots.takeStarted().map((l) => l.path.slice(-2).join(','))).toEqual(['40,12']);
+    expect(c.until(() => isRoad(c.world.get(40, 12)))).toBeLessThan(200);
+    expect(c.sim.depots.damageOf(c.p.id), 'kept, for when there is a way').toHaveLength(1);
+    for (let x = 98; x <= 102; x++) c.world.set(x, 38, 0);
+    expect(c.until(() => isWire(c.world.get(100, 40)))).toBeLessThan(200);
   });
 
   it('writes down what a disaster wrecks', () => {

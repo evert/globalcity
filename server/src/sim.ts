@@ -699,6 +699,13 @@ export class Sim {
           const frozen = this.frozen.has(id);
           return { working: !frozen && !p.monument && p.chunks.length > 0, frozen, funds: p.funds, zones: depotOf(p.marsDone).zones };
         },
+        bounds: (id) => {
+          const plots = (this.players.players.get(id)?.chunks ?? []).map(parseChunkKey);
+          if (!plots.length) return null;
+          const xs = plots.map((c) => c.cx),
+            ys = plots.map((c) => c.cy);
+          return { x0: Math.min(...xs) * CHUNK, y0: Math.min(...ys) * CHUNK, x1: (Math.max(...xs) + 1) * CHUNK - 1, y1: (Math.max(...ys) + 1) * CHUNK - 1 };
+        },
         build: (id, lay, x, y) => {
           const p = this.players.players.get(id);
           return !!p && applyBuild({ world: this.world, players: this.players }, p, lay, x, y, { ignoreMilestones: true }).ok;

@@ -495,13 +495,14 @@ Built with these defaults, to confirm:
   well; news "Repair crews rebuild zones now.". (Dec 20: the shallow ice goal, drill the shallowest tile of a 3x3
   patch, was scrapped, as drilling all 9 always found it: no landing has it now, a working rover's is dropped as it
   loads, and a city that did it keeps its zones.)
-- **The building**: 4x4, $15,000, $300 a year upkeep (services), needs power, at most 4 a city (`DEPOTS_MAX`), next to
+- **The building**: 4x4, $250,000, $6,250 a year upkeep (its own budget line), needs power, at most 4 a city (`DEPOTS_MAX`), next to
   the fire helicopter base in the toolbar. Art: `art/prototype/mars/depot.py` (`depot.png`, two night frames, oblique
   skew 1): a hall with two open bay doors, a yellow and black roof band, a yard with two marked bays, rails, a cable
   drum and slabs.
 - **Its crews**: two a depot (`CREWS_A_DEPOT`), small upright yellow robots on tracks (`crew.png`, 11x9, east and
-  west, driving and working). Parked in their bays while home. A crew with nothing to do takes the nearest thing to
-  rebuild within 64 tiles of its depot (a 128x128 square) (`DEPOT_REACH`) it can drive to, power lines first, then
+  west, driving and working). Parked in their bays while home. What is to be
+  rebuilt, anywhere in the city (Dec 22; before, within 64 tiles of the depot), goes to the free crew that can drive
+  there soonest, whichever depot it is of: fewer depots, longer drives. Power lines first, then
   roads and rail, then zones (`repairOrder`, the user's order Dec 19), and nothing within 3 tiles of a fire
   (`CREW_FIRE_CLEAR`) till it is out; drives there tile by tile (a road tile 0.4 s,
   open ground 0.9 s: they keep to the roads), works there (4 s for a line, 10 s for a zone; done at the next
@@ -516,7 +517,8 @@ Built with these defaults, to confirm:
 - **Waiting and forgetting**: a tile still burning, flooded or under fallout waits; one the mayor built something else
   on is forgotten. An unpowered depot's crews stay home.
 - **Bounds** (the server runs for months): at most 500 records a city (the oldest go first), 2 crews a depot and 4
-  depots a city, one search a crew a step over the depot's reach only (a 133x133 box). A city without a depot has
+  depots a city, one search a crew a step over the box round the city's plots only; what no
+  free crew can drive to (across water without a bridge) is tried again a minute later. A city without a depot has
   nothing written down; one that loses its last depot loses its list. The list is saved (`depots.json`), the crews
   aren't (they are home after a restart).
 - **Drawing**: zoomed in only (12 device px a tile or more), only those in view, one sprite a crew plus a few spark
