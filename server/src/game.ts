@@ -20,7 +20,7 @@ import { Launches } from './launches.ts';
 import { VenusMissions } from './venusmissions.ts';
 import { MarsRovers, readMarsPlaces } from './marsrovers.ts';
 import { SpaceFlights } from './spaceflights.ts';
-import { Flares } from './flares.ts';
+import { Flares, stormsFrom } from './flares.ts';
 import { moonReset } from './moonreset.ts';
 import { missionNotice, type Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
@@ -212,6 +212,10 @@ export class Game {
       sites: () => net.marsSitesChanged(),
       goals: (id) => this.marsRewards(id, true),
     };
+    // (Mars' own solar storms. None that was over before the server started: a base's life catching up takes no dose)
+    const boot = Date.now();
+    mars.base.flares = () => stormsFrom(this.flares.flashed(mars.base.now()), boot);
+    mars.base.watching = (id) => launches.working(id, 'sunprobe');
     Object.assign(mars.base.marsHooks, {
       toast: hooks.toast,
       mine: (id: string) => net.myMarsBaseChanged(id),
@@ -356,10 +360,11 @@ export class Game {
     if (this.flares.tick(Date.now(), settings.solarFlares)) this.flaresChanged();
   }
 
-  /** A flare flashed or one is over: every page hears, and the Moon's mayors whose crew would be out in its storm. */
+  /** A flare flashed or one is over: every page hears, and the mayors on the worlds its storms hit. */
   flaresChanged(): void {
     this.net.flaresChanged();
     this.moonBases?.flaresChanged();
+    this.mars?.base.flaresChanged();
   }
   /** A flare fired by hand (admin.ts /admin/flare, devFlare: Flares.devFire), heard at once. */
   fireFlare(now: number, aim: FlareWorld | 'none' | number | null, half?: number, ago = 0): FlareInfo {

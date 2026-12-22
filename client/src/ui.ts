@@ -142,7 +142,6 @@ import {
   MOONBASE_MILESTONE,
   flightStage,
   isFireStationTile,
-  BODY,
   isWorldId,
   type BodyId,
   type ToastOpen,
@@ -155,8 +154,9 @@ import { MarsPanel } from './marspanel.ts';
 import { keepToolsOnScreen, toolGrip } from './toolgrip.ts';
 import { gameYard } from './roverhost.ts';
 import { RoverYardPanel } from './roveryard.ts';
+import { stormAlerts } from './stormalerts.ts';
 import { venusOn } from './venussurface.ts';
-import { BasePanel, baseCentre, baseVerdict, fmtDuration, LaunchPanel, ModulePanel, MoonHud, MoonToolbar, stormLine, watchesSun } from './moonui.ts';
+import { BasePanel, baseCentre, baseVerdict, fmtDuration, LaunchPanel, ModulePanel, MoonHud, MoonToolbar } from './moonui.ts';
 import { BaseEnergy } from './baseenergy.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { VenusStats } from './venusstats.ts';
@@ -1739,7 +1739,10 @@ export class UI {
     this.state.on('moon', () => this.refreshWorldSwitch());
     this.state.on('me', () => this.refreshWorldSwitch());
     this.state.on('venus', () => this.refreshWorldSwitch());
-    this.state.on('mars', () => this.refreshWorldSwitch());
+    this.state.on('mars', () => {
+      this.refreshWorldSwitch();
+      if (this.state.flares.length) this.refreshAlerts();
+    });
     this.state.on('worlds', () => this.refreshWorldSwitch());
     setInterval(() => this.refreshWorldSwitch(), 5000); // (a landing opens its world by the clock)
     this.bindWorldMenu();
@@ -1876,6 +1879,7 @@ export class UI {
   private askedMoonBase = false;
   private askedVenus = false;
   private askedMars = false;
+  private askedMarsBase = false;
   /** The dock's Base (and ☰'s) on Mars: My base, with a house (Dec 21, the user: as the Moon's, the Rover's icon its
    *  own); elsewhere Base. */
   private lookOfBase(): void {
@@ -2092,23 +2096,16 @@ export class UI {
           act: { label: copy.topbar.alerts.base, run: () => this.moon.base.toggle() },
         });
     }
-    // a solar storm coming or on, for as long as it lasts (the Earth's and the Moon's: flares.ts)
-    // (news only for mayors on the Moon, as the Moon tab: on the Earth a storm is no matter for the mayor)
-    const storm = this.state.hasMoonBase() || this.state.moonReached() ? stormLine(this.state, true) : null;
-    // (with my own solar watch probe: to its cone in the space view)
-    const look = watchesSun(this.state) ? this.stormLook : null;
-    if (storm)
-      out.push({
-        id: 'storm',
-        icon: '☀',
-        text: storm.text.replace(/^\P{L}+/u, ''),
-        level: storm.on ? 'bad' : 'warn',
-        ...(look
-          ? { act: { label: copy.topbar.alerts.mapView(BODY.sun.name), run: () => look('earth') } }
-          : b?.life?.crew
-            ? { act: { label: copy.topbar.alerts.base, run: () => this.moon.base.toggle() } }
-            : {}),
-      });
+    // solar storms coming or on (my Mars base is heard only once asked for)
+    if (this.state.myBase === undefined && !this.askedMarsBase && this.state.flares.some((f) => f.hits.some((h) => h.world === 'mars')))
+      this.askedMarsBase = this.actions.askMarsBase();
+    out.push(
+      ...stormAlerts(this.state, {
+        look: this.stormLook,
+        // (its panel opens where it is; the Moon's from the Earth too)
+        base: (w) => ((this.state.here.world === 'mars') === (w === 'mars') ? this.moon.base.toggle() : goToWorld(w, true)),
+      }),
+    );
     this.alerts.set(out);
   }
 

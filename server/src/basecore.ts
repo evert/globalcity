@@ -874,7 +874,12 @@ export abstract class BaseCore<B extends CoreRec> {
     this.tell(b, this.says.overLimit(n, DOSE_LIMIT), { title: this.says.stormTitle, flight: `storm-${b.id}`, url: this.page });
   }
 
-  /** The storms that mayors on the Moon (moonUnlocked) hear of by `now`, each once: one coming, how long till it comes
+  /** The flares changed (one flashed): the mayors who hear of the world's storms (unlocked) hear of one coming. */
+  flaresChanged(now = this.now()): void {
+    this.stormNews(now);
+  }
+
+  /** The storms that mayors on the world (unlocked) hear of by `now`, each once: one coming, how long till it comes
    *  (heard with a solar watch probe at the flare, else STORM_SHORT_WARN_MS before: flares.ts stormHeardAt); one that
    *  has come, how long it lasts. Their phones hear of one coming only if their crew would take an outside dose. */
   protected stormNews(now: number): void {
@@ -969,7 +974,7 @@ export abstract class BaseCore<B extends CoreRec> {
       return [[x, y]];
     });
     // (the modules whose crew walk to a habitat in a storm: set to shelter, and at work but for the storm)
-    const sheltering = b.crew > 0 && !b.emergency ? lb.modules.flatMap((m, i) => (shelters(m) && m.workers > 0 ? [i] : [])) : [];
+    const sheltering = b.crew > 0 && !b.emergency ? lb.modules.flatMap((m, i) => (shelters(m, this.world) && m.workers > 0 ? [i] : [])) : [];
     const g = sheltering.length && f.storm ? lifeFlows(lb, b.stocks, f.sunUp, false) : f;
     const shelter = sheltering.flatMap((i): [number, number, number][] => {
       if (!g.running.includes(i) || !g.workers[i]) return [];
@@ -1118,7 +1123,8 @@ export abstract class BaseCore<B extends CoreRec> {
       if (mod.id !== 'fuelcell') return copy.moonEvents.switch.hasNoModes(name);
       if (!isFuelCellMode(mode)) return copy.moonEvents.switch.fuelCellPlantsModeAuto;
     }
-    if (storm !== undefined && (!hasStormSwitch(mod.id) || !isStormSwitch(storm) || !this.stormSwitches(b))) return copy.moonEvents.storm.stormSwitchOnly(name);
+    if (storm !== undefined && (!hasStormSwitch(mod.id, this.world) || !isStormSwitch(storm) || !this.stormSwitches(b)))
+      return copy.moonEvents.storm.stormSwitchOnly(name);
     this.live(b, now);
     if (mod.id === 'habitat') {
       night = undefined; // (just on or off)
@@ -1484,7 +1490,7 @@ export abstract class BaseCore<B extends CoreRec> {
                 ? 'unstaffed'
                 : f.dry.includes(i)
                   ? 'dry'
-                  : f.storm && shelters(lb.modules[i]) && lb.modules[i].on && (f.sunUp || lb.modules[i].night)
+                  : f.storm && shelters(lb.modules[i], this.world) && lb.modules[i].on && (f.sunUp || lb.modules[i].night)
                     ? 'storm'
                     : f.full?.includes(i)
                       ? 'full'
@@ -1569,7 +1575,7 @@ export abstract class BaseCore<B extends CoreRec> {
         if (m.id === 'habitat') info.crew = home[i];
         if (m.id === 'fuelcell') info.mode = m.mode ?? 'auto';
         if (m.id === 'tank' && m.holds) info.holds = m.holds;
-        if (hasStormSwitch(m.id) && this.stormSwitches(b)) info.storm = shelters(m) ? 'shelter' : 'work';
+        if (hasStormSwitch(m.id, this.world) && this.stormSwitches(b)) info.storm = shelters(m, this.world) ? 'shelter' : 'work';
         const doses = dose.flatMap((d, c) => (lb.jobs?.[c] === i ? [Math.round(d)] : []));
         if (doses.length) info.dose = doses.sort((p, q) => p - q);
         if (f.storm && !b.emergency && f.running.includes(i) && f.workers[i] && stormRate(m.id, f.sunUp)) info.rate = stormRate(m.id, f.sunUp);
