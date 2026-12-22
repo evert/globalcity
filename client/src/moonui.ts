@@ -1467,6 +1467,12 @@ export class BasePanel {
   }
 
   toggle(): void {
+    // (none on Mars for now, Dec 22, the user: "i want people to interact with the buildings and not off a dialog":
+    // the map goes to the base)
+    if (this.offOnMars()) {
+      this.panels.close(this.root);
+      return goToWorld('mars', true);
+    }
     if (this.panels.toggle(this.root)) {
       this.onOpen();
       if (this.state.here.world === 'mars') this.actions.askMarsBase();
@@ -1482,9 +1488,14 @@ export class BasePanel {
     }
   }
 
+  /** Mars has no Base panel for now (toggle): its parts stay, for when it's back. */
+  private offOnMars(): boolean {
+    return this.state.here.world === 'mars';
+  }
   /** Draw it again, if open. */
   render(): void {
     if (this.root.classList.contains('hidden')) return;
+    if (this.offOnMars()) return this.panels.close(this.root);
     const b = this.state.baseShown;
     const life = b?.life ?? null;
     this.head.textContent = this.state.here.world === 'mars' ? copy.marsBase.panel.title : copy.moonPanel.basePanel.moonBase;

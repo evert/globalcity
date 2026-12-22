@@ -1193,7 +1193,9 @@ export class MarsPanel {
     const kit = m.kit;
     const key = (o: Op): HTMLButtonElement => {
       const b = button('ry-add', '', () => this.insert(o));
-      b.append(opIcon(o), el('span', '', opName(o), el('span', 'small muted', o === 'LAND' ? '' : Y.wh(SPEC[o].power))));
+      // (Lay cable: the base's cable left, as the Base panel said it till Mars had none, Dec 22)
+      const cable = o === 'CABLE' && this.subject && this.state.myBase ? ` · ${copy.marsBase.panel.tiles(this.state.myBase.stock.cable ?? 0)}` : '';
+      b.append(opIcon(o), el('span', '', opName(o), el('span', 'small muted', o === 'LAND' ? '' : Y.wh(SPEC[o].power) + cable)));
       return b;
     };
     // (in orbit only Land: the rest comes after touchdown)
