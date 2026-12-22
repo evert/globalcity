@@ -479,13 +479,15 @@ export class Launches {
       this.own(f, copy.launchEvents.arrived.sunProbeInPlace, copy.launchEvents.arrived.yourSunProbeInPlace(m.emoji, sci));
       this.all(f, copy.launchEvents.arrived.sSunProbeInPlace(m.emoji, this.cityOf(id)));
     } else if (f.kind === 'marscargo') {
-      // (in orbit, till its mayor picks where it lands: marsbase.ts)
+      // (in orbit, till its mayor picks where it lands; with its own pad, coming down on it: marsbase.ts arrived)
       this.succeeded(id, 'marscargo');
-      this.own(f, copy.marsBase.news.orbitTitle, copy.marsBase.news.orbit(m.emoji));
+      const pad = !!this.mars?.base.arrived(id, f.id);
+      this.own(f, copy.marsBase.news.orbitTitle, (pad ? copy.marsBase.news.padLanding : copy.marsBase.news.orbit)(m.emoji));
       this.all(f, copy.marsBase.news.sOrbit(m.emoji, this.cityOf(id)));
     } else if (f.kind === 'marscrew') {
       this.succeeded(id, 'marscrew');
-      this.own(f, copy.marsBase.news.crewOrbitTitle, copy.marsBase.news.crewOrbit(m.emoji));
+      const pad = !!this.mars?.base.arrived(id, f.id);
+      this.own(f, copy.marsBase.news.crewOrbitTitle, (pad ? copy.marsBase.news.crewPadLanding : copy.marsBase.news.crewOrbit)(m.emoji));
       this.all(f, copy.marsBase.news.sCrewOrbit(m.emoji, this.cityOf(id)));
     } else if (f.kind === 'marsrover') {
       // (in orbit, till its mayor picks where it lands: marsrovers.ts)

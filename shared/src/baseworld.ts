@@ -6,6 +6,7 @@
 import { lunarSurface, marsSubsolarPoint, sunElevation } from './sun.ts';
 import { copy } from './copy/index.ts';
 import {
+  BARE_CRASH_ODDS,
   LAUNCH_COST,
   MODULE_IDS,
   PAYLOAD_PER_LAUNCH,
@@ -54,6 +55,9 @@ export interface BaseWorld {
   shedOrder: readonly ModuleId[];
   /** the fuel a crew member needs to fly home, held back from breathing (kg); null: the landers bring their own */
   returnFuel: { methane: number; oxygen: number } | null;
+  /** the chance a lander with no free pad, coming down on the bare ground, crashes (the Moon's: config.bareCrashOdds,
+   *  lunar.ts BARE_CRASH_ODDS); the base's first lander never does */
+  bareCrashOdds: number;
   /** down to this many days of a supply, a lander of `batch` flies home, then the next if still so; null: only when
    *  a supply is out (the Moon's) */
   evac: { days: number; batch: number } | null;
@@ -90,6 +94,7 @@ export const MOON_BASE: BaseWorld = {
   extraStocks: [],
   shedOrder: MOON_SHED_ORDER,
   returnFuel: null,
+  bareCrashOdds: BARE_CRASH_ODDS,
   evac: null,
   payloadT: PAYLOAD_PER_LAUNCH,
   launchPrice: LAUNCH_COST,
@@ -137,6 +142,8 @@ export const MARS_BASE: BaseWorld = {
   extraStocks: ['methane', 'kwh'],
   shedOrder: ['lab', 'fuelplant', 'icemine', 'hydroponics'],
   returnFuel: { methane: 500, oxygen: 1_750 },
+  // (1 in 10: Dec 21, the user, so a base with no pad yet can still be supplied)
+  bareCrashOdds: 0.1,
   evac: { days: 3, batch: 4 },
   // (a cargo rocket: 20 t for $4M, what it carries on top; a first useful base, ~34 t, two rockets, ~$13.5M: Dec 20)
   payloadT: 20,

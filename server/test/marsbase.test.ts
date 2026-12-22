@@ -220,9 +220,64 @@ describe('the Mars base', () => {
     expect(landed).toHaveLength(2);
     for (const n of landed) expect(n.at).toEqual({ world: 'mars', x: mid.x, y: mid.y });
     expect(w.news.find((n) => n.msg === copy.marsBase.news.clean)?.at).toMatchObject({ world: 'mars' });
-    // (the next has no pad to land on)
-    inOrbit(w, a, 'f2', { robot: 1 }, t);
-    expect(w.r.base.land(a, 'f2', mid.x, mid.y, t)).not.toBeNull();
+    // (the next has no pad to land on: it comes down on the bare ground, and may crash)
+    expect(w.r.base.mine(a, t)!.bareOdds).toBe(MARS_BASE.bareCrashOdds);
+  });
+
+  it('lands a later cargo with no pad on the bare ground, where 1 in 10 crash; a crew needs a pad', () => {
+    for (const roll of [0.05, 0.5]) {
+      const w = setup();
+      const a = mayor('a');
+      let t = survey(w.r, a, 200, 2000, T0);
+      inOrbit(w, a, 'f1', { robot: 1 }, t);
+      clearPlot(w, 'a');
+      const plot = plotOf(w.r.baseSite('a')!);
+      t = landAt(w, a, 'f1', plot.x + 50, plot.y + 50, t);
+      expect(w.r.base.cantCrew(a, 1, t)).not.toBeNull();
+      (w.r.base as unknown as { rand: () => number }).rand = () => roll;
+      inOrbit(w, a, 'f2', { robot: 2 }, t);
+      const before = rec(w, 'a').machines.length;
+      t = landAt(w, a, 'f2', plot.x + 20, plot.y + 20, t);
+      const b = rec(w, 'a');
+      if (roll < MARS_BASE.bareCrashOdds) {
+        expect(b.machines).toHaveLength(before);
+        expect(b.landers).toHaveLength(1);
+        expect(w.news.some((n) => n.playerId === 'a' && n.msg.includes('💥'))).toBe(true);
+      } else {
+        expect(b.machines).toHaveLength(before + 2);
+        expect(b.landers).toEqual([
+          { pad: null, cargo: true },
+          { pad: null, cargo: true },
+        ]);
+      }
+      expect(w.flights.get('a')).toHaveLength(0);
+    }
+  });
+
+  it('takes a free pad at liftoff and lands on it by itself once at Mars', () => {
+    const w = setup();
+    const a = mayor('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    inOrbit(w, a, 'f1', { robot: 1 }, t);
+    clearPlot(w, 'a');
+    const plot = plotOf(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f1', plot.x + 50, plot.y + 50, t);
+    put(w, 'a', 'pad', plot.x + 1, plot.y + 20, t);
+    const pad = `${plot.x + 1},${plot.y + 20}`;
+    w.flights.set('a', [{ id: 'f2', arriveAt: t, arrived: false }]);
+    w.r.base.launched(a, 'f2', { robot: 1 }, t);
+    expect(w.r.base.mine(a, t)!.cargo[0]).toMatchObject({ id: 'f2', stage: 'flying', pad: true });
+    expect(w.r.base.mine(a, t)!.bareOdds).toBe(MARS_BASE.bareCrashOdds); // (its pad is taken)
+    w.flights.set('a', [{ id: 'f2', arriveAt: t, arrived: true }]);
+    expect(w.r.base.arrived('a', 'f2', t)).toBe(true);
+    expect(w.r.base.mine(a, t)!.cargo[0]).toMatchObject({ stage: 'landing', landing: { down: t + CARGO_LANDING_MS } });
+    w.r.tick(t + CARGO_LANDING_MS);
+    expect(rec(w, 'a').landers).toContainEqual({ pad, cargo: true });
+    // (its pad gone before it gets there: it waits in orbit for Land)
+    w.flights.set('a', [{ id: 'f3', arriveAt: t, arrived: true }]);
+    w.r.base.launched(a, 'f3', { robot: 1 }, t);
+    expect(w.r.base.mine(a, t)!.cargo[0].pad).toBeUndefined(); // (no pad free)
+    expect(w.r.base.arrived('a', 'f3', t)).toBe(false);
   });
 
   it('tells its mayor of an idle machine’s battery as the sun charges it', () => {
@@ -420,6 +475,9 @@ describe('the Mars base', () => {
     expect(w.r.base.cantCrew(a, 4, t)).toBe(copy.marsBase.cant.habitat);
     expect(earned, 'fuel but no habitat: no milestone').toEqual([]);
     put(w, 'a', 'habitat', x, y, t);
+    // (and a free landing pad for it)
+    expect(w.r.base.cantCrew(a, 4, t)).not.toBeNull();
+    put(w, 'a', 'pad', plot.x + 1, plot.y + 20, t);
     expect(w.r.base.cantCrew(a, 4, t)).toBeNull();
     expect(w.r.base.cantCrew(a, 5, t)).toBe(copy.marsBase.cant.seats);
     // the Mars base milestone: the first time the base can take a crew, once

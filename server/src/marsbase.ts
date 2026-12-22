@@ -173,13 +173,15 @@ interface Mach {
   /** on the ground since (it came off its lander) */
   landedAt: number;
 }
-/** A rocket of the city's to Mars: what it carries, and its landing once sent (onto the pad `pad`, or bare). */
+/** A rocket of the city's to Mars: what it carries, the pad it took at liftoff (it lands there by itself, as the Moon's
+ *  do), and its landing once sent (onto the pad `pad`, or bare: `bare` a later one, which may crash). */
 interface Cargo {
   manifest: Manifest;
   /** a crew rocket's: the crew aboard, and its flight's length (the way home takes as long) */
   crew?: number;
   trip?: number;
-  land?: { x: number; y: number; at: number; arrives: number; down: number; pad?: string };
+  pad?: string;
+  land?: { x: number; y: number; at: number; arrives: number; down: number; pad?: string; bare?: true };
 }
 /** A Mars base: the Moon's record (basecore.ts) and Mars's own. */
 interface MarsRec extends CoreRec {
@@ -326,7 +328,7 @@ export class MarsBases extends BaseCore<MarsRec> {
   private readonly cableRules: BuildOpts = { moonBase: true, blocked: (x: number, y: number) => this.blockedAt(x, y, false) };
   /** Its rockets on their way or in orbit, as the engine counts landers on their way. */
   protected out(b: MarsRec): OutLander[] {
-    return Object.values(b.cargo).map((c) => ({ manifest: c.manifest, ...(c.crew ? { crew: c.crew } : {}), ...(c.land?.pad ? { landPad: c.land.pad } : {}) }));
+    return Object.values(b.cargo).map((c) => ({ manifest: c.manifest, ...(c.crew ? { crew: c.crew } : {}), ...((c.land?.pad ?? c.pad) ? { landPad: c.land?.pad ?? c.pad } : {}) }));
   }
   protected write(): void {
     this.dirty = true;
@@ -536,6 +538,9 @@ export class MarsBases extends BaseCore<MarsRec> {
     Object.assign(b, { cityName: p.cityName, mayor: p.name, color: p.color });
     b.launches++;
     b.cargo[fid] = { manifest: { ...manifest }, ...(crew ? { crew: crew.n, trip: crew.trip } : {}) };
+    // (a free pad: it's this rocket's, and it lands there by itself once at Mars: arrived; Dec 21, the user)
+    const pad = this.freePads(b)[0];
+    if (pad) b.cargo[fid].pad = pad;
     this.saveNow();
     this.marsHooks.mine(p.id);
   }
@@ -553,7 +558,27 @@ export class MarsBases extends BaseCore<MarsRec> {
     const why = this.crewReady(b, n, now);
     if (why) return why;
     if (Object.keys(b.cargo).length >= CARGO_FLYING_MAX) return C.tooMany;
+    // (and a free landing pad: a crew never comes down on the bare ground, Dec 21, the user)
+    if (!this.freePads(b).length) return this.noPad(b) ?? copy.moonEvents.noPad.yourBaseHasNoLanding;
     return null;
+  }
+  /** Rocket `fid` of mayor id's has reached Mars (launches.ts): with its pad still free for it, it comes down there by
+   *  itself, no Land needed; else it waits in orbit for one. Whether it is landing. */
+  arrived(id: string, fid: string, now = this.now()): boolean {
+    const b = this.baseOf(id),
+      c = b?.cargo[fid];
+    if (!b || !c?.pad || c.land) return false;
+    const pad = c.pad;
+    delete c.pad;
+    if (!this.placed(b).some((q) => q.id === 'pad' && q.key === pad) || b.landers.some((l) => l.pad === pad)) return false;
+    const [x, y] = pad.split(',').map(Number);
+    c.land = { ...onPad({ x, y }), pad, at: now, arrives: now, down: now + CARGO_LANDING_MS };
+    log(`${b.cityName}'s rocket is coming down on its pad on Mars`);
+    this.saveNow();
+    this.marsHooks.landing(fid);
+    this.marsHooks.mine(id);
+    this.marsHooks.bases();
+    return true;
   }
   /** Why base b can't take `n` more crew now, or null: its tanks hold the fuel to fly everyone home (on Mars, on the
    *  way, aboard), and its powered habitats have room for them all. (With n = 1, the Mars base milestone.) */
@@ -595,6 +620,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       c = b?.cargo[fid],
       f = this.marsHooks.flights(p.id).find((q) => q.id === fid);
     if (!b || !c || !f?.arrived || c.land) return C.notInOrbit;
+    delete c.pad; // (the pad it took at liftoff, if it's still waiting: free to it again)
     const spot = this.landingSpot(b, wrapX(Math.round(x)), Math.round(y), !!c.crew);
     if (typeof spot === 'string') return spot;
     const arrives = now + this.delay(b, now);
@@ -606,9 +632,9 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.marsHooks.bases();
     return null;
   }
-  /** Where a lander sent down near (x, y) comes down: on the free pad nearest it; with no pad, the base's first (a cargo
-   *  lander, none parked or coming) on the bare ground there or near it. Or why not. */
-  private landingSpot(b: MarsRec, x: number, y: number, crew: boolean): { x: number; y: number; pad?: string } | string {
+  /** Where a lander sent down near (x, y) comes down: on the free pad nearest it; with no pad, a cargo lander on the bare
+   *  ground there or near it (`bare`: not the base's first, so it may crash, touchdown). Or why not. */
+  private landingSpot(b: MarsRec, x: number, y: number, crew: boolean): { x: number; y: number; pad?: string; bare?: true } | string {
     const pads = this.freePads(b).map((k) => {
       const [px, py] = k.split(',').map(Number);
       return { k, x: px, y: py };
@@ -617,12 +643,22 @@ export class MarsBases extends BaseCore<MarsRec> {
       const near = pads.sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y))[0];
       return { ...onPad(near), pad: near.k };
     }
-    const first = !crew && !b.landers.length && !Object.values(b.cargo).some((q) => q.land);
-    if (!first) return this.noPad(b) ?? copy.moonEvents.noPad.yourBaseHasNoLanding;
+    if (crew) return this.noPad(b) ?? copy.moonEvents.noPad.yourBaseHasNoLanding;
+    const bare = !this.firstLanding(b);
     for (let r = 0; r <= LAND_NEAR; r++)
       for (let j = -r; j <= r; j++)
-        for (let i = -r; i <= r; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r && this.bareFits(b, x + i, y + j)) return { x: x + i, y: y + j };
+        for (let i = -r; i <= r; i++)
+          if (Math.max(Math.abs(i), Math.abs(j)) === r && this.bareFits(b, x + i, y + j)) return { x: x + i, y: y + j, ...(bare ? { bare: true as const } : {}) };
     return copy.marsBase.cant.land.blocked;
+  }
+  /** Would a lander sent down now be base b's first (none down or coming down)? It lands safely on the bare ground. */
+  private firstLanding(b: MarsRec): boolean {
+    return !b.landers.length && !Object.values(b.cargo).some((q) => q.land);
+  }
+  /** The chance a cargo lander sent down now crashes: none on a free pad or as the base's first (MARS_BASE
+   *  bareCrashOdds). */
+  private bareOdds(b: MarsRec): number {
+    return this.freePads(b).length || this.firstLanding(b) ? 0 : MARS_BASE.bareCrashOdds;
   }
   /** Can a lander come down on the bare ground with its top-left on (x, y)? (Tried on the world as it is.) */
   private bareFits(b: MarsRec, x: number, y: number): boolean {
@@ -638,6 +674,19 @@ export class MarsBases extends BaseCore<MarsRec> {
     };
     const c = clickFor(3, 3, x, y);
     return applyBuildRules(dry, this.builder(b), 'mars_lander', c.x, c.y, this.rules).ok;
+  }
+  /** A cargo lander coming down with no pad crashes: it and its cargo are lost (the Moon's crash). */
+  private crash(b: MarsRec, l: { x: number; y: number }, t: number): void {
+    const id = b.ownerId ?? '';
+    log(`${b.cityName}'s cargo lander crashed on Mars at ${l.x},${l.y}`);
+    this.changedNow(b, t);
+    this.save();
+    const at = this.onWorld(l);
+    const C = copy.moonEvents.crash;
+    this.marsHooks.toast({ playerId: id, kind: 'error', big: true, msg: C.yourLanderCrashedLandingWithout(C.noOneWasAboard), ...at });
+    this.marsHooks.toast({ playerId: '*', except: id, kind: 'info', msg: copy.marsBase.news.sCrash(b.cityName), ...at });
+    this.marsHooks.mine(id);
+    this.marsHooks.bases();
   }
   /** A rocket's landing, while it is on its way down (for the space view: launches.ts describe). */
   landingOf(id: string, fid: string, now = this.now()): { x: number; y: number; at: number; down: number } | null {
@@ -884,6 +933,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     delete b.cargo[fid];
     this.marsHooks.landed(fid);
     this.live(b, t);
+    if (l.bare && this.rand() < MARS_BASE.bareCrashOdds) return this.crash(b, l, t);
     const world = this.surface?.world;
     let at: Rect = { x: l.x, y: l.y, w: 3, h: 3 };
     if (l.pad) {
@@ -1343,6 +1393,7 @@ export class MarsBases extends BaseCore<MarsRec> {
           arriveAt: f.arriveAt,
           manifest: { ...c.manifest },
           ...(c.crew ? { crew: c.crew } : {}),
+          ...(c.pad ? { pad: true as const } : {}),
           landing: c.land ? { at: c.land.at, arrives: c.land.arrives, down: c.land.down, x: c.land.x, y: c.land.y } : null,
         },
       ];
@@ -1356,6 +1407,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       tracking: false,
       life: this.life(b, now),
       clean: b.clean,
+      bareOdds: this.bareOdds(b),
       cargo,
       machines: b.machines.map((r) => this.summary(r)),
       home: b.home.map((h) => ({ ...h })),
@@ -1520,7 +1572,8 @@ export class MarsBases extends BaseCore<MarsRec> {
         return false;
       }
     }
-    b.cargo[fid].land = { ...spot, at: now - 1, arrives: now - 1, down: now - 1 };
+    const { bare: _, ...safe } = spot as { x: number; y: number; pad?: string; bare?: true };
+    b.cargo[fid].land = { ...safe, at: now - 1, arrives: now - 1, down: now - 1 };
     this.touchdown(b, fid, b.cargo[fid], now);
     return true;
   }

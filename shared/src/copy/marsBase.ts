@@ -62,6 +62,9 @@ export const marsBase = {
     orbitTitle: 'Cargo at Mars',
     orbit: (emoji: string) => `${emoji} Your cargo is in orbit around Mars. Choose where it lands.`,
     sOrbit: (emoji: string, city: string) => `${emoji} ${city}'s cargo has reached Mars.`,
+    padLanding: (emoji: string) => `${emoji} Your cargo has reached Mars and is landing on its pad.`,
+    crewPadLanding: (emoji: string) => `${emoji} Your crew has reached Mars and is landing on their pad.`,
+    sCrash: (city: string) => `💥 ${city}'s cargo lander crashed on Mars.`,
   },
   // the base engine's news that names the world (server basecore.ts BaseSays; the Moon's: moonEvents)
   events: {

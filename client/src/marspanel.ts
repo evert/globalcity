@@ -1064,7 +1064,15 @@ export class MarsPanel {
   /** In orbit, under the Land line: day or night where it would land, when it lands; or that it can't land there. */
   private spotLine(p: PanelModel): HTMLElement[] {
     const m = this.mine!;
-    if (!p.landing || m.stage !== 'orbit' || !this.spot) return [];
+    if (!p.landing || m.stage !== 'orbit') return [];
+    // (a cargo lander with no free pad, not the base's first: the chance it crashes, as the Moon's says, Dec 21)
+    const odds = this.lander && !this.lander.crew ? (this.state.myBase?.bareOdds ?? 0) : 0;
+    const risk = odds > 0 ? [el('div', 'mr-spot bad', copy.moonPanel.moonHud.noLandingPadCrashRisk(Math.round(1 / odds)))] : [];
+    return [...risk, ...this.spotSunLine()];
+  }
+  /** ... the sun there, once a spot is picked. */
+  private spotSunLine(): HTMLElement[] {
+    if (!this.spot) return [];
     if (this.spotOk === false) return [el('div', 'mr-spot bad', copy.marsRover.cant.landing[this.spotWhy ?? 'boxed'])];
     if (this.spotOk === null) return [el('div', 'mr-spot muted', T.checking)];
     this.spotSunEl = el('span', '', this.landingSun(this.spot));
