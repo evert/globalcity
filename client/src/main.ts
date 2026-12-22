@@ -233,6 +233,8 @@ async function boot(): Promise<void> {
       flares: () => ({ list: state.flares, offset: state.flaresOffset }),
       sunWatch: () => watchesSun(state),
       followed: (key) => journey.followed(key),
+      // (my lander in Mars orbit: its panel, on Mars' map)
+      picked: (key) => ui.mars.showLander(key, true),
       landed: (key) => journey.landed(key),
       arrived: (id) => {
         if (!isWorldId(id)) return; // (Jupiter, the sun...: only to look at)
@@ -278,8 +280,8 @@ async function boot(): Promise<void> {
     if (!spaceLocked(false) || groundLegAt(f, Date.now() + state.serverOffset)) journey.follow(f.id);
   };
   ui.venus.inSpace = () => globe.supported && !spaceLocked(false);
-  ui.mars.follow = () => {
-    const f = flightsNow().list.find((x) => x.marsLand && x.ownerId === state.me?.id);
+  ui.mars.follow = (id) => {
+    const f = flightsNow().list.find((x) => x.marsLand && x.ownerId === state.me?.id && (id ? x.id === id : x.kind === 'marsrover'));
     if (!f || !globe.supported || spaceLocked(false)) return false;
     journey.follow(f.id);
     return true;
@@ -585,8 +587,10 @@ async function boot(): Promise<void> {
     onQueryClick: (x, y) => ui.queryPendingAt(x, y),
     // (what was drawn over the tiles: hits.ts)
     onHit: (hit, x, y) => {
-      if (hit.kind === 'flight') ui.showFlight(hit.ref, x, y);
-      else if (hit.kind === 'marsRover') ui.mars.showRover(hit.ref, x, y);
+      if (hit.kind === 'flight') {
+        // (my lander coming down: its panel)
+        if (!(state.here.world === 'mars' && ui.mars.showLander(hit.ref))) ui.showFlight(hit.ref, x, y);
+      } else if (hit.kind === 'marsRover') ui.mars.showRover(hit.ref, x, y);
       else if (hit.kind === 'marsSite') ui.mars.showSite(hit.ref, x, y);
       else if (hit.kind === 'marsGoal') ui.mars.showGoal(hit.ref, x, y);
       else ui.showVehicle(hit, x, y);

@@ -5,11 +5,12 @@
 // wear, where, the sun, the light time), its goals, the program, Stop and its log. A command takes the light time to
 // reach Mars; what the rover does is seen here as it happens (server/src/marsrovers.ts). Under it all, while the survey
 // goes on, its reports (marssurvey.ts; complete, they are the dock's Survey). Its goals all done, the rover parks, its
-// survey complete, and takes programs still till it joins the base. One machine at a time: the survey rover, or one of
-// the base's robots and rovers (its ‹ › step through them); the base itself is the Base panel's (baseSection).
+// survey complete, and takes programs still till it joins the base. One machine at a time: the survey rover, a lander of
+// the base's rockets in orbit (its program the same single Land; then its way down) or one of the base's robots and
+// rovers (its ‹ › step through them); the base itself is the Base panel's (baseSection).
 import {
   AIR_SAMPLES,
-  noProgress,
+  CARGO_LANDING_MS,
   CMPS,
   LABELS,
   MINE,
@@ -39,6 +40,7 @@ import {
   type LandingWhy,
   type MarsGoal,
   type MarsGoalKind,
+  type MyCargo,
   type MyMarsRover,
   type Op,
   type Program,
@@ -50,8 +52,8 @@ import { goToWorld } from './address.ts';
 import { draggableSheet, isSheet } from './draggable.ts';
 import { roverCard, siteCard, type FlightCard } from './flightcard.ts';
 import { LinkStatus, clock, hhmm } from './linkstatus.ts';
-import { atWork, linkView, panelModel, shownNext, shownRover, type Link, type PanelModel } from './marsprogram.ts';
-import { baseBlock, machineList } from './marsbasepanel.ts';
+import { EMPTY, atWork, landerRover, linkView, panelModel, shownNext, shownRover, type PanelModel } from './marsprogram.ts';
+import { baseBlock } from './marsbasepanel.ts';
 import { reportTable, surveyDone } from './marssurvey.ts';
 import type { BaseGhosts } from './marsbaseart.ts';
 import { cargoLabel, fmtDuration } from './moonui.ts';
@@ -66,26 +68,8 @@ import type { AppState } from './state.ts';
 const T = copy.marsRover.panel,
   Y = copy.roverYard.panel;
 const DRAFT_KEY = 'globalcity.marsRover';
-/** the panel's model while a machine picked has yet to be heard of (nothing drawn from it) */
-const EMPTY = {
-  stage: 'flying',
-  ops: [],
-  regs: [],
-  memory: 0,
-  last: null,
-  running: false,
-  program: '',
-  uplink: null,
-  stop: null,
-  landing: null,
-  log: [],
-  goals: [],
-  progress: noProgress(),
-  done: {},
-  reports: [],
-  landedAt: 0,
-  light: 0,
-} as MyMarsRover;
+/** A lander's subject: this, then its rocket's flight id (MyCargo id). */
+const LANDER = 'lander:';
 /** (a test server: devBase) a first cargo, as a dev button lands it */
 const DEV_CARGO = { robot: 2, rover: 1, solar: 4, battery: 1, icemine: 1, fuelplant: 1, tankch4: 1, tanko2: 1, cable: 2 };
 /** is the log open ('1'), kept in the browser */
@@ -189,6 +173,8 @@ export class MarsPanel {
   private folded = false;
   /** shut till asked for: a rover clicked, the dock's Rover, its news (Dec 21, the user) */
   private closed = true;
+  /** come to Mars, the base's news still to come (arrive) */
+  private arriving = false;
   private half = true;
   private globe = false;
   /** the program being written, the line picked (-1: none), as text */
@@ -236,27 +222,17 @@ export class MarsPanel {
   onCard: (card: FlightCard, cssX: number, cssY: number) => void = () => {};
   /** a heads-up toast, its button's words, and what it (or a click on it) does (UI.toast) */
   onHeadsUp: (msg: string, button: string, go: () => void) => void = () => {};
-  /** (main.ts) follow my rover on its way down from orbit in the space view, if it can be */
-  follow: () => boolean = () => false;
-  /** the machine the panel programs: '' the survey rover, else one of the base's (marsbase.ts) by id */
+  /** (main.ts) follow my rover on its way down from orbit in the space view, if it can be (`id`: that lander's) */
+  follow: (id?: string) => boolean = () => false;
+  /** the machine the panel programs: '' the survey rover, LANDER and a rocket's id, else one of the base's machines
+   *  (marsbase.ts) by id */
   private subject = '';
   /** the ‹ › beside its name: the other machines */
   private readonly prevBtn: HTMLButtonElement;
   private readonly nextBtn: HTMLButtonElement;
   /** it was opened (by the player: the dock, a machine clicked): the Base panel, in the same place, closes (UI) */
   onOpen: () => void = () => {};
-  /** the base's part of the Base panel needs drawing again (a rocket's stage, a landing spot picked: UI) */
-  onBase: () => void = () => {};
-  /** the base's part as last drawn (baseKey), and its clock */
-  private baseDrawn = '';
-  private baseEl: HTMLElement | null = null;
-  private baseTimer: ReturnType<typeof setInterval> | null = null;
-  /** the cargo rocket whose landing spot is being picked on the map, and the spot */
-  private cargoPick: string | null = null;
   private titleEl!: HTMLElement;
-  private cargoSpot: { x: number; y: number } | null = null;
-  /** the commands on their way to my cargo landers (linkstatus.ts) */
-  private readonly cargoLinks = new LinkStatus(linkView);
 
   constructor(
     private readonly state: AppState,
@@ -334,14 +310,22 @@ export class MarsPanel {
         this.fold(s === 'folded');
       },
     );
+    // (the page opened on Mars: as come to it)
+    this.arriving = state.here.world === 'mars';
     state.on('mars', () => {
+      this.arrive();
       this.changed();
       this.headsUp();
     });
     state.on('world', () => {
-      // (shut on leaving Mars; on arriving open only with my rover in orbit, its landing to pick)
-      if (this.state.here.world !== 'mars') this.closed = true;
-      else if (this.mine?.stage === 'orbit') this.closed = false;
+      // (shut on leaving Mars; on arriving open only with my rover in orbit, its landing to pick, or a lander)
+      this.arriving = this.state.here.world === 'mars';
+      if (!this.arriving) this.closed = true;
+      else if (this.mine?.stage === 'orbit') {
+        this.closed = false;
+        this.arriving = false;
+      }
+      this.arrive();
       this.changed();
     });
     state.on('me', () => this.changed());
@@ -351,11 +335,31 @@ export class MarsPanel {
   /** the machine the panel programs as shown: in step with its sprite on the map (marsprogram.ts shownRover); my
    *  survey rover, or the base's machine picked (null till its news is here) */
   private get mine(): MyMarsRover | null {
+    if (this.subject.startsWith(LANDER)) {
+      const k = this.lander;
+      return k && landerRover(k);
+    }
     if (this.subject) {
       const w = this.state.marsMachine;
       return w?.id === this.subject && w.mine ? shownRover(w.mine, this.now) : null;
     }
     return this.survey;
+  }
+  /** Just come to Mars, a lander of mine in orbit: its panel open, once my base is heard of (its news can come after). */
+  private arrive(): void {
+    const b = this.state.myBase;
+    if (!this.arriving || b === undefined) return;
+    this.arriving = false;
+    const k = b?.cargo.find((q) => q.stage === 'orbit' && !q.landing);
+    if (!k) return;
+    this.closed = false;
+    this.select(LANDER + k.id);
+  }
+  /** the lander shown (LANDER subject) */
+  private get lander(): MyCargo | null {
+    if (!this.subject.startsWith(LANDER)) return null;
+    const id = this.subject.slice(LANDER.length);
+    return this.state.myBase?.cargo.find((k) => k.id === id) ?? null;
   }
   /** my survey rover as shown */
   private get survey(): MyMarsRover | null {
@@ -375,6 +379,8 @@ export class MarsPanel {
     this.actions.watchMachine(id);
     this.sel = -1;
     this.textMode = false;
+    this.spot = this.spotSite = null;
+    this.spotOk = null;
     try {
       const draft = localStorage.getItem(this.draftKey);
       this.written = draft !== null;
@@ -385,10 +391,17 @@ export class MarsPanel {
     }
     this.changed();
   }
-  /** The machines it steps through: the survey rover while it works on its own, then the base's. */
+  /** The machines it steps through: the survey rover while it works on its own, the landers in orbit or on their way
+   *  down, then the base's. */
   private get subjects(): string[] {
-    const m = this.state.myMars;
-    return [...(m && !m.joined ? [''] : []), ...(this.state.myBase?.machines.filter((q) => !q.lost).map((q) => q.id) ?? [])];
+    const m = this.state.myMars,
+      b = this.state.myBase,
+      now = this.now;
+    return [
+      ...(m && !m.joined ? [''] : []),
+      ...(b?.cargo.filter((k) => k.stage === 'orbit' || (k.landing && now < k.landing.down)).map((k) => LANDER + k.id) ?? []),
+      ...(b?.machines.filter((q) => !q.lost).map((q) => q.id) ?? []),
+    ];
   }
   /** ‹ ›: the machine before or after this one (round). */
   private step(by: number): void {
@@ -396,17 +409,17 @@ export class MarsPanel {
     if (all.length < 2) return;
     const i = all.indexOf(this.subject);
     this.select(all[(i + by + all.length) % all.length]);
-    const q = this.state.myBase?.machines.find((k) => k.id === this.subject);
+    const q = this.subject.startsWith(LANDER) ? this.subjectAt() : this.state.myBase?.machines.find((k) => k.id === this.subject);
     if (q && this.state.here.world === 'mars' && !this.globe) this.actions.flyToTile(q.x + 0.5, q.y + 0.5, Math.max(this.renderer.cam.zoom, 2));
   }
-  /** Machine `id`'s panel ('' the survey rover), from the Base panel's list: open, the map on it. */
-  showMachine(id: string): void {
-    this.select(id);
-    this.closed = false;
-    this.fold(false);
-    this.onOpen();
-    const q = id ? this.state.myBase?.machines.find((k) => k.id === id) : this.survey?.last;
-    if (q && this.state.here.world === 'mars' && !this.globe) this.actions.flyToTile(q.x + 0.5, q.y + 0.5, Math.max(this.renderer.cam.zoom, 2));
+  /** My rocket `id` clicked (in orbit in the space view; its lander coming down on the map): its lander's panel, open
+   *  on Mars' map at the base (the dock's Rover's way). Whether it was one of mine. */
+  showLander(id: string, inOrbit = false): boolean {
+    const k = this.state.myBase?.cargo.find((q) => q.id === id);
+    if (!k || (inOrbit ? k.stage !== 'orbit' || !!k.landing : !this.subjects.includes(LANDER + id))) return false;
+    this.select(LANDER + id);
+    this.show();
+    return true;
   }
   /** Shut it (the Base panel opened in its place). */
   close(): void {
@@ -436,8 +449,14 @@ export class MarsPanel {
     this.closed = true;
     this.changed();
   }
-  /** Where the machine shown stands (a base machine, else the survey rover). */
+  /** Where the machine shown stands (a base machine, else the survey rover); a lander, where it lands (the spot picked,
+   *  else the base's site). */
   private subjectAt(): { x: number; y: number } | null {
+    const l = this.lander;
+    if (l) {
+      const s = this.state.myBase!.site;
+      return l.landing ? { x: l.landing.x + 1, y: l.landing.y + 1 } : (this.spot ?? { x: s.x + Math.floor(s.w / 2), y: s.y + Math.floor(s.h / 2) });
+    }
     const q = this.subject ? this.state.myBase?.machines.find((k) => k.id === this.subject) : null;
     return q ?? this.mine?.last ?? null;
   }
@@ -479,12 +498,6 @@ export class MarsPanel {
 
   /** The map was tapped at (x, y): in orbit, that's where it is to land. Whether it took it. */
   pick(x: number, y: number): boolean {
-    if (this.cargoPick) {
-      this.cargoSpot = { x, y };
-      this.changed();
-      this.onBase();
-      return true;
-    }
     if (!this.isOpen || this.folded || this.mine?.stage !== 'orbit') return false;
     this.spot = { x, y };
     this.spotOk = null;
@@ -500,22 +513,20 @@ export class MarsPanel {
     document.body.classList.toggle('on-mars', isOpen);
     this.onChange();
     // (the machine picked gone, or the survey rover one of the base's now: the first there is)
-    const base = this.state.myBase;
     const all = this.subjects;
     if (!all.includes(this.subject) && (all.length || this.subject)) return this.select(all[0] ?? '', true);
-    if (this.cargoPick && !base?.cargo.some((q) => q.id === this.cargoPick && q.stage === 'orbit')) this.cargoPick = this.cargoSpot = null;
+    if (this.mine?.stage !== 'orbit') this.spot = null;
     this.renderer.marsGhosts = there ? this.ghosts() : null;
     const m = this.survey;
-    if (m?.stage !== 'orbit') this.spot = null;
-    // (the tile it is to land on: picked, or Land on its way there)
-    const pick = m?.stage === 'orbit' ? this.spot : m?.landing && this.now < m.landing.arrives ? m.landing : null;
+    // (the tile it is to land on: picked, or Land on its way there; a lander's: ghosts)
+    const pick = m?.stage === 'orbit' ? (this.subject ? null : this.spot) : m?.landing && this.now < m.landing.arrives ? m.landing : null;
     this.renderer.marsMine =
       there && m
         ? {
             goals: m.goals,
             done: m.done,
             site: m.progress.site,
-            shade: isOpen && m.stage === 'orbit',
+            shade: isOpen && this.mine?.stage === 'orbit',
             pick: pick && { x: pick.x, y: pick.y },
             plot: m.stage === 'orbit' ? this.spotSite : null,
           }
@@ -524,68 +535,22 @@ export class MarsPanel {
     if (isOpen) this.render();
     else this.stopTimer();
   }
-  /** What of my base the map shows besides: where my lander lands (my blueprints: the renderer's, marsPlans). */
+  /** What of my base the map shows besides: where the lander shown lands, picked or Land on its way there (my
+   *  blueprints: the renderer's, marsPlans). */
   private ghosts(): BaseGhosts | null {
-    const land = this.cargoPick ? this.cargoSpot : null;
-    return land ? { land } : null;
+    const k = this.lander;
+    const land = !k ? null : k.stage === 'orbit' && !k.landing ? this.spot : k.landing && this.now < k.landing.arrives ? k.landing : null;
+    return land ? { land: { x: land.x, y: land.y } } : null;
   }
-  /** Mars' part of the Base panel (moonui.ts BasePanel), with my base: what its stores hold, the crew's fuel, the
-   *  rockets (a cargo in orbit: its landing spot picked on the map), the machines (each opens its panel), the landings
-   *  on their way, and a test server's buttons. Kept by the clock while it shows (baseTick). */
+  /** Mars' part of the Base panel (moonui.ts BasePanel), with my base: what its stores hold, the crew's fuel, and a
+   *  test server's buttons (its rockets are the Missions panel's and their landers' own panels, its machines the
+   *  dock's Rover's). */
   baseSection(): HTMLElement[] {
     const base = this.state.myBase;
     if (!base) return [];
-    const now = this.now;
-    const m = this.state.myMars;
-    const hooks = {
-      survey: m && !m.joined ? { name: T.title, share: m.last ? Math.min(1, m.last.regs[5] / ROVER_CAP) : null } : null,
-      open: (id: string) => this.showMachine(id),
-      picking: this.cargoPick,
-      spot: this.cargoSpot,
-      pick: (id: string | null) => {
-        this.cargoPick = id;
-        this.cargoSpot = null;
-        this.changed();
-        this.onBase();
-      },
-      land: (id: string) => {
-        const s = this.cargoSpot;
-        if (s) this.actions.net.send({ t: 'cargoLand', id, x: s.x, y: s.y });
-        this.cargoPick = this.cargoSpot = null;
-        this.changed();
-        this.onBase();
-      },
-      now,
-    };
-    const out: HTMLElement[] = [baseBlock(base, hooks)];
-    // (the cargo landings on their way: as the rover's commands show)
-    const links: Link[] = base.cargo.flatMap((k) =>
-      k.landing && now < k.landing.down ? [{ kind: 'land' as const, sent: k.landing.at, arrives: k.landing.arrives, end: k.landing.down }] : [],
-    );
-    this.cargoLinks.clear();
-    if (links.length) {
-      this.cargoLinks.draw(links, now);
-      out.push(this.cargoLinks.root);
-    }
-    const list = machineList(base, hooks);
-    if (list) out.push(list);
-    if (m?.dev) out.push(el('div', 'vp-dev', ...this.baseDev()));
-    this.baseDrawn = this.baseKey(now);
-    this.baseTimer ??= setInterval(() => this.baseTick(), 1000);
-    this.baseEl = el('div', 'mb-mars', ...out);
-    return [this.baseEl];
-  }
-  /** Each second while the base's part shows: the landings' clocks; drawn again when a rocket's stage or minute
-   *  changes. */
-  private baseTick(): void {
-    if (!this.baseEl?.isConnected || !this.baseEl.getClientRects().length) {
-      clearInterval(this.baseTimer!);
-      this.baseTimer = null;
-      return;
-    }
-    const now = this.now;
-    if (this.baseKey(now) !== this.baseDrawn) return this.onBase();
-    this.cargoLinks.tick(now);
+    const out: HTMLElement[] = [baseBlock(base, this.now)];
+    if (this.state.myMars?.dev) out.push(el('div', 'vp-dev', ...this.baseDev()));
+    return [el('div', 'mb-mars', ...out)];
   }
 
   /** The panel now: one model for orbit, the landing and the ground (marsprogram.ts). */
@@ -596,24 +561,13 @@ export class MarsPanel {
   private keyOf(p: PanelModel, now: number): string {
     return `${p.links.map((k) => `${k.kind}${+(now < k.arrives)}${k.arrives}`).join()}|${p.lit}|${+p.landing}|${this.spotOk}|${this.mine?.last?.seen}`;
   }
-  /** What of the base tick() redraws the panel for: its cargo's stages and their minutes, its landings' phases. */
-  private baseKey(now: number): string {
-    const b = this.state.myBase;
-    if (!b) return '';
-    return b.cargo
-      .map(
-        (k) =>
-          `${k.stage}${k.stage === 'flying' ? Math.floor((k.arriveAt - now) / 60_000) : ''}${k.landing ? +(now < k.landing.arrives) + +(now < k.landing.down) : ''}`,
-      )
-      .join();
-  }
-
   // ---- what shows
   private render(): void {
     const now = this.now;
     // (its name; ‹ › with more than one)
     const q = this.subject ? this.state.myBase?.machines.find((k) => k.id === this.subject) : null;
-    this.titleEl.textContent = q ? copy.marsBase.machine[q.kind](q.n) : T.title;
+    const l = this.lander;
+    this.titleEl.textContent = l ? this.landerName(l) : q ? copy.marsBase.machine[q.kind](q.n) : T.title;
     const many = this.subjects.length > 1;
     this.prevBtn.classList.toggle('hidden', !many);
     this.nextBtn.classList.toggle('hidden', !many);
@@ -679,6 +633,12 @@ export class MarsPanel {
     this.actionsBox.replaceChildren(this.linkBox.root, this.btns);
     this.body.scrollTop = scroll;
     this.tick();
+  }
+  /** A lander's name: a cargo or crew lander, numbered among its rockets when there are more. */
+  private landerName(k: MyCargo): string {
+    const same = this.state.myBase?.cargo.filter((q) => !q.crew === !k.crew) ?? [];
+    const n = same.length > 1 ? same.indexOf(k) + 1 : 0;
+    return k.crew ? copy.marsBase.lander.crew(n) : copy.marsBase.lander.cargo(n);
   }
   /** (a test server) the base's dev buttons: a cargo down, the tanks full, two hours on */
   private baseDev(): HTMLElement[] {
@@ -809,7 +769,7 @@ export class MarsPanel {
     if (l && this.heardEl) this.heardEl.textContent = ago(now - l.at);
     if (l && this.sunEl) this.sunEl.textContent = sunAt(l.x, l.y, now) > 0 ? T.day : T.night;
     const spot = m.stage === 'orbit' ? this.spot : null;
-    if (spot && this.spotSunEl) this.spotSunEl.textContent = landingSun(spot.x, spot.y, now);
+    if (spot && this.spotSunEl) this.spotSunEl.textContent = this.landingSun(spot);
     // (folded: the clock in its head)
     const first = p.links[0];
     const power = atWork(m) && l ? `${l.regs[5]} Wh` : m.stage === 'lost' ? T.lost : '';
@@ -861,6 +821,12 @@ export class MarsPanel {
   private check(): void {
     const s = this.spot;
     if (!s) return;
+    // (a lander: the server finds its pad, or bare ground near)
+    if (this.lander) {
+      this.spotOk = true;
+      this.spotWhy = this.spotSite = null;
+      return;
+    }
     const h = this.renderer.marsHeights;
     if (!h.ready(s.x - REACH_R - 2, s.y - REACH_R - 2, s.x + REACH_R + 2, s.y + REACH_R + 2)) return;
     // (going on with a lost rover's survey: any clear tile, no base site of its own)
@@ -906,7 +872,8 @@ export class MarsPanel {
     if (this.watching(next.x, next.y)) return;
     const msg = T.headsUp[next.kind];
     // (a landing: its way down in space, where that can be followed; then the map has it)
-    const go = (): void => void ((next.kind === 'land' && this.follow()) || this.watch(next.x, next.y));
+    const lander = this.lander?.id;
+    const go = (): void => void ((next.kind === 'land' && this.follow(lander)) || this.watch(next.x, next.y));
     if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
       const url = `/?world=mars#x=${next.x + 0.5}&y=${next.y + 0.5}&z=${WATCH_ZOOM}`;
       void navigator.serviceWorker.ready
@@ -1100,8 +1067,16 @@ export class MarsPanel {
     if (!p.landing || m.stage !== 'orbit' || !this.spot) return [];
     if (this.spotOk === false) return [el('div', 'mr-spot bad', copy.marsRover.cant.landing[this.spotWhy ?? 'boxed'])];
     if (this.spotOk === null) return [el('div', 'mr-spot muted', T.checking)];
-    this.spotSunEl = el('span', '', landingSun(this.spot.x, this.spot.y, this.now));
+    this.spotSunEl = el('span', '', this.landingSun(this.spot));
     return [el('div', 'mr-spot', el('span', 'muted', T.sun), this.spotSunEl)];
+  }
+  /** The sun where the machine shown would land (landingSun): a lander's command takes the base's delay (none with crew
+   *  there), and its way down is its own. */
+  private landingSun(at: { x: number; y: number }): string {
+    const now = this.now;
+    return this.lander
+      ? landingSun(at.x, at.y, now, (this.state.myBase?.delay ?? lightMs(now)) + CARGO_LANDING_MS)
+      : landingSun(at.x, at.y, now, lightMs(now) + ROVER_LANDING_MS);
   }
   private listing(m: PanelModel): void {
     const p = m.lines;
@@ -1301,7 +1276,8 @@ export class MarsPanel {
   /** Send: in orbit the Land (roverLand), on the ground the program. */
   private send(): void {
     if (this.mine?.stage === 'orbit') {
-      if (this.spot && this.spotOk) this.actions.net.send({ t: 'roverLand', x: this.spot.x, y: this.spot.y });
+      const k = this.lander;
+      if (this.spot && this.spotOk) this.actions.net.send(k ? { t: 'cargoLand', id: k.id, ...this.spot } : { t: 'roverLand', x: this.spot.x, y: this.spot.y });
       this.sel = -1;
       return;
     }
@@ -1316,11 +1292,11 @@ export class MarsPanel {
   }
 }
 
-/** The sun where a rover would land: Land here reaches Mars a light time from now and it touches down a landing later,
- *  so day or night then, and how long from now till that changes, to the minute ("Day · sunset in 5 h 20 min"); just
- *  day or night where it doesn't change in a sol. */
-function landingSun(x: number, y: number, now: number): string {
-  const down = now + lightMs(now) + ROVER_LANDING_MS;
+/** The sun where a rover would land: Land here reaches Mars a light time from now and it touches down a landing later
+ *  (`ahead` ms in all), so day or night then, and how long from now till that changes, to the minute ("Day · sunset in
+ *  5 h 20 min"); just day or night where it doesn't change in a sol. */
+function landingSun(x: number, y: number, now: number, ahead: number): string {
+  const down = now + ahead;
   const day = sunAt(x, y, down) > 0;
   const SOL = 24.7 * 3_600_000,
     STEP = 600_000;

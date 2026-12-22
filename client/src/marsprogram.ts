@@ -11,6 +11,8 @@ import {
   programText,
   type Dir,
   type Kit,
+  noProgress,
+  type MyCargo,
   type MyMarsRover,
   type Op,
   type Program,
@@ -53,6 +55,31 @@ export interface PanelModel {
   /** what is on its way, or running */
   links: Link[];
 }
+
+/** the panel's model while a machine picked has yet to be heard of (nothing drawn from it) */
+export const EMPTY: MyMarsRover = {
+  stage: 'flying',
+  ops: [],
+  regs: [],
+  memory: 0,
+  last: null,
+  running: false,
+  program: '',
+  uplink: null,
+  stop: null,
+  landing: null,
+  log: [],
+  goals: [],
+  progress: noProgress(),
+  done: {},
+  reports: [],
+  landedAt: 0,
+  light: 0,
+};
+/** A rocket's lander (marsbase.ts) as a rover in the panel: in orbit, its program one Land; once Land is sent, coming
+ *  down as the rover does till touchdown. */
+export const landerRover = (k: MyCargo): MyMarsRover =>
+  k.stage === 'orbit' && !k.landing ? { ...EMPTY, stage: 'orbit' } : { ...EMPTY, stage: 'ground', landing: k.landing };
 
 /** On the ground taking programs: working, or parked with its survey done (it works on till it joins the base). */
 export const atWork = (m: MyMarsRover): boolean => m.stage === 'ground' || (m.stage === 'parked' && !m.joined);
