@@ -57,8 +57,8 @@ export const cockpit = {
   ship: {
     range: 'RANGE',
     km: 'KM',
-    /** millions of km */
-    mkm: 'MKM',
+    /** astronomical units */
+    au: 'AU',
     kmS: 'KM/S',
     signalDelay: 'SIGNAL DELAY',
     crew: 'CREW',

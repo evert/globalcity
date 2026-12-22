@@ -10,6 +10,8 @@
 // whole pixels; it doesn't catch the pointer: the globe asks it what a click hit (`hit`), and lets drags on the window
 // turn the view.
 import { BODY, type BodyId, copy } from '@globalcity/shared';
+/** An astronomical unit, km: the ship's range past a million km reads in these (Dec 22, the user). */
+const AU_KM = 149_597_871;
 
 /** Where the view looks: ahead (the way it flies), or at a world. */
 export type CockpitLook = 'ahead' | BodyId;
@@ -1112,10 +1114,10 @@ export class Cockpit {
           km === null
             ? '      '
             : far
-              ? (Math.min(9999, km / 1e6).toFixed(2) as string).padStart(7, ' ')
+              ? (Math.min(99, km / AU_KM).toFixed(3) as string).padStart(7, ' ')
               : String(Math.max(0, Math.round(km))).padStart(6, ' ');
       this.digits(s, x + 33 + (far ? 0 : 3), yy + 2, 5, 8, 1, c.AMBER, c.AMBER_OFF);
-      if (km !== null) this.text(far ? copy.cockpit.ship.mkm : copy.cockpit.ship.km, x + 85, yy + 4, c.INK_DIM, true);
+      if (km !== null) this.text(far ? copy.cockpit.ship.au : copy.cockpit.ship.km, x + 85, yy + 4, c.INK_DIM, true);
     };
     for (let i = 0; i < 2; i++) {
       const r = d.ranges[i];

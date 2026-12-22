@@ -1,4 +1,16 @@
 {
+  "buildings.tools.depot.tradeoff": {
+    "text": "Its robot crews automatically rebuild infrastructure anywhere in your city after disasters",
+    "new": "Its robot crews automatically rebuild infrastructure after disasters"
+  },
+  "buildings.tools.helibase.tradeoff": {
+    "text": "Its helicopter puts out fires anywhere in your city. Covers {range} tiles, like a Fire Department. Needs power.",
+    "new": "Its helicopter puts out fires anywhere in your city and doubles as a Fire Department with a bigger range."
+  },
+  "moonBuildings.modules.tankMethane": {
+    "text": "Holds {water} kg of water, {oxygen} kg of oxygen or {methane} kg of methane: you pick which",
+    "new": "Holds {water} kg of water, {oxygen} kg of oxygen or {methane} kg of methane."
+  },
   "moonPanel.power.notNow": {
     "text": "Idle",
     "comment": "check how this is used"
