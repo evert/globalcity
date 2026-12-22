@@ -7,7 +7,7 @@ on Mars, parked, and a landing pad big enough for them.
   mars_lab          3x3
   mars_hydroponics  4x2
   mars_icemine      5x5  its spoil berm, benches, haul ramp and tailings heap in rust
-  mars_tank         2x2
+  mars_tank         2x2  a pressure vessel lying on its side on two saddles (the Moon's stands upright)
   mars_dish         3x3
   mars_garage       3x2
   mars_solar        2x2  clean panels, dust in the feet; -dusty and -verydusty with rust dust on the panels
@@ -43,11 +43,6 @@ def moon(fn, seed, extra_tops=(), **kw):
         im, night = fn()
     found.update(extra_tops); found.edge_only.update(extra_tops)
     return dust(im, seed, tops=found, **kw), night
-
-
-def disc(cx, cy, r):
-    return {(x, y) for y in range(cy - r, cy + r + 1) for x in range(cx - r, cx + r + 1)
-            if (x - cx) ** 2 + (y - cy) ** 2 <= r * r}
 
 
 def habitat():
@@ -102,6 +97,98 @@ def icemine():
     ramp = {(34 + k, 30 - k // 3) for k in range(16)}
     remap_where(im, lambda x, y: (x, y) in ramp, {LIGHT: DIRT, MID: SAND})
     return dust(im, 'ice', tops=found), night
+
+
+# ------------------------------------------------------------------------------------------------ tank
+def tank(XA=3, XB=14, HD=1.2, HE=3, YC=21, R=5, LIFT=2, BANDS=(-0.85, -0.3, 0.2, 0.62), CAP=2):
+    """A storage tank lying on its side, 2x2: a white pressure vessel along east-west on two steel saddles. Ray-cast
+    in the oblique view (a point (X, Y, Z) shows at (X + Z, Y - Z); the nearest along a ray has the highest Z). The
+    shell is shaded in bands by how far down its curve a point is as seen: a lit rim to the north, the highlight
+    along the top, then light, mid and a dark underside. Its west end is a near-flat head seen as a leaning oval: a
+    mid rim, a lit face, white in its upper part. A weld seam round each head; the east head domed. A relief valve
+    with a red handwheel on top, a filling pipe down the south side to a yellow coupling. Its shadow falls east,
+    deeper right under the shell.
+    XA, XB: the shell's ends (where the heads start); HD, HE the west and east heads' depth; YC the axis' ground row;
+    R the radius; LIFT the gap under the shell; BANDS where the shade steps (on -1 .. 1, top to bottom of the curve
+    as seen); CAP how far up the west face its white starts."""
+    im = canvas(2, 2)
+    ZC = R + LIFT
+    SADDLES = (XA + 2, XB - 3)                  # each 2 px along the axis
+    SEAM = {WHITE: MID, LIGHT: MID, MID: DARK, DARK: DARK}
+
+    def shell(X, Y, Z):
+        """The shell's normal at (X, Y, Z) if the point is inside it, else None."""
+        qy, qz = Y - YC, Z - ZC
+        if X < XA or X > XB:
+            e = (X - XA) / HD if X < XA else (X - XB) / HE
+            if e * e + (qy * qy + qz * qz) / (R * R) > 1: return None
+            n = (e / (HD if X < XA else HE), qy / R / R, qz / R / R)
+        else:
+            if qy * qy + qz * qz > R * R: return None
+            n = (0, qy, qz)
+        k = math.sqrt(sum(c * c for c in n)) or 1
+        return tuple(c / k for c in n)
+
+    def saddle(X, Y, Z):
+        """A saddle's face (its normal) at (X, Y, Z): a steel cradle under the shell."""
+        for s in SADDLES:
+            if s <= X < s + 2 and abs(Y - YC) <= R - 1 and 0 <= Z <= ZC - 2:
+                return (-1, 0, 0) if X < s + 0.5 else (0, 1, 0) if Y > YC + R - 2 else (0, 0, 1)
+        return None
+
+    def shade(n):
+        """The band: u runs -1 (the top of the curve as seen, facing north-up) to 1 (the underside as seen, facing
+        south-down)."""
+        k2 = math.hypot(n[1], n[2]) or 1
+        u = (n[1] - n[2]) / k2 / math.sqrt(2)
+        k = 0 if u < BANDS[0] else 1 if u < BANDS[1] else 2 if u < BANDS[2] else 3 if u < BANDS[3] else 4
+        c = (LIGHT, WHITE, LIGHT, MID, DARK)[k]
+        if n[0] < -0.6: c = {MID: LIGHT, DARK: MID}.get(c, c) if n[0] > -0.9 else {DARK: MID, MID: LIGHT}.get(c, c)
+        if n[0] > 0.4: c = {WHITE: LIGHT, LIGHT: MID, MID: DARK}.get(c, c)
+        return c
+
+    # the body: for each px, the highest point along its ray that is inside
+    hull = set()                                # (the shell's px: up off the ground, so no dust banks on them)
+    for sy in range(im.height):
+        for sx in range(im.width):
+            Z = ZC + R + 1
+            while Z >= 0:
+                X, Y = sx - Z, sy + Z
+                n = shell(X, Y, Z)
+                if n:
+                    c = shade(n)
+                    if X < XA + 0.3:                     # the west end: a rim, a lit face, its upper part white
+                        q = math.hypot(Y - YC, Z - ZC)
+                        c = MID if q > R - 0.9 else WHITE if (Z - ZC) - (Y - YC) > CAP else LIGHT
+                    if abs(X - XB) < 0.5 or abs(X - XA - 1) < 0.5: c = SEAM[c]   # the weld seams
+                    px(im, sx, sy, c); hull.add((sx, sy))
+                    break
+                n = saddle(X, Y, Z)
+                if n:
+                    px(im, sx, sy, LIGHT if n[0] else MID if n[1] else LIGHT)
+                    break
+                Z -= 0.05
+    # the shadow: the whole of it dropped east and a little south, deeper right under the shell
+    body = {(x, y) for y in range(im.height) for x in range(im.width) if im.getpixel((x, y)) not in GROUND}
+    for (x, y) in body:
+        q = (x + 3, y + 2)
+        if q not in body and 0 <= q[0] < im.width and 0 <= q[1] < im.height and im.getpixel(q) == KEY:
+            px(im, *q, KEY_SHADE)
+    for (x, y) in hull:
+        for q in ((x, y + 1), (x, y + 2)):
+            if q not in body and 0 <= q[1] < im.height and im.getpixel(q) in (KEY, KEY_SHADE): px(im, *q, KEY_DEEP)
+    # the relief valve on top, its red handwheel
+    vx, vy = round(XB - 3 + ZC + R), round(YC - ZC - R)
+    line(im, [(vx, vy), (vx + 1, vy - 1)], DARK)
+    px(im, vx + 1, vy - 2, RED); px(im, vx + 2, vy - 2, RED)
+    # the filling pipe down the south side to the ground, a valve with a red handwheel, a yellow coupling
+    fx, fy = round(XA + 4 + LIFT + 1), round(YC + R - LIFT - 1)
+    line(im, [(fx, fy), (fx, fy + 3)], WHITE)
+    line(im, [(fx + 1, fy), (fx + 1, fy + 3)], MID)
+    px(im, fx, fy + 4, YELLOW); px(im, fx + 1, fy + 4, ORANGE)
+    px(im, fx - 1, fy + 1, RED); px(im, fx, fy + 1, DARK)
+    mb.person(im, 27, 29)
+    return dust(im, 'tank', keep=hull), None
 
 
 # ------------------------------------------------------------------------------------------------ landers
@@ -221,7 +308,7 @@ SPECS = [
     ('lab', 3, 3, lambda: moon(mb.lab, 'lab')),
     ('hydroponics', 4, 2, lambda: moon(mb.hydroponics, 'hyd')),
     ('icemine', 5, 5, icemine),
-    ('tank', 2, 2, lambda: moon(mb.tank, 'tank', extra_tops=disc(20, 10, 5))),   # (its head: tank()'s CX + TOP, CY - TOP)
+    ('tank', 2, 2, tank),
     ('dish', 3, 3, lambda: moon(mb.dish, 'dish')),
     ('garage', 3, 2, lambda: moon(mb.garage, 'gar')),
     ('solar', 2, 2, lambda: moon(mb.solar, 'sol', foot=1)),
