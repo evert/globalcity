@@ -24,7 +24,6 @@ export type DockItem =
   | 'base'
   | 'venus'
   | 'rover'
-  | 'survey'
   | 'missions'
   | 'worldStats'
   | 'moonStats'
@@ -149,7 +148,7 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
     facing: () => 0,
     // (the world's panel first: what a mayor checks on most there; it flies to my rover too, so no my-… of its own.
     // Once the survey is complete, Base first: ui.ts refreshDock)
-    dock: ['rover', 'survey', 'base', 'missions', 'milestones', 'research', 'marsStats'],
+    dock: ['rover', 'base', 'missions', 'milestones', 'research', 'marsStats'],
   },
   venus: {
     id: 'venus',

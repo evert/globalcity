@@ -453,7 +453,6 @@ export class UI {
   private venusBtn!: HTMLButtonElement;
   /** on Mars: my rover's panel, and my rover */
   private marsBtn!: HTMLButtonElement;
-  private surveyBtn!: HTMLButtonElement;
   private venusStatsBtn!: HTMLButtonElement;
   private marsStatsBtn!: HTMLButtonElement;
   private missionsBtn!: HTMLButtonElement;
@@ -519,7 +518,6 @@ export class UI {
   private moonStatsItem!: HTMLButtonElement;
   private venusItem!: HTMLButtonElement;
   private marsItem!: HTMLButtonElement;
-  private surveyItem!: HTMLButtonElement;
   private venusStatsItem!: HTMLButtonElement;
   private marsStatsItem!: HTMLButtonElement;
   private menuBtn!: HTMLButtonElement;
@@ -783,8 +781,7 @@ export class UI {
     this.landersBtn = dockBtn('landersBtn', 'landers', copy.topbar.topBar.myLanders, copy.topbar.topBar.flyYourLanders, () => this.toNextLander());
     this.venusBtn = dockBtn('venusBtn', 'orbiter', copy.worlds.worldNames.venus, copy.topbar.topBar.venusPanel, () => this.venus.toggle());
     // (on Mars: my rover's panel, which flies to my rover too)
-    this.marsBtn = dockBtn('marsBtn', 'control', copy.marsRover.panel.dock, copy.marsRover.panel.dockHelp, () => this.openRover());
-    this.surveyBtn = dockBtn('surveyBtn', 'rover', copy.marsRover.panel.survey, copy.marsRover.panel.surveyHelp, () => this.survey.toggle());
+    this.marsBtn = dockBtn('marsBtn', 'rover', copy.marsRover.panel.dock, copy.marsRover.panel.dockHelp, () => this.openRover());
     this.venusStatsBtn = dockBtn('venusStatsBtn', 'venusstats', copy.topbar.topBar.venusStats, copy.topbar.topBar.venusStatsHelp, () =>
       this.venusStats.toggle(),
     );
@@ -811,7 +808,6 @@ export class UI {
       { id: 'dock', class: 'panel', 'aria-label': copy.topbar.topBar.city },
       // (each world's in its own order: WORLD_DEFS dock, refreshDock)
       this.marsBtn,
-      this.surveyBtn,
       this.homeBtn,
       this.myBaseBtn,
       this.landersBtn,
@@ -871,8 +867,7 @@ export class UI {
       'div',
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
       el('div', { class: 'menu-brand' }, copy.topbar.topBar.globalcity), // the top bar has no room for the name on phones
-      (this.marsItem = item('control', copy.marsRover.panel.dock, () => this.openRover())),
-      (this.surveyItem = item('rover', copy.marsRover.panel.survey, () => this.survey.toggle())),
+      (this.marsItem = item('rover', copy.marsRover.panel.dock, () => this.openRover())),
       (this.homeItem = item('city', copy.topbar.topBar.myCity, () => this.goHome())),
       (this.msItem = item('milestones', copy.topbar.topBar.milestones, () => this.toggleMilestones())),
       (this.researchItem = item('research', copy.topbar.topBar.research, () => this.toggleResearch())),
@@ -895,7 +890,6 @@ export class UI {
       base: [this.baseBtn, this.baseItem],
       venus: [this.venusBtn, this.venusItem],
       rover: [this.marsBtn, this.marsItem],
-      survey: [this.surveyBtn, this.surveyItem],
       missions: [this.missionsBtn, this.missionsItem],
       worldStats: [this.worldBtn, this.worldItem],
       moonStats: [this.moonStatsBtn, this.moonStatsItem],
@@ -1787,11 +1781,9 @@ export class UI {
     const s = this.state.stats,
       city = this.state.hasCity,
       def = this.state.here.def.dock,
-      // (on Mars once the survey is complete: the base first, then the rover, then the survey)
+      // (on Mars once the survey is complete: the base first, then the rover)
       layout: readonly DockItem[] =
-        this.state.here.world === 'mars' && surveyDone(this.state.myMars)
-          ? ['base', 'rover', 'survey', ...def.filter((k) => k !== 'base' && k !== 'rover' && k !== 'survey')]
-          : def;
+        this.state.here.world === 'mars' && surveyDone(this.state.myMars) ? ['base', 'rover', ...def.filter((k) => k !== 'base' && k !== 'rover')] : def;
     // (on another world: the city's numbers in the top bar, the dock and ☰, only for a mayor with a city)
     this.root.classList.toggle('has-city', city);
     // research shows once the city has reached the university (it can only watch before that)
@@ -1813,7 +1805,6 @@ export class UI {
       base: landed || (this.state.here.world === 'mars' && !!this.state.myBase),
       venus: venus && open,
       rover: this.mars.available,
-      survey: this.mars.available && this.survey.available,
       missions: space,
       worldStats: true,
       moonStats: true,
@@ -1841,6 +1832,7 @@ export class UI {
       const items = [...new Set([...layout, ...rest].map((k) => this.dockEls[k][1]))];
       this.homeItem.parentElement?.querySelector('.menu-brand')?.after(...items);
     }
+    this.lookOfBase();
     if (landed) this.refreshBaseBtn();
     for (const e of [this.venusBtn, this.venusItem, this.menuBtn]) e.classList.toggle('news', layout.includes('venus') && venus && this.venus.hasNews);
     this.dock.classList.toggle('hidden', !this.dock.querySelector('.dock-btn:not(.hidden)'));
@@ -1854,6 +1846,17 @@ export class UI {
   private askedMoonBase = false;
   private askedVenus = false;
   private askedMars = false;
+  /** The dock's Base (and ☰'s) on Mars: My base, with a house (Dec 21, the user: as the Moon's, the Rover's icon its
+   *  own); elsewhere Base. */
+  private lookOfBase(): void {
+    const mars = this.state.here.world === 'mars';
+    if (mars === this.baseMars) return;
+    this.baseMars = mars;
+    const [ico, label]: [UiIcon, string] = mars ? ['base', copy.topbar.topBar.myBase] : ['control', copy.topbar.topBar.base];
+    this.baseBtn.replaceChildren(uiIcon(ico, 1.5), el('span', { class: 'dock-label' }, label));
+    this.baseItem.replaceChildren(uiIcon(ico, 1), label);
+  }
+  private baseMars = false;
   /** The dock's Base (and ☰'s): how my base is doing, in its title and a mark under it (its verdict). */
   private refreshBaseBtn(): void {
     const mars = this.state.here.world === 'mars';
@@ -1950,7 +1953,6 @@ export class UI {
       [this.marsStatsBtn, this.marsStats.root],
       [this.venusBtn, this.venus.root],
       [this.marsBtn, this.mars.root],
-      [this.surveyBtn, this.survey.root],
       [this.msBtn, this.milestones],
       [this.researchBtn, this.research],
       [this.budgetBtn, this.budgetPanel],
