@@ -1967,8 +1967,10 @@ export class Renderer extends Emitter<RendererEvents> {
         }
       }
     }
-    // the Moon's rovers, over the modules: out on their way, or parked by their garages
+    // the Moon's rovers, over the modules: out on their way, or parked by their garages; on Mars, its crew out
+    // cleaning the solar arrays (Dec 22, the user)
     if (rovers) this.drawRovers(g, rovers);
+    else if (onMars && bases) this.drawRovers(g, bases, true);
     // landers: those parked on the other bases' pads (my own: drawModuleState), and those coming down
     if (rovers) this.drawLandings(g, rovers, landings);
     if (this.trackedFar && this.track!.look === 'lander') this.drawTracked(g, true);
@@ -3040,11 +3042,11 @@ export class Renderer extends Emitter<RendererEvents> {
     return { ...v, dx: (tx) => this.dx(tx), dy: (ty) => this.dy(ty), tile: this.tilePx() * this.dpr, hits: this.hits };
   }
   /** The rovers (rovers.ts) and the crew cleaning solar arrays (cleaner.ts), and the next frame while one moves in view: when it has moved an art pixel on. */
-  private drawRovers(g: CanvasRenderingContext2D, bases: readonly MoonBaseInfo[]): void {
+  private drawRovers(g: CanvasRenderingContext2D, bases: readonly MoonBaseInfo[], mars = false): void {
     this.rovers.prune(bases);
     const now = Date.now() + this.state.serverOffset;
     // (a garage that isn't running: its parked rover greyed with it; nobody comes out of a habitat that isn't)
-    const off = this.stoppedModules();
+    const off = this.stoppedModules(bases);
     const dim = (x: number, y: number): CanvasImageSource | null => {
       const img = this.customs.ready(ROVER_IMAGE);
       return img && off.has(`${x},${y}`) ? this.dimmedImage(ROVER_IMAGE, img) : null;
@@ -3053,7 +3055,8 @@ export class Renderer extends Emitter<RendererEvents> {
     // (dust over the helium 3 mines at work)
     const digging: CustomBuilding[] = [];
     if (this.animated && v.tile >= MINE_DUST_MIN_TILE) for (const m of this.customs.ofKind('moon_he3mine')) if (!off.has(`${m.x},${m.y}`)) digging.push(m);
-    const walks = this.shelters.draw(g, bases, v, now, off, this.moonStorms);
+    // (Mars: no walks to shelter drawn yet, its storms aren't the Moon's)
+    const walks = mars ? { next: Infinity, begins: Infinity } : this.shelters.draw(g, bases, v, now, off, this.moonStorms);
     const ms = Math.min(this.rovers.drawRovers(g, bases, v, now, dim), this.cleaners.draw(g, bases, v, now, off), drawMineDust(g, digging, v, now), walks.next);
     // (the next walks to shelter, or back, begin: drawn from then on)
     const at = now + walks.begins;
