@@ -4,7 +4,7 @@ Mars versions of the Moon base modules, and the modules only Mars has. They are 
 the client is to draw `buildings/mars_<id>.png` where it exists, and fall back to `moon_<id>.png`.
 
     python3 art/prototype/mars/modules/modules.py   # the Moon's modules made again for Mars, the landers, the pad
-    python3 art/prototype/mars/modules/new.py       # battery, fuel plant, crate
+    python3 art/prototype/mars/modules/new.py       # battery, fuel plant, crate, dry store
     python3 art/prototype/mars/modules/sheet.py     # review sheets, $SHEETS/mars-modules-*.png
 
 - `_mars.py`: shared code. It imports the Moon's drawing code (`moon/moonbase.py`). `tops()` records the up-facing
@@ -38,6 +38,7 @@ as on the Moon.
 | mars_battery.png (new) | 48x32 | 3x2 | 2 |
 | mars_fuelplant.png (new) | 48x48 | 3x3 | 2 |
 | mars_crate.png (new) | 16x16 | 1x1 | 1 |
+| mars_store.png (new) | 32x32 | 2x2 | - |
 
 A night strip (`-night.png`) has one frame for each footprint's width, side by side, with only the lights in it. It
 works the way the Moon's does: frame 1 has the beacons on and frame 2 has them off.
