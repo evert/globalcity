@@ -57,7 +57,6 @@ import {
   LVRAIL10,
   HRAILROAD,
   VRAILROAD,
-  PORTBASE,
   RADAR0,
   RADAR7,
   SMOKEBASE,
@@ -95,6 +94,7 @@ import { discoveryFor, discoveryUnlock } from './discover.ts';
 import { crateOfKind, moduleOfKind, MOONBASE_MILESTONE } from './lunar.ts';
 import { MARSBASE_MILESTONE } from './marsmilestone.ts';
 import { DEPOTS_MAX } from './depot.ts';
+import { TERMINAL_KINDS, terminalKindAt } from './terminal.ts';
 import { chunkOf, inWorld } from './geo.ts';
 import { roadPiece, trafficTile } from './animation.ts';
 import {
@@ -251,20 +251,21 @@ export function findZoneCenter(
 }
 
 /** Clear a building's footprint to `tile(dx,dy)`, dropping it from the custom layer if it is one. */
-export function clearFootprint(
-  world: Pick<BuildWorld, 'get' | 'set' | 'buildings'>,
-  z: { cx: number; cy: number; w: number; h: number },
-  tile: (dx: number, dy: number) => number,
-): void {
+export function clearFootprint(world: BuildWorld, z: { cx: number; cy: number; w: number; h: number }, tile: (dx: number, dy: number) => number): void {
   // (looked up at the footprint's top-left tile: (cx, cy) lies outside a 1x1's, a Moon base's supply canister)
-  const b = isCustomTile(world.get(z.cx - 1, z.cy - 1)) ? world.buildings.at(z.cx - 1, z.cy - 1) : undefined;
+  // (that tile may be a station's track: a terminal's with its quay to the south)
+  const top = world.buildings.at(z.cx - 1, z.cy - 1),
+    b = top && top.x === z.cx - 1 && top.y === z.cy - 1 ? top : undefined;
   const keepRow = b ? CUSTOM_BUILDINGS[b.kind]?.railRow : undefined; // a station's track outlives the station
   for (let dy = 0; dy < z.h; dy++)
     for (let dx = 0; dx < z.w; dx++) {
       if (dy === keepRow) continue;
       world.set(z.cx - 1 + dx, z.cy - 1 + dy, tile(dx, dy));
     }
-  if (b) world.buildings.remove(b);
+  if (b) {
+    world.buildings.remove(b);
+    fixStationTrack(world, b); // (plain track again)
+  }
 }
 
 // ---- neighbour classification for connection tables ----
@@ -330,6 +331,33 @@ function neighbourMask(world: BuildWorld, x: number, y: number, pred: (v: number
   return m;
 }
 
+/** What railJoined reads: the server's world, or the client's map and its buildings. */
+export interface RailMap {
+  readonly W: number;
+  get(x: number, y: number): number | undefined;
+  readonly buildings: { at(x: number, y: number): { kind: string; y: number } | undefined };
+}
+/** Is (x, y) the track of a station (a building's railRow)? */
+function stationTrack(world: RailMap, x: number, y: number): boolean {
+  if (!isRail(world.get(x, y) ?? 0)) return false;
+  const b = world.buildings.at(x, y),
+    row = b && CUSTOM_BUILDINGS[b.kind]?.railRow;
+  return row !== undefined && y === b!.y + row;
+}
+/** Are two rail tiles next to each other joined? They are, but for a station's track and one that runs alongside it: a
+ *  station is joined at its two ends, and by a line that comes straight up (or down) to it. */
+export function railJoined(world: RailMap, x: number, y: number, nx: number, ny: number): boolean {
+  if (y === ny) return true;
+  const rail = (tx: number, ty: number): boolean => tx >= 0 && tx < world.W && isRail(world.get(tx, ty) ?? 0);
+  const alongside = (tx: number, ty: number): boolean => rail(tx - 1, ty) || rail(tx + 1, ty);
+  return !((stationTrack(world, x, y) && alongside(nx, ny)) || (stationTrack(world, nx, ny) && alongside(x, y)));
+}
+/** Re-table the track of the station `b`, and what lies along it. */
+export function fixStationTrack(world: BuildWorld, b: { kind: string; x: number; y: number }): void {
+  const def = CUSTOM_BUILDINGS[b.kind];
+  if (def?.railRow !== undefined) for (let dx = 0; dx < def.w; dx++) fixZone(world, b.x + dx, b.y + def.railRow);
+}
+
 /** Re-table a plain road/rail/wire tile from its same-kind neighbours (Micropolis fixSingle). */
 export function fixTile(world: BuildWorld, x: number, y: number): void {
   if (!inWorld(x, y, world.W, world.H)) return;
@@ -340,8 +368,12 @@ export function fixTile(world: BuildWorld, x: number, y: number): void {
   // Traffic variants keep their level (and ANIMBIT, already in flags) while the shape follows the neighbours.
   if (isPlainRoadPiece(piece))
     world.set(x, y, trafficTile(ROAD_TABLE[neighbourMask(world, x, y, roadLike)] - ROADBASE, trafficLevel(id), 0, roadSetOf(id) as RoadSet) | flags);
-  else if (isPlainRail(id)) world.set(x, y, RAIL_TABLE[neighbourMask(world, x, y, railLike)] | flags);
-  else if (isPlainWire(id)) world.set(x, y, WIRE_TABLE[neighbourMask(world, x, y, wireLike)] | flags);
+  else if (isPlainRail(id)) {
+    let m = neighbourMask(world, x, y, railLike);
+    if (m & 1 && !railJoined(world, x, y, x, y - 1)) m &= ~1;
+    if (m & 4 && !railJoined(world, x, y, x, y + 1)) m &= ~4;
+    world.set(x, y, RAIL_TABLE[m] | flags);
+  } else if (isPlainWire(id)) world.set(x, y, WIRE_TABLE[neighbourMask(world, x, y, wireLike)] | flags);
   else if (isUnderwaterWireId(id)) {
     const uw = underwaterWire(neighbourMask(world, x, y, wireLike), id);
     if (uw !== id) world.set(x, y, uw | flags);
@@ -386,6 +418,8 @@ export function fixZone(world: BuildWorld, x: number, y: number): void {
   fixTile(world, x + 1, y);
   fixTile(world, x, y + 1);
   fixTile(world, x - 1, y);
+  // (whether a station's track is joined to the tile along it depends on the tiles beside that one)
+  for (const dx of [-1, 1]) for (const dy of [-1, 1]) if (stationTrack(world, x + dx, y + dy)) fixTile(world, x + dx, y + dy);
 }
 
 /** Extra cost to clear a tile for building, or -1 if the tile cannot be built on (incl. fire: wait for rubble). */
@@ -555,6 +589,10 @@ export function applyBuildRules(
   // The repair depot: a few a city (its milestone: below).
   if (toolId === 'depot' && !opts.ignoreMilestones && p.countCustom('depot') >= DEPOTS_MAX) return fail(copy.buildRules.applyBuildRules.depotsMax(DEPOTS_MAX));
 
+  // The container terminal: one per city (its milestone: below).
+  if (toolId === 'terminal' && !opts.ignoreMilestones && TERMINAL_KINDS.some((k) => p.countCustom(k) > 0))
+    return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasTerminal);
+
   // The fusion plant: hidden until the city's Moon base has mined helium 3 (helium3.ts); before that, no such tool.
   if (!opts.ignoreMilestones && toolHidden(toolId, p.unlocked())) return fail(copy.buildRules.applyBuildRules.unknownTool);
 
@@ -596,6 +634,7 @@ export function applyBuildRules(
   }
   if (toolId === 'tidal' && !waterNearRect(world, x0, y0, toolW(tool), toolH(tool), 1, true))
     return fail(copy.buildRules.applyBuildRules.tidalPowerPlantMustStand);
+  if (toolId === 'seaport' && !touchesWater(world, x0, y0, tool.size)) return fail(copy.buildRules.applyBuildRules.seaportMustTouchWater);
   // Tiles inside a custom building (e.g. Grand Central's track) only change through the building itself.
   if ((toolId === 'road' || toolId === 'rail' || toolId === 'wire' || toolId === 'park') && world.buildings.at(x, y)) {
     return fail(copy.buildRules.applyBuildRules.thatPart((CUSTOM_BUILDINGS[world.buildings.at(x, y)!.kind]?.name ?? 'building').toLowerCase()), 'info');
@@ -628,6 +667,8 @@ export function applyBuildRules(
       return placeCustom(world, p, tool.custom!, tool.cost, x0, y0);
     case 'grandcentral':
       return placeCustom(world, p, tool.custom!, tool.cost, x0, y0);
+    case 'terminal':
+      return placeCustom(world, p, terminalKindAt(x0, y0, openWater(world)), tool.cost, x0, y0);
     case 'christmastree':
     case 'moonrockmuseum':
     case 'missioncontrol':
@@ -914,9 +955,6 @@ function placeZone(world: BuildWorld, p: BuildPlayer, base: number, size: number
       fixTile(world, x0 + size, y0 + i);
     }
   }
-  if (base === PORTBASE && !waterNear(world, x0, y0, size, SEAPORT_WATER_RANGE)) {
-    return { ok: true, cost, msg: copy.buildRules.placeZone.yourSeaportNeedsBeNear };
-  }
   return { ok: true, cost };
 }
 
@@ -955,7 +993,7 @@ function placeCustom(world: BuildWorld, p: BuildPlayer, kind: string, baseCost: 
     }
   world.buildings.add(kind, x0, y0);
   // join the station's track to rail built up to either end (and any line running into it)
-  if (def.railRow !== undefined) for (let dx = 0; dx < def.w; dx++) fixZone(world, x0 + dx, y0 + def.railRow);
+  fixStationTrack(world, { kind, x: x0, y: y0 });
   return { ok: true, cost };
 }
 
@@ -980,12 +1018,26 @@ function placeOffshore(world: BuildWorld, p: BuildPlayer, base: number, size: nu
   return { ok: true, cost };
 }
 
-/** Tiles from the footprint edge within which a seaport must find water to count (the simulation uses the same rule). */
+/** Tiles from the footprint edge within which a seaport must find water to work (server/src/sim.ts). A new one must touch it: touchesWater. */
 export const SEAPORT_WATER_RANGE = 6;
 
 /** Any open (unfrozen) water tile within `range` tiles (Chebyshev) of the size x size footprint whose top-left is (x0,y0)? */
 export function waterNear(world: Pick<BuildWorld, 'get' | 'frozen' | 'W' | 'H'>, x0: number, y0: number, size: number, range: number): boolean {
   return waterNearRect(world, x0, y0, size, size, range);
+}
+
+/** Is there open water (not ice) at a tile? */
+export const openWater =
+  (world: Pick<BuildWorld, 'get' | 'frozen' | 'W' | 'H'>) =>
+  (x: number, y: number): boolean =>
+    x >= 0 && y >= 0 && x < world.W && y < world.H && isWater(world.get(x, y)) && !world.frozen(x, y);
+
+/** Open water right against a side of the size x size footprint at (x0, y0), a corner not counting: where a seaport may
+ *  be built. (Those from before Dec 21 2026 stand up to SEAPORT_WATER_RANGE tiles inland, and work on.) */
+export function touchesWater(world: Pick<BuildWorld, 'get' | 'frozen' | 'W' | 'H'>, x0: number, y0: number, size: number): boolean {
+  const open = openWater(world);
+  for (let i = 0; i < size; i++) if (open(x0 + i, y0 - 1) || open(x0 + i, y0 + size) || open(x0 - 1, y0 + i) || open(x0 + size, y0 + i)) return true;
+  return false;
 }
 /** Open water within `range` tiles of a w x h footprint at (x0, y0); `iceToo`: frozen water counts as well (the tide
  *  runs under the ice). */

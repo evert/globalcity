@@ -49,6 +49,7 @@ export const moonEvents = {
   },
   launch: {
     crewNeedsHabitat: 'The crew needs a habitat. Pack one',
+    goodsRoom: (room: string, good: string) => `Your base has room for ${room} of ${good}.`,
     yourHabitatsHaveRoomFor: (room: number) => `Your habitats have room for ${room}. Pack another for more crew`,
     launchesLanderBuildBaseOn: (cityName: string, count: number) =>
       `🚀 ${cityName} launches ${count === 1 ? 'a lander to build a base on the Moon' : 'a lander to its Moon base'}!`,

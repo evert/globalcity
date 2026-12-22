@@ -1,6 +1,7 @@
 // Life on a Moon base (lunarlife.ts): the stocks, the night, the fuel cells.
 import { describe, it, expect } from 'vitest';
 import {
+  GOODS,
   advanceLife,
   CREW_FOOD_KG_DAY,
   CREW_O2_KG_DAY,
@@ -11,7 +12,6 @@ import {
   lifeRates,
   habitatCrew,
   workersAt,
-  supplyKg,
   lunarSurface,
   nextSunChange,
   newLifeModule,
@@ -421,7 +421,7 @@ describe('fuel cell plant modes', () => {
 
 describe('hydrogen from the Earth', () => {
   it('comes by the 100 kg as the other supplies do, and burns only with oxygen the base has', () => {
-    expect([supplyKg('hydrogen', 1), supplyKg('water', 1)]).toEqual([100, 100]);
+    expect([GOODS.hydrogen.landerMax, GOODS.water.landerMax]).toEqual([100, 100]);
     const b = { ...base(4, 'habitat', 'fuelcell'), seats: 4 };
     const night = nextSunChange(0, 0, SUNRISE).at + DAY;
     // 100 kg of oxygen: the plant burns what the crew would have breathed for a month in two days

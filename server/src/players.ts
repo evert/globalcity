@@ -2,6 +2,11 @@
 
 import crypto from 'node:crypto';
 import {
+  addGood,
+  GOODS,
+  MADE_GOOD_IDS,
+  madeDay,
+  type GoodsStock,
   type YardBest,
   type YardSolves,
   type RoverProgram,
@@ -64,6 +69,8 @@ import {
   FUSION_MILESTONE,
   ROVER_LAUNCH_MILESTONE,
   DEPOT_MILESTONE,
+  TRADE_MILESTONE,
+  stacksOf,
   depotOf,
   type MarsGoalKind,
   fireHelicopters,
@@ -111,6 +118,8 @@ export interface PlayerRecord {
   /** its Moon base has mined helium 3 (helium3.ts: the helium 3 milestone, which unlocks the fusion plant), for good:
    *  whatever becomes of the base, its stock or its plants */
   helium3?: boolean;
+  /** it has traded: goods it bought or sold were delivered (market.ts; the milestone the container terminal comes with), for good */
+  traded?: boolean;
   /** its own fusion plant has powered it (helium3.ts: the fusion power milestone), for good */
   fusionPower?: boolean;
   /** its solar watch probe got to its place (sunwatch.ts): it unlocks the ground station, for the city's life */
@@ -155,9 +164,9 @@ export interface PlayerRecord {
   userAgent?: string;
   /** how many technologies (science.ts) this mayor has been told about: the ones after that are news for them */
   techsSeen?: number;
-  /** helium 3 in the city's stock, kg (helium3.ts HE3_CITY_MAX_KG at most): flown home from its Moon base, burned by
-   *  its fusion plants */
-  he3?: number;
+  /** the goods in the city's stock (goods.ts), kg: helium 3 flown home from its Moon base or bought (market.ts), burned
+   *  by its fusion plants. What it has offered for sale isn't in here */
+  goods?: GoodsStock;
   /** the mayor's own news, oldest first (inbox.ts) */
   inbox?: InboxItem[];
   /** the inbox is read up to this time (ms epoch; absent: none of it) */
@@ -438,6 +447,7 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...(p.moonBase ? [MOONBASE_MILESTONE.id] : []),
       ...(p.marsBase ? [MARSBASE_MILESTONE.id] : []),
       ...(p.helium3 ? [HELIUM3_MILESTONE.id] : []),
+      ...(p.traded ? [TRADE_MILESTONE.id] : []),
       ...(p.fusionPower ? [FUSION_MILESTONE.id] : []),
       ...(p.roverLaunched ? [ROVER_LAUNCH_MILESTONE.id] : []),
       ...(depotOf(p.marsDone).depot ? [DEPOT_MILESTONE.id] : []),
@@ -464,6 +474,24 @@ export function orderUnlocks(p: PlayerRecord): string[] {
   return [...order];
 }
 
+/** The goods its industry makes as its mayor sees them (PlayerStats.made), after they changed. */
+export function madeStats(p: PlayerRecord): void {
+  const made: NonNullable<PlayerStats['made']> = {};
+  for (const id of MADE_GOOD_IDS) {
+    const t = p.goods?.[id] ?? 0,
+      day = Math.round(madeDay(id, p.stats.indPop ?? 0));
+    if (t > 0 || day > 0) made[id] = { t: Math.floor(t + 1e-6), day };
+  }
+  p.stats.made = Object.keys(made).length ? made : undefined;
+}
+/** Why p's city has too little steel for a launch, or null. */
+export const steelShort = (p: PlayerRecord): string | null =>
+  (p.goods?.steel ?? 0) < config.launchSteel - 1e-6 ? copy.market.launchNeedsSteel(GOODS.steel.fmt(config.launchSteel)) : null;
+/** A rocket's steel, out of p's stock. */
+export function useSteel(p: PlayerRecord): void {
+  p.goods = addGood(p.goods, 'steel', -config.launchSteel);
+  madeStats(p);
+}
 /** Recompute the milestone part of a player's stats from their record. */
 /** p's Mars base can take a crew: the Mars base milestone (marsmilestone.ts), for good. False when p has it already,
  *  or is a monument. */
@@ -812,12 +840,13 @@ export class Players {
     delete p.moonBase; // (its base stays on the Moon: moonbases.ts)
     delete p.marsBase; // (its Mars base goes with the city: marsbase.ts cityEnded)
     delete p.helium3;
+    delete p.traded;
     delete p.fusionPower;
     delete p.sunWatch;
     delete p.roverLiftoffAt; // (its space program goes with the city: launches.ts cityEnded)
     delete p.roverLaunched;
     delete p.marsDone; // (its Mars records go with the city: marsrovers.ts cityEnded)
-    delete p.he3; // (its stock would say it had mined some)
+    delete p.goods; // (its helium 3 would say it had mined some)
     delete p.bikeSet; // the next city decides its own
     delete p.fireLevel;
     p.citySci = 0;
@@ -846,6 +875,7 @@ export class Players {
       railLinked: p.railLinked,
       citySci: p.citySci,
       ...(p.helium3 ? { helium3: true } : {}),
+      ...(p.traded ? { traded: true } : {}),
       ...(p.fusionPower ? { fusionPower: true } : {}),
       ...(p.roverLaunched ? { roverLaunched: true } : {}),
       ...(p.fireLevel ? { fireLevel: p.fireLevel } : {}),
@@ -991,6 +1021,8 @@ export class Players {
     if (p.fireLevel) info.fireLevel = p.fireLevel;
     const yard = topLevel(p.roverYard);
     if (yard) info.yardLevel = yard;
+    const stacks = p.stats.built?.terminal ? stacksOf(p.goods) : 0;
+    if (stacks) info.stacks = stacks;
     return info;
   }
 
@@ -1089,6 +1121,7 @@ export class Players {
       const legacy = raw as Partial<PlayerRecord>;
       const stats = { ...emptyStats(raw.funds), ...raw.stats };
       delete (stats as { neighbourDemand?: unknown }).neighbourDemand; // old saves: neighbour demand is gone
+      delete (stats as { steel?: unknown }).steel; // (saves from before PlayerStats.made, Dec 21)
       if (stats.he3) {
         // old saves: the helium 3 market is gone
         const { kg, plants, fuel } = stats.he3;
@@ -1113,7 +1146,10 @@ export class Players {
       delete (p as { popHistory?: unknown }).popHistory; // briefly kept here before history.db
       // saves from before the helium 3 milestone: a city with helium 3 or a fusion plant has it (moonbases.ts: or a
       // base that mined some)
-      if ((p.he3 ?? 0) > 0 || p.grandfathered?.includes('fusion')) p.helium3 = true;
+      const old = p as { he3?: number }; // (saves from before the goods market: helium 3 was all a city stocked)
+      if ((old.he3 ?? 0) > 0) p.goods = addGood(p.goods, 'he3', old.he3!);
+      delete old.he3;
+      if ((p.goods?.he3 ?? 0) > 0 || p.grandfathered?.includes('fusion')) p.helium3 = true;
       loadInbox(p, now);
       this.players.set(p.id, p);
       if (!p.cityName && p.chunks.length > 0) unnamed.push(p);

@@ -7,6 +7,8 @@ export interface PortInfo {
   x: number;
   y: number;
   ownerId: string;
+  /** a container terminal's quay (terminal.ts): (x, y) is where a ship lies, along it to the side it faces; and its track's middle tile */
+  terminal?: { side: 'n' | 's' | 'e' | 'w'; close: number; x: number; y: number };
 }
 /** A sea route between ports a and b (indices into the port list): waypoints x0,y0,x1,y1,... from a to b. */
 export interface SeaRoute {

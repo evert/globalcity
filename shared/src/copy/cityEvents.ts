@@ -61,7 +61,7 @@ export const cityEvents = {
   },
   he3Step: {
     yourFusionPlantPlantsOut: (count: number) =>
-      `⚛ Your fusion ${count === 1 ? 'plant has' : 'plants have'} no helium 3 and ${count === 1 ? 'makes' : 'make'} no power. Fly some home from your Moon base.`,
+      `⚛ Your fusion ${count === 1 ? 'plant has' : 'plants have'} no helium 3 and ${count === 1 ? 'makes' : 'make'} no power. Buy some or fly some home from your Moon base.`,
   },
   firstFusion: {
     yourCityRunsOnFusion: '⚛ Your city runs on fusion power!',

@@ -239,7 +239,8 @@ pages: one click opens the other world at once (no flight through space), at the
 **Hydrogen from the Earth (Dec 16).** A supply like the others: 100 kg a lander at most, 1,800 kWh in the fuel cells,
 but hydrogen only: burning it takes 800 kg of oxygen, which the base has to have. It replaces fuel cell charge (Dec
 13: hydrogen with the oxygen to burn it, by the tonne), which carried a base through a first night; landers launched
-with charge before then still deliver it (`touchDown`).
+with charge before then still deliver it (`touchDown`). Since Dec 21 it is a good (`goods.ts`, docs/goods-market.md):
+made by a city's industry and packed from its stock, while water, oxygen and food stay free on the Earth.
 
 A first base (habitat, plant, garage, four arrays, a pad, 4 crew, 100 kg each of water, oxygen, food and hydrogen) with
 nothing more flown in, simulated:

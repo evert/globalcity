@@ -10,15 +10,14 @@ import {
   LAUNCH_COST,
   MODULE_IDS,
   PAYLOAD_PER_LAUNCH,
-  SUPPLY_IDS,
   TANK_KG,
   type CargoId,
   type MachineId,
   type ModuleDef,
   type ModuleId,
-  type SupplyId,
   type TankHolds,
 } from './lunar.ts';
+import { SPACE_GOOD_IDS, type GoodDef, type GoodId } from './goods.ts';
 import type { FlareWorld } from './flares.ts';
 
 /** A world with bases. */
@@ -63,12 +62,14 @@ export interface BaseWorld {
   evac: { days: number; batch: number } | null;
   /** a lander's (a cargo rocket's) payload, tonnes */
   payloadT: number;
-  /** a launch's price, and what each thing it carries adds (a supply: by the unit; cable: by the tile) */
+  /** a launch's price, and what each thing it carries adds (cable: by the tile). Goods come from the city's stock, or
+   *  free (goods.ts) */
   launchPrice: number;
   prices: Partial<Record<CargoId, number>>;
-  /** the supplies a lander brings, and their packed unit (tonnes) and the most units, when not the Moon's */
-  supplies: readonly SupplyId[];
-  supply: { tonnes: number; max: number } | null;
+  /** the goods a lander brings (goods.ts: the base's supplies first), and how they differ here from GOODS: the most a
+   *  lander takes, kg, and the packing list's step */
+  goods: readonly GoodId[];
+  goodCaps: Partial<Record<GoodId, Pick<GoodDef, 'landerMax' | 'packStep'>>>;
   /** the machines a lander brings (marsbase.ts) */
   machines: readonly MachineId[];
 }
@@ -99,8 +100,8 @@ export const MOON_BASE: BaseWorld = {
   payloadT: PAYLOAD_PER_LAUNCH,
   launchPrice: LAUNCH_COST,
   prices: {},
-  supplies: SUPPLY_IDS,
-  supply: null,
+  goods: SPACE_GOOD_IDS,
+  goodCaps: {},
   machines: [],
 };
 
@@ -109,6 +110,8 @@ export const SOL_H = 24.6597;
 /** What a sol's worth is a day. */
 const perDay = (perSol: number): number => (perSol * 24) / SOL_H;
 
+/** What a cargo rocket to Mars takes of each supply, kg. */
+const MARS_SUPPLY_CAP = { landerMax: 10_000, packStep: 1_000 };
 /** What a Mars storage tank holds of each (kg). */
 const MARS_TANK_KG = { water: 5_000, oxygen: 8_000, methane: 2_000 } as const;
 /** Mars (docs/mars-colony.md): rovers build it before crew come, so what needs no crew runs with none; the sun rises and
@@ -161,12 +164,11 @@ export const MARS_BASE: BaseWorld = {
     lab: 2_000_000,
     hydroponics: 1_500_000,
     cable: 1_000,
-    water: 100_000,
-    oxygen: 100_000,
-    food: 100_000,
   },
-  supplies: ['water', 'oxygen', 'food'],
-  supply: { tonnes: 1, max: 10 },
+  // (no hydrogen: Mars's fuel is methane. Free from the Earth, as on the Moon (Dec 22); 10 t of each a rocket, by the
+  // tonne, as when they were packed in 1 t units)
+  goods: ['water', 'oxygen', 'food'],
+  goodCaps: { water: MARS_SUPPLY_CAP, oxygen: MARS_SUPPLY_CAP, food: MARS_SUPPLY_CAP },
   machines: ['rover'],
 };
 

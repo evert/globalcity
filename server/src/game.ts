@@ -12,6 +12,8 @@ import { Places } from './places.ts';
 import { Sim, type SimOptions } from './sim.ts';
 import { Net } from './net.ts';
 import { History } from './history.ts';
+import { GoodsMarket } from './market.ts';
+import { PassengerTrains } from './passengers.ts';
 import { MoonBases, type MoonBaseHooks } from './moonbases.ts';
 import { cityOf } from './basecore.ts';
 import { Launches } from './launches.ts';
@@ -58,6 +60,10 @@ export class Game {
   mars: MarsRovers | null = null;
   private venusTimer: NodeJS.Timeout | null = null;
   private marsTimer: NodeJS.Timeout | null = null;
+  /** the goods market (docs/goods-market.md) */
+  market: GoodsMarket | null = null;
+  /** the passenger trains between Grand Centrals */
+  passengers: PassengerTrains | null = null;
   /** every flight, the landers' and the other missions' */
   flights: SpaceFlights | null = null;
   /** the Sun's active regions and their flares (docs/solar-storms.md) */
@@ -234,8 +240,15 @@ export class Game {
       }
     launches.grantOldRovers(yards);
     bases.launches = launches;
+    const market = (this.market = new GoodsMarket(path.join(saveDir, 'market.json'), this.earth.world, players, sim));
+    market.toast = (t) => net.deliverToast(t);
+    market.changed = () => net.shipmentsChanged();
+    const passengers = (this.passengers = new PassengerTrains(market, () => market.passengerStops()));
+    passengers.changed = () => net.passengersChanged();
+    bases.spokenFor = (id, good) => market.spokenFor(id, good);
     sim.space = { taxBonus: (id) => (launches.working(id, 'comms') ? COMMS_INCOME_BONUS : 0), warned: (id) => launches.working(id, 'weather') };
     players.cityEnded = (p, m) => {
+      market.cityEnded(p);
       bases.cityEnded(p, m);
       launches.cityEnded(p);
     };
@@ -316,6 +329,8 @@ export class Game {
     if (this.moonBases) this.flights?.tick(this.moonBases.now());
     this.moonBases?.tick();
     this.launches?.tick();
+    this.market?.tick();
+    this.passengers?.tick();
     if (this.venus?.tick()) this.watchVenus();
     try {
       this.mars?.tick();
@@ -404,6 +419,7 @@ export class Game {
     this.sim = this.newSim();
     this.net.reset();
     for (const m of this.maps.values()) m.persist.start();
+    this.market?.reset();
     this.moonBases?.reset();
     this.launches?.reset();
     this.venus?.reset();

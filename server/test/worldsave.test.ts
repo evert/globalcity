@@ -148,7 +148,7 @@ describe('a save across restarts', () => {
     // one more, at the real pace: still on its way over the restart
     a.sendRaw({ t: 'devConfig', missionSpeed: 10 });
     const n = a.toasts.length;
-    a.send({ t: 'launch', manifest: { food: 1 } });
+    a.send({ t: 'launch', manifest: { food: 100 } });
     await a.toastAfter(n, /Liftoff/);
     const { base } = await ask(a, 'myMoonBase', { t: 'moonBase' });
     expect(base!.inFlight).toHaveLength(1);

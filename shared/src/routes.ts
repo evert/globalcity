@@ -31,6 +31,7 @@ import {
   NUKESWIRL1,
   NUKESWIRL4,
 } from './tiles.ts';
+import { TERMINAL_KINDS } from './terminal.ts';
 
 /** Custom buildings with jobs in them: homes beside the road to one have a route to jobs. (Not the parks, the
  *  Christmas tree, wind turbines or solar farms.) */
@@ -44,6 +45,7 @@ export const JOB_BUILDINGS: ReadonlySet<string> = new Set([
   'missioncontrol',
   'helibase',
   'groundstation',
+  ...TERMINAL_KINDS,
 ]);
 
 /** Is tile v (at x, y) somewhere homes can go to work: shops and industry, and almost every other building: the

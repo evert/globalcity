@@ -4,6 +4,7 @@ import { isResearched } from './science.ts';
 import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
 import { DEPOT_MILESTONE } from './depot.ts';
 import { MARSBASE_MILESTONE } from './marsmilestone.ts';
+import { STACK_FRAMES, TERMINAL_H, TERMINAL_KINDS, TERMINAL_W, TRADE_MILESTONE, terminalRailRow } from './terminal.ts';
 import { CANISTER_HOLDS, canisterKind, crateKind, MARS_ONLY_MODULES, MODULES, MOONBASE_MILESTONE, type CanisterHolds, type ModuleId } from './lunar.ts';
 import {
   UPKEEP_OFFSHORE,
@@ -69,6 +70,7 @@ export type ToolId =
   | 'groundstation'
   | 'roveryard'
   | 'depot'
+  | 'terminal'
   // the Moon base's modules (lunar.ts): placed on the Moon from what landed, never from the toolbar
   | 'moon_lander'
   | 'moon_habitat'
@@ -333,6 +335,21 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     icon: T.CUSTOMCENTRE,
     tradeoff: copy.buildings.tools.depot.tradeoff,
   },
+  // unlocked by a city's first trade; which kind stands there is the coast's to say (terminal.ts)
+  terminal: {
+    id: 'terminal',
+    name: copy.buildings.tools.terminal.name,
+    cost: 250_000,
+    size: 8,
+    w: TERMINAL_W,
+    h: TERMINAL_H,
+    custom: 'terminal_s',
+    milestone: TRADE_MILESTONE.id,
+    hot: { x: 3, y: 2 },
+    hotkey: '',
+    icon: T.CUSTOMCENTRE,
+    tradeoff: copy.buildings.tools.terminal.tradeoff,
+  },
   ...moduleTools(),
 };
 /** The Moon base's modules as tools (lunar.ts MODULES): free to place, from what has landed. */
@@ -396,6 +413,7 @@ export const TOOL_ORDER: ToolId[] = [
   'airport',
   'spaceport',
   'grandcentral',
+  'terminal',
   'cityhall',
 ];
 
@@ -574,7 +592,7 @@ export const MILESTONE_BUILDINGS: Record<MilestoneBuilding, MilestoneDef> = {
     centres: [T.PORT],
     benefits: [
       copy.buildings.milestoneBuildings.seaport.benefits.industryPaysMoreTax(Math.round(SEAPORT_IND_TAX_BOOST * 100)),
-      copy.buildings.milestoneBuildings.seaport.benefits.mustBeWithin6Tiles,
+      copy.buildings.milestoneBuildings.seaport.benefits.mustTouchWater,
       copy.buildings.milestoneBuildings.seaport.benefits.somePollution,
       copy.buildings.milestoneBuildings.seaport.benefits.needsPower,
     ],
@@ -692,6 +710,7 @@ export const SPECIAL_MILESTONES: readonly string[] = [
   FUSION_MILESTONE.id,
   ROVER_LAUNCH_MILESTONE.id,
   DEPOT_MILESTONE.id,
+  TRADE_MILESTONE.id,
 ];
 /** Everything the Milestones panel lists: the population ladder plus the special milestones. */
 export const MILESTONE_TOTAL = MILESTONE_LADDER.length + SPECIAL_MILESTONES.length;
@@ -927,6 +946,20 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
     nightFrameMs: 700,
     biomeArt: true,
   },
+  // the container terminal (art/prototype/vehicles/terminal.py): client/src/tradecraft.ts draws its crane over the ship
+  ...Object.fromEntries(
+    TERMINAL_KINDS.map((k) => [
+      k,
+      {
+        name: copy.buildings.tools.terminal.name,
+        w: TERMINAL_W,
+        h: TERMINAL_H,
+        image: `/assets/buildings/${k}.png`,
+        frames: STACK_FRAMES,
+        railRow: terminalRailRow(k),
+      },
+    ]),
+  ),
   ...moduleBuildings(),
 };
 /** The Moon base's modules (art/prototype/moon/moonbase.py): drawn on see-through ground, so they stand on the plot's

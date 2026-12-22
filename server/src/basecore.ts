@@ -102,6 +102,11 @@ import {
   copy,
   type NewsAt,
   type ToastOpen,
+  SPACE_GOOD_IDS,
+  addGood,
+  isSupplyId,
+  type GoodId,
+  type GoodsStock,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import type { PlayerRecord } from './players.ts';
@@ -145,6 +150,9 @@ export interface CoreRec {
   crew: number;
   /** its stocks, kg, as of lifeAt (a step on lunarlife's grid) */
   stocks: LifeStocks;
+  /** goods from the Earth in its store (goods.ts), kg: they stay till its mayor sends them on. What its mines dig is
+   *  in `stocks` */
+  goods?: GoodsStock;
   lifeAt: number;
   /** landers parked there */
   landers: LanderRec[];
@@ -300,7 +308,7 @@ export abstract class BaseCore<B extends CoreRec> {
   /** The bases to the save file. */
   protected abstract write(): void;
   /** Parked lander `l`, gone from the base, lifts off with `crew` aboard from `liftoff` (its top-left tile). */
-  protected abstract flyHome(b: B, l: LanderRec, crew: number, now: number, liftoff?: { x: number; y: number }): void;
+  protected abstract flyHome(b: B, l: LanderRec, crew: number, now: number, liftoff?: { x: number; y: number }, take?: GoodsStock): void;
   /** Does mayor `id` hear of the world's storms (they have reached it)? */
   protected abstract unlocked(id: string, now: number): boolean;
 
@@ -452,6 +460,7 @@ export abstract class BaseCore<B extends CoreRec> {
       ...(cleaning >= 0 ? { cleaning } : {}),
       ...(storms.length ? { storms } : {}),
       ...(b.dose?.length ? { dose: doseFor(b.dose, b.crew) } : {}),
+      ...(b.goods?.he3 ? { he3Kept: b.goods.he3 } : {}),
     };
   }
 
@@ -517,6 +526,25 @@ export abstract class BaseCore<B extends CoreRec> {
     return { lb, f: lifeFlows(lb, b.stocks, this.world.sun(lb.lat, lb.lon, t), stormOn(lb, t)) };
   }
 
+  /** A lander's goods (goods.ts) into base `b` at `now`: its supplies into the stocks the base lives on, the rest into
+   *  its store, kept apart. Returns the rest of `manifest`. */
+  protected unload(b: B, manifest: Manifest, now: number): Manifest {
+    const rest = { ...manifest };
+    for (const id of SPACE_GOOD_IDS) {
+      const kg = rest[id] ?? 0;
+      delete rest[id];
+      if (!kg) continue;
+      if (isSupplyId(id)) {
+        b.stocks[id] += kg;
+        b.suppliedAt = now;
+      } else b.goods = addGood(b.goods, id, kg);
+    }
+    return rest;
+  }
+  /** Good `id` at the base and on its way there, kg: what came from the Earth and what its mines dug. */
+  protected goodsHeld(b: B, id: GoodId): number {
+    return (b.goods?.[id] ?? 0) + (id === 'he3' ? b.stocks.he3 : 0) + this.out(b).reduce((n, m) => n + (m.manifest?.[id] ?? 0), 0);
+  }
   /** The crew there and on their way. */
   protected crewToCome(b: B): number {
     return b.crew + this.out(b).reduce((n, m) => n + (m.crew ?? 0), 0);
@@ -987,13 +1015,13 @@ export abstract class BaseCore<B extends CoreRec> {
 
   /** Parked lander `l` lifts off for the Earth with `crew` aboard, and flies home (a bare one: the lander module at
    *  `where`, else any, leaves the plot). */
-  protected leave(b: B, l: LanderRec, crew: number, now: number, where?: { x: number; y: number }): void {
+  protected leave(b: B, l: LanderRec, crew: number, now: number, where?: { x: number; y: number }, take?: GoodsStock): void {
     b.landers = b.landers.filter((x) => x !== l);
     // where it stands: in the middle of its pad, or the lander module on the bare ground
     const at = this.bareLander(b, l, where);
     const [px, py] = (l.pad ?? '').split(',').map(Number);
     const liftoff = l.pad !== null ? onPad({ x: px, y: py }) : at && { x: at.x, y: at.y };
-    this.flyHome(b, l, crew, now, liftoff ?? undefined);
+    this.flyHome(b, l, crew, now, liftoff ?? undefined, take);
     this.blast(b, l.pad, at);
     if (at) this.clearLander(at);
   }
@@ -1149,7 +1177,7 @@ export abstract class BaseCore<B extends CoreRec> {
   }
 
   /** p sends one of their base's parked landers home with `crew` aboard, freeing its pad. Returns why not, or null. */
-  sendHome(p: PlayerRecord, crew: number, at?: { x: number; y: number }, now = this.now()): string | null {
+  sendHome(p: PlayerRecord, crew: number, at?: { x: number; y: number }, now = this.now(), take?: GoodsStock): string | null {
     const b = this.baseOf(p.id);
     if (!b || b.landers.length === 0) return copy.moonEvents.sendHome.yourBaseHasNoLander;
     if (!Number.isInteger(crew) || crew < 0 || crew > Math.min(LANDER_SEATS, b.crew)) return copy.moonEvents.sendHome.landerSeats(LANDER_SEATS, b.crew);
@@ -1161,7 +1189,7 @@ export abstract class BaseCore<B extends CoreRec> {
     this.live(b, now);
     const { inLander, must } = this.livingIn(b, now, l);
     if (crew < must) return copy.moonEvents.sendHome.crewLiveInLanderS(inLander, b.landers.length, must);
-    this.leave(b, l, crew, now, at);
+    this.leave(b, l, crew, now, at, take);
     b.crew -= crew;
     this.crewChanged(b);
     this.fitWorkers(b);

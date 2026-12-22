@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import {
+  copy,
   flightHomeAt,
   HOME_H,
   HOME_MS,
@@ -82,11 +83,12 @@ describe('the kit', () => {
 describe('packing a lander', () => {
   it('takes up to 30 t of packable modules and supplies, never a control centre', () => {
     expect(checkManifest({ habitat: 1, solar: 4 }, 0)).toBeNull();
-    expect(checkManifest({ habitat: 1, food: 1, water: 1, oxygen: 1, hydrogen: 1 }, 4)).toBeNull();
-    expect(checkManifest({ hydrogen: 2 }, 4)).toMatch(/at most 100 kg of hydrogen/);
+    expect(checkManifest({ habitat: 1, food: 100, water: 100, oxygen: 100, hydrogen: 100 }, 4)).toBeNull();
+    expect(checkManifest({ water: 2.5 }, 4), 'by the kg').toBe(copy.moonBuildings.checkManifest.badCount);
+    expect(checkManifest({ hydrogen: 101 }, 4)).toMatch(/at most 100 kg of hydrogen/);
     expect(checkManifest({ habitat: 1, charge: 1 }, 4), 'no more fuel cell charge').toMatch(/charge can't be packed/);
-    expect(checkManifest({ habitat: 1, water: 2 }, 4), '100 kg of water a lander').toMatch(/at most 100 kg of water/);
-    expect(checkManifest({ food: 2 }, 4)).toMatch(/at most 100 kg of food/);
+    expect(checkManifest({ habitat: 1, water: 200 }, 4), '100 kg of water a lander').toMatch(/at most 100 kg of water/);
+    expect(checkManifest({ food: 101 }, 4)).toMatch(/at most 100 kg of food/);
     expect(checkManifest({}, 0)).toMatch(/Pack something/);
     expect(checkManifest({}, 4), 'just the crew').toBeNull();
     expect(checkManifest({}, 5)).toMatch(/seats 4/);

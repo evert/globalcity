@@ -131,6 +131,10 @@ export const buildings = {
       name: 'Repair Depot',
       tradeoff: 'Its robot crews automatically rebuild infrastructure after disasters',
     },
+    terminal: {
+      name: 'Container Terminal',
+      tradeoff: 'Freight trains can load here. If placed near water it will also serve as a dock for container ships. One per city.',
+    },
   },
   milestoneBuildings: {
     fire: {
@@ -204,7 +208,7 @@ export const buildings = {
       news: 'You can build a seaport now. Industry pays more tax.',
       benefits: {
         industryPaysMoreTax: (seaportIndTaxBoost: number) => `Industry pays ${seaportIndTaxBoost}% more tax (only one seaport counts)`,
-        mustBeWithin6Tiles: 'Must be within 6 tiles of water',
+        mustTouchWater: 'Must touch open water',
         somePollution: 'Some pollution',
         needsPower: 'Needs power',
       },

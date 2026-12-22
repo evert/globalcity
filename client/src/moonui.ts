@@ -18,6 +18,11 @@ import {
   moduleKw,
   MODULE_IDS,
   cargoName,
+  GOODS,
+  goodOn,
+  isGoodId,
+  SPACE_GOOD_IDS,
+  LAUNCH_STEEL_T,
   FC_KWH_PER_KG_H2,
   CHUNK,
   nextSunChange,
@@ -36,12 +41,11 @@ import {
   fmtHe3,
   shownHe3,
   type SupplyId,
+  type GoodId,
+  type PlayerStats,
   type MyMoonBase,
   type LifeStocks,
-  SUPPLIES,
   CABLE,
-  SUPPLY_IDS,
-  supplyKg,
   PAYLOAD_PER_LAUNCH,
   PHASE_NAMES,
   MISSIONS,
@@ -174,12 +178,12 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
   return e;
 }
 const money = (n: number): string => `$${n.toLocaleString('en-US')}`;
-/** What a rocket carries is called: the Moon's names (lunar.ts cargoName, SUPPLIES, CABLE), and the rover's. */
+/** What a rocket carries is called: the Moon's names (lunar.ts cargoName, goods.ts GOODS, CABLE), and the rover's. */
 export function cargoLabel(id: string): string {
   if (isModuleId(id)) return cargoName(id);
   if (id === 'rover') return copy.marsBase.items.rover;
   if (id === 'cable') return CABLE.name;
-  return SUPPLIES[id as keyof typeof SUPPLIES]?.name ?? id;
+  return isGoodId(id) ? GOODS[id].name : id;
 }
 const tonnes = (t: number): string => `${Number.isInteger(t) ? t : t.toFixed(1)} t`;
 /** a module's picture, small: its toolbar icon (a supply canister: its sprite; on Mars, Mars's art) */
@@ -195,13 +199,15 @@ function thumb(id: ModuleId, kind = moduleKind(id), world = 'moon'): HTMLElement
   return c;
 }
 
-/** What each supply is for: how long a packed unit of it keeps a lander's full crew. */
-const SUPPLY_USE: Record<SupplyId, { icon: string; perDay: number }> = {
-  water: { icon: '💧', perDay: CREW_WATER_KG_DAY },
-  oxygen: { icon: '🫧', perDay: CREW_O2_KG_DAY },
-  food: { icon: '🥫', perDay: CREW_FOOD_KG_DAY },
-  hydrogen: { icon: '🔋', perDay: 0 }, // (for the fuel cells, not the crew)
+/** What each supply is for: how much of it a crew member uses a day. */
+const SUPPLY_USE: Record<SupplyId, { perDay: number }> = {
+  water: { perDay: CREW_WATER_KG_DAY },
+  oxygen: { perDay: CREW_O2_KG_DAY },
+  food: { perDay: CREW_FOOD_KG_DAY },
+  hydrogen: { perDay: 0 }, // (for the fuel cells, not the crew)
 };
+/** What a city keeps of good `id` on the Earth, as its stats say. */
+const cityStock = (stats: PlayerStats | null | undefined, id: GoodId): number => (id === 'he3' ? (stats?.he3?.kg ?? 0) : (stats?.made?.[id]?.t ?? 0));
 /** Power cable packs this many tiles at a time. */
 const CABLE_STEP = 10;
 
@@ -223,6 +229,10 @@ export interface FlightFinder {
   toast(msg: string, kind: 'error'): void;
 }
 type LaunchTab = 'missions' | 'custom' | 'active';
+
+/** An Active card's progress bar; none once it's full. */
+const flightBar = (pct: number): HTMLElement[] =>
+  pct >= 100 ? [] : [el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` }))];
 
 /** The spaceport's Launch panel (the dock's Missions, on every world's page): the missions to launch, the custom
  *  missions (the Deep Space Probe, for science only, to a body picked from those found: once the city may, missions.ts
@@ -488,7 +498,7 @@ export class LaunchPanel {
         el('strong', { text: copy.moonPanel.capsule.capsuleAtSea }),
         el('span', { class: 'muted', text: copy.moonPanel.capsule.pickedUpIn(fmtDuration(s.at + FLOAT_MS - now)) }),
       ),
-      el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
+      ...flightBar(pct),
       el('div', { class: 'muted small', text: copy.moonPanel.capsule.splashedDown }),
     );
   }
@@ -763,16 +773,19 @@ export class LaunchPanel {
       this.render();
     };
     const M = copy.marsBase.manifest;
+    // (goods by the kg, a packing step at a time, up to Mars's cap: free from the Earth, or from the city's stock)
     const row = (id: CargoId, about: string): HTMLElement => {
-      const t = manifestTonnes({ [id]: 1 }, 0, W),
+      const good = isGoodId(id) ? goodOn(id, W) : null,
+        step = good?.packStep ?? 1;
+      const t = manifestTonnes({ [id]: step }, 0, W),
         n = this.marsPack[id] ?? 0,
-        max = id === 'water' || id === 'oxygen' || id === 'food' ? (W.supply?.max ?? Infinity) : Infinity;
+        max = good?.landerMax ?? Infinity;
       return this.row(
         isModuleId(id) ? thumb(id, id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleKind(id)) : cargoThumb(id),
         cargoLabel(id),
-        [about, money(W.prices[id] ?? 0)].filter(Boolean).join(' · '),
+        [about, W.prices[id] ? money(W.prices[id]) : ''].filter(Boolean).join(' · '),
         tonnes(t),
-        this.stepper(n, cargoLabel(id), { less: n > 0, more: t <= left + 1e-9 && n < max }, (k) => set(id, k)),
+        this.stepper(n, cargoLabel(id), { less: n > 0, more: t <= left + 1e-9 && n + step <= max }, (k) => set(id, k), step, good?.fmt),
       );
     };
     return [
@@ -789,7 +802,7 @@ export class LaunchPanel {
         }),
       row('cable', ''),
       el('div', { class: 'mb-sect' }, el('h3', { text: M.supplies })),
-      ...W.supplies.map((id) => row(id, '')),
+      ...W.goods.map((id) => row(id, '')),
     ];
   }
   /** The crew rocket: its seats; the fuel to fly everyone home (on Mars, on the way, aboard) against what my base's
@@ -871,8 +884,15 @@ export class LaunchPanel {
         this.panels.close(this.root);
       }
     };
-    out.push(el('div', { class: 'mb-row' }, go));
+    out.push(...(toFly ? [this.steelLine()] : []), el('div', { class: 'mb-row' }, go));
     return out;
+  }
+  /** The steel a launch takes, and what the city has. */
+  private steelLine(): HTMLElement {
+    return el('p', {
+      class: 'muted small',
+      text: copy.market.launchSteel(GOODS.steel.fmt(LAUNCH_STEEL_T), GOODS.steel.fmt(this.state.stats?.made?.steel?.t ?? 0)),
+    });
   }
 
   /** One of my flights under way. */
@@ -901,7 +921,7 @@ export class LaunchPanel {
             ? copy.moonPanel.flightCard.reachesPlaceIn(fmtDuration(f.arriveAt - now))
             : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
     } else if (stage === 'there' && m.satellite) {
-      // (at work for good: a full bar)
+      // (at work for good: no bar)
       from = to = f.arriveAt;
       head =
         f.kind === 'mars'
@@ -966,7 +986,7 @@ export class LaunchPanel {
       'div',
       { class: `mb-flight${stage === 'home' ? ' home' : ''}` },
       el('div', { class: 'mb-flight-head' }, el('strong', { text: `${m.emoji} ${m.name}` }), el('span', { class: 'muted', text: line })),
-      el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
+      ...flightBar(pct),
       el('div', { class: 'muted small', text: copy.moonPanel.flightCard.crewAboard(head[0].toUpperCase(), head.slice(1), m.crew) }),
     );
   }
@@ -987,10 +1007,15 @@ export class LaunchPanel {
           el('strong', { text: copy.moonPanel.flight.landerLander(m.n, PHASE_NAMES[f.phase]) }),
           el('span', { class: 'muted', text: copy.moonPanel.flight.splashdownIn(fmtDuration(m.arriveAt - now)) }),
         ),
-        el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
+        ...flightBar(pct),
         el('div', {
           class: 'muted small',
-          text: copy.moonPanel.flight.crewAboardEmptyKmFrom(m.crew, shownHe3(m.he3) ? fmtHe3(shownHe3(m.he3)) : null, Math.round(f.km), f.kmS.toFixed(2)),
+          text: copy.moonPanel.flight.crewAboardEmptyKmFrom(
+            m.crew,
+            shownHe3(m.goods?.he3) ? fmtHe3(shownHe3(m.goods?.he3)) : null,
+            Math.round(f.km),
+            f.kmS.toFixed(2),
+          ),
         }),
       );
     return el(
@@ -1009,7 +1034,7 @@ export class LaunchPanel {
               : copy.moonPanel.flight.landsIn(fmtDuration(m.arriveAt - now)),
         }),
       ),
-      el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` })),
+      ...flightBar(pct),
       el('div', {
         class: 'muted small',
         text: waiting ? copy.moonPanel.flight.orbitingMoon : copy.moonPanel.flight.kmFromEarthKmS(Math.round(f.km), f.kmS.toFixed(2), m.crew),
@@ -1053,14 +1078,21 @@ export class LaunchPanel {
   }
 
   /** a − n + control */
-  private stepper(n: number, what: string, can: { less: boolean; more: boolean }, set: (n: number) => void, step = 1): HTMLElement {
+  private stepper(
+    n: number,
+    what: string,
+    can: { less: boolean; more: boolean },
+    set: (n: number) => void,
+    step = 1,
+    show: (n: number) => string = String,
+  ): HTMLElement {
     const minus = el('button', { class: 'btn small', type: 'button', 'aria-label': copy.moonPanel.stepper.less(what, step) }, '−');
     const plus = el('button', { class: 'btn small', type: 'button', 'aria-label': copy.moonPanel.stepper.more(what, step) }, '+');
     minus.disabled = !can.less;
     plus.disabled = !can.more;
     minus.onclick = () => set(Math.max(0, n - step));
     plus.onclick = () => set(n + step);
-    return el('span', { class: 'mb-step' }, minus, el('span', { class: `mb-n${n ? ' on' : ''}`, text: String(n) }), plus);
+    return el('span', { class: 'mb-step' }, minus, el('span', { class: `mb-n${n ? ' on' : ''}`, text: show(n) }), plus);
   }
 
   /** One row: a picture, a name with what it is under it, its weight, and its stepper. */
@@ -1128,28 +1160,43 @@ export class LaunchPanel {
     );
     if (presets.childElementCount) out.splice(0, 0, presets);
 
-    // supplies
+    // goods: the base's supplies (those free on the Earth, and the city's hydrogen), then the city's helium 3, each as
+    // far as the base has room for it (goods.ts)
     const crewFor = Math.max(1, this.crew || LANDER_SEATS);
     out.push(el('div', { class: 'mb-sect' }, el('h3', { text: copy.moonPanel.cargo.supplies })));
-    for (const id of SUPPLY_IDS) {
-      const sup = SUPPLIES[id];
-      const n = this.pack[id] ?? 0;
-      const days = (sup.tonnes * 1000) / SUPPLY_USE[id].perDay / crewFor;
+    const base = this.state.myMoonBase ?? null;
+    for (const id of SPACE_GOOD_IDS) {
+      const good = GOODS[id],
+        n = this.pack[id] ?? 0,
+        have = good.free ? Infinity : Math.floor(cityStock(this.state.stats, id) + 1e-6);
+      if (!good.supply && have < 1 && !n) continue;
+      const room = good.baseMax === undefined ? Infinity : Math.floor(good.baseMax - (base?.goodsHeld?.[id] ?? 0) + 1e-6);
+      const most = Math.max(0, Math.min(have, room, good.landerMax));
+      const use = SUPPLY_USE[id as SupplyId];
+      const about = !use
+        ? ''
+        : id === 'hydrogen'
+          ? copy.moonPanel.cargo.burnsWithOxygen(Math.round(good.landerMax * 8))
+          : id === 'water'
+            ? copy.moonPanel.cargo.waterForDays(
+                crewFor,
+                Math.round(good.landerMax / use.perDay / crewFor),
+                Math.round(good.landerMax / (MODULES.hydroponics.workers * HYDRO_WATER_KG_DAY)),
+              )
+            : copy.moonPanel.cargo.crewForDays(crewFor, Math.round(good.landerMax / use.perDay / crewFor));
       out.push(
         this.row(
-          el('span', { class: 'mb-icon', text: SUPPLY_USE[id].icon }),
-          sup.name,
-          id === 'hydrogen'
-            ? copy.moonPanel.cargo.burnsWithOxygen(Math.round(supplyKg(id, 1) * 8))
-            : id === 'water'
-              ? copy.moonPanel.cargo.waterForDays(
-                  crewFor,
-                  Math.round(days),
-                  Math.round((sup.tonnes * 1000) / (MODULES.hydroponics.workers * HYDRO_WATER_KG_DAY)),
-                )
-              : copy.moonPanel.cargo.crewForDays(crewFor, Math.round(days)),
-          `${Math.round(supplyKg(id, 1))} kg`,
-          this.stepper(n, sup.name, { less: n > 0, more: fits(sup.tonnes) && n < sup.max }, (k) => this.setPack(id, k)),
+          el('span', { class: 'mb-icon', text: good.icon }),
+          good.name,
+          [about, good.free ? '' : copy.market.inStock(good.fmt(have))].filter(Boolean).join(' · '),
+          `${good.supply ? good.landerMax : n} kg`,
+          this.stepper(
+            n,
+            good.name,
+            { less: n > 0, more: n < most && fits(Math.min(good.packStep, most - n) / 1000) },
+            (k) => this.setPack(id, Math.min(k, most)),
+            good.packStep,
+          ),
         ),
       );
     }
@@ -1248,7 +1295,7 @@ export class LaunchPanel {
       checkManifest(this.pack, this.crew, (id) => this.has(id)) ??
       (this.state.myMoonBase ? null : checkFirstLander(this.pack, this.crew)) ??
       this.crewProblem();
-    out.push(...this.waitLine());
+    out.push(this.steelLine(), ...this.waitLine());
     if (why) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
     else if (bad) out.push(el('p', { class: 'mb-hint muted', text: bad }));
     const go = el('button', { class: 'btn primary mb-go', type: 'button' }, copy.moonPanel.footer.launch(money(LAUNCH_COST)));
@@ -1763,7 +1810,7 @@ export class MoonHud {
         el('div', {
           class: 'mb-hud-home',
           title: copy.moonPanel.moonHud.splashdownAtSeaIn(PHASE_NAMES[missionFlight(h, now).phase], fmtDuration(h.arriveAt - now)),
-          text: copy.moonPanel.moonHud.crewLanderEmptyLanderWith(h.crew, shownHe3(h.he3), fmtHe3(h.he3 ?? 0), fmtDuration(h.arriveAt - now)),
+          text: copy.moonPanel.moonHud.crewLanderEmptyLanderWith(h.crew, shownHe3(h.goods?.he3), fmtHe3(h.goods?.he3 ?? 0), fmtDuration(h.arriveAt - now)),
         }),
       ),
     );
@@ -1812,6 +1859,8 @@ export class ModulePanel {
   private at: { id: ModuleId; kind: string; x: number; y: number; whose: string } | null = null;
   /** crew picked for a parked lander's flight home */
   private homeCrew = 0;
+  /** the helium 3 to fly home, kg; null: what the base's mines dug */
+  private homeHe3: number | null = null;
   /** Scrap pressed once on the base's last lander: the next press does it */
   private scrapSure = false;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -1849,7 +1898,10 @@ export class ModulePanel {
   open(kind: string, x: number, y: number, whose = ''): boolean {
     const id = moduleOfKind(kind);
     if (!id) return false;
-    if (this.at?.x !== x || this.at.y !== y) this.homeCrew = 0;
+    if (this.at?.x !== x || this.at.y !== y) {
+      this.homeCrew = 0;
+      this.homeHe3 = null;
+    }
     this.scrapSure = false;
     this.at = { id, kind, x, y, whose };
     this.panels.open(this.root);
@@ -2353,6 +2405,23 @@ export class ModulePanel {
     ];
   }
 
+  /** How much of the base's helium 3 flies home, by the kg. */
+  private homeGoods(kg: number, all: number, set: (kg: number) => void): HTMLElement {
+    const { name, fmt, icon } = GOODS.he3;
+    const minus = el('button', { class: 'btn', type: 'button', 'aria-label': copy.moonPanel.stepper.less(name, 1) }, '−');
+    const plus = el('button', { class: 'btn', type: 'button', 'aria-label': copy.moonPanel.stepper.more(name, 1) }, '+');
+    minus.disabled = kg <= 0;
+    plus.disabled = kg >= all - 1e-6;
+    minus.onclick = () => set(Math.ceil(kg - 1e-6) - 1);
+    plus.onclick = () => set(Math.floor(kg + 1e-6) + 1);
+    return el(
+      'div',
+      { class: 'mb-crew' },
+      el('span', { text: `${icon} ${name}` }),
+      el('span', { class: 'mb-step big mb-goods' }, minus, el('span', { class: `mb-n${kg ? ' on' : ''}`, text: `${fmt(kg)} / ${fmt(all)}` }), plus),
+    );
+  }
+
   /** A parked lander: its flight home, with as many crew as it seats. */
   private flyHome(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
     if (m.lander !== 'parked') return [];
@@ -2362,7 +2431,11 @@ export class ModulePanel {
     const most = Math.min(LANDER_SEATS, life.crew);
     this.homeCrew = Math.min(this.homeCrew, most);
     const n = this.homeCrew;
-    const he3 = shownHe3(life.stocks.he3);
+    // (what its mines dug goes home unless told otherwise; what came from the Earth stays)
+    const mined = life.stocks.he3,
+      all = mined + (this.state.myMoonBase?.goods?.he3 ?? 0);
+    const he3 = shownHe3(Math.min(all, this.homeHe3 ?? mined));
+    const load = (kg: number): void => ((this.homeHe3 = Math.max(0, Math.min(all, kg))), this.render());
     const pick = (k: number): void => ((this.homeCrew = k), this.render());
     const seats = el('span', { class: 'mb-seats' });
     for (let i = 0; i < LANDER_SEATS; i++) {
@@ -2388,7 +2461,7 @@ export class ModulePanel {
       copy.moonPanel.flyHome.flyHomeWithCrew(n, he3 > 0),
     );
     go.onclick = () => {
-      this.actions.moonSendHome(n, { x: m.x, y: m.y });
+      this.actions.moonSendHome(n, { x: m.x, y: m.y }, this.homeHe3 === null ? undefined : { he3 });
       this.panels.close(this.root);
     };
     // (the fuel for the crew picked, against what the tanks hold)
@@ -2408,6 +2481,7 @@ export class ModulePanel {
         seats,
         el('span', { class: 'mb-step big' }, minus, el('span', { class: `mb-n${n ? ' on' : ''}`, text: String(n) }), plus),
       ),
+      ...(shownHe3(all) ? [this.homeGoods(he3, all, load)] : []),
       el('p', {
         class: 'muted small',
         text: copy.moonPanel.flyHome.itDoesntComeBack(he3, fmtHe3(he3)),

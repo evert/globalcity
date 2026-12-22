@@ -44,6 +44,7 @@ import { setSeenSender } from './bodiesseen.ts';
 import { PERF, perfEnd, perfNow, startPerfOverlay } from './perf.ts';
 import { Scenic } from './scenic.ts';
 import { Journey } from './journey.ts';
+import { ShipFollow } from './followship.ts';
 import { addShortcuts } from './keys.ts';
 
 /** Dev only (?flare=earth|mars|none|any, with &ago=minutes back, &half=degrees each side): fire a solar flare once
@@ -169,6 +170,7 @@ async function boot(): Promise<void> {
   renderer.skins = sheet.procedural ? null : new TileSkins(sheet);
   if (renderer.skins) renderer.skins.onSheet = (look) => renderer.skinArrived(look);
   renderer.sprites = new SpriteEngine(map, spriteAssets);
+  renderer.sprites.buildings = renderer.customs;
   renderer.resizeToWindow();
   const sky = new WeatherOverlay(canvas, renderer, weather);
   const actions = new Actions(state, net, renderer);
@@ -230,6 +232,11 @@ async function boot(): Promise<void> {
       discovered: (name) => ui.toast(copy.app.boot.youDiscovered(name), 'success'),
       view: () => (state.canLookAt() ? renderer.overlay.mode : null),
       flights: flightsNow,
+      traffic: () => ({
+        planes: renderer.flightLayer.interCity ? renderer.flightLayer.flights() : [],
+        ships: renderer.shipLayer.voyages(),
+        cargo: renderer.tradeLayer.shipsAt(),
+      }),
       flares: () => ({ list: state.flares, offset: state.flaresOffset }),
       sunWatch: () => watchesSun(state),
       followed: (key) => journey.followed(key),
@@ -269,7 +276,22 @@ async function boot(): Promise<void> {
     watch: (world) => travel({ world, push: true }),
     stay: () => stayHere(),
   });
-  addShortcuts({ key: 'escape', run: () => journey.escape() });
+  // goods on their way, followed (the Market's In transit list, their news)
+  const ships = new ShipFollow({
+    state,
+    renderer,
+    flat: () => {
+      if (state.here.world !== 'earth' || !state.canLookAt()) return false;
+      journey.letGo();
+      if (globe.isShown) {
+        globe.hide();
+        globeShown(false);
+      }
+      return true;
+    },
+  });
+  ui.shipFollower = ships;
+  addShortcuts({ key: 'escape', run: () => journey.escape() || ships.escape() });
   // my Venus lander on its way down: followed from the ship as soon as it's heard of, as well on a page opened meanwhile
   const myDrop = (): FlightInfo | undefined => flightsNow().list.find((f) => f.drop && f.ownerId === state.me?.id);
   let followedDrop = '';
@@ -590,12 +612,15 @@ async function boot(): Promise<void> {
       if (hit.kind === 'flight') {
         // (my lander coming down: its panel)
         if (!(state.here.world === 'mars' && ui.mars.showLander(hit.ref))) ui.showFlight(hit.ref, x, y);
-      } else if (hit.kind === 'marsRover') ui.mars.showRover(hit.ref, x, y);
+      } else if (hit.kind === 'trade') ui.showShipment(hit.ref, x, y);
+      else if (hit.kind === 'passenger') ui.showPassengerTrain(hit.ref, x, y);
+      else if (hit.kind === 'marsRover') ui.mars.showRover(hit.ref, x, y);
       else if (hit.kind === 'marsSite') ui.mars.showSite(hit.ref, x, y);
       else if (hit.kind === 'marsGoal') ui.mars.showGoal(hit.ref, x, y);
       else ui.showVehicle(hit, x, y);
     },
     onFollow: (id) => journey.follow(id),
+    onFollowShipment: (id) => ships.follow(id),
     onClearOverlay: () => ui.clearOverlay(),
     onHome: () => ui.goHome(),
     onInteract: () => ui.hideQuery(),

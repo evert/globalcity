@@ -18,6 +18,14 @@ import { Panels } from './panels.ts';
 import {
   placedKind,
   budgetTotals,
+  GOODS,
+  PORTBASE,
+  LASTPORT,
+  shipmentArrives,
+  passengerAt,
+  shipmentAt,
+  type Shipment,
+  type PassengerLine,
   TAX_PARTS,
   MONUMENT_MIN_POP,
   ABANDON_MAX_FUNDS,
@@ -116,6 +124,8 @@ import {
   UPKEEP_FUSION,
   FUSION_BURN_KG_DAY,
   HELIUM3_MILESTONE,
+  TRADE_MILESTONE,
+  isTerminal,
   FUSION_MILESTONE,
   VENUS_MILESTONE,
   fmtHe3,
@@ -141,7 +151,7 @@ import { keepToolsOnScreen, toolGrip } from './toolgrip.ts';
 import { gameYard } from './roverhost.ts';
 import { RoverYardPanel } from './roveryard.ts';
 import { venusOn } from './venussurface.ts';
-import { BasePanel, baseCentre, baseVerdict, LaunchPanel, ModulePanel, MoonHud, MoonToolbar, stormLine } from './moonui.ts';
+import { BasePanel, baseCentre, baseVerdict, fmtDuration, LaunchPanel, ModulePanel, MoonHud, MoonToolbar, stormLine } from './moonui.ts';
 import { basePlotCentre, MoonStats } from './moonstats.ts';
 import { VenusStats } from './venusstats.ts';
 import { MarsStats } from './marsstats.ts';
@@ -212,6 +222,9 @@ import { worldLink, worldUrl, goToWorld } from './address.ts';
 import { WORLD_DEFS, type DockItem, type Row } from './worlddefs.ts';
 import type { AppState } from './state.ts';
 import { addShortcuts, setCockpitKeys } from './keys.ts';
+import { MarketPanel } from './marketpanel.ts';
+import { TRADE_COLOR } from './tradecraft.ts';
+import { PASSENGER_COLOR } from './passengertrain.ts';
 import { draggableDialogs } from './draggable.ts';
 import { Inbox } from './inbox.ts';
 import { goToNews } from './newsgo.ts';
@@ -243,7 +256,7 @@ const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string 
     name: copy.toolbar.toolGroups.education.name,
     members: ['school', 'university', 'observatory', 'groundstation', 'moonrockmuseum', 'missioncontrol', 'roveryard'],
   },
-  { id: 'ports', name: copy.toolbar.toolGroups.ports.name, members: ['seaport', 'airport', 'spaceport'] },
+  { id: 'ports', name: copy.toolbar.toolGroups.ports.name, members: ['seaport', 'terminal', 'airport', 'spaceport'] },
 ];
 interface ToolGroupUi {
   def: (typeof TOOL_GROUPS)[number];
@@ -418,6 +431,8 @@ export function fmtDate(year: number, month: number): string {
 const touchVerb = (id: ToolId, moon: boolean): string =>
   id !== 'bulldozer' ? copy.toolbar.touchVerb.build : moon ? moonToolName(id) : copy.toolbar.touchVerb.bulldoze;
 
+const isSeaport = (id: number): boolean => id >= PORTBASE && id <= LASTPORT;
+
 export class UI {
   readonly root: HTMLElement;
   /** every dialog: one way to open and close them (panels.ts) */
@@ -440,7 +455,7 @@ export class UI {
   private offline!: HTMLElement;
   private claimBtn!: HTMLButtonElement;
   private findBtn!: HTMLButtonElement;
-  /** the dock (bottom centre, desktop): My city, Milestones, Research, Budget, Missions, World stats */
+  /** the dock (bottom centre, desktop): My city, Budget, Market, Missions, Milestones, Research, World stats */
   private dock!: HTMLElement;
   /** the dock's first button: fly to my city (☰'s homeItem on phones, which have no dock) */
   private homeBtn!: HTMLButtonElement;
@@ -456,6 +471,8 @@ export class UI {
   private venusStatsBtn!: HTMLButtonElement;
   private marsStatsBtn!: HTMLButtonElement;
   private missionsBtn!: HTMLButtonElement;
+  private marketBtn!: HTMLButtonElement;
+  private marketItem!: HTMLButtonElement;
   /** what needs the mayor now: the pill beside the 🔔 (alerts.ts) */
   private alerts!: AlertTray;
   private toolButtons = new Map<ToolId, HTMLButtonElement>();
@@ -793,6 +810,7 @@ export class UI {
       this.toggleResearch(),
     );
     this.budgetBtn = dockBtn('budgetBtn', 'budget', copy.topbar.topBar.budget, copy.topbar.topBar.budgetWhatYourCityEarns, () => this.toggleBudget());
+    this.marketBtn = dockBtn('marketBtn', 'market', copy.market.title, copy.market.title, () => this.market.toggle());
     // (on the Moon: my base's panel in the Budget's place; its title says how the base is doing, refreshDock)
     this.baseBtn = dockBtn('baseBtn', 'control', copy.topbar.topBar.base, copy.topbar.topBar.yourMoonBase, () => {
       this.moon.base.toggle();
@@ -814,6 +832,7 @@ export class UI {
       this.msBtn,
       this.researchBtn,
       this.budgetBtn,
+      this.marketBtn,
       this.baseBtn,
       this.venusBtn,
       this.missionsBtn,
@@ -872,6 +891,7 @@ export class UI {
       (this.msItem = item('milestones', copy.topbar.topBar.milestones, () => this.toggleMilestones())),
       (this.researchItem = item('research', copy.topbar.topBar.research, () => this.toggleResearch())),
       (this.budgetItem = item('budget', copy.topbar.topBar.budget, () => this.toggleBudget())),
+      (this.marketItem = item('market', copy.market.title, () => this.market.toggle())),
       (this.baseItem = item('control', copy.topbar.topBar.base, () => this.moon.base.toggle())),
       (this.venusItem = item('orbiter', copy.worlds.worldNames.venus, () => this.venus.toggle())),
       (this.missionsItem = item('missions', copy.topbar.topBar.missions, () => this.launchPanel.toggle())),
@@ -887,6 +907,7 @@ export class UI {
       milestones: [this.msBtn, this.msItem],
       research: [this.researchBtn, this.researchItem],
       budget: [this.budgetBtn, this.budgetItem],
+      market: [this.marketBtn, this.marketItem],
       base: [this.baseBtn, this.baseItem],
       venus: [this.venusBtn, this.venusItem],
       rover: [this.marsBtn, this.marsItem],
@@ -1801,6 +1822,8 @@ export class UI {
       milestones: city,
       research: uni,
       budget: city,
+      // (from the city's first trade on)
+      market: city && (s?.unlocked?.includes(TRADE_MILESTONE.id) ?? false),
       // (Mars' before its first cargo is down too: its rockets are landed from there)
       base: landed || (this.state.here.world === 'mars' && !!this.state.myBase),
       venus: venus && open,
@@ -1925,6 +1948,7 @@ export class UI {
     goToNews(what, at, {
       report: () => this.openSurvey(),
       follow: (id, tell) => this.flightFollower?.follow(id, tell) ?? false,
+      ship: (id) => this.shipFollower?.follow(id) ?? false,
       goTo: (p) => this.goToNewsPlace(msg, p),
     });
   }
@@ -1958,6 +1982,7 @@ export class UI {
       [this.budgetBtn, this.budgetPanel],
       [this.baseBtn, this.moon.base.root],
       [this.missionsBtn, this.launchPanel.root],
+      [this.marketBtn, this.market.root],
     ];
     for (const [btn, panel] of pairs) {
       const sync = (): void => {
@@ -2235,6 +2260,16 @@ export class UI {
         const unlocked = st?.unlocked?.includes(id === 'depot' ? DEPOT_MILESTONE.id : id) ?? false;
         btn.classList.toggle('hidden', !unlocked);
         btn.title = `${TOOLS[id].name} — ${priceLabel(id)}.${TOOLS[id].tradeoff ? ` ${TOOLS[id].tradeoff}` : ''}`;
+        continue;
+      }
+      if (id === 'terminal') {
+        // unlocked by the city's first trade (terminal.ts); hidden until then
+        const built = (st?.built?.terminal ?? 0) >= 1;
+        btn.classList.toggle('hidden', !(st?.unlocked?.includes(TRADE_MILESTONE.id) ?? false));
+        btn.classList.toggle('built', built);
+        const cost = btn.querySelector('.cost');
+        if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
+        btn.title = `${TOOLS[id].name} — ${priceLabel(id)}. ${TOOLS[id].tradeoff}`;
         continue;
       }
       const found = discoveryFor(id);
@@ -2664,6 +2699,8 @@ export class UI {
   onGlobeToggle: (() => boolean) | null = null;
   /** follow a flight in the space view, as a double-click on it there does (set by main.ts where there is one) */
   flightFollower: { follow(id: string, tell?: boolean): boolean; locked(): boolean } | null = null;
+  /** follow goods on their way: their train or ship (followship.ts; set by main.ts) */
+  shipFollower: { follow(id: string): boolean } | null = null;
   private overlayTileMode: boolean | null = null;
   private buildOverlayBar(): void {
     const btns = OVERLAY_MODES.map((m) => {
@@ -2952,6 +2989,8 @@ export class UI {
   /** my landers on Venus, beside its map */
   venus!: VenusPanel;
   mars!: MarsPanel;
+  /** the goods market, opened from my seaport or Grand Central */
+  market!: MarketPanel;
   private venusStats!: VenusStats;
   private marsStats!: MarsStats;
   private survey!: SurveyPanel;
@@ -2991,6 +3030,14 @@ export class UI {
       },
     );
     this.moon = { bar, base, stats };
+    this.market = new MarketPanel({
+      state: this.state,
+      panels: this.panels,
+      send: (m) => this.net.send(m),
+      shipments: () => ({ list: this.renderer.tradeLayer.list, now: this.renderer.tradeLayer.now() }),
+      follow: (id) => this.shipFollower?.follow(id) ?? false,
+      mapTiles: () => this.renderer.mapTiles,
+    });
     this.venusStats = new VenusStats(this.state, this.panels);
     this.marsStats = new MarsStats(this.state, this.panels, () => this.net.send({ t: 'marsStats' }));
     this.survey = new SurveyPanel(this.state, this.actions, this.renderer, this.panels);
@@ -3025,6 +3072,7 @@ export class UI {
       stats.root,
       this.venus.root,
       this.mars.root,
+      this.market.root,
       this.venusStats.root,
       this.marsStats.root,
       this.survey.root,
@@ -3661,6 +3709,8 @@ export class UI {
     if ((st?.built?.spaceport ?? 0) > 0 || has(MOONBASE_MILESTONE.id)) moon.push(tag(this.moonBaseRow(), MOONBASE_MILESTONE.id));
     if (has(MOONBASE_MILESTONE.id) || has(HELIUM3_MILESTONE.id)) moon.push(tag(this.helium3Row(), HELIUM3_MILESTONE.id));
     if (has(HELIUM3_MILESTONE.id) || has(FUSION_MILESTONE.id)) moon.push(tag(this.fusionRow(), FUSION_MILESTONE.id));
+    // a first trade: once the city has a station or a port to trade from
+    if ((st?.built?.grandcentral ?? 0) > 0 || (st?.built?.seaport ?? 0) > 0 || has(TRADE_MILESTONE.id)) rows.unshift(tag(this.tradeRow(), TRADE_MILESTONE.id));
     const venus = this.venusRow();
     // the rover to Mars: once its mission shows in the Launch panel (or the city has the milestone)
     const rover = this.state.space?.cant && 'marsrover' in this.state.space.cant;
@@ -3843,6 +3893,19 @@ export class UI {
       el('div', { class: 'ms-meta muted', text: copy.progress.milestones.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
     ];
     return this.goalRow((c) => this.icons.paint(c, 'depot', 72), DEPOT_MILESTONE.name, copy.marsRover.milestone.chip, 'ready', parts);
+  }
+  /** The first trade's milestone's row (terminal.ts). */
+  private tradeRow(): HTMLDivElement {
+    const t = TOOLS.terminal,
+      st = this.state.stats;
+    const cls = (st?.built?.terminal ?? 0) > 0 ? 'done' : st?.unlocked?.includes(TRADE_MILESTONE.id) ? 'ready' : 'locked';
+    const parts: HTMLElement[] = [
+      el('ul', { class: 'ms-benefits' }, el('li', { text: copy.market.milestone.unlocksTerminal })),
+      el('div', { class: 'ms-meta muted', text: copy.progress.milestones.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
+    ];
+    if (cls === 'locked') parts.push(el('div', { class: 'ms-status locked', text: TRADE_MILESTONE.unlock }));
+    if (cls === 'done') parts.push(el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached }));
+    return this.goalRow((c) => this.icons.paint(c, 'terminal', 72), TRADE_MILESTONE.name, copy.market.milestone.chip, cls, parts);
   }
   /** The fusion power milestone's row: an achievement, it unlocks nothing. */
   private fusionRow(): HTMLDivElement {
@@ -4444,6 +4507,12 @@ export class UI {
       this.roverYard.open();
       return;
     }
+    // my seaport or Grand Central opens the goods market (others' show their card)
+    if (info.owner && info.owner.id === this.state.me?.id && (mod?.kind === 'grandcentral' || isTerminal(mod?.kind) || isSeaport(info.tile & LOMASK))) {
+      this.hideQuery();
+      this.market.open();
+      return;
+    }
     // Clicking a fire or police station shows its coverage map; clicking elsewhere drops a map view opened that way.
     const id = info.tile & LOMASK;
     const auto: OverlayMode | null = id >= FIRESTBASE && id < FIRESTBASE + 9 ? 'fire' : id >= POLICESTBASE && id < POLICESTBASE + 9 ? 'crime' : null;
@@ -4702,6 +4771,44 @@ export class UI {
       .filter(Boolean)
       .join(', ');
     return [{ text: `${sky}, ${c} °C`, title: copy.toolbar.weatherRows.realWeatherHereAt(when) }, ...(extra ? [{ text: extra, muted: true }] : [])];
+  }
+
+  /** A trade train or ship: whose goods, where to, and when they get there. */
+  showShipment(s: Shipment, cssX: number, cssY: number): void {
+    const T = copy.market,
+      good = GOODS[s.good],
+      now = this.renderer.tradeLayer.now(),
+      at = shipmentAt(s, now);
+    this.showCard(
+      {
+        title: at?.leg.mode === 'rail' ? T.train : T.ship,
+        color: TRADE_COLOR,
+        rows: [
+          { text: T.from(s.fromCity) },
+          { text: T.to(s.toCity) },
+          { text: T.carrying(good.fmt(s.kg), good.name) },
+          { text: T.arrivesIn(fmtDuration(shipmentArrives(s) - now)), muted: true },
+        ],
+      },
+      cssX,
+      cssY,
+    );
+  }
+
+  /** A passenger train: from where, to where, and when it is there. */
+  showPassengerTrain(l: PassengerLine, cssX: number, cssY: number): void {
+    const T = copy.market,
+      at = passengerAt(l, this.renderer.passengerLayer.now());
+    if (!at) return;
+    this.showCard(
+      {
+        title: T.passengerTrain,
+        color: PASSENGER_COLOR,
+        rows: [{ text: T.from(at.from.cityName) }, { text: T.to(at.to.cityName) }, { text: T.arrivesIn(fmtDuration(at.left)), muted: true }],
+      },
+      cssX,
+      cssY,
+    );
   }
 
   /** Where a plane or ship is going, where from, and what it carries (cargo is cosmetic, the same for everyone). */
@@ -4964,6 +5071,7 @@ function budgetRows(b: Budget, debt: number, year: number, past: number): HTMLEl
   if (any((y) => y.repaid) || debt > 0) rows.push(row('sub', copy.cityPanels.budget.lifelineRepayment, (y) => y.repaid, -1));
   // below the operating result: one-off money (building, land, loans, gifts), each row only when it happened
   const extras: [string, (y: BudgetYear) => number, 1 | -1][] = [
+    [copy.cityPanels.budget.goodsTrade, (y) => budgetTotals(y).goods, 1],
     [copy.cityPanels.budget.construction, (y) => y.construction, -1],
     [copy.cityPanels.budget.newPlots, (y) => y.plots, -1],
     [copy.cityPanels.budget.lifelineTaken, (y) => y.lifeline, 1],

@@ -67,7 +67,7 @@ describe('the control centre, disabled', () => {
     const { mb, p, ctl, build, rec } = oldSave();
     const b = mb.mine(p, T0)!;
     expect(b.stock, 'the waiting one dropped').toEqual({ habitat: 1, lab: 1, hydroponics: 1, solar: 1 });
-    expect(mb.flights.all()[0].manifest, 'and the one on its way').toEqual({ food: 1 });
+    expect(mb.flights.all()[0].manifest, 'and the one on its way (its supplies from the 100 kg unit to kg)').toEqual({ food: 100 });
     const c = b.life!.modules.find((m) => m.id === 'control')!;
     expect(c, 'still on the map').toMatchObject({ x: ctl[0], y: ctl[1], workers: 0 });
     expect(rec().switches[`${ctl[0]},${ctl[1]}`].workers, 'its worker freed').toBeUndefined();

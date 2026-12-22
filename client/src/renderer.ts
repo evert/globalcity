@@ -20,6 +20,10 @@ import {
   LASTFIRE,
   TOOLS,
   CUSTOM_BUILDINGS,
+  STACK_FRAMES,
+  isTerminal,
+  isWater,
+  terminalKindAt,
   footprintOrigin,
   toolW,
   toolH,
@@ -54,6 +58,8 @@ import {
   PARK_BUILDINGS,
   roundaboutTile,
   roundaboutClass,
+  railCorner,
+  railDiagonalTile,
   ROUNDABOUT_REACH,
   windShare,
   copy,
@@ -61,11 +67,14 @@ import {
   type MarsBaseInfo,
 } from '@globalcity/shared';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
-import { BURST_MS, dropId, groundLegAt, MODULES, fireStationRange, onPad, type FlightInfo } from '@globalcity/shared';
+import { BURST_MS, dropId, groundLegAt, MODULES, fireStationRange, onPad, type FlightInfo, type PassengerLine, type Shipment } from '@globalcity/shared';
 import { DX, DY, MARS_BASE, moduleKind, planAt } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
+import { TradeLayer, type Terminal } from './tradecraft.ts';
+import { PassengerLayer } from './passengertrain.ts';
+import { PASSENGER_SHIP, drawPlaneMark, drawShipMark } from './shipmark.ts';
 import { drawTile, proceduralMinimap, versioned } from './assets.ts';
 import { ANI_TILE, isAnimatedId } from './anim.ts';
 import { TileMap, DIRTY_ALL } from './map.ts';
@@ -175,10 +184,11 @@ const hash01 = (n: number): number => {
 };
 export { TILE_MODE_ZOOM, MAX_ZOOM };
 
-/** A craft the camera stays with (journey.ts). */
+/** A craft the camera stays with (journey.ts; a trade train or ship, followship.ts). */
 export interface CameraTrack {
   id: string;
-  look: 'rocket' | 'lander' | 'capsule' | 'venus' | 'mars';
+  /** `ground`: one that stays on the map, drawn by its own layer: the camera only goes with it */
+  look: 'rocket' | 'lander' | 'capsule' | 'venus' | 'mars' | 'ground';
   /** where it is drawn at `now` (ms, this page's clock; tiles), zoomed in */
   at(now: number): { x: number; y: number };
   /** the ground straight under it, where the space view has it: zoomed out to `minZoom` (the space view takes over
@@ -247,9 +257,9 @@ interface ChunkCanvas {
   /** per tile: drawn as snowy ground (real weather), as of weather.snowVersion snowVer; null: no snow here */
   snow: Uint8Array | null;
   snowVer: number;
-  /** per tile: what about it can make or break a roundabout (roundaboutClass), as last drawn */
+  /** per tile: what about it can make or break a roundabout or diagonal track (JOIN_CLASS), as last drawn */
   ring: Uint8Array;
-  /** tile index -> the piece of a roundabout drawn there */
+  /** tile index -> the piece of a roundabout or of diagonal track drawn there */
   round: Map<number, number>;
   /** to be drawn anew (its tiles came again, or have another owner); it stands in until that is done */
   stale: boolean;
@@ -395,6 +405,17 @@ const MODULE_CHIPS: Record<'off' | 'night' | 'unstaffed' | 'shed' | 'dry' | 'sto
   },
 };
 
+/** What about a tile can change the look of those round it, in a roundabout (roundaboutClass) or in diagonal track (a
+ *  rail corner: RAIL_CLASS and up). A table: it is asked for every tile of a plot being drawn. */
+const RAIL_CLASS = 100;
+const JOIN_CLASS = Uint8Array.from({ length: LOMASK + 1 }, (_, k) => {
+  const c = railCorner(k);
+  return c < 0 ? roundaboutClass(k) : RAIL_CLASS + c;
+});
+/** The piece of a roundabout or of diagonal track to draw at (x, y), whose JOIN_CLASS is `cls`; null: its own picture. */
+const joinedTile = (get: (x: number, y: number) => number | undefined, x: number, y: number, cls: number): number | null =>
+  cls >= RAIL_CLASS ? railDiagonalTile(get, x, y) : roundaboutTile(get, x, y);
+
 export class Renderer extends Emitter<RendererEvents> {
   readonly ctx: CanvasRenderingContext2D;
   cam: Camera = { x: WORLD_W / 2, y: WORLD_H / 2, zoom: 0.03 };
@@ -438,6 +459,13 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly flightLayer = new FlightLayer();
   /** ships between seaports */
   readonly shipLayer = new ShipLayer();
+  /** goods on their way, by train and ship */
+  readonly tradeLayer = new TradeLayer();
+  /** the passenger trains between Grand Centrals */
+  readonly passengerLayer = new PassengerLayer();
+  /** the container terminals in sight where a ship or train is loading or unloading */
+  private readonly terminalsAtWork: Terminal[] = [];
+  private readonly openWater = (x: number, y: number): boolean => isWater(this.map.get(x, y) ?? 0);
   /** Santa's sleigh in December (see shared/santa.ts) and its sprite */
   readonly santaLayer = new SantaLayer();
   /** capsules floating at sea after their splashdown (the Earth's map) */
@@ -571,6 +599,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.animated = opts.animated ?? true;
     this.weather = opts.weather ?? new WeatherLayer();
     this.night = new NightLayer(state.here.world);
+    this.tradeLayer.onReady = this.passengerLayer.onReady = () => this.invalidate();
     this.aurora = new AuroraLayer();
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) throw new Error('2d context unavailable');
@@ -776,6 +805,10 @@ export class Renderer extends Emitter<RendererEvents> {
   get tracking(): boolean {
     return this.track !== null;
   }
+  /** the craft followed (CameraTrack id), or null */
+  get trackedId(): string | null {
+    return this.track?.id ?? null;
+  }
   /** Keep the camera on a craft (gliding to it from where it is), zooming to `zoom`. */
   trackCraft(t: CameraTrack, zoom: number, ms = TRACK_MS): void {
     this.fly = this.zoomGlide = null;
@@ -803,7 +836,8 @@ export class Renderer extends Emitter<RendererEvents> {
   }
   /** Is the craft followed still on its way between the space view's picture and the map's own (zoom.ts)? */
   private get trackedFar(): boolean {
-    return !!this.track && (!this.isTileMode() || closeness(this.cam.zoom, this.track.minZoom) < 1 || this.handing !== null);
+    const t = this.track;
+    return !!t && t.look !== 'ground' && (!this.isTileMode() || closeness(this.cam.zoom, t.minZoom) < 1 || this.handing !== null);
   }
   /** Zooming out to the space view with a rocket or a Moon lander, or in from it: the zoom at the map's end. */
   private get handing(): number | null {
@@ -821,7 +855,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** Is the map on its way to or from the space view, following a craft? (Nothing else is shown then that comes and goes.) */
   get passing(): boolean {
     const z = this.trackGlide;
-    return !!this.track && (z ? z.hold || z.from <= this.track.minZoom * 1.01 : this.trackOut);
+    return !!this.track && this.track.look !== 'ground' && (z ? z.hold || z.from <= this.track.minZoom * 1.01 : this.trackOut);
   }
   /** it has zoomed all the way out, and waits for the space view */
   private trackOut = false;
@@ -920,7 +954,7 @@ export class Renderer extends Emitter<RendererEvents> {
       if (img) drawLanderFar(g, img, x, y, s, VENUS_LANDER_FRAMES);
     } else if (t.look === 'mars') {
       // (the rovers' layer draws its landing, near and far: marslanding.ts)
-    } else {
+    } else if (t.look === 'capsule') {
       const px = Math.max(1, Math.round(2 * this.dpr));
       drawToSea(g, x, y, px, 0);
     }
@@ -1157,6 +1191,8 @@ export class Renderer extends Emitter<RendererEvents> {
     this.disasters = [];
     this.flightLayer.set([], Date.now());
     this.shipLayer.set([], [], Date.now());
+    this.tradeLayer.clear();
+    this.passengerLayer.clear();
     this.santaLayer.set([], Date.now());
     this.splashLayer.set([], [], 0);
     this.fireHelis.set([], Date.now(), true);
@@ -1482,10 +1518,11 @@ export class Renderer extends Emitter<RendererEvents> {
     const flights = this.flightLayer.interCity ? this.flightLayer.flights() : [];
     const ships = this.shipLayer.voyages();
     const sleigh = this.santaLayer.sleigh();
+    const trade = this.tradeLayer.active().length > 0;
     const capsules = this.splashLayer.now(this.wall);
     const helis = this.isTileMode() && this.fireHelis.any;
     this.bursts = this.bursts.filter((b) => this.wall < b.at + BURST_MS);
-    if (!flights.length && !ships.length && !sleigh && !capsules.length && !helis && !this.bursts.length) {
+    if (!flights.length && !ships.length && !sleigh && !capsules.length && !helis && !this.bursts.length && !trade && !this.passengerLayer.lines.length) {
       if (this.flightLayer.interCity || this.shipLayer.routes.length || this.santaLayer.active || this.splashLayer.any) this.scheduleFlights(2000);
       return;
     }
@@ -1563,7 +1600,13 @@ export class Renderer extends Emitter<RendererEvents> {
       }
       if (this.fireHelis.landed()) this.invalidate(); // (it stands on its pad now)
     }
+    const hitTrade = (s: Shipment, x: number, y: number, rx: number, ry = rx): void => this.hits.add('trade', s, x - rx, y - ry, x + rx, y + ry);
+    const hitPassenger = (l: PassengerLine, x: number, y: number, r: number): void => this.hits.around('passenger', l, x, y, r);
     if (tile) {
+      visible += this.passengerLayer.drawNear(g, toPx, this.tilePx() * d, (x, y) => this.map.get(x, y), hitPassenger);
+      if (trade) visible += this.tradeLayer.drawNear(g, toPx, this.tilePx() * d, (x, y) => this.map.get(x, y), hitTrade);
+      for (const b of this.terminalsAtWork)
+        this.tradeLayer.drawCranes(g, b, this.dx(b.x), this.dy(b.y), (this.tilePx() * d) / TILE_PX, this.openWater, this.tradeLayer.workAt(b));
       // zoomed in: the Micropolis sprites at true scale (48px sprite = 3 tiles)
       if (this.sprites) {
         this.sprites.drawFlights(g, flights, toPx, this.tilePx() * d * 3);
@@ -1599,41 +1642,29 @@ export class Renderer extends Emitter<RendererEvents> {
       for (const f of flights) {
         const at = toPx(f.x, f.y);
         if (!at) continue;
-        // plane: a white arrowhead pointing where it flies
-        const len = Math.hypot(f.vx, f.vy) || 1,
-          ux = f.vx / len,
-          uy = f.vy / len;
-        g.fillStyle = '#ffffff';
-        g.strokeStyle = 'rgba(0,0,0,0.75)';
-        g.beginPath();
-        g.moveTo(at.x + ux * r * 1.6, at.y + uy * r * 1.6);
-        g.lineTo(at.x - ux * r + uy * r, at.y - uy * r - ux * r);
-        g.lineTo(at.x - ux * r * 0.4, at.y - uy * r * 0.4);
-        g.lineTo(at.x - ux * r - uy * r, at.y - uy * r + ux * r);
-        g.closePath();
-        g.fill();
-        g.stroke();
+        drawPlaneMark(g, at.x, at.y, f.vx, f.vy, r);
       }
       for (const v of ships) {
         const at = toPx(v.x, v.y);
         if (!at) continue;
-        // ship: a small hull along its heading
-        const ux = v.vx,
-          uy = v.vy,
-          hw = r * 0.55;
-        g.fillStyle = '#e8eef5';
-        g.strokeStyle = 'rgba(0,30,80,0.9)';
-        g.beginPath();
-        g.moveTo(at.x + ux * r * 1.4, at.y + uy * r * 1.4);
-        g.lineTo(at.x + ux * r * 0.3 + uy * hw, at.y + uy * r * 0.3 - ux * hw);
-        g.lineTo(at.x - ux * r * 1.1 + uy * hw, at.y - uy * r * 1.1 - ux * hw);
-        g.lineTo(at.x - ux * r * 1.1 - uy * hw, at.y - uy * r * 1.1 + ux * hw);
-        g.lineTo(at.x + ux * r * 0.3 - uy * hw, at.y + uy * r * 0.3 + ux * hw);
-        g.closePath();
-        g.fill();
-        g.stroke();
+        drawShipMark(g, PASSENGER_SHIP, at.x, at.y, v.vx, v.vy, Math.max(1, Math.round(d)));
       }
       g.restore();
+      visible += this.passengerLayer.drawFar(g, toPx, d, hitPassenger);
+      if (trade)
+        visible += this.tradeLayer.drawFar(
+          g,
+          (pts) => {
+            for (const off of [0, -FLIGHT_WORLD_W, FLIGHT_WORLD_W]) {
+              g.beginPath();
+              for (let i = 0; i < pts.length; i += 2) g.lineTo(this.dx(pts[i] + off), this.dy(pts[i + 1]));
+              g.stroke();
+            }
+          },
+          toPx,
+          d,
+          hitTrade,
+        );
       if (sleigh) this.drawSleigh(g, sleigh, toPx, Math.round(30 * d));
     }
     if (visible > 0) {
@@ -1792,6 +1823,7 @@ export class Renderer extends Emitter<RendererEvents> {
       g.imageSmoothingEnabled = false;
       const life = this.state.baseHere?.life ?? null;
       const mods = life ? new Map(life.modules.map((m) => [`${m.x},${m.y}`, m])) : null;
+      this.terminalsAtWork.length = 0;
       for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
         const at = stopped && (`${b.x},${b.y}` as const);
         const look = at && b.kind === 'moon_solar' ? dusty.get(at) : undefined;
@@ -1825,7 +1857,21 @@ export class Renderer extends Emitter<RendererEvents> {
           const src = def.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img;
           g.drawImage(src, f * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
           if (ms) customAnimMs = Math.min(customAnimMs, ms - (Date.now() % ms) + 5);
+        } else if (img && isTerminal(b.kind)) {
+          // its stacks stand as high as what the city holds
+          const fw = img.naturalWidth / STACK_FRAMES,
+            n = this.state.here.claimAt(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK))?.stacks ?? 0;
+          g.drawImage(img, Math.min(n, STACK_FRAMES - 1) * fw, 0, fw, img.naturalHeight, x0, y0, x1 - x0, y1 - y0);
         } else if (img) g.drawImage(def?.biomeArt ? this.biomeImage(b.kind, img, b.x, b.y) : img, x0, y0, x1 - x0, y1 - y0);
+        // a container terminal's cranes: at work they are drawn over the ship and the train (renderFlights)
+        if (img && isTerminal(b.kind)) {
+          const t = { kind: b.kind, x: b.x, y: b.y };
+          if (this.isTileMode() && this.tradeLayer.workAt(t)) this.terminalsAtWork.push(t);
+          else {
+            const on = this.animated && this.isTileMode() && ((this.map.get(b.x + 1, b.y + 1) ?? 0) & PWRBIT) !== 0;
+            customAnimMs = Math.min(customAnimMs, this.tradeLayer.drawCranes(g, t, x0, y0, (x1 - x0) / (16 * b.w), this.openWater, null, on));
+          }
+        }
         // a rover test yard: its mayor's highest level solved, on its roof, and its rover driving the course
         if (img && b.kind === 'roveryard') {
           const n = this.state.here.claimAt(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK))?.yardLevel;
@@ -2143,6 +2189,18 @@ export class Renderer extends Emitter<RendererEvents> {
       py0 = this.dy(y0),
       px1 = this.dx(x0 + fw),
       py1 = this.dy(y0 + fh);
+    if (tool.id === 'terminal' && ok && this.isTileMode()) {
+      // as it would stand here: which side its quay is on, or none
+      const kind = terminalKindAt(x0, y0, this.openWater),
+        img = this.customs.ready(kind);
+      if (img) {
+        g.globalAlpha = 0.6;
+        g.imageSmoothingEnabled = false;
+        g.drawImage(img, 0, 0, img.naturalWidth / STACK_FRAMES, img.naturalHeight, px0, py0, px1 - px0, py1 - py0);
+        this.tradeLayer.drawCranes(g, { kind, x: x0, y: y0 }, px0, py0, (px1 - px0) / (16 * fw), this.openWater, null);
+        g.globalAlpha = 1;
+      }
+    }
     g.fillStyle = ok ? 'rgba(255,255,255,0.12)' : 'rgba(255,60,60,0.18)';
     g.fillRect(px0, py0, px1 - px0, py1 - py0);
     g.lineWidth = Math.max(2, Math.round(2 * this.dpr));
@@ -3095,11 +3153,13 @@ export class Renderer extends Emitter<RendererEvents> {
     get: (x: number, y: number) => number | undefined,
     fireLevel: number | null,
   ): number {
-    cc.ring[idx] = roundaboutClass(v);
-    // part of a roundabout (roundabout.ts): its piece of the roundabout, still (no traffic drawn on it)
-    const ra = cc.ring[idx] ? roundaboutTile(get, x, y) : null;
+    const was = cc.ring[idx],
+      cls = (cc.ring[idx] = v & ZONEBIT ? 0 : JOIN_CLASS[v & LOMASK]); // (a zone's middle is part of neither)
+    // part of a roundabout (roundabout.ts): its piece of the roundabout, still (no traffic drawn on it); or of diagonal
+    // track (raildiagonal.ts)
+    const ra = cls ? joinedTile(get, x, y, cls) : null;
     if (ra !== null) cc.round.set(idx, ra);
-    else if (cc.round.size) cc.round.delete(idx);
+    else if (was) cc.round.delete(idx);
     // (a fire station: as its city's Venus landers have built it up)
     let station: number | null = null;
     if (isFireStationTile(v)) station = cc.stations.put(idx, v, fireLevel ?? this.fireLevelAt(Math.floor(x / CHUNK), Math.floor(y / CHUNK)));
@@ -3301,7 +3361,7 @@ export class Renderer extends Emitter<RendererEvents> {
         for (const cc of this.drawnOn(key, idx)) {
           const was = cc.ring[idx];
           this.drawTileAt(cc, tiles, idx, own);
-          // a road came or went (traffic doesn't count): roundabouts round it may have too
+          // a road came or went (traffic doesn't count): roundabouts and diagonal track round it may have too
           if (cc.ring[idx] !== was) this.redrawAround(cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK), ROUNDABOUT_REACH, ROUNDABOUT_REACH);
         }
     }
@@ -3376,7 +3436,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** (for roundabout.ts) */
   private readonly mapGet = (x: number, y: number): number | undefined => this.map.get(x, y);
 
-  /** Redraw the drawn tiles within rx, ry of (x, y) whose roundabout look may have changed. */
+  /** Redraw the drawn tiles within rx, ry of (x, y) whose look in a roundabout or diagonal track may have changed. */
   private redrawAround(x: number, y: number, rx: number, ry: number): void {
     for (let ty = y - ry; ty <= y + ry; ty++)
       for (let tx = x - rx; tx <= x + rx; tx++) {
@@ -3384,7 +3444,7 @@ export class Renderer extends Emitter<RendererEvents> {
           cy = Math.floor(ty / CHUNK);
         const idx = (ty - cy * CHUNK) * CHUNK + (tx - cx * CHUNK);
         for (const cc of this.drawnOn(chunkKey(cx, cy), idx)) {
-          if (!cc.ring[idx] || (roundaboutTile(this.mapGet, tx, ty) ?? undefined) === cc.round.get(idx)) continue;
+          if (!cc.ring[idx] || (joinedTile(this.mapGet, tx, ty, cc.ring[idx]) ?? undefined) === cc.round.get(idx)) continue;
           const tiles = this.map.getChunk(cx, cy);
           if (tiles) this.drawTileAt(cc, tiles, idx, this.state.here.ownsChunk(cx, cy));
         }

@@ -17,7 +17,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { CHUNK, fromMicropolis16, withoutLook, withoutOldLook } from '@globalcity/shared';
+import { CHUNK, fixStationTrack, fromMicropolis16, withoutLook, withoutOldLook } from '@globalcity/shared';
 import { World } from './world.ts';
 import { Players, type StateFile } from './players.ts';
 import { log, warn } from './util.ts';
@@ -85,7 +85,10 @@ export class Persist {
         warn(`Could not load ${this.buildingsFile}: ${(e as Error).message}`);
       }
     }
-    return loadChunkFiles(this.world, this.chunksDir, this.format);
+    const n = loadChunkFiles(this.world, this.chunksDir, this.format);
+    // (track laid along a station before Dec 21 2026 was joined to it)
+    for (const b of this.world.buildings.list()) fixStationTrack(this.world, b);
+    return n;
   }
 
   /** The players and claims. False when there were none saved. */

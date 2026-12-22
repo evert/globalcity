@@ -17,6 +17,7 @@ import {
   PLANS_MAX,
   ROVER_CAP,
   ROVER_LANDING_MS,
+  GOODS,
   applyBuildRules,
   cleanManifest,
   clearFootprint,
@@ -28,6 +29,7 @@ import {
   landable,
   landingGoals,
   lightMs,
+  manifestPrice,
   moduleOfKind,
   moduleTool,
   plotOf,
@@ -818,5 +820,58 @@ describe('one machine kind (Dec 21)', () => {
     expect(cleanManifest({ robot: 1 }, MARS_BASE)).toEqual({ rover: 1 });
     expect(cleanManifest({ robot: -1 }, MARS_BASE)).toBeNull();
     expect(Object.keys(MARS_BASE.prices)).not.toContain('robot');
+  });
+});
+
+describe('supplies are goods (Dec 22)', () => {
+  it('packs them by the kg, free, up to 10,000 kg of each; no hydrogen', () => {
+    const w = setup();
+    const a = mayor('a', MARS_BASE.launchPrice);
+    const t = survey(w.r, a, 200, 2000, T0);
+    expect(manifestPrice({ water: 10_000, oxygen: 10_000 }, MARS_BASE)).toBe(MARS_BASE.launchPrice);
+    expect(w.r.base.cantCargo(a, { water: 10_000, oxygen: 5_000 })).toBeNull();
+    expect(w.r.base.cantCargo(a, { food: 10_001 })).toBe(copy.moonBuildings.checkManifest.landerCarriesAtMostKg(10_000, GOODS.food.name.toLowerCase()));
+    expect(w.r.base.cantCargo(a, { hydrogen: 100 })).toBe(copy.moonBuildings.checkManifest.cantBePacked('hydrogen'));
+    expect(w.r.base.cantCargo(a, { water: 10_000, oxygen: 10_000, food: 1_000 })).not.toBeNull(); // (21 t of 20)
+    expect(cleanManifest({ water: 10_000, rover: 1 }, MARS_BASE)).toEqual({ water: 10_000, rover: 1 });
+    // (they land into the stocks the base lives on)
+    a.funds = 1e9;
+    inOrbit(w, a, 'f1', { rover: 1, water: 3_000, food: 2_000 }, t);
+    clearPlot(w, 'a');
+    const mid = siteMid(w.r.baseSite('a')!);
+    landAt(w, a, 'f1', mid.x, mid.y, t);
+    const b = rec(w, 'a');
+    expect(b.stocks.water).toBeCloseTo(3_000, 0);
+    expect(b.stocks.food).toBeCloseTo(2_000, 0);
+    expect(b.stock).not.toHaveProperty('water');
+  });
+
+  it('loads rockets saved by the tonne with their supplies in kg, once', () => {
+    const w = setup();
+    const a = mayor('a');
+    const t = survey(w.r, a, 200, 2000, T0);
+    inOrbit(w, a, 'f1', { rover: 1, solar: 1 }, t);
+    w.r.flush();
+    // (as saved before: v 2, supplies in 1 t units)
+    const file = path.join(path.dirname(w.file), 'marsbase.json');
+    const f = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(f.v).toBe(3);
+    f.v = 2;
+    f.bases[0].cargo.f1.manifest = { rover: 1, solar: 1, water: 1, oxygen: 2, food: 10 };
+    fs.writeFileSync(file, JSON.stringify(f));
+    const w2 = setup(w.file);
+    const cargo = () => (rec(w2, 'a') as unknown as { cargo: Record<string, { manifest: object }> }).cargo.f1.manifest;
+    expect(cargo()).toEqual({ rover: 1, solar: 1, water: 1_000, oxygen: 2_000, food: 10_000 });
+    w2.r.flush();
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(3);
+    // (saved as kg: not again)
+    const w3 = setup(w.file);
+    expect((rec(w3, 'a') as unknown as { cargo: Record<string, { manifest: object }> }).cargo.f1.manifest).toEqual({
+      rover: 1,
+      solar: 1,
+      water: 1_000,
+      oxygen: 2_000,
+      food: 10_000,
+    });
   });
 });

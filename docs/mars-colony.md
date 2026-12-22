@@ -122,7 +122,7 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 | Ice mine            | 10 t of water a sol, holds 500 kg                                                                            |
 | Fuel plant          | a sol takes 9 t of water, makes 4 t methane and 16 t oxygen                                                  |
 | Storage tank        | water 5 t, oxygen 8 t or methane 2 t                                                                         |
-| Supplies            | water, oxygen, food: 1 t units, $0.1M each, at most 10 a rocket                                              |
+| Supplies            | water, oxygen, food (goods.ts): by the kg, 1 t a step, free, at most 10 t of each a rocket (Dec 22)          |
 | Crew rocket         | $8M, 1 to 4 seats, brings 30 days of supplies for those aboard                                               |
 | Fuel home           | 500 kg methane + 1,750 kg oxygen a person; the way home takes as long as the flight out                      |
 | Evacuation          | at 3 days of any supply left, one lander of up to 4 at a time, as far as the fuel goes                       |

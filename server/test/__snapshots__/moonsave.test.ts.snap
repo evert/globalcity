@@ -169,6 +169,9 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "crew": 6,
         "cx": 3,
         "cy": 1,
+        "goodsHeld": {
+          "he3": 0,
+        },
         "he3Home": 0,
         "he3Mined": 0,
         "homeward": [],
@@ -628,6 +631,9 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "crew": 6,
         "cx": 3,
         "cy": 1,
+        "goodsHeld": {
+          "he3": 0,
+        },
         "he3Home": 0,
         "he3Mined": 0,
         "homeward": [],
@@ -1088,6 +1094,9 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "crew": 4,
         "cx": 3,
         "cy": 1,
+        "goodsHeld": {
+          "he3": 0,
+        },
         "he3Home": 0,
         "he3Mined": 0,
         "homeward": [
@@ -1599,6 +1608,9 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "crew": 6,
         "cx": 3,
         "cy": 1,
+        "goodsHeld": {
+          "he3": 0,
+        },
         "he3Home": 0,
         "he3Mined": 0,
         "homeward": [],
@@ -2118,6 +2130,9 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "crew": 4,
         "cx": 3,
         "cy": 1,
+        "goodsHeld": {
+          "he3": 0,
+        },
         "he3Home": 0,
         "he3Mined": 0,
         "homeward": [
@@ -2642,6 +2657,9 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "crew": 4,
         "cx": 3,
         "cy": 1,
+        "goodsHeld": {
+          "he3": 0,
+        },
         "he3Home": 0,
         "he3Mined": 0,
         "homeward": [
@@ -3176,6 +3194,9 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "crew": 6,
         "cx": 3,
         "cy": 1,
+        "goodsHeld": {
+          "he3": 0,
+        },
         "he3Home": 0,
         "he3Mined": 0,
         "homeward": [],
@@ -3738,6 +3759,9 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             1,
           ],
         ],
+        "goodsHeld": {
+          "he3": 0,
+        },
         "he3Home": 0,
         "he3Mined": 0,
         "homeward": [],
@@ -4249,6 +4273,9 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
         "crew": 6,
         "cx": 3,
         "cy": 1,
+        "goodsHeld": {
+          "he3": 0,
+        },
         "he3Home": 0,
         "he3Mined": 0,
         "homeward": [],

@@ -1,7 +1,7 @@
 // Fusion power (helium3.ts, sim.ts he3Step): a fusion plant makes its 3 GW only while its own city has helium 3, and
 // burns it as it runs. There is no trade in it: a city without any gets none from others, and its plants stop.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { FUSION_POWER, HE3_CITY_MAX_KG, copy, techById } from '@globalcity/shared';
+import { FUSION_POWER, GOODS, copy, techById } from '@globalcity/shared';
 import { World } from '../src/world.ts';
 import { Places } from '../src/places.ts';
 import { Players } from '../src/players.ts';
@@ -129,9 +129,9 @@ describe('fusion power on helium 3', () => {
   });
 
   it('a stock is bounded', async () => {
-    a.sendRaw({ t: 'devHe3', kg: HE3_CITY_MAX_KG + 1 });
+    a.sendRaw({ t: 'devHe3', kg: GOODS.he3.terminalMax + 1 });
     await a.waitTicks(1);
-    expect(a.stats!.he3!.kg).toBeLessThanOrEqual(HE3_CITY_MAX_KG);
+    expect(a.stats!.he3!.kg).toBeLessThanOrEqual(GOODS.he3.terminalMax);
   });
 });
 
@@ -139,13 +139,13 @@ describe('helium 3 in old saves', () => {
   it('drops what the old world market kept in a city stats', () => {
     const players = new Players(new World(), new Places());
     const p = players.create('Trader');
-    p.he3 = 12;
+    (p as { he3?: number }).he3 = 12; // (as saved before the goods market)
     const state = JSON.parse(JSON.stringify(players.serialize()));
     state.players[0].stats.he3 = { kg: 12, plants: 1, fuel: 1, buyKgDay: 0.5, sellKgDay: 0 };
     const again = new Players(new World(), new Places());
     again.load(state);
     const q = again.players.get(p.id)!;
-    expect(q.he3).toBe(12);
+    expect(q.goods).toEqual({ he3: 12 });
     expect(q.stats.he3).toEqual({ kg: 12, plants: 1, fuel: 1 });
   });
 });

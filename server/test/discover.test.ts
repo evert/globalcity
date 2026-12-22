@@ -30,7 +30,8 @@ describe('discovering the Moon', () => {
     await waitFor(() => a.stats?.unlocked?.includes('discover_moon'), 'the Earth mayor has it');
     await a.sync();
     expect(a.hasToast(/discovered the Moon/, na), 'the discoverer is told on the page they went to, not twice').toBe(false);
-    expect(milestonePercent(a.stats!.unlocked!, 0)).toBe(Math.round(100 / MILESTONE_TOTAL));
+    // (buried power lines: a secret till researched, not counted)
+    expect(milestonePercent(a.stats!.unlocked!, 0)).toBe(Math.round(100 / (MILESTONE_TOTAL - 1)));
   });
 
   it('its tidal plant goes on the coast and feeds the grid from the tides', async () => {

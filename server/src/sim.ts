@@ -154,6 +154,7 @@ import {
   isIndZone,
   isComZone,
   findRoute,
+  railJoined,
   type RouteResult,
   type RouteZone,
   ROUTE_FAILS_TO_DECLINE,
@@ -231,6 +232,16 @@ import {
   UPKEEP_MISSION_CONTROL,
   UPKEEP_HELIBASE,
   UPKEEP_DEPOT,
+  UPKEEP_TERMINAL,
+  GOODS,
+  TERMINAL_W,
+  isTerminal,
+  openWater,
+  terminalBerth,
+  terminalRailRow,
+  terminalSide,
+  stacksOf,
+  type TerminalKind,
   depotOf,
   MUSEUM_RANGE,
   MUSEUM_COM_BOOST,
@@ -239,12 +250,12 @@ import {
   GRAND_CENTRAL_RANGE,
   GRAND_CENTRAL_RAIL_BOOST,
   UPKEEP_GRANDCENTRAL,
+  addGood,
   TIDAL_PEAK,
   UPKEEP_TIDAL,
   FUSION_POWER,
   UPKEEP_FUSION,
   FUSION_BURN_KG_DAY,
-  HE3_CITY_MAX_KG,
   HELIUM3_MILESTONE,
   UPKEEP_SPACEPORT,
   SPACEPORT_IND_BOOST,
@@ -640,10 +651,14 @@ export class Sim {
   private toasts: SimToast[] = [];
   /** last broadcast idleDays per player, so 'claims' refreshes when it changes */
   private readonly lastIdle = new Map<string, number>();
+  /** ...and of how high the containers stand at its terminal (none: 0) */
+  private readonly lastStacks = new Map<string, number>();
   // Rail networks (rebuilt only when a rail/zone tile or the claims change).
   private readonly railQueue = new Int32Array(RAIL_FILL_CAP + 4);
   /** rail tile index -> network id */
   private railComp = new Map<number, number>();
+  /** goes up as the track's connected pieces are worked out anew */
+  trackVersion = 0;
   /** network id -> ids of cities with a zone tile 4-adjacent to the network */
   private compCities: Set<string>[] = [];
   /** city id -> networks it is on */
@@ -734,6 +749,11 @@ export class Sim {
               v = world.tiles[y * this.world.W + x];
             if (v & ZONEBIT && (v & LOMASK) === PORT && v & PWRBIT && waterNear(world, x - 1, y - 1, 4, SEAPORT_WATER_RANGE))
               seed.push({ x, y, ownerId: p.id });
+            if ((v & LOMASK) === CUSTOMCENTRE && v & PWRBIT) {
+              const kind = world.buildings.at(x, y)?.kind,
+                quay = isTerminal(kind) ? this.quayOf(p.id, kind, x - 1, y - 1) : null;
+              if (quay) seed.push(quay);
+            }
             if (v & ZONEBIT && (v & LOMASK) === AIRPORT && v & PWRBIT) this.airports.push({ x, y, ownerId: p.id });
           }
       }
@@ -747,6 +767,14 @@ export class Sim {
 
   get time(): GameTime {
     return this.players.time;
+  }
+
+  /** The quay of the container terminal at (x0, y0), as a port of city `ownerId`; null with no open water by it (inland,
+   *  or the sea frozen). */
+  private quayOf(ownerId: string, kind: TerminalKind, x0: number, y0: number): PortInfo | null {
+    const side = terminalSide(kind),
+      at = side && terminalBerth(side, x0, y0, openWater(this.world));
+    return at && { x: at.x, y: at.y, ownerId, terminal: { side, close: at.close, x: x0 + (TERMINAL_W >> 1), y: y0 + terminalRailRow(kind) } };
   }
 
   /** Count standing milestone buildings in p's plots, grandfather any that predate unlocking, refresh stats. */
@@ -763,6 +791,7 @@ export class Sim {
           const id = v & LOMASK;
           const mb = id === CUSTOMCENTRE ? this.world.buildings.at(cx * CHUNK + dx, cy * CHUNK + dy)?.kind : milestoneForCentre(id);
           if (mb && mb in built) built[mb]++;
+          if (mb && isTerminal(mb)) built.terminal = (built.terminal ?? 0) + 1; // (what the city may hold: cityHolds)
         }
       }
     }
@@ -1023,8 +1052,11 @@ export class Sim {
     const claimsChanged: ClaimInfo[] = [];
     for (const p of cities) {
       this.cityStep(p, power, newMonth);
-      if (this.lastPop.get(p.id) !== p.stats.population) {
+      const stacks = p.stats.built?.terminal ? stacksOf(p.goods) : 0;
+      if (this.lastPop.get(p.id) !== p.stats.population || (this.lastStacks.get(p.id) ?? 0) !== stacks) {
         this.lastPop.set(p.id, p.stats.population);
+        if (stacks) this.lastStacks.set(p.id, stacks);
+        else this.lastStacks.delete(p.id);
         idleChanged.delete(p.id);
         claimsChanged.push(...this.players.claimInfosOf(p));
       }
@@ -1242,6 +1274,7 @@ export class Sim {
     this.railComputedAt = this.tickCount;
     w.railDirty = false;
     this.railVersion = this.players.claimsVersion;
+    this.trackVersion++;
     this.railComp = new Map();
     this.compCities = [];
     this.cityComps = new Map();
@@ -1264,7 +1297,7 @@ export class Sim {
         const visit = (j: number): void => {
           const v = tiles[j];
           if (isRail(v)) {
-            if (total < RAIL_FILL_CAP && !this.railComp.has(j)) {
+            if (total < RAIL_FILL_CAP && !this.railComp.has(j) && railJoined(w, x, y, j % w.W, Math.floor(j / w.W))) {
               this.railComp.set(j, comp);
               queue[tail++] = j;
               total++;
@@ -1297,6 +1330,16 @@ export class Sim {
         for (let dx = 0; dx < CHUNK; dx++, i++) if (isRail(tiles[i]) && !this.railComp.has(i)) fill(i);
       }
     }
+  }
+
+  /** The connected track tile (x, y) is part of (a number of this rebuild's), or undefined where there is none. */
+  trackAt(x: number, y: number): number | undefined {
+    return this.railComp.get(y * this.world.W + x);
+  }
+  /** The cities (ids) on the track tile (x, y) is part of. */
+  trackCities(x: number, y: number): string[] {
+    const comp = this.trackAt(x, y);
+    return comp === undefined ? [] : [...this.compCities[comp]];
   }
 
   /** Number of cities on the rail network containing tile (x,y); 0 if it is not (known) rail. */
@@ -1899,6 +1942,12 @@ export class Sim {
         if (mb === 'helibase') {
           c.upkeep.heliports += UPKEEP_HELIBASE;
           if (powered) this.heliBases.push(i);
+        }
+        if (mb && isTerminal(mb)) {
+          c.built.terminal = (c.built.terminal ?? 0) + 1;
+          c.upkeep.services += UPKEEP_TERMINAL;
+          const quay = powered ? this.quayOf(p.id, mb, x - 1, y - 1) : null;
+          if (quay) this.seaportsNext.push(quay);
         }
         if (mb === 'depot') {
           c.upkeep.depots += UPKEEP_DEPOT;
@@ -2824,9 +2873,9 @@ export class Sim {
 
   /**
    * Helium 3, before the power scan: each city's fusion plants burn FUSION_BURN_KG_DAY a real day each from its own
-   * stock (PlayerRecord.he3, flown home from its Moon base), and make power only as far as they got it (fusionFuel):
-   * none once it's gone. There is no trade in it. A frozen city (mayor away) burns too: its plants run on, using its
-   * stock, as the Moon bases do. (Bounded: a city's stock never grows past HE3_CITY_MAX_KG.)
+   * stock (PlayerRecord.goods: flown home from its Moon base, or bought), and make power only as far as they got it
+   * (fusionFuel): none once it's gone. A frozen city (mayor away) burns too: its plants run on, using its
+   * stock, as the Moon bases do. (Bounded: a city's stock never grows past what a container terminal holds.)
    */
   private he3Step(cities: PlayerRecord[], now: number): void {
     const dt = this.lastHe3At > 0 ? Math.min(60_000, Math.max(0, now - this.lastHe3At)) : 0; // (after a long pause: a minute's)
@@ -2842,7 +2891,7 @@ export class Sim {
     for (const p of cities) {
       const n = plants.get(p.id) ?? 0,
         burn = n * burnEach,
-        had = p.he3 ?? 0;
+        had = p.goods?.he3 ?? 0;
       // (one with helium 3, or with a plant on a plot it took over, has the milestone that unlocks them: no news)
       if (!p.helium3 && (n > 0 || had > 0)) {
         p.helium3 = true;
@@ -2851,10 +2900,13 @@ export class Sim {
       }
       const fuel = n === 0 ? 0 : burn > 0 ? Math.min(1, had / burn) : had > 0 ? 1 : 0;
       this.fusionFuel.set(p.id, fuel);
-      const left = Math.min(HE3_CITY_MAX_KG, Math.max(0, had - burn));
-      p.he3 = left < 1e-9 ? 0 : left;
-      if (had !== p.he3) this.players.dirty = true;
-      p.stats.he3 = n > 0 || p.he3 > 0 ? { kg: Math.round(p.he3 * 1e6) / 1e6, plants: n, fuel: round4(fuel) } : undefined;
+      const left = Math.min(GOODS.he3.terminalMax, Math.max(0, had - burn));
+      if (had !== left) {
+        p.goods = addGood(p.goods, 'he3', left - had);
+        this.players.dirty = true;
+      }
+      const kg = p.goods?.he3 ?? 0;
+      p.stats.he3 = n > 0 || kg > 0 ? { kg: Math.round(kg * 1e6) / 1e6, plants: n, fuel: round4(fuel) } : undefined;
       // news when its plants run dry (again only after they had some)
       if (n > 0 && burn > 0 && had === 0) {
         if (!this.he3Out.has(p.id)) {

@@ -27,12 +27,16 @@ import {
   HOME_MS,
   TRACKED_TRIP,
   NO_STOCKS,
-  SUPPLY_IDS,
   arrivesAt,
   CORE_MODULES,
   MODULES,
   MODULE_IDS,
-  HE3_CITY_MAX_KG,
+  cityHolds,
+  GOODS,
+  SPACE_GOOD_IDS,
+  addGood,
+  type GoodId,
+  type GoodsStock,
   fmtHe3,
   hasTech,
   isResearched,
@@ -45,7 +49,6 @@ import {
   chunkKey,
   clearFootprint,
   countCustomIn,
-  supplyKg,
   moduleKind,
   moduleOfKind,
   moduleTool,
@@ -77,7 +80,7 @@ import {
   type LifeResult,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
-import { spend, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
+import { madeStats, spend, steelShort, useSteel, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
 import type { Launches } from './launches.ts';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
@@ -145,6 +148,8 @@ export type MoonBaseHooks = BaseHooks;
 export class MoonBases extends BaseCore<BaseRec> {
   /** the other missions (launches.ts): a city's crewed orbit opens its base */
   launches: Launches | null = null;
+  /** what a city has offered on the goods market and has coming (market.ts), kg: its tanks keep room for it */
+  spokenFor: (id: string, good: GoodId) => number = () => 0;
   /** capsules down at sea (crews home from orbit and from the Moon) */
   readonly splashes = new Splashdowns();
 
@@ -196,7 +201,7 @@ export class MoonBases extends BaseCore<BaseRec> {
     const homeHe3 = new Set(
       this.flights
         .all()
-        .filter((f) => f.home && f.he3)
+        .filter((f) => f.home && f.goods?.he3)
         .map((f) => f.base),
     );
     for (const b of this.bases.values()) {
@@ -275,12 +280,15 @@ export class MoonBases extends BaseCore<BaseRec> {
     if (g) this.survey(b, g, Math.round((r.roverHours * 3_600_000) / ROVER_STRETCH_MS) * ROVER_STRETCH_MS, from);
   }
   /** Parked lander `l` lifts off for the Earth with `crew` aboard, and flies home. */
-  protected flyHome(b: BaseRec, l: LanderRec, crew: number, now: number, liftoff?: { x: number; y: number }): void {
+  protected flyHome(b: BaseRec, l: LanderRec, crew: number, now: number, liftoff?: { x: number; y: number }, take?: GoodsStock): void {
     const owner = b.ownerId ? this.earth.players.players.get(b.ownerId) : undefined;
     const pad = owner && this.padOf(owner);
-    // it takes all the base's helium 3 home (light: it fits beside any crew)
-    const he3 = b.stocks.he3;
-    b.stocks.he3 = 0;
+    // it takes the helium 3 its mines dug home, and none that came from the Earth, unless told how much (light: it fits
+    // beside any crew): what they dug first
+    const he3 = Math.min(take?.he3 ?? b.stocks.he3, b.stocks.he3 + (b.goods?.he3 ?? 0));
+    const own = Math.min(he3, b.stocks.he3);
+    b.stocks.he3 -= own;
+    if (he3 > own) b.goods = addGood(b.goods, 'he3', own - he3);
     const flight = this.tripOf(b, HOME_MS, now);
     const splash = (pad && this.splashFor(pad, `${b.id}:${now}`, now + flight.ms)) ?? undefined;
     this.flights.add({
@@ -296,7 +304,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       ...(flight.trip ? { trip: flight.trip } : {}),
       n: l.n ?? 0,
       crew,
-      ...(he3 > 0 ? { he3 } : {}),
+      ...(he3 > 0 ? { goods: { he3 }, ...(he3 > own ? { fromEarth: { he3: he3 - own } } : {}) } : {}),
       ...(splash ? { splash } : {}),
       ...(liftoff ? { liftoff } : {}),
     });
@@ -413,7 +421,7 @@ export class MoonBases extends BaseCore<BaseRec> {
         endAt: null,
         n: h.n,
         crew: h.crew,
-        ...(h.he3 ? { he3: h.he3 } : {}),
+        ...(h.he3 ? { goods: { he3: h.he3 } } : {}),
         ...(h.splash ? { splash: h.splash } : {}),
       });
     delete b.missions;
@@ -524,7 +532,7 @@ export class MoonBases extends BaseCore<BaseRec> {
     const pad = b && b.cx !== null ? this.noPad(b) : null;
     if (pad) return pad;
     if (p.funds < LAUNCH_COST) return copy.moonEvents.cantLaunch.launchCosts(LAUNCH_COST);
-    return null;
+    return steelShort(p);
   }
 
   /** Launch for p: `manifest` and `crew` on the lander (the first goes into lunar orbit and waits there for p to pick
@@ -543,6 +551,17 @@ export class MoonBases extends BaseCore<BaseRec> {
     if ((man.icemine ?? 0) > 0 && !b?.ice) return ICE_LOCK;
     const first = b ? null : checkFirstLander(man, crew);
     if (first) return first;
+    // goods come out of the city's stock (those free on the Earth: from nowhere), as far as the base's store has room
+    // for them (its supplies: what its stores can't hold goes into canisters, stow)
+    for (const id of SPACE_GOOD_IDS) {
+      const kg = man[id] ?? 0;
+      if (!kg) continue;
+      const def = GOODS[id];
+      if (!def.free && kg > (p.goods?.[id] ?? 0) + 1e-9) return copy.market.notInStock;
+      if (def.baseMax === undefined) continue;
+      const room = def.baseMax - (b ? this.goodsHeld(b, id) : 0);
+      if (kg > room + 1e-9) return copy.moonEvents.launch.goodsRoom(def.fmt(Math.max(0, room)), def.name.toLowerCase());
+    }
     if (crew > 0) {
       const room = ((b ? this.habitats(b) : 0) + (man.habitat ?? 0)) * HABITAT_ROOM;
       const coming = (b ? this.crewToCome(b) : 0) + crew;
@@ -562,6 +581,9 @@ export class MoonBases extends BaseCore<BaseRec> {
       this.bases.set(b.id, b);
     }
     spend(p, 'construction', LAUNCH_COST);
+    useSteel(p);
+    for (const id of SPACE_GOOD_IDS) if (man[id] && !GOODS[id].free) p.goods = addGood(p.goods, id, -man[id]!);
+    madeStats(p);
     this.earth.players.dirty = true;
     // (it counts down on the pad first: the flight is from its ignition)
     const ignite = now + config.countdownMs;
@@ -680,16 +702,13 @@ export class MoonBases extends BaseCore<BaseRec> {
     b.crew += crew;
     this.crewChanged(b);
     const manifest = m.manifest ?? {};
-    for (const s of SUPPLY_IDS) b.stocks[s] += supplyKg(s, manifest[s] ?? 0);
     // (fuel cell charge, by the tonne: hydrogen and 8 times as much oxygen. Not packed since Dec 16: this can go once
     // the landers launched before then have landed, when flights.json has no "charge")
     const charge = (manifest as { charge?: number }).charge ?? 0;
     b.stocks.hydrogen += (charge * 1000) / 9;
     b.stocks.oxygen += (charge * 8000) / 9;
-    if (charge > 0 || SUPPLY_IDS.some((s) => (manifest[s] ?? 0) > 0)) b.suppliedAt = now;
-    const modules = { ...manifest };
-    for (const s of SUPPLY_IDS) delete modules[s];
-    b.stock = addManifest(b.stock, modules);
+    if (charge > 0) b.suppliedAt = now;
+    b.stock = addManifest(b.stock, this.unload(b, manifest, now));
     // (what the stores can't hold goes into supply canisters by the pad, or by the lander module: the first lander's)
     const near = this.placed(b).find((p) => (m.landPad !== undefined ? p.key === m.landPad : p.id === 'lander'));
     const stowed = this.stow(b, near);
@@ -737,20 +756,22 @@ export class MoonBases extends BaseCore<BaseRec> {
   /** Lander `h`, flying home, splashes down at sea: its crew is home. */
   private splashDown(b: BaseRec, h: FlightRec): void {
     this.flights.drop(h);
-    const crew = h.crew ?? 0;
-    log(`Moon base ${b.cityName}: lander ${h.n || '?'} splashed down with ${crew} crew${h.he3 ? ` and ${fmtHe3(h.he3)} of helium 3` : ''}`);
+    const crew = h.crew ?? 0,
+      aboard = h.goods?.he3 ?? 0;
+    log(`Moon base ${b.cityName}: lander ${h.n || '?'} splashed down with ${crew} crew${aboard ? ` and ${fmtHe3(aboard)} of helium 3` : ''}`);
     // its helium 3 into the city's stock on the Earth, as far as there's room
     const owner = b.ownerId ? this.earth.players.players.get(b.ownerId) : undefined;
     let he3: string | null = null,
       lost: string | null = null;
-    if (h.he3) b.he3Home = (b.he3Home ?? 0) + h.he3;
-    if (h.he3 && owner) {
-      const had = owner.he3 ?? 0;
-      const kept = Math.max(0, Math.min(h.he3, HE3_CITY_MAX_KG - had));
-      owner.he3 = had + kept;
+    // (its own: helium 3 that had come from the Earth is no news to the Moon stats)
+    if (aboard) b.he3Home = (b.he3Home ?? 0) + aboard - (h.fromEarth?.he3 ?? 0);
+    if (aboard && owner) {
+      const room = cityHolds('he3', owner.stats.built) - (owner.goods?.he3 ?? 0) - this.spokenFor(owner.id, 'he3');
+      const kept = Math.max(0, Math.min(aboard, room));
+      owner.goods = addGood(owner.goods, 'he3', kept);
       this.earth.players.dirty = true;
-      he3 = fmtHe3(h.he3);
-      if (kept < h.he3 - 1e-9) lost = fmtHe3(h.he3 - kept);
+      he3 = fmtHe3(aboard);
+      if (kept < aboard - 1e-9) lost = fmtHe3(aboard - kept);
     }
     const at = h.splash;
     if (at) this.splashes.add({ id: `${b.id}:${h.launchAt}`, ownerId: b.ownerId, cityName: b.cityName, color: b.color, x: at.x, y: at.y, at: h.arriveAt });
@@ -759,7 +780,7 @@ export class MoonBases extends BaseCore<BaseRec> {
         playerId: b.ownerId,
         kind: 'success',
         big: true,
-        msg: copy.moonEvents.splashDown.splashdownYourLanderYourAstronaut(crew, he3, lost, fmtHe3(HE3_CITY_MAX_KG)),
+        msg: copy.moonEvents.splashDown.splashdownYourLanderYourAstronaut(crew, he3, lost, fmtHe3(cityHolds('he3', owner?.stats.built))),
         ...flightNews(h),
         push: { title: copy.moonEvents.splashDown.splashdown, flight: h.id, ...(at ? { url: mapLink(at) } : {}) },
       });
@@ -1119,6 +1140,8 @@ export class MoonBases extends BaseCore<BaseRec> {
     return {
       ...this.info(b),
       stock: { ...b.stock },
+      ...(b.goods ? { goods: { ...b.goods } } : {}),
+      goodsHeld: Object.fromEntries(SPACE_GOOD_IDS.filter((id) => GOODS[id].baseMax !== undefined).map((id) => [id, this.goodsHeld(b, id)])),
       inFlight: this.out(b).map((m) => this.flights.info(m)),
       homeward: this.homeward(b).map((h) => this.flights.info(h)),
       uniques: MODULE_IDS.filter((id) => MODULES[id].unique && this.hasModule(b, id)),

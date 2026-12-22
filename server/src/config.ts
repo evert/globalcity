@@ -15,6 +15,7 @@
 //   ROUTE_CHECK_EVERY      ticks between a zone's route checks (default STEPS_PER_MONTH: about once a game month)
 //   UNPOWERED_WARN_STEPS   steps a building goes without power before it counts as unpowered (default UNPOWERED_WARN_STEPS)
 //   MISSION_SPEED          launches to the Moon (lunar.ts) fly this many times faster than Apollo 11 (default MISSION_SPEED: 10, about 10 hours)
+//   TRADE_SPEED            goods bought on the market travel this many times faster (default 1)
 //   LANDER_MINUTE_MS       a minute of a Venus lander's run takes this long (default LANDER_MINUTE_MS: 750 ms)
 //   BARE_CRASH_ODDS        the chance a lander with no pad to land on crashes (lunar.ts BARE_CRASH_ODDS: 0.25)
 //   COUNTDOWN_MS           how long a rocket counts down on its pad before ignition (PAD_COUNTDOWN_MS); 0 in the tests
@@ -34,6 +35,7 @@ import {
   MONUMENT_MIN_POP,
   STEPS_PER_MONTH,
   UNPOWERED_WARN_STEPS,
+  LAUNCH_STEEL_T,
 } from '@globalcity/shared';
 
 export interface Config {
@@ -50,6 +52,8 @@ export interface Config {
   disasterEveryMs: number;
   researchSpeed: number;
   missionSpeed: number;
+  /** trade trains and container ships go this many times faster (trade.ts) */
+  tradeSpeed: number;
   /** the least time (ms) a flight from the Earth takes, whatever the pace: its rocket seen to leave the pad first (liftoff.ts) */
   liftoffMs: number;
   /** a rocket stands this long on its pad, counting down, from the press of Launch to its ignition (liftoff.ts) */
@@ -58,6 +62,8 @@ export interface Config {
   bareCrashOdds: number;
   /** launches other than the landers fail now and then (missions.ts failChance); off for tests */
   launchFails: boolean;
+  /** tonnes of steel each rocket takes (LAUNCH_STEEL) */
+  launchSteel: number;
   routeCheck: boolean;
   routeCheckEvery: number;
   unpoweredWarnSteps: number;
@@ -89,11 +95,13 @@ export function configFromEnv(): Config {
     disasterEveryMs: envNum('DISASTER_EVERY_MS', 0),
     researchSpeed: envNum('RESEARCH_SPEED', 1),
     missionSpeed: envNum('MISSION_SPEED', MISSION_SPEED),
+    tradeSpeed: envNum('TRADE_SPEED', 1),
     liftoffMs: envZeroOk('LIFTOFF_MS', FLIGHT_LEAST_MS),
     countdownMs: envZeroOk('COUNTDOWN_MS', PAD_COUNTDOWN_MS),
     landerMinuteMs: envNum('LANDER_MINUTE_MS', LANDER_MINUTE_MS),
     bareCrashOdds: envNum('BARE_CRASH_ODDS', BARE_CRASH_ODDS),
     launchFails: process.env.LAUNCH_FAILS !== '0',
+    launchSteel: envZeroOk('LAUNCH_STEEL', LAUNCH_STEEL_T),
     routeCheck: process.env.ROUTE_CHECK !== '0',
     routeCheckEvery: envNum('ROUTE_CHECK_EVERY', STEPS_PER_MONTH),
     unpoweredWarnSteps: envNum('UNPOWERED_WARN_STEPS', UNPOWERED_WARN_STEPS),
@@ -127,7 +135,7 @@ export function updateConfig(patch: Record<string, unknown>): string | null {
       if (typeof v !== 'number' || !(v > 0 && v <= 1)) return 'regrowP must be in (0, 1]';
       next.regrowP = v;
     } else {
-      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || (v === 0 && k !== 'disasterEveryMs' && k !== 'countdownMs'))
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || (v === 0 && k !== 'disasterEveryMs' && k !== 'countdownMs' && k !== 'launchSteel'))
         return `${k} must be a positive number`;
       (next as unknown as Record<string, number>)[k] = v;
     }

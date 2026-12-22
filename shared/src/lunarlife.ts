@@ -15,16 +15,15 @@ import {
   HABITAT_ROOM,
   LAB_RESEARCHERS_MAX,
   MODULES,
-  SUPPLIES,
   moduleKw,
   moduleMinWorkers,
   TANK_KG,
   type CanisterHolds,
   type FuelCellMode,
   type ModuleId,
-  type SupplyId,
   type TankHolds,
 } from './lunar.ts';
+import { GOODS } from './goods.ts';
 import { moveDust } from './lunardust.ts';
 import { DOSE_HEAL, DOSE_IN, DOSE_LIMIT, DOSE_MAX, DOSE_OUT, NIGHT_DOSE, STORM_INSIDE, STORM_OUTSIDE, STORM_WORK_DEFAULT } from './flares.ts';
 import { MOON_BASE, MOON_SHED_ORDER, type BaseWorld } from './baseworld.ts';
@@ -55,7 +54,7 @@ export const HE3_KG_DAY = 0.5;
 /** ... and what a base can hold of it, kg, however many mines it has: its helium 3 waits there for a lander home
  *  (moonbases.ts). Small on purpose (Dec 14): a full shift of 9 fills it in under a week of sun, so the landers home
  *  have to keep coming. */
-export const HE3_STORE_KG = 25;
+export const HE3_STORE_KG = GOODS.he3.baseMax ?? 0;
 /** A mine on a rich patch its base's rover found (rover.ts Deposit: an ice mine on an ice-rich one, a helium 3 mine on
  *  a helium 3-rich one) digs this much more. */
 export const RICH_BONUS = 0.5;
@@ -165,6 +164,8 @@ export interface LifeBase {
   dose?: readonly number[];
   /** the world it stands on (baseworld.ts); absent: the Moon */
   world?: BaseWorld;
+  /** helium 3 from the Earth in its store, kg: that much less room for what its mines dig; absent: none */
+  he3Kept?: number;
 }
 /** The world base `b` stands on. */
 const worldOf = (b: Pick<LifeBase, 'world'>): BaseWorld => b.world ?? MOON_BASE;
@@ -236,10 +237,6 @@ export function cantHire(jobs: number, crew: number, room: number): string | nul
 /** When power falls short, modules are shut down in this order; habitats only after them all (lifeFlows). */
 export const SHED_ORDER: readonly ModuleId[] = MOON_SHED_ORDER;
 
-/** What `units` of supply `id` (as packed: SUPPLIES' tonnes each) add to a base's stock of it, kg. */
-export const supplyKg = (id: SupplyId, units: number, world?: Pick<BaseWorld, 'supply'>): number =>
-  units * (world?.supply?.tonnes ?? SUPPLIES[id].tonnes) * 1000;
-
 /** What a base can hold: its stores, and (unless `canisters` is false) its supply canisters, CANISTER_KG each. The
  *  life steps fill only the stores (they pass false): what the canisters hold is cargo the stores had no room for,
  *  and a stock over the stores' caps only runs down, as ever, so the canisters empty first and are never refilled. */
@@ -261,6 +258,12 @@ export function lifeCaps(modules: readonly LifeModule[], canisters = true, world
   for (const m of modules) if (m.id === 'tank') caps[m.holds ?? 'water'] = stockOf(caps, m.holds ?? 'water') + tankKg(m.holds ?? 'water', world);
   if (canisters) for (const m of modules) if (m.id === 'canister' && m.contents) caps[m.contents] += CANISTER_KG[m.contents];
   return caps;
+}
+
+/** What a base's stores hold of what it makes there (lifeCaps, without canisters), beside the goods kept in them. */
+export function roomCaps(base: Pick<LifeBase, 'modules' | 'he3Kept' | 'world'>): LifeStocks {
+  const caps = lifeCaps(base.modules, false, worldOf(base));
+  return { ...caps, he3: Math.max(0, caps.he3 - (base.he3Kept ?? 0)) };
 }
 
 /** What taking up a supply canister of `holds` vents, kg: its share of the stock, as far as the base's other stores
@@ -723,7 +726,7 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
     grounded,
   });
   if ((base.crew <= 0 && worldOf(base).standby) || t >= end) return done(Math.max(t, end), null);
-  const cap = lifeCaps(base.modules, false, worldOf(base));
+  const cap = roomCaps(base);
   for (; t < end; t += LIFE_STEP_MS) {
     const r = step(now, s, t, cap);
     s = r.s;
@@ -754,7 +757,7 @@ export function lifeRates(base: LifeBase, stocks: LifeStocks, ms: number): LifeS
   const t = gridFloor(ms);
   const world = worldOf(base);
   if (base.crew <= 0 && world.standby) return noStocks(world);
-  const cap = lifeCaps(base.modules, false, world);
+  const cap = roomCaps(base);
   const a = step(base, stocks, t, cap).s;
   const b = step(base, a, t + LIFE_STEP_MS, cap).s;
   const r = noStocks(world);

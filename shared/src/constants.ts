@@ -218,6 +218,7 @@ export const UPKEEP_UNIVERSITY = 300;
 export const GRAND_CENTRAL_RANGE = 20; // zones within this many tiles of a powered Grand Central count as rail-served
 export const GRAND_CENTRAL_RAIL_BOOST = 1.5; // rail-link demand multiplier for a city with a powered Grand Central
 export const UPKEEP_GRANDCENTRAL = 200; // per year
+export const UPKEEP_TERMINAL = 500; // per year (the container terminal: terminal.ts)
 export const UNIVERSITY_POLICE_FACTOR = 2; // police stations in a city with a powered university cover twice the range
 export const UNIVERSITY_RANGE = 12; // a powered university raises land value within this range
 export const OBSERVATORY_RANGE = 12; // a powered observatory (the science milestone's landmark) raises land value within this range

@@ -29,6 +29,7 @@ export const cityPanels = {
     depots: 'Repair Depots',
     research: 'Research',
     powerTrade: 'Power trade',
+    goodsTrade: 'Goods trade',
     lifelineRepayment: 'Lifeline repayment',
     construction: 'Construction',
     newPlots: 'New plots',
@@ -88,7 +89,7 @@ export const cityPanels = {
   he3Text: {
     inStock: (kg: string, burn: number, kgText: string, burnText: string) => `${kg} in stock${burn > 0 ? `, lasts ${kgText} at ${burnText} a day` : ''}`,
   },
-  he3Out: 'Out of helium 3: fly some home from your Moon base',
+  he3Out: 'Out of helium 3: buy some or fly some home from your Moon base',
   energyDetails: {
     coal: 'Coal',
     nuclear: 'Nuclear',

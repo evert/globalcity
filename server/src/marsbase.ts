@@ -40,7 +40,6 @@ import {
   ROVER_WORN,
   SENSORS,
   SPEC,
-  SUPPLY_IDS,
   WEAR,
   addManifest,
   applyBuildRules,
@@ -68,6 +67,9 @@ import {
   noStocks,
   offMap,
   oldMachines,
+  manifestFromUnits,
+  OLD_MARS_SUPPLY_UNIT_KG,
+  SUPPLY_IDS,
   onPad,
   parse,
   planAt,
@@ -82,7 +84,6 @@ import {
   stockOf,
   sunAt,
   sunPower,
-  supplyKg,
   tileKey,
   wrapX,
   type BuildOpts,
@@ -201,7 +202,8 @@ interface MarsRec extends CoreRec {
   plans?: MarsPlan[];
 }
 interface SaveFile {
-  v: 2;
+  /** 3 since supplies are goods, by the kg (Dec 22); 2: by the 1 t unit (OLD_MARS_SUPPLY_UNIT_KG) */
+  v: 2 | 3;
   bases: MarsRec[];
   /** the tiles cleared, and by whom (tile key, mayor id) */
   cleared: [number, string][];
@@ -289,9 +291,13 @@ export class MarsBases extends BaseCore<MarsRec> {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile | { bases?: { ownerId: string }[]; cleared?: [number, string][] };
         for (const [k, id] of f.cleared ?? []) this.clearedBy.set(k, id);
         for (const k of this.clearedBy.keys()) this.cleared.add(k);
-        if ('v' in f && f.v === 2)
+        if ('v' in f && (f.v === 2 || f.v === 3))
           for (const b of f.bases) {
             if (oneRover(b)) log(`Mars base ${b.cityName}: its robots are rovers now`);
+            if (f.v < 3 && suppliesInKg(b)) {
+              log(`Mars base ${b.cityName}: its rockets' supplies now in kg`);
+              this.dirty = true;
+            }
             this.bases.set(b.id, b);
           }
         // (bases from before the base engine, Dec 21, kept their own modules: dropped, their cleared ground kept)
@@ -329,13 +335,17 @@ export class MarsBases extends BaseCore<MarsRec> {
   private readonly cableRules: BuildOpts = { moonBase: true, blocked: (x: number, y: number) => this.blockedAt(x, y, false) };
   /** Its rockets on their way or in orbit, as the engine counts landers on their way. */
   protected out(b: MarsRec): OutLander[] {
-    return Object.values(b.cargo).map((c) => ({ manifest: c.manifest, ...(c.crew ? { crew: c.crew } : {}), ...((c.land?.pad ?? c.pad) ? { landPad: c.land?.pad ?? c.pad } : {}) }));
+    return Object.values(b.cargo).map((c) => ({
+      manifest: c.manifest,
+      ...(c.crew ? { crew: c.crew } : {}),
+      ...((c.land?.pad ?? c.pad) ? { landPad: c.land?.pad ?? c.pad } : {}),
+    }));
   }
   protected write(): void {
     this.dirty = true;
   }
   private saveNow(): void {
-    atomicWrite(this.file, JSON.stringify({ v: 2, bases: [...this.bases.values()], cleared: [...this.clearedBy] } satisfies SaveFile));
+    atomicWrite(this.file, JSON.stringify({ v: 3, bases: [...this.bases.values()], cleared: [...this.clearedBy] } satisfies SaveFile));
     this.dirty = false;
     this.savedAt = Date.now();
   }
@@ -649,7 +659,8 @@ export class MarsBases extends BaseCore<MarsRec> {
     for (let r = 0; r <= LAND_NEAR; r++)
       for (let j = -r; j <= r; j++)
         for (let i = -r; i <= r; i++)
-          if (Math.max(Math.abs(i), Math.abs(j)) === r && this.bareFits(b, x + i, y + j)) return { x: x + i, y: y + j, ...(bare ? { bare: true as const } : {}) };
+          if (Math.max(Math.abs(i), Math.abs(j)) === r && this.bareFits(b, x + i, y + j))
+            return { x: x + i, y: y + j, ...(bare ? { bare: true as const } : {}) };
     return copy.marsBase.cant.land.blocked;
   }
   /** Would a lander sent down now be base b's first (none down or coming down)? It lands safely on the bare ground. */
@@ -982,10 +993,8 @@ export class MarsBases extends BaseCore<MarsRec> {
       this.addMachine(b, s.x, s.y, s.dir, t);
       machines++;
     }
-    for (const s of SUPPLY_IDS) if (m[s]) b.stocks[s] += supplyKg(s, m[s]!, MARS_BASE);
-    if (SUPPLY_IDS.some((s) => (m[s] ?? 0) > 0)) b.suppliedAt = t;
-    const modules: Manifest = { ...m };
-    for (const k of [...SUPPLY_IDS, 'rover'] as const) delete modules[k];
+    const modules = this.unload(b, m, t);
+    delete modules.rover;
     b.stock = addManifest(b.stock, modules);
     for (const k of MARS_BASE.modules)
       for (let i = 0; i < (m[k] ?? 0); i++) {
@@ -1649,6 +1658,18 @@ function homeOf(s: SiteBox): { x: number; y: number } {
 export const machineName = (n: number): string => copy.marsBase.machine.rover(n);
 /** A new machine's number: one past its base's highest (lost ones are let go, so never one twice). */
 const nextN = (machines: readonly { n: number }[]): number => machines.reduce((a, q) => Math.max(a, q.n), 0) + 1;
+
+/** A base saved before supplies were goods (Dec 22): its rockets' supplies from packed units (1 t) to kg. In place; true
+ *  if it had any. */
+export function suppliesInKg(b: MarsRec): boolean {
+  let old = false;
+  for (const c of Object.values(b.cargo))
+    if (SUPPLY_IDS.some((id) => c.manifest[id])) {
+      c.manifest = manifestFromUnits(c.manifest, OLD_MARS_SUPPLY_UNIT_KG);
+      old = true;
+    }
+  return old;
+}
 
 /** A base from before there was only the rover (Dec 21: the robots and rovers both are rovers, with the arm): its
  *  machines' and wrecks' kinds dropped, its robots numbered on after its rovers, its rockets' robots rovers. In place;

@@ -20,15 +20,21 @@ import {
   SPACEPORT_COOLDOWN_MS,
   arrivesAt,
   type FlightInfo,
+  type GoodsStock,
   type Manifest,
   type MissionKind,
   type PadWait,
   type NewsAt,
   type ToastOpen,
+  SUPPLY_IDS,
+  manifestFromUnits,
 } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
 import { log, warn } from './util.ts';
+
+/** The save's version: 2 since supplies are goods, by the kg (Dec 21); none before. */
+const SAVE_V = 2;
 
 /** A flight as kept. Times as FlightInfo's (ms epoch, at the server's pace when it flew). */
 export interface FlightRec {
@@ -60,8 +66,9 @@ export interface FlightRec {
   manifest?: Manifest;
   /** flying home: where on the Moon it lifted off from (the lander's top-left tile) */
   liftoff?: { x: number; y: number };
-  /** helium 3 aboard flying home, kg */
-  he3?: number;
+  /** flying home: the goods aboard, kg, and how much of it had come from the Earth (not its base's own: he3Home) */
+  goods?: GoodsStock;
+  fromEarth?: GoodsStock;
   /** the pad it will land on (its key); absent for the first lander, which lands bare */
   landPad?: string;
   /** no free pad when it flew: it lands on the bare ground beside the base, and may crash */
@@ -115,9 +122,16 @@ export class SpaceFlights {
   constructor(private readonly file: string) {
     try {
       if (fs.existsSync(file)) {
-        const f = JSON.parse(fs.readFileSync(file, 'utf8')) as { flights?: FlightRec[]; pads?: PadWait[] };
+        const f = JSON.parse(fs.readFileSync(file, 'utf8')) as { v?: number; flights?: FlightRec[]; pads?: PadWait[] };
         this.flights = f.flights ?? [];
+        // (saves from before the goods market: helium 3 was all a lander brought)
+        for (const r of this.flights as (FlightRec & { he3?: number })[]) {
+          if (r.he3) r.goods = { he3: r.he3 };
+          delete r.he3;
+        }
         this.waits = f.pads ?? [];
+        // (saves from before supplies were goods, Dec 21: a lander's supplies by the 100 kg)
+        if ((f.v ?? 1) < SAVE_V && this.fromUnits(this.flights)) this.save();
       }
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
@@ -131,7 +145,7 @@ export class SpaceFlights {
   }
 
   save(): void {
-    atomicWrite(this.file, JSON.stringify({ flights: this.flights, pads: this.waits }));
+    atomicWrite(this.file, JSON.stringify({ v: SAVE_V, flights: this.flights, pads: this.waits }));
   }
 
   /** Every flight, in the order they flew. */
@@ -205,12 +219,25 @@ export class SpaceFlights {
     const have = new Set(this.flights.map((f) => f.id));
     const add = list.filter((f) => !have.has(f.id));
     if (!add.length) return 0;
+    this.fromUnits(add);
     this.flights.push(...add);
     this.flights.sort((a, b) => a.launchAt - b.launchAt);
     log(`flights: ${add.length} taken over from an older save`);
     this.retime();
     this.save();
     return add.length;
+  }
+
+  /** Landers saved before supplies were goods (Dec 21): their supplies from packed units to kg. */
+  private fromUnits(list: readonly FlightRec[]): number {
+    let n = 0;
+    for (const f of list)
+      if (f.manifest && SUPPLY_IDS.some((id) => f.manifest![id])) {
+        f.manifest = manifestFromUnits(f.manifest);
+        n++;
+      }
+    if (n) log(`flights: ${n} landers' supplies now in kg`);
+    return n;
   }
 
   /** Landers on their way out keep their launch time and take today's flight time (FLIGHT_MS: MISSION_SPEED may have
@@ -300,7 +327,7 @@ export class SpaceFlights {
             bare: !!f.bare,
             cx: d.cx ?? null,
             cy: d.cy ?? null,
-            ...(f.he3 ? { he3: f.he3 } : {}),
+            ...(f.goods ? { goods: f.goods } : {}),
             ...(d.land ? { land: d.land } : {}),
           }
         : {}),
