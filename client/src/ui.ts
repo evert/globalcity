@@ -3723,7 +3723,8 @@ export class UI {
     if (has(DEPOT_MILESTONE.id)) mars.push(tag(this.depotRow(), DEPOT_MILESTONE.id)); // (no word of it till then)
     // the Mars base: once its crew rocket shows in the Launch panel (or the city has the milestone)
     // (its steps before it, in order, with it)
-    if ((this.state.space?.cant && 'marscrew' in this.state.space.cant) || has(MARSBASE_MILESTONE.id))
+    // (or the survey complete, the repair depot: a city with no spaceport yet sees them too, Dec 22)
+    if ((this.state.space?.cant && 'marscrew' in this.state.space.cant) || has(DEPOT_MILESTONE.id) || has(MARSBASE_MILESTONE.id))
       mars.push(...MARS_STEPS.map((m, i) => tag(this.marsStepRow(i), m.id)), tag(this.marsBaseRow(), MARSBASE_MILESTONE.id));
     rows.unshift(...moon, ...mars, ...(venus ? [tag(venus, VENUS_MILESTONE.id)] : []));
     // the discoveries: hidden until reached (they count towards the city's milestones all the same)
