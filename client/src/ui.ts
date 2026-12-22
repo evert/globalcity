@@ -442,7 +442,7 @@ export class UI {
   private offline!: HTMLElement;
   private claimBtn!: HTMLButtonElement;
   private findBtn!: HTMLButtonElement;
-  /** the dock (bottom centre, desktop): My city, Milestones, Research, Budget, Missions, World stats */
+  /** the dock (bottom centre, desktop): My city, Budget, Missions, Milestones, Research, World stats */
   private dock!: HTMLElement;
   /** the dock's first button: fly to my city (☰'s homeItem on phones, which have no dock) */
   private homeBtn!: HTMLButtonElement;
