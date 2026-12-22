@@ -29,7 +29,7 @@ import {
   TIDAL_PEAK,
   TIDAL_TYPICAL_SHARE,
 } from './weatherpower.ts';
-import { FIRE_COVER_RANGE_MAX, VENUS_LANDERS } from './venus.ts';
+import { VENUS_LANDERS } from './venus.ts';
 import { FUSION_BURN_KG_DAY, FUSION_MILESTONE, HELIUM3_MILESTONE } from './helium3.ts';
 
 export type ToolId =
