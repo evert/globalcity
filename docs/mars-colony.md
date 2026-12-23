@@ -1,18 +1,19 @@
 # Mars base and colony
 
-Status: stage 3 (the base) is built on branch `mars-base`. Every number in it is a default to confirm (listed at the
-end of stage 3). Stage 4 (the colony) is still a proposal.
+Status: stage 3 (the base) is live since Dec 22 2026. Stages 4 and 5 (the workshop, the domes) are the long-term plan the
+user set Dec 22; their numbers are proposals. We build them one step at a time (Build order, below).
 
 ## The plan
 
-Mars comes in five stages, each its own kind of challenge:
+Mars comes in six stages, each its own kind of challenge:
 
 1. **Probe** (live): the `mars` mission, a satellite in orbit.
 2. **Rover** (live, docs/mars-rover.md): a programmed rover on the real Mars map. One survey a city. Its last goal
    claims a 5x5 **base site** it drilled (4x4 before Dec 22), which becomes its first landing pad.
 3. **Base** (built): robots, then crew, on the city's first Mars plot.
-4. **Colony**: the base grows into a settlement: zones in domes, run by the city simulation.
-5. **Terraforming**: later, not in this doc.
+4. **Workshop**: the base builds its own things, first from imported materials, then from its own.
+5. **Domes**: the base grows into a colony of domes, fed by trains.
+6. **Terraforming**: later, not in this doc.
 
 The Moon asks whether you can keep a base alive. Mars asks whether you can manage without Earth's help, because help
 is days away.
@@ -25,7 +26,8 @@ Decided by the user Dec 18 2026:
    as the rover is, and each program waits the real light time. Crew come later.
 2. **No launch windows.** Flights go any time; the trip takes longer the further Mars is (`flightMsAt`).
 3. **One colony per city.** No shared Mars city.
-4. **The colony is zones in domes**, run by the city simulation. No cars. All new art.
+4. **The colony is in domes.** No cars. All new art. (Dec 18 said zones run by the city simulation; since Dec 19 the
+   mayor places buildings inside, below.)
 5. **One clock for the whole solar system** (`marsClock`, `marsSubsolarPoint` in sun.ts: a sol is 24 h 39 m).
 
 Decided by the user Dec 20 2026:
@@ -54,6 +56,24 @@ Decided by the user Dec 20 2026:
     tanks; at 3 days of a supply left, a lander of 4 flies home on the tanks' fuel, then the next if still short;
     anyone without fuel to leave is lost when a supply runs out. Once crew are on Mars there is no light delay: the
     mayor builds and packs up by click, as on the Moon, and machine programs arrive at once.
+
+Decided by the user Dec 19 2026, on domes:
+
+16. **Domes don't grow.** They are round, in fixed sizes: 7x7, 11x11, 15x15 and 19x19 tiles. An empty one can be taken
+    down to get materials back.
+17. **Inside, buildings stand anywhere** on a paved, car-free floor. Each has its own art. The glass hides while the
+    mayor edits a dome.
+18. **Ports** are one square type that takes any link.
+
+Decided by the user Dec 22 2026, the long-term plan:
+
+19. **The workshop comes first.** It needs raw materials to build things, and at first they are all imported, so the
+    mayor feels what importing costs. Local sources come after, one by one.
+20. **Other places can supply materials too**, such as asteroid mining.
+21. **Some buildings can only be built on Mars**, never imported. The first dome is one.
+22. **Population milestones** unlock the first dome, the bigger domes and new plots.
+23. **A dome is a bigger habitat** the mayor organizes with buildings inside.
+24. **Every dome needs resources to keep its people alive, brought by train**, as in the colony prototype.
 
 Taken as recommended, not asked (Dec 20): the crew lander brings 30 days of air, water and food for those aboard, and
 a greenhouse grows more food; a "Send 4 home" button flies a lander home on the tanks; the lab and the greenhouse take 1
@@ -131,7 +151,7 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 | Fuel plant          | a sol takes 9 t of water, makes 4 t methane and 16 t oxygen                                                  |
 | Storage tank        | water 5 t, oxygen 8 t or methane 2 t                                                                         |
 | Supplies            | water, oxygen, food (goods.ts): by the kg, 1 t a step, free, at most 10 t of each a rocket (Dec 22)          |
-| Crew rocket         | $8M, 1 to 4 seats, brings 30 days of supplies for those aboard                                               |
+| Crew rocket         | $8M, up to 8 seats, 14 days of supplies for those aboard, 10 t of cargo                                      |
 | Fuel home           | 500 kg methane + 1,750 kg oxygen a person; the way home takes as long as the flight out                      |
 | Evacuation          | at 3 days of any supply left, one lander of up to 4 at a time, as far as the fuel goes                       |
 | Machine grid charge | 60 Wh every 10 minutes on or next to a live grid                                                             |
@@ -142,89 +162,121 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 
 ### Not built yet
 
-- More plots, wear and spare parts, rescue between bases, and the methane station in the Earth city.
+- Wear and spare parts, rescue between bases.
 
-### Payoff (proposal)
+## Stage 4: the workshop
 
-- Science from staffed labs (built).
-- A milestone: a base that runs a stretch of sols with no evacuation and the fuel for everyone's trip home.
-- In the Earth city (it must show): a **Mars mission control** building; a **methane fuel station** that cuts nearby
-  pollution, from what the fuel plant taught.
+Everything from here on is a proposal, except what Decided lists.
 
-## Stage 4: the colony (proposal, to confirm)
+### The workshop
 
-### Zones in domes
+- A new base module. It comes from Earth as a crate, like the others. It needs power and crew.
+- The mayor queues a building. The workshop takes its materials from the base's store and makes a crate, placed as crates
+  are now. Something short shows as a number (`Glass 12 / 40 t`), as in the shipyard's queue.
+- A dome is too big for a crate: the workshop makes its parts and it is put up on its spot, filling in as they arrive.
 
-- The colony grows from the base, on the Mars map around the site. It is the city's colony, not a second city: same
-  mayor, same money.
-- **Domes** are buildings, in a few sizes. Zones can be placed only inside a dome, and grow only there.
-- The zones are the Earth's three: residential, commercial and industrial, with all new Mars art in the oblique view
-  (stacked habitats, workshops, printers, greenhouses).
-- A dome needs air, water, power and heat. It draws them from the base's stocks through the life model, per colonist.
-  The colony stays a survival game as it grows.
+### Why build one before there are local materials
 
-### No cars
+Materials weigh about what the finished module weighs, so importing them saves no rockets. The workshop pays off
+through:
 
-Proposal: inside a dome everyone walks, so every zone in a dome reaches every other one there, with no roads.
-**Tubes** (pressurized corridors) link domes for people. **Freight robots** run outside on tracks between domes, mines
-and the pads, like freight rail. There's no traffic sim, but tubes and tracks have a capacity that shows.
+1. Buildings that can't be imported: domes first of all.
+2. Price: materials cost far less than finished modules. The rocket costs the same.
+3. Later, materials that need no rocket.
 
-### Colonists
+### Materials
 
-- Every colonist is flown there: no free migration as on Earth. A residential zone has room; colonists fill it.
-- They arrive on landers (4 seats) or on a larger **colony ship** (new, needs research), on flights of 1 to 8 real days.
-- The Earth city shapes who goes (proposal): education sends scientists, industry sends engineers, size sends more
-  people. The Earth city loses the few who leave.
-- Later, births on Mars. The first Mars-born colonist is a milestone.
-- Unhappy colonists fly home if a fuelled lander has seats.
+| Material    | Used for                             | At first        | Later, on Mars                                | Later, from elsewhere |
+| ----------- | ------------------------------------ | --------------- | --------------------------------------------- | --------------------- |
+| Steel       | frames, tanks, track, pads           | the city's own  | Smelter: iron-rich soil, hydrogen, much power | Asteroids             |
+| Glass       | domes, greenhouses                   | from Earth      | Glassworks: sand, power                       |                       |
+| Plastic     | seals, pipes, insulation             | from Earth      | Plastics plant: CO2, water, power             | Asteroids (carbon)    |
+| Electronics | a little in every module, by the kg  | from Earth      | Chip factory: the last and hardest            |                       |
 
-### Pace
+Steel is a good already (goods-market.md), but can't go into space yet (`baseMax` 0). The others are new goods.
 
-- The Earth's simulation already steps every 5 s for growth, taxes and upkeep, with a slower calendar on top
-  (constants.ts `TICK_MS`, `STEPS_PER_MONTH`). Proposal: the colony steps at the same pace, so zones grow and money
-  flows within hours, while its calendar is the real sol. No game years on Mars.
+**What importing feels like.** With the prototype's glass figures and 30 t a rocket, the glass alone is 2 rockets for a
+7x7 dome (40 t), 4 for an 11x11 (100 t), 8 for a 15x15 (220 t) and 13 for a 19x19 (380 t). Each rocket costs $4M and 50 t
+of steel, flies for days, and at most 3 are on their way at once. The first dome can be done on imports; the big ones
+push the mayor to local glass and steel.
 
-### Independence
+### Local sources
 
-- Each need (air, water, food, power, parts) shows how much the colony makes itself.
-- Cargo from Earth costs more as the colony grows, which pushes towards making things locally.
-- Milestones: first Mars-born, food all local, fully independent. Independence opens stage 5.
+A **soil mine** digs sand and iron-rich soil for the glassworks and the smelter. Each source replaces one import, so each
+one is felt. Smelting takes far more power than living does: power sets the pace. When every material is made on Mars,
+the workshop can make another workshop, and the base is **self-sustaining**: the milestone at the end of this stage.
 
-### Colonies together
+### Other locations
 
-- Ice is shallow near the poles and the sun is better at the equator (`iceAt`), so no site has everything.
-- Colonies of different cities can link by freight track or pipeline and trade water for power, or the like.
+Asteroids: metal-rich ones for steel, carbon-rich ones for water and carbon. The robot swarm prototype (branch
+asteroid-robots) is a possible way to mine them; it hasn't been played yet. Phobos and Callisto came up in the shipyard
+prototype. What each place gives should be something Mars is short of, or it is only another steel source.
 
-### Disasters
+## Stage 5: domes
 
-Marsquakes (hazards.bin already has them everywhere), dome breaches, dust storms, cold snaps. Players learn the causes
-themselves.
+### Population milestones
+
+People on Mars, all housed. First guesses:
+
+| People | Unlocks                   |
+| ------ | ------------------------- |
+| 16     | the 7x7 dome              |
+| 40     | the 11x11 dome and a plot |
+| 100    | the 15x15 dome and a plot |
+| 250    | the 19x19 dome and a plot |
+
+16 is two full crew rockets in two habitats. Crew rockets (8 seats) can fill the first domes; the later milestones need
+the colony ship (docs/shipyard.md, branch shipyard: 20 colonists a ring).
+
+### Inside a dome
+
+The buildings agreed Dec 19: quarters, greenhouse, shops, park, clinic, gym. Machines stay outside: only what people need
+goes under the glass. Homes and jobs come from the buildings, as in the prototype (branch mars-colony-proto, its README has
+every figure).
+
+### Trains
+
+- Each dome has its own stores of oxygen, water and food, and its people use them up.
+- Robot trains bring them on track from the ice mine, the oxygen source, the greenhouses and the landing pads to the dome's
+  port. The prototype sent water and oxygen by pipe and goods by rail; here trains carry it all.
+- The workshop's materials and dome parts go by train too.
+- A dome cut off from its trains lives on its stores until they run out.
 
 ### In the Earth city
 
-A **Mars quarter** or Mars-glass buildings, with more of them as the colony grows. In the space view, the colony's
-lights on Mars' night side.
+Space rewards must show. A Mars quarter grows with the colony's population, and in the space view the colony's lights
+show on Mars' night side.
+
+## Build order
+
+One step at a time, each playable by itself:
+
+1. **Workshop**: the module, the materials as goods in the Mars cargo list, recipes for today's modules.
+2. **First dome**: the 16-people milestone, the 7x7 built by the workshop, editing inside, quarters and greenhouse.
+3. **Trains**: track, ports, a store in each dome. Goes live together with step 2.
+4. **Local glass, then steel**: soil mine, glassworks, smelter.
+5. **Growth**: 11x11 and up, new plots, the other buildings inside.
+6. **Colony ship**: docs/shipyard.md.
+7. **Plastic and electronics**: self-sustaining.
+8. **Asteroids**, or another source.
 
 ## Open questions
 
-1. **Sim pace.** Zones on Mars step every 5 s like the Earth's, under a real-sol calendar? Or slower?
-2. **Money.** Do the colony's taxes and costs go into the Earth city's budget, or does the colony have its own?
-3. **Getting there.** Without cars, are people tubes, freight tracks and walking inside domes enough? Do tubes have a
-   capacity?
-4. **Domes.** Which sizes, and how many zones does each hold? Are domes capped per colony, to keep the server
-   bounded?
-5. **Colonists.** Do they come only on landers and a colony ship, with zones filling only with real arrivals? How fast
-   are births?
-6. **Robots.** How much of the base build is programming? All placing and cabling by program, or only some jobs, with
-   the rest by click as on the Moon?
-7. **Fuel before crew.** Return fuel for every seat before any crew launch?
-8. **Rescue.** No rescue from Earth, only from landers already on Mars?
-9. **Radiation, perchlorates, spare parts.** Which go in at first, and what does a radiation dose do?
-10. **Storms.** How often, and is a global storm meant to end a base that hasn't prepared?
-11. **The sim on Mars.** It runs on the Earth only today. Run the Earth's sim for the colonies too, or write a small
-    sim of its own? This is the biggest piece of work.
-12. **Server cost.** About a dozen colonies running for months: what caps the colonists, domes and history (see
-    the long-running-server and map-performance notes)?
-13. **Abandoned city.** Its colonists fly home and the colony becomes a monument, as on the Moon?
-14. **Research.** Which research gates the cargo lander, the fuel plant, domes and the colony ship?
-15. **Earth rewards.** Which buildings in the city does each milestone give?
+For step 1:
+
+1. **Modules.** Can today's modules still be imported finished once the workshop stands? Proposal: yes, at today's price.
+2. **Electronics.** An import for good, or a chip factory at the end? Proposal: the chip factory.
+
+For later:
+
+3. **Milestones and plots.** The people counts above, and is a new plot tied to the same milestones as the domes?
+4. **Tubes.** Do domes also link by tube for people, as in the prototype, or only by train?
+5. **Colonists.** Only by rocket and ship, or births too? Do they pay taxes into the Earth city's budget?
+6. **Running out.** Does a dome out of air lose people as in the prototype, or fly them home as the base does?
+7. **Limits.** Domes, people and trains a colony, with about a dozen colonies running for months.
+8. **Abandoned city.** What happens to its colony?
+
+## Ideas not picked
+
+Dome mechanics from Dec 19 (industry heat, people and plant balance), the search for life in drilled cores (Dec 22), the
+methane fuel station, colonies trading with each other, marsquakes and dome breaches.
