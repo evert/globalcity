@@ -311,6 +311,12 @@ of hydrogen and 4.8 kg of oxygen; burning gives 15 kW (`FC_OUT_KW`) from about 0
 oxygen an hour, and gives back about 7.1 kg of water (95% of the 7.5 kg made). Each grid counts its plants by what
 their modes let them do.
 
+**Its look (Dec 22, the user).** The plant shows what it makes now, not its mode: its stacks glow yellow and its
+radiator orange while it makes power; its electrolyser's bath bubbles blue, with a blue band of light round the big
+sphere, while it makes hydrogen (or only oxygen, the hydrogen tanks being full: it splits water all the same); idle, it
+is the plain picture. 4 frames of 250 ms, with night lights (`moon_fuelcell-power.png`, `-hydrogen.png`, `PLANT_LOOKS`).
+Every mayor's plants show it: the server sends it with the base (`MoonBaseInfo.making`, from `plantsMaking`).
+
 Physics, for the numbers: a kilogram of water split and recombined gives back about 2 kWh, and takes about 5.5 kWh of
 solar power to split. So the round trip keeps about 37%, and every kilowatt the base draws at night needs about
 2.7 kW of extra solar by day. That is the game's main tension: **the night's load decides how big the base must be by

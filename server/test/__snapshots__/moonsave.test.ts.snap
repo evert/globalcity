@@ -1103,6 +1103,13 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "landers": 1,
             "launches": 2,
             "lost": 0,
+            "making": [
+              [
+                204,
+                75,
+                "hydrogen",
+              ],
+            ],
             "mayor": "Mayor",
             "modules": 12,
             "ownerId": "p1",
@@ -1437,6 +1444,13 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           "toDry": null,
         },
         "lost": 0,
+        "making": [
+          [
+            204,
+            75,
+            "hydrogen",
+          ],
+        ],
         "mayor": "Mayor",
         "modules": 12,
         "ownerId": "p1",
@@ -1670,6 +1684,13 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "landers": 3,
             "launches": 2,
             "lost": 0,
+            "making": [
+              [
+                204,
+                75,
+                "hydrogen",
+              ],
+            ],
             "mayor": "Mayor",
             "modules": 13,
             "ownerId": "p1",
@@ -2020,6 +2041,13 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           "toDry": null,
         },
         "lost": 0,
+        "making": [
+          [
+            204,
+            75,
+            "hydrogen",
+          ],
+        ],
         "mayor": "Mayor",
         "modules": 13,
         "ownerId": "p1",
@@ -2267,6 +2295,13 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "landers": 1,
             "launches": 2,
             "lost": 0,
+            "making": [
+              [
+                204,
+                75,
+                "hydrogen",
+              ],
+            ],
             "mayor": "Mayor",
             "modules": 13,
             "ownerId": "p1",
@@ -2622,6 +2657,13 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           "toDry": null,
         },
         "lost": 0,
+        "making": [
+          [
+            204,
+            75,
+            "hydrogen",
+          ],
+        ],
         "mayor": "Mayor",
         "modules": 13,
         "ownerId": "p1",
@@ -2863,6 +2905,13 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "landers": 2,
             "launches": 2,
             "lost": 0,
+            "making": [
+              [
+                204,
+                75,
+                "hydrogen",
+              ],
+            ],
             "mayor": "Mayor",
             "modules": 13,
             "ownerId": "p1",
@@ -3229,6 +3278,13 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           "toDry": null,
         },
         "lost": 0,
+        "making": [
+          [
+            204,
+            75,
+            "hydrogen",
+          ],
+        ],
         "mayor": "Mayor",
         "modules": 13,
         "ownerId": "p1",
@@ -3466,6 +3522,13 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "landers": 2,
             "launches": 2,
             "lost": 0,
+            "making": [
+              [
+                204,
+                75,
+                "hydrogen",
+              ],
+            ],
             "mayor": "Mayor",
             "modules": 13,
             "ownerId": "p1",
@@ -3823,6 +3886,13 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           "toDry": null,
         },
         "lost": 0,
+        "making": [
+          [
+            204,
+            75,
+            "hydrogen",
+          ],
+        ],
         "mayor": "Mayor",
         "modules": 13,
         "ownerId": "p1",
@@ -4087,6 +4157,13 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "landers": 1,
             "launches": 2,
             "lost": 0,
+            "making": [
+              [
+                204,
+                75,
+                "power",
+              ],
+            ],
             "mayor": "Mayor",
             "modules": 12,
             "ownerId": "p1",
@@ -4421,6 +4498,13 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           "toDry": null,
         },
         "lost": 0,
+        "making": [
+          [
+            204,
+            75,
+            "power",
+          ],
+        ],
         "mayor": "Mayor",
         "modules": 12,
         "ownerId": "p1",
@@ -4671,6 +4755,13 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
             "landers": 3,
             "launches": 2,
             "lost": 0,
+            "making": [
+              [
+                204,
+                75,
+                "hydrogen",
+              ],
+            ],
             "mayor": "Mayor",
             "modules": 13,
             "ownerId": "p1",
@@ -5021,6 +5112,13 @@ exports[`a Moon save, pinned > loads, builds, lives, switches, sends home and sc
           "toDry": null,
         },
         "lost": 0,
+        "making": [
+          [
+            204,
+            75,
+            "hydrogen",
+          ],
+        ],
         "mayor": "Mayor",
         "modules": 13,
         "ownerId": "p1",
