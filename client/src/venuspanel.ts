@@ -56,7 +56,8 @@ import { venusOn } from './venussurface.ts';
 import { venusGroundLoader } from './venusviews.ts';
 import { bar, button, elc as el } from './dom.ts';
 
-const T = copy.venusMissions;
+const T = copy.venusMissions,
+  R = copy.roverYard.panel;
 
 const clock = (m: number): string => `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
 const km = (m: number): string => `${(Math.round(m / 100) / 10).toFixed(1).replace('-', '−')} km`;
@@ -189,6 +190,8 @@ export class VenusPanel {
   /** on a phone: open part of the way, with the whole planet above it (at first) */
   private half = true;
   private plan: Plan = blank();
+  /** the job picked in the list (-1: none, the next goes last) */
+  private sel = -1;
   /** what is known of the spot picked (ServerMsg 'venusSpot') */
   private spot: { x: number; y: number; passes: LanderSpan[]; eruptions: number[] } | null = null;
   /** the record open, and the lander at work that shows by itself till it is done */
@@ -662,52 +665,110 @@ export class VenusPanel {
           : el('span', '', el('span', 'muted', `${T.panel.allSentBy} `), clock(ends)),
       ),
       ...(flat === undefined ? [] : [el('div', 'bad', T.panel.flatAt(clock(flat)))]),
-      el(
-        'div',
-        'vp-adds',
-        ...LANDER_JOB_IDS.map((id) => {
-          const b = button(
-            'vp-add',
-            '',
-            () =>
-              this.change(() => {
-                // (waiting longer, if it was waiting already)
-                const before = n.jobs.at(-1);
-                if (id === 'wait' && before?.id === 'wait') before.min = Math.min(LANDER_LAST, (before.min ?? 5) + 5);
-                else n.jobs.push(id === 'wait' ? { id, min: 5 } : { id });
-              }),
-            n.jobs.length >= LANDER_JOBS_MAX || !able(id, n.pack),
-          );
-          b.append(icon(JOB_ICON[id]), el('span', '', T.jobs[id], el('span', 'small muted', cost(id))));
-          return b;
-        }),
-      ),
-      ...n.jobs.map((j, i) => {
-        const a = plan.spans[i],
-          data = LANDER_JOBS[j.id].data,
-          mb = j.id === 'send' ? (a ? out(a) : '') : data ? T.panel.mb(String(data)) : '';
-        const swap = (k: number): void => this.change(() => ([n.jobs[i], n.jobs[k]] = [n.jobs[k], n.jobs[i]]));
-        const longer = (by: number): void => this.change(() => (j.min = Math.max(5, Math.min(LANDER_LAST, (j.min ?? 5) + by))));
-        return el(
-          'div',
-          `vp-part${a && able(j.id, n.pack) ? '' : ' off'}`,
-          el('span', `vp-dot j-${j.id}`),
-          el('div', 'name', T.jobs[j.id], el('div', 'small muted', a ? `${span(a)}${mb ? `, ${mb}` : ''}` : '–')),
-          ...(j.id === 'wait' ? [button('btn sq', '−5', () => longer(-5)), button('btn sq', '+5', () => longer(5))] : []),
-          button('btn sq', '↑', () => swap(i - 1), i === 0),
-          button('btn sq', '↓', () => swap(i + 1), i === n.jobs.length - 1),
-          button('btn sq', '✕', () => this.change(() => n.jobs.splice(i, 1))),
-        );
+      this.listing(plan.spans, (i, a) => {
+        const { id } = n.jobs[i],
+          { data } = LANDER_JOBS[id];
+        return id === 'send' ? out(a) : data ? T.panel.mb(String(data)) : '';
       }),
+      ...this.editor(),
+      this.palette(cost),
       kv([[T.panel.overhead, overhead(passes)]]),
     ];
     return [body, [button('btn primary vp-go', T.panel.land, () => this.land(), !ok || !n.jobs.length || !this.spot)]];
+  }
+  /** The jobs as the Mars rover's program is listed (roverlisting.ts, the .ry- styles): a row each, then one to add to.
+   *  A click picks a row; `brings`: what of its data a job makes or sends. */
+  private listing(spans: readonly (LanderSpan | null)[], brings: (i: number, a: LanderSpan) => string): HTMLElement {
+    const { jobs, pack } = this.plan;
+    if (this.sel >= jobs.length) this.sel = -1;
+    const rows = jobs.map((j, i) => {
+      const a = spans[i],
+        mb = a ? brings(i, a) : '';
+      const x = button('ry-x', '✕', () => this.remove(i), false, R.remove);
+      const row = el(
+        'div',
+        `ry-line${i === this.sel ? ' sel' : ''}${a && able(j.id, pack) ? '' : ' off'}`,
+        el('span', 'num', String(i + 1)),
+        el('span', `vp-dot j-${j.id}`),
+        icon(JOB_ICON[j.id]),
+        el('span', '', `${T.jobs[j.id]}${j.id === 'wait' ? ` ${j.min ?? 5}` : ''}`),
+        el('span', 'ry-spacer'),
+        el('span', 'small muted', a ? `${span(a)}${mb ? `, ${mb}` : ''}` : '–'),
+        x,
+      );
+      row.onclick = (e) => {
+        if (!x.contains(e.target as Node)) this.pickJob(this.sel === i ? -1 : i);
+      };
+      return row;
+    });
+    const end = el('div', `ry-line end${this.sel < 0 ? ' sel' : ''}`, el('span', 'num', String(jobs.length + 1)), el('span', 'muted', jobs.length ? '' : '…'));
+    end.onclick = () => this.pickJob(-1);
+    return el('div', 'ry-listing', ...rows, end);
+  }
+  private pickJob(i: number): void {
+    this.sel = i;
+    this.render();
+  }
+  private remove(i: number): void {
+    this.change(() => {
+      this.plan.jobs.splice(i, 1);
+      if (this.sel > i || this.sel >= this.plan.jobs.length) this.sel--;
+    });
+  }
+  /** Under the list, for the job picked: how long to wait, its place, away with it. */
+  private editor(): HTMLElement[] {
+    const { jobs } = this.plan,
+      i = this.sel,
+      j = jobs[i];
+    if (!j) return [];
+    const longer = (by: number): void => this.change(() => (j.min = Math.max(5, Math.min(LANDER_LAST, (j.min ?? 5) + by))));
+    const move = (to: number): void =>
+      this.change(() => {
+        [jobs[i], jobs[to]] = [jobs[to], jobs[i]];
+        this.sel = to;
+      });
+    return [
+      el(
+        'div',
+        'ry-edit',
+        el('span', 'op', T.jobs[j.id]),
+        ...(j.id === 'wait' ? [button('btn small', '−5', () => longer(-5)), button('btn small', '+5', () => longer(5))] : []),
+        el('span', 'ry-spacer'),
+        ...(jobs.length > 1
+          ? [button('btn small', '↑', () => move(i - 1), i === 0, R.moveUp), button('btn small', '↓', () => move(i + 1), i === jobs.length - 1, R.moveDown)]
+          : []),
+        button('btn small danger', '✕', () => this.remove(i), false, R.remove),
+      ),
+    ];
+  }
+  /** The jobs' keys: one goes in after the job picked, else at the end. */
+  private palette(cost: (id: LanderJobId) => string): HTMLElement {
+    const { jobs, pack } = this.plan;
+    const add = (id: LanderJobId): void =>
+      this.change(() => {
+        const at = this.sel < 0 ? jobs.length : this.sel + 1,
+          before = jobs[at - 1];
+        // (waiting longer, if it was waiting already)
+        if (id === 'wait' && before?.id === 'wait') return void (before.min = Math.min(LANDER_LAST, (before.min ?? 5) + 5));
+        jobs.splice(at, 0, id === 'wait' ? { id, min: 5 } : { id });
+        if (this.sel >= 0) this.sel = at;
+      });
+    return el(
+      'div',
+      'ry-palette',
+      ...LANDER_JOB_IDS.map((id) => {
+        const b = button('ry-add', '', () => add(id), jobs.length >= LANDER_JOBS_MAX || !able(id, pack));
+        b.append(icon(JOB_ICON[id]), el('span', '', T.jobs[id], el('span', 'small muted', cost(id))));
+        return b;
+      }),
+    );
   }
   private land(): void {
     const { x, y, pack, jobs } = this.plan;
     const space = this.inSpace();
     if (!this.actions.net.send({ t: 'venusDrop', x, y, pack, jobs, quick: !space })) return;
     this.plan = blank();
+    this.sel = -1;
     this.save();
     this.spot = null;
     this.step = 'spot';
@@ -831,6 +892,7 @@ export class VenusPanel {
         const h = mine.ship!.hold;
         this.plan.pack = Object.fromEntries(LANDER_PARTS.map(({ id }) => [id, Math.min(r.pack[id], h[id])])) as LanderPack;
         this.plan.jobs = r.jobs.map((j) => ({ ...j }));
+        this.sel = -1;
         if (this.plan.x < 0) this.place(r.x, r.y);
         this.step = 'spot';
         this.body.scrollTop = 0;
