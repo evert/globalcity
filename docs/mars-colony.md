@@ -200,18 +200,25 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 A module only Mars has (`shared/src/workshop.ts`, on the shared base engine: `BaseWorld.recipes`). It comes from Earth
 as a crate, like the others.
 
-- One queue a base. The mayor adds modules and cable to it in the workshop's module panel, each shown with its steel,
-  glass and time.
-- An item takes its materials from the dry stores as it starts, or straight off a lander. The first in the queue waits
-  while they aren't all there; what the queue still needs shows as a number (`Glass 3 / 8 t`, red when short).
+- It builds on the spot, no crates (Dec 22, the user). The mayor picks a module in the toolbar and clicks: with none of
+  it in stock, an outline goes there (`MarsPlan.shop`), and the workshop fills it in. What is in stock is used first.
+- The outlines are its queue, in the order placed. Its panel lists them: the one being made with its progress and time
+  left, then the rest with what they take, short figures red. A row flies the map to its outline; its × removes it.
+- An outline holds its ground, and does nothing till it's done: no power, storage or links.
+- It takes its materials from the dry stores as it starts, or straight off a lander. The first one waits while they
+  aren't all there. Removed, it gives back what was taken.
+- Power cable is drawn as a line: the stock's first, then an outline for each tile.
+- Pick up on a module it built gives back the steel and glass. An imported one goes back into a crate, as before; so
+  does any a rover grabs.
+- A rover standing where a module is finished drives off. One running a program is waited for.
+- A rover's crate set down on an outline builds it, and what the workshop had taken comes back.
 - It works only with both its workers and power. Nothing is lost while it stands still. With nothing to work on it
   draws no power.
-- A finished module is set down by it as a crate, placed as crates are now. Cable goes to the base's stock.
-- An item taken out of the queue gives its materials back.
 - Two workshops work on the one queue, twice as fast.
+- A small loader drives from it to what it builds and back: only a look, drawn by the page (`marsloader.ts`).
 - Steel and glass come out of the city's stock when a cargo or crew rocket is packed, by the whole tonne. Packed steel
   comes on top of the 50 t the launch takes. The rocket needs no room for them at the base.
-- Finished modules can still be imported, at the same price.
+- Finished modules can still be imported, at the same price, as crates.
 
 Defaults to confirm (Dec 22):
 
@@ -219,9 +226,8 @@ Defaults to confirm (Dec 22):
 | ----------- | ---------------------------------------------------------------------------------- |
 | Workshop    | 4x4, 12 t, $3M, 30 kW, 2 workers, both needed; shut down first when power is short |
 | Pace        | 2 t an hour                                                                        |
-| Queue       | 8 items                                                                            |
-| Cable       | 20 tiles an item; none queued past 600 tiles at the base                           |
-| One a base  | the lab: one in the queue counts                                                   |
+| Outlines    | 24 modules (with the rovers' blueprints), 100 tiles of cable                       |
+| One a base  | the lab: one outlined counts                                                       |
 | Solar storm | its crew are indoors                                                               |
 
 What each takes, tonnes (defaults to confirm). The steel and glass weigh what the item weighs:
