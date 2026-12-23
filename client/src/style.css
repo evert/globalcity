@@ -2749,12 +2749,15 @@ a.btn {
 }
 /* the Launch tab: the destinations, what goes there, and one foot for every launch */
 #launchPanel .lm-dest {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  display: flex;
   gap: 4px;
   margin: 0 0 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 #launchPanel .lm-dest button {
+  flex: 1 0 60px;
+  max-width: 20%;
   font: inherit;
   font-size: 11px;
   letter-spacing: -0.02em;
@@ -2838,7 +2841,7 @@ a.btn {
 #launchPanel .lm-row.on .mb-icon {
   opacity: 1;
 }
-#launchPanel.mars .mb-thumb {
+#launchPanel[data-region='mars'] .mb-thumb {
   background: #b5734a;
 }
 #launchPanel .lm-row .more {

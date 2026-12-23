@@ -37,7 +37,7 @@ import {
   HEAT_PER_H,
   MACHINES_MAX,
   MARS_BASE,
-  MARS_LAUNCH_COST,
+  launchPlace,
   MARS_CREW_LANDER_KIND,
   crewSupplies,
   MARS_STEPS,
@@ -588,7 +588,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (coming.length >= CARGO_FLYING_MAX) return C.tooMany;
     const machines = (b?.machines.filter((r) => !r.lost).length ?? 0) + coming.reduce((a, c) => a + (c.manifest.rover ?? 0), 0);
     if (machines + (manifest.rover ?? 0) > MACHINES_MAX) return C.machines(MACHINES_MAX);
-    if (p.funds < MARS_LAUNCH_COST) return copy.launchEvents.cantLaunch.thisLaunchCosts(MARS_LAUNCH_COST);
+    if (p.funds < launchPlace('marscargo').price) return copy.launchEvents.cantLaunch.thisLaunchCosts(launchPlace('marscargo').price);
     return null;
   }
   /** p's rocket `fid` lifted off with `manifest` (and a crew rocket's crew) (launches.ts): their base starts with it. */

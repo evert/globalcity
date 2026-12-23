@@ -53,7 +53,7 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 | Mars probe               | probe (Mars found)                                                      |    $2.0M |        200,000 | 30 days from 157M km (Dec 15), stays     | No row until Mars is found (Dec 16); sends pictures back                                 |
 | Venus probe              | probe (Venus found)                                                     |    $2.0M |        200,000 | 20 days from 120M km (Dec 16), stays     | No row until Venus is found; sends pictures back                                         |
 | Venus landers            | probe, Heat-proof electronics (Venus found)                             |    $4.0M |           none | 20 days from 120M km (Dec 15), stays     | A ship with five landers; the next once they are gone: docs/venus.md                     |
-| Deep Space Probe         | Mars and Venus probes there, Deep space probes (Dec 21), the body found |  $2M/$1M | 200,000/50,000 | up to 16 days (Neptune)                  | Deep space: the planets / the moons; science only. Below                        |
+| Deep Space Probe         | Mars and Venus probes there, Deep space probes (Dec 21), the body found |  $2M/$1M | 200,000/50,000 | up to 16 days (Neptune)                  | Deep space: the planets / the moons; science only. Below                                 |
 
 **Rules**
 
@@ -148,12 +148,12 @@ How the amounts were first sized:
 - The space view draws it on its way and in its orbit round Mars (see Flight paths above). Being in orbit it doesn't
   open Mars' flat map, which nobody can look at till something lands there (`canLookAt`, docs/one-simulation.md).
 
-**Custom missions (Dec 17, as a tab Dec 20).** A probe to each body of the solar system its mayor has found in space
+**Deep space probes (Dec 17).** A probe to each body of the solar system its mayor has found in space
 (`RESEARCH_BODIES`: the other planets and the moons, ours too; not Mars, Venus or the Sun, which have their own), by the
 same rule as Mars and Venus below:
 
 - **Science only:** science once, and nothing else: no milestone, nothing unlocked (`MissionDef.researchOnly`). They
-  have their own tab in the Missions dialog, "Custom missions", which says so at its top.
+  are the Launch panel's Deep space.
 - **Price and science:** the planets as the Mars probe ($2M, 200,000), the moons $1M and 50,000. All 21: 1,800,000
   science for $26M a city.
 - **Flight:** the Mars probe's month at 157 million km, longer with the square root of the distance: about 7 real days to
@@ -428,15 +428,21 @@ Rounded in one place (`launchFuelKg`) to 100 kg, or 10 under a tonne.
   with this in it, or with its first spaceport.
 - `LAUNCH_FUEL=0` turns it off for tests, as `LAUNCH_STEEL=0` does the steel.
 
+## Launch places
+
+`shared/src/launchplaces.ts` is one table of where rockets go: the region (tab) and body, a load to pack (its payload,
+seats, goods and modules) or a fixed mission, price, rocket size and delta-v by where it starts (only the city so far),
+who is told of it. The price, steel, fuel, the panel and the server's checks read it. A new destination is a row.
+
 ## The Launch panel
 
 The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) has two tabs. **Active**: the flights under way and
 the satellites at work. **Launch**:
 
-1. The destinations (`launchplaces.ts`): Earth orbit, the Moon, Mars, Venus, deep space. One shows once its mayor is told
-   of a mission there; deep space wears the face of a body they have found. The planets are drawn by
+1. The regions: Earth orbit, the Moon, Mars, Venus, deep space. One shows once its mayor is told of a place there; deep
+   space wears the face of a body they have found. More than fit scroll sideways. The planets are drawn by
    `art/ui/planets/strip.mjs`.
-2. What goes there: a mission to pick, each with what it brings and its science, or why it is locked; or, for the Moon
+2. The places there, when there are two or more (Mars base, Missions). Then a mission to pick, each with what it brings and its science, or why it is locked; or, for the Moon
    and Mars bases, one packing list of crew, supplies and modules. Stranded crews show at the top of the Moon's.
 3. One foot for every launch: the payload, what stops it, the price, steel and hydrogen against the city's stock, the
    flight time, the chance it fails, and Launch. The hydrogen changes as you pack.

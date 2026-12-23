@@ -14,7 +14,7 @@ import {
   DIRT,
   PWRBIT,
   HABITAT_ROOM,
-  LAUNCH_COST,
+  launchPlace,
   MOON_TECH,
   MISSIONS,
   FIRST_LANDING_SCIENCE,
@@ -559,7 +559,7 @@ export class MoonBases extends BaseCore<BaseRec> {
     return tech ? needsResearch(tech) : null;
   }
   private cantPay(p: PlayerRecord): string | null {
-    if (p.funds < LAUNCH_COST) return copy.moonEvents.cantLaunch.launchCosts(LAUNCH_COST);
+    if (p.funds < launchPlace('lander').price) return copy.moonEvents.cantLaunch.launchCosts(launchPlace('lander').price);
     return rocketShort(p, 'lander');
   }
 
@@ -661,7 +661,7 @@ export class MoonBases extends BaseCore<BaseRec> {
   }
   /** p pays for a lander's launch: its price, steel, fuel, and the goods aboard that aren't free. */
   private pay(p: PlayerRecord, man: Manifest, crew: number): void {
-    spend(p, 'construction', LAUNCH_COST);
+    spend(p, 'construction', launchPlace('lander').price);
     useGoods(p, 'lander', man, crew);
     madeStats(p);
     this.earth.players.dirty = true;

@@ -46,6 +46,7 @@ import {
   type SatelliteKind,
   copy,
   MARS_BASE,
+  launchPlace,
   mayFail,
 } from '@globalcity/shared';
 import { settings } from './settings.ts';
@@ -383,7 +384,8 @@ export class Launches {
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind)) return copy.launchEvents.cantLaunch.yourCityAlreadyHas(a(missionLower(kind)));
     } else if (this.hasDone(p.id, kind) && !m.repeatable) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
     if (this.flying(p.id, kind)) return copy.launchEvents.cantLaunch.yourCitysUnderWay(missionLower(kind));
-    if (p.funds < m.price) return copy.launchEvents.cantLaunch.thisLaunchCosts(m.price);
+    const { price } = launchPlace(kind);
+    if (p.funds < price) return copy.launchEvents.cantLaunch.thisLaunchCosts(price);
     return rocketShort(p, kind, cargo, crew);
   }
 
@@ -395,7 +397,7 @@ export class Launches {
     const why = this.cantLaunch(p, kind, now, cargo, crew);
     if (why) return why;
     const m = MISSIONS[kind];
-    spend(p, 'construction', m.price);
+    spend(p, 'construction', launchPlace(kind).price);
     useGoods(p, kind, cargo, crew);
     this.players.dirty = true;
     const pace = (ms: number): number => Math.round(ms / Math.max(1e-6, config.missionSpeed));

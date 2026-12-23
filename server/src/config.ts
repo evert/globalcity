@@ -61,7 +61,7 @@ export interface Config {
   bareCrashOdds: number;
   /** launches other than the landers fail now and then (missions.ts failChance); off for tests */
   launchFails: boolean;
-  /** tonnes of steel each rocket takes (LAUNCH_STEEL); null: by its size (missions.ts launchSteelT) */
+  /** tonnes of steel each rocket takes (LAUNCH_STEEL); null: by its size (launchplaces.ts) */
   launchSteel: number | null;
   /** rockets burn hydrogen (LAUNCH_FUEL=0: they don't) */
   launchFuel: boolean;

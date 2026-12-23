@@ -13,7 +13,6 @@ import {
   PAYLOAD_PER_LAUNCH,
   STORE_KG,
   TANK_KG,
-  type CargoId,
   type MachineId,
   type Manifest,
   type ModuleDef,

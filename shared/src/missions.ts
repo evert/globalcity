@@ -24,7 +24,6 @@ import { copy } from './copy/index.ts';
 import { ENTRY_H, FLIGHT_H, FLIGHT_MS, LAUNCH_COST, MARS_LAUNCH_COST, MOONBASE_MILESTONE } from './lunar.ts';
 import { MARS_BASE } from './baseworld.ts';
 import { MARSBASE_MILESTONE, type MissionMilestone } from './marsmilestone.ts';
-import { ROCKET_STEEL_T, type RocketSize } from './steel.ts';
 import { hasTech, techById, techUnlocks, type TechDef } from './science.ts';
 import { BODIES, BODY, bodyAt, type BodyId } from './solar.ts';
 
@@ -435,14 +434,6 @@ export const MISSION_KINDS = Object.keys(MISSIONS) as MissionKind[];
  *  (A Moon landing mission came before the landers and added it, till Dec 14.) */
 export const FIRST_LANDING_SCIENCE = 150_000; // (Dec 16; was 300,000)
 export const isMissionKind = (v: unknown): v is MissionKind => typeof v === 'string' && Object.hasOwn(MISSIONS, v);
-
-/** A rocket's size: small to Earth orbit, medium to other worlds, heavy for the bases' landers (the Moon's, a rescue's,
- *  Mars's). Its steel goes by it (steel.ts ROCKET_STEEL_T). */
-export const rocketSize = (k: MissionKind): RocketSize => (k === 'lander' || MISSIONS[k].moonBase ? 'heavy' : MISSIONS[k].earthOrbit ? 'small' : 'medium');
-/** The steel mission k's rocket takes, tonnes. */
-export const launchSteelT = (k: MissionKind): number => ROCKET_STEEL_T[rocketSize(k)];
-/** May a launch of mission k fail on its climb? The bases' rockets never do. */
-export const mayFail = (k: MissionKind): boolean => rocketSize(k) !== 'heavy';
 
 /** The worlds missions fly to (planets, their moons), and the missions that do (planetflight.ts), each to its own. */
 export type MissionPlanet = Exclude<BodyId, 'earth' | 'sun'>;
