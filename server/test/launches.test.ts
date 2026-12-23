@@ -38,6 +38,7 @@ import {
   type LaunchKind,
   CARGO_LANDING_MS,
   MARS_BASE,
+  needsResearch,
   ROCKET_STEEL_T,
   manifestTonnes,
   MARSBASE_MILESTONE,
@@ -433,32 +434,33 @@ describe('launches', () => {
     expect(s.l.working(s.p.id, 'mars')).toBe(true);
   });
 
-  it('keeps the Deep Space Probe from a city till the world has its research and its own Mars and Venus probes got there', () => {
+  it('locks the Deep Space Probe till the world has its research and the city’s own Mars and Venus probes got there', () => {
     const { l, p, players } = setup();
     const told = (): string[] => MISSION_KINDS.filter((k) => MISSIONS[k].researchOnly && l.knows(p, k));
-    const refused = (at: number): void => {
+    const { noSuchMission, firstFly } = copy.launchEvents.cantLaunch;
+    const refused = (at: number, why: string): void => {
       const funds = p.funds,
         flights = l.list().length;
-      expect(l.launch(p, 'ioprobe', at)).toBe(copy.launchEvents.cantLaunch.noSuchMission);
+      expect(l.launch(p, 'ioprobe', at)).toBe(why);
       expect([p.funds, l.list().length], 'nothing paid, nothing flown').toEqual([funds, flights]);
     };
     fly(l, p, 'probe', T0);
+    p.bodiesSeen = ['mars', 'io', 'moon'];
+    expect(told(), 'Venus not found: nothing told of it').toEqual([]);
+    refused(T0 + DAY, noSuchMission);
     p.bodiesSeen = ['mars', 'venus', 'io', 'moon'];
-    expect(told(), 'no probe at Mars nor Venus').toEqual([]);
-    refused(T0 + DAY);
+    expect(told(), 'locked; the Moon left out').toEqual(['ioprobe']);
+    refused(T0 + DAY, firstFly(missionLower('mars')));
     let t = fly(l, p, 'mars', T0 + DAY);
-    expect(told(), 'Mars only').toEqual([]);
-    refused(t + DAY);
+    refused(t + DAY, firstFly(missionLower('venusprobe')));
     const venus = l.launch(p, 'venusprobe', t + DAY);
     expect(venus).toBeNull();
-    expect(told(), 'the Venus probe on its way').toEqual([]);
+    refused(t + DAY, firstFly(missionLower('venusprobe')));
     t = l.list().find((f) => f.kind === 'venusprobe')!.arriveAt;
     l.tick(t);
-    expect(told(), 'both there; the Moon left out').toEqual(['ioprobe']);
     expect(deepSpaceOpen(l.doneBy(p.id), players.science)).toBe(true);
     players.science = techById('deepspace')!.cost - 1;
-    expect(told(), 'not researched yet').toEqual([]);
-    refused(t + DAY);
+    refused(t + DAY, needsResearch(techById('deepspace')!.name));
     players.science = techById('deepspace')!.cost;
     expect(l.launch(p, 'ioprobe', t + DAY)).toBeNull();
     expect(l.launch(p, 'moonprobe', t + DAY)).toBe(copy.launchEvents.cantLaunch.noSuchMission);

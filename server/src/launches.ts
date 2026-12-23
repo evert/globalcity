@@ -252,6 +252,10 @@ export class Launches {
       this.flights.some((f) => f.ownerId === p.id && isPlanetKind(f.kind) && planetOf(f.kind) === planet)
     );
   }
+  /** May p's city send research probes: the world has the research, and its own Mars and Venus probes got there? */
+  private deepSpace(p: PlayerRecord): boolean {
+    return deepSpaceOpen(this.doneBy(p.id), this.players.science ?? 0);
+  }
   /** Is p shown mission `kind`, and may launch it? Those to a planet only once they have found it; the Venus landers
    *  only while the venusLanders setting is on too; with it off, only as
    *  something to look forward to, locked for as long as it waits for its research. */
@@ -266,8 +270,9 @@ export class Launches {
     // Mars base milestone)
     if (kind === 'marscargo') return !!this.mars?.claimedSite(p.id);
     if (kind === 'marscrew') return !!this.mars?.surveyDone(p.id);
-    // (the research probes: once Deep space probes are researched and the city's Mars and Venus probes have got there)
-    if (MISSIONS[kind].researchOnly && !(isDeepSpaceTarget(kind) && deepSpaceOpen(this.doneBy(p.id), this.players.science ?? 0))) return false;
+    // (the research probes: open once Deep space probes are researched and the city's Mars and Venus probes have got
+    // there; shown locked till then to a mayor who has found both planets, as what they wait for names them)
+    if (MISSIONS[kind].researchOnly && !(isDeepSpaceTarget(kind) && (this.deepSpace(p) || (this.found(p, 'mars') && this.found(p, 'venus'))))) return false;
     return !isPlanetKind(kind) || this.found(p, planetOf(kind));
   }
   /** Mayor `id`'s rover on its way to Mars (when it gets there), or in orbit there; null: neither. */
@@ -333,12 +338,14 @@ export class Launches {
     } else if (m.needs && !this.hasDone(p.id, m.needs) && !this.hasDone(p.id, kind)) return copy.launchEvents.cantLaunch.firstFly(missionLower(m.needs));
     const tech = this.waitsFor(kind);
     if (tech) return needsResearch(tech);
+    if (isDeepSpaceTarget(kind) && !this.deepSpace(p))
+      return copy.launchEvents.cantLaunch.firstFly(missionLower(this.hasDone(p.id, 'mars') ? 'venusprobe' : 'mars'));
     if (kind === 'venus') {
       if (this.venus?.allAnswered(p.id)) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind && f.arrived)) return copy.venusMissions.cantDrop.landersLeft;
       if (this.flying(p.id, kind)) return copy.venusMissions.cantDrop.onItsWay;
     } else if (kind === 'marscargo') {
-      return this.mars ? (this.mars.base.cantCargo(p, cargo ?? { rover: 1 }) ?? steelShort(p, kind)) : copy.launchEvents.cantLaunch.noSuchMission;
+      return this.mars ? (this.mars.base.cantCargo(p, cargo ?? { cable: 1 }) ?? steelShort(p, kind)) : copy.launchEvents.cantLaunch.noSuchMission;
     } else if (kind === 'marscrew') {
       // (locked till the tanks hold everyone's fuel home and a powered habitat has room: marsbase.ts cantCrew)
       const why = this.mars ? this.mars.base.cantCrew(p, crew ?? 1, at, cargo) : copy.launchEvents.cantLaunch.noSuchMission;
