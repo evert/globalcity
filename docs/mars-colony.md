@@ -102,8 +102,9 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
    spot on the map and sends Land. Land reaches it a light time later, then the lander comes down over 30 s, drawn on
    everyone's map. The first comes down on the bare ground there; the rest on the free landing pad nearest the spot
    (none free: refused, as on the Moon).
-4. Touchdown: machines roll off; modules stay packed as crates round the lander (the base's cargo); cable and
-   supplies go to the stock and stores. The first touchdown opens SMASH and FILL, and the parked survey rover joins.
+4. Touchdown: machines roll off; modules stay packed as crates round the lander (the base's cargo); cable goes to
+   the stock, goods to the stores or they stay aboard (Landers as stores, below). The first touchdown opens SMASH and
+   FILL, and the parked survey rover joins.
 5. Before crew, the Moon's toolbar places **blueprints** (Dec 21): pick a module with a crate on the plot, click a
    spot (the click's rules; machines may stand there). Each crate backs one blueprint (a crate used or scrapped takes
    its blueprint with it); Pick up takes one away; at most 24 a base; only their own mayor sees them. The panel's
@@ -112,8 +113,8 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
    it builds the module there (its footprint clear, the robot not on it), using the blueprint up; the blueprint lights
    up while a robot faces it holding its crate. DROP with no blueprint ahead sets the crate down, packed, on the tile
    ahead; facing a blueprint for another module it stops. Robots GRAB a module back into a crate, lay CABLE, and GRAB
-   an empty cargo lander: scrapped into a storage tank crate, freeing its pad (the Moon's scrap). Machines charge on
-   or next to a live grid.
+   an empty cargo lander (nothing left aboard): scrapped into a storage tank crate, freeing its pad (the Moon's scrap).
+   Machines charge on or next to a live grid.
 6. With no crew the base runs on (no standby): solar arrays and batteries power their grids, the ice mine digs water,
    the fuel plant makes methane and oxygen into the storage tanks (each set to hold water, oxygen or methane in its
    module panel). The Moon's base panel, module panels and HUD show it all.
@@ -131,12 +132,36 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
    lines, Scrap and Fly home in the module panel. Down to 3 days of any supply, a lander of up to 4 flies home on the
    tanks' fuel, and the next when it is so again; out of a supply with no way home, stranded 48 hours as on the Moon.
 
+### Landers as stores
+
+(Dec 22, the user: "leaving it on the lander is a better system, so landers are expensive boxes".) `LanderRec.aboard`,
+`LifeBase.aboard`, `BaseWorld.landerHolds`: on for Mars, off for the Moon, which keeps its supply canisters.
+
+- Any lander, cargo or crew, comes down with its goods aboard: water, oxygen, food, steel, glass. What the stores have
+  room for moves in at once; the rest stays aboard, and moves in as room appears.
+- No room is kept for anything. In a step, what the base makes goes into the stores first, then the landers fill what
+  is left. Production never goes into a lander.
+- The base uses its stores; it uses goods straight off a lander only when the stores have none. All of it counts as the
+  base's.
+- A lander with goods aboard can't be scrapped or flown home, so it keeps its pad. Crates round it don't count. Grounded
+  crew wait for an empty one too.
+- In an evacuation it flies: its goods go to the stores as far as they fit, the rest is lost. Empty landers go first.
+  Only the oxygen in the stores counts as fuel home.
+- Two landers: the one that came first empties first. Its panel lists what is aboard.
+- A launch needs no storage check: pads and the 3 on their way are the limit.
+- A **dry store** holds what its mayor picks, as a tank does: food 3 t, steel 20 t or glass 20 t; a new one holds
+  nothing till picked. Switching one or taking it up loses what the other stores can't hold; switching says so before.
+- An empty lander is scrapped into a storage tank, a dry store, or 5 t of steel (with room for it in the stores). A
+  rover's GRAB always gives the tank.
+- Old saves (`marsbase.json` before v 5): their stores hold food; canisters stay till used up, no new ones are made;
+  rockets in flight land by this rule.
+
 ### Where it lives
 
 - Rules: `shared/src/baseworld.ts` (`MARS_BASE`), `shared/src/lunar.ts` and `shared/src/lunarlife.ts` (the engine's
   modules and life), `shared/src/marsbase.ts` (bounds, plot, machines' kit), `shared/src/rovervm.ts` (the new ops).
 - Server: `server/src/basecore.ts` (the engine), `server/src/marsbase.ts` (`MarsBases`: landings, machines, crew
-  flights; saved in `marsbase.json` v2), `server/src/marsrovers.ts` (survey rover joining, plot claims),
+  flights; saved in `marsbase.json` v5), `server/src/marsrovers.ts` (survey rover joining, plot claims),
   `server/src/launches.ts` (the two rockets).
 - Client: the Moon's panels and toolbar (`client/src/moonui.ts`), Mars' art by `client/src/custom.ts` `MARS_ART`,
   `client/src/marsbaseart.ts` (landers on pads and coming down, ghosts, plots), `client/src/marsbasepanel.ts` (the
@@ -153,6 +178,7 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 | Ice mine            | 10 t of water a sol, holds 500 kg                                                                            |
 | Fuel plant          | a sol takes 9 t of water, makes 4 t methane and 16 t oxygen                                                  |
 | Storage tank        | water 5 t, oxygen 8 t or methane 2 t                                                                         |
+| Dry store           | food 3 t, steel 20 t or glass 20 t                                                                           |
 | Supplies            | water, oxygen, food (goods.ts): by the kg, 1 t a step, free, at most 10 t of each a rocket (Dec 22)          |
 | Crew rocket         | $8M, up to 8 seats, 14 days of supplies for those aboard, 10 t of cargo                                      |
 | Fuel home           | 500 kg methane + 1,750 kg oxygen a person; the way home takes as long as the flight out                      |
@@ -176,15 +202,15 @@ as a crate, like the others.
 
 - One queue a base. The mayor adds modules and cable to it in the workshop's module panel, each shown with its steel,
   glass and time.
-- An item takes its materials from the base's store as it starts. The first in the queue waits while they aren't all
-  there; what the queue still needs shows as a number (`Glass 3 / 8 t`, red when short).
+- An item takes its materials from the dry stores as it starts, or straight off a lander. The first in the queue waits
+  while they aren't all there; what the queue still needs shows as a number (`Glass 3 / 8 t`, red when short).
 - It works only with both its workers and power. Nothing is lost while it stands still. With nothing to work on it
   draws no power.
 - A finished module is set down by it as a crate, placed as crates are now. Cable goes to the base's stock.
 - An item taken out of the queue gives its materials back.
 - Two workshops work on the one queue, twice as fast.
 - Steel and glass come out of the city's stock when a cargo or crew rocket is packed, by the whole tonne. Packed steel
-  comes on top of the 50 t the launch takes. They stay on Mars when a crew flies home.
+  comes on top of the 50 t the launch takes. The rocket needs no room for them at the base.
 - Finished modules can still be imported, at the same price.
 
 Defaults to confirm (Dec 22):
