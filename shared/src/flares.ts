@@ -33,6 +33,8 @@ export interface FlareHit {
   /** the storm there, ms epoch */
   start: number;
   end: number;
+  /** made stronger (or weaker) by hand: its dose times `by`, from `from` on (ms epoch) */
+  strength?: { by: number; from: number };
 }
 
 export interface FlareInfo {
@@ -121,9 +123,23 @@ export function eclipticDir(lon: number, lat = 0): [number, number, number] {
   return eclToSky([c * Math.cos(lon * RAD), c * Math.sin(lon * RAD), Math.sin(lat * RAD)]);
 }
 
-/** Every storm on `world` among `flares`: its start and end, ms epoch. */
-export const stormsOn = (flares: readonly FlareInfo[], world: FlareWorld): [number, number][] =>
-  flares.flatMap((f) => f.hits.filter((h) => h.world === world).map((h): [number, number] => [h.start, h.end]));
+/** A storm at a base: its start and end, ms epoch, and its dose, times the usual (absent: 1). */
+export type StormSpan = readonly [start: number, end: number, by?: number];
+/** Every storm on `world` among `flares`; one whose strength was changed partway is two. */
+export const stormsOn = (flares: readonly FlareInfo[], world: FlareWorld): StormSpan[] =>
+  flares.flatMap((f) =>
+    f.hits
+      .filter((h) => h.world === world)
+      .flatMap((h): StormSpan[] => {
+        if (!h.strength) return [[h.start, h.end]];
+        const from = Math.min(h.end, Math.max(h.start, h.strength.from));
+        const spans: StormSpan[] = [
+          [h.start, from],
+          [from, h.end, h.strength.by],
+        ];
+        return spans.filter(([a, b]) => a < b);
+      }),
+  );
 
 // ---- the dose a Moon base's crew takes in a storm (lunarlife.ts). Working answers (docs/solar-storms.md), not yet
 // confirmed by the user: all here, to tune ----

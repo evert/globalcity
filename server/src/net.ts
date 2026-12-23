@@ -417,6 +417,7 @@ export class Net {
         return { ok: true, id: f.id, lon: f.lon, half: f.half, hits: f.hits };
       },
       (tool, x, y) => this.adminBuild(tool, x, y),
+      (world, by) => this.game.strengthenStorm(world, by),
     );
     this.notify = opts.notify ?? null;
     this.weather = opts.weather ?? null;

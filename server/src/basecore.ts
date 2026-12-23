@@ -95,7 +95,7 @@ import {
   hasStormSwitch,
   isStormSwitch,
   shelters,
-  stormOn,
+  stormBy,
   stormsOn,
   stormHeardAt,
   copy,
@@ -524,7 +524,7 @@ export abstract class BaseCore<B extends CoreRec> {
   protected flowsNow(b: B, now: number): { lb: LifeBase & { keys: string[] }; f: LifeFlows } {
     const lb = this.lifeBase(b);
     const t = gridFloor(Math.max(now, b.lifeAt));
-    return { lb, f: lifeFlows(lb, b.stocks, this.world.sun(lb.lat, lb.lon, t), stormOn(lb, t)) };
+    return { lb, f: lifeFlows(lb, b.stocks, this.world.sun(lb.lat, lb.lon, t), stormBy(lb, t)) };
   }
 
   /** A lander's goods (goods.ts) into base `b` at `now`: its supplies into the stocks the base lives on, the rest into
@@ -1546,8 +1546,8 @@ export abstract class BaseCore<B extends CoreRec> {
               outside: f.outside,
               modules: f.inside - f.inLander,
               landers: f.inLander,
-              rateOut: stormRate('icemine', f.sunUp),
-              rateIn: stormRate('lander', f.sunUp),
+              rateOut: stormRate('icemine', f.sunUp) * (f.stormBy ?? 1),
+              rateIn: stormRate('lander', f.sunUp) * (f.stormBy ?? 1),
             },
           }
         : {}),
@@ -1607,7 +1607,8 @@ export abstract class BaseCore<B extends CoreRec> {
         if (hasStormSwitch(m.id, this.world) && this.stormSwitches(b)) info.storm = shelters(m, this.world) ? 'shelter' : 'work';
         const doses = dose.flatMap((d, c) => (lb.jobs?.[c] === i ? [Math.round(d)] : []));
         if (doses.length) info.dose = doses.sort((p, q) => p - q);
-        if (f.storm && !b.emergency && f.running.includes(i) && f.workers[i] && stormRate(m.id, f.sunUp)) info.rate = stormRate(m.id, f.sunUp);
+        if (f.storm && !b.emergency && f.running.includes(i) && f.workers[i] && stormRate(m.id, f.sunUp))
+          info.rate = stormRate(m.id, f.sunUp) * (f.stormBy ?? 1);
         if (m.contents) info.contents = m.contents;
         if (m.rich) info.rich = true;
         if ((m.dust ?? 0) >= DUST_SEEN) info.dust = Math.round(m.dust! * 1000) / 1000;

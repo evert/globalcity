@@ -16,6 +16,8 @@
 // mayor who owns the plot, free, by the same rules as theirs.
 // A solar flare by hand: POST /admin/flare {aim: 'earth' | 'mars' | 'none' | degrees (heliocentric longitude), half?}:
 // it flashes now, its storm comes as any flare's (flares.ts; the solarFlares setting fires them by themselves).
+// A stronger storm: POST /admin/storm {world: 'earth' (the Moon's too) | 'mars', by}: the one on or coming there takes
+// its dose times `by` from now on.
 // Only from the machine itself (loopback, and never through the Cloudflare tunnel, which also connects
 // from loopback but adds cf-* headers) and with the token in <data dir>/admin-token (created at boot, 0600).
 import fs from 'node:fs';
@@ -45,6 +47,9 @@ export type FlareResult =
   | { ok: true; id: number; lon: number; half: number; hits: { world: string; start: number; end: number }[] }
   | { ok: false; error: string };
 
+/** the storm made stronger: where, times what, and when it is */
+export type StormResult = { ok: true; world: string; by: number; start: number; end: number } | { ok: false; error: string };
+
 export class Admin {
   version = '';
   announcement: Announcement | null = null;
@@ -65,6 +70,7 @@ export class Admin {
     private readonly onTell: (who: Who, msg: string) => TellResult = () => ({ ok: false, error: 'messages not available' }),
     private readonly onFlare: (aim: 'earth' | 'mars' | 'none' | number, half?: number) => FlareResult = () => ({ ok: false, error: 'flares not available' }),
     private readonly onBuild: (tool: string, x: number, y: number) => AdminBuildResult = () => ({ ok: false, error: 'builds not available' }),
+    private readonly onStorm: (world: 'earth' | 'mars', by: number) => StormResult = () => ({ ok: false, error: 'storms not available' }),
   ) {
     this.versionFile = path.join(clientDist, 'version.json');
     this.readVersion();
@@ -365,6 +371,34 @@ export class Admin {
         const r = this.onFlare(aim, half);
         if (r.ok)
           log(`admin: solar flare #${r.id} at ${r.lon}°, ${r.half}° each side${r.hits.length ? `, hits ${r.hits.map((h) => h.world).join(', ')}` : ''}`);
+        reply(r.ok ? 200 : 400, r);
+      });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/admin/storm') {
+      let body = '';
+      req.on('data', (c) => {
+        body += c;
+        if (body.length > 4096) req.destroy();
+      });
+      req.on('end', () => {
+        let j: { world?: unknown; by?: unknown };
+        try {
+          j = JSON.parse(body);
+        } catch {
+          reply(400, { error: 'invalid JSON' });
+          return;
+        }
+        if (j.world !== 'earth' && j.world !== 'mars') {
+          reply(400, { error: "world must be 'earth' or 'mars'" });
+          return;
+        }
+        if (typeof j.by !== 'number' || !(j.by >= 0.1 && j.by <= 10)) {
+          reply(400, { error: 'by must be a number from 0.1 to 10' });
+          return;
+        }
+        const r = this.onStorm(j.world, j.by);
+        if (r.ok) log(`admin: the storm at ${r.world} is ${r.by} times as strong`);
         reply(r.ok ? 200 : 400, r);
       });
       return true;

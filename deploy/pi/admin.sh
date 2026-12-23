@@ -18,6 +18,8 @@
 #   deploy/pi/admin.sh set solarFlares on      # the Sun fires flares by itself (docs/solar-storms.md); off until then
 #   deploy/pi/admin.sh flare earth|mars|none|<degrees> [half]  # a solar flare now, by hand: aimed at the Earth and
 #                                              # Moon, at Mars, at neither, or at a heliocentric longitude
+#   deploy/pi/admin.sh storm earth|mars <times>  # the storm on or coming there (earth: the Moon's too): its dose times
+#                                              # this from now on, that storm only (1: as usual)
 #   deploy/pi/admin.sh reset-at 2026-12-03T12:00:00-05:00 | none   # move (or cancel) the world reset countdown
 #   deploy/pi/admin.sh notify-reset [--again]  # send "the new world is open" to everyone who signed up
 #
@@ -63,8 +65,11 @@ case "$cmd" in
   flare)
     aim="${2:?usage: admin.sh flare earth|mars|none|<degrees> [half]}"; half="${3:-}"
     python3 -c 'import json,sys; a=sys.argv[1]; d={"aim": a if a in ("earth","mars","none") else float(a)}; d.update({"half": float(sys.argv[2])} if sys.argv[2] else {}); print(json.dumps(d))' "$aim" "$half" | call POST /admin/flare ;;
+  storm)
+    usage="usage: admin.sh storm earth|mars <times>"; world="${2:?$usage}"; by="${3:?$usage}"
+    python3 -c 'import json,sys; print(json.dumps({"world": sys.argv[1], "by": float(sys.argv[2])}))' "$world" "$by" | call POST /admin/storm ;;
   notify-reset)
     again=false; [ "${2:-}" = "--again" ] && again=true
     echo "{\"again\": $again}" | call POST /admin/notify-reset ;;
-  *) echo "unknown command: $cmd (announce | clear | status | grant | science | build | signups | mayors | settings | set | flare | reset-at | notify-reset)"; exit 1 ;;
+  *) echo "unknown command: $cmd (announce | clear | status | grant | science | build | signups | mayors | settings | set | flare | storm | reset-at | notify-reset)"; exit 1 ;;
 esac

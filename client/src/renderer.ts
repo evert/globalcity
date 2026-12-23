@@ -1276,7 +1276,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** The solar flares that show (flares.ts), the server's clock less ours: auroras while a storm is at the Earth. */
   setFlares(list: readonly FlareInfo[], offset: number): void {
     this.aurora.setFlares(list, offset);
-    this.moonStorms = stormsOn(list, 'earth');
+    this.moonStorms = stormsOn(list, 'earth').map(([start, end]) => [start, end]);
     this.night.update();
     if (this.aurora.update()) this.invalidate();
   }
