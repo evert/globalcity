@@ -399,13 +399,20 @@ export class RoverYardPanel {
     return this.panels.isOpen(this.root);
   }
   /** Open it on the overview of its levels. */
-  open(): void {
+  open(then?: () => void): void {
     this.host.askYard();
     this.panels.open(this.root);
     this.showOverview();
     loadArt(() => {
       this.ready = true;
       this.render();
+      then?.();
+    });
+  }
+  /** Open it on level `id` (news of it), if it is open. */
+  openLevel(id: number): void {
+    this.open(() => {
+      if (this.isLevelOpen(id)) this.begin(id);
     });
   }
   /** Open it on the sandbox, with program `text` in it (the Mars rover's panel: try it before sending it). */
@@ -431,7 +438,7 @@ export class RoverYardPanel {
     return this.host.yard()?.solved ?? {};
   }
   private isLevelOpen(id: number): boolean {
-    return levelOpen(id, (k) => Object.hasOwn(this.solved, k));
+    return levelOpen(id, (k) => Object.hasOwn(this.solved, k), !!this.host.yard()?.building);
   }
   /** the levels solved */
   private get solvedIds(): number[] {

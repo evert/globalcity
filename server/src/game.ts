@@ -212,6 +212,8 @@ export class Game {
       flight: (id) => launches.marsRoverFlight(id),
       sites: () => net.marsSitesChanged(),
       goals: (id) => this.marsRewards(id, true),
+      yard: (id) => net.hasYard(id),
+      building: (id) => net.marsBuilding(id),
     };
     // (Mars' own solar storms. None that was over before the server started: a base's life catching up takes no dose)
     const boot = Date.now();

@@ -38,7 +38,8 @@ Decided by the user Dec 20 2026:
    everyone home.
 9. **Robot-assisted building** uses the rover's VM, light delay, battery and wear, plus new instructions: GRAB, DROP,
    CABLE. After the first cargo touches down, every machine also gets SMASH (break the rock ahead) and FILL (fill the
-   sand ahead). The rover test yard has levels for them (hidden from players without a city on /rovers).
+   sand ahead). The rover test yard has levels for them (hidden from players without a city on /rovers), locked till
+   the city can build on Mars: its base site claimed, as the Base Building rockets (Dec 22). The claim's news says so.
 10. **Cleared rocks and sand are everyone's.** Every city's map and machines see a cleared tile as clear. Machines
     can clear anywhere they can drive, even outside their plot, within a cap per city and in all.
 11. **Fuel pace.** A modest first base fills a crew's fuel home in about a day. Every site fills at the same speed:

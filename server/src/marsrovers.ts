@@ -267,7 +267,22 @@ export class MarsRovers {
     sites(): void;
     /** goals of mayor `id`'s city were done (as seen from the Earth): its rewards */
     goals(id: string): void;
-  } = { toast: () => {}, mine: () => {}, map: () => {}, landed: () => {}, landing: () => {}, flight: () => null, sites: () => {}, goals: () => {} };
+    /** has mayor `id`'s city a rover test yard? */
+    yard(id: string): boolean;
+    /** mayor `id`'s city claimed its first base site: it can build on Mars (the Base Building rockets, the yard's levels) */
+    building(id: string): void;
+  } = {
+    toast: () => {},
+    mine: () => {},
+    map: () => {},
+    landed: () => {},
+    landing: () => {},
+    flight: () => null,
+    sites: () => {},
+    goals: () => {},
+    yard: () => false,
+    building: () => {},
+  };
 
   /** the cities' bases on their claimed sites, once their surveys are complete (marsbase.ts) */
   readonly base: MarsBases;
@@ -1061,7 +1076,7 @@ export class MarsRovers {
       if (e.goals?.length) rewards = true;
       const claim = this.cities.get(r.ownerId)?.claim;
       if (e.goals?.includes('site') && claim?.id === r.id && claim.at === e.at) {
-        own(copy.marsRover.news.claimed);
+        this.tellBuilding(r.ownerId, at.at);
         this.hooks.toast({ playerId: '*', except: r.ownerId, kind: 'info', msg: copy.marsRover.news.sClaimed(r.cityName), ...at });
       }
       // (crushed: told as it was, crush)
@@ -1080,6 +1095,20 @@ export class MarsRovers {
     this.dirty = true;
     if (rewards) this.hooks.goals(r.ownerId);
     return true;
+  }
+
+  /** News for mayor `id`: their city's first base site is claimed, so it can build on Mars; with a rover test yard, its
+   *  base levels are open, and a click opens it. */
+  private tellBuilding(id: string, at: { world: 'mars'; x: number; y: number }): void {
+    const yard = this.hooks.yard(id);
+    this.hooks.toast({
+      playerId: id,
+      kind: 'success',
+      msg: yard ? copy.marsRover.news.claimedYard : copy.marsRover.news.claimed,
+      at,
+      ...(yard ? { open: 'baseLevels' as const } : {}),
+    });
+    this.hooks.building(id);
   }
 
   // --- what the pages are told -----------------------------------------------------------------------------------------
@@ -1287,11 +1316,14 @@ export class MarsRovers {
     if (this.base.has(p.id)) return copy.marsBase.cant.baseThere;
     const clash = claimClash(this.sites(), p.id, rep.site);
     if (clash) return copy.marsRover.cant.tooClose(clash.cityName);
+    // (its first, when the one drilled couldn't be claimed by itself: autoClaim)
+    const first = !c.claim;
     c.claim = { id, at: now, cityName: p.cityName, color: p.color };
     log(`${p.name} (${p.cityName}) claimed a base site on Mars at ${rep.site.x},${rep.site.y}`);
     this.save();
     this.hooks.sites();
     this.hooks.mine(p.id);
+    if (first) this.tellBuilding(p.id, { world: 'mars', x: rep.site.x, y: rep.site.y });
     return null;
   }
   /** The goals mayor id's city has done on Mars (any of its rovers, as seen from the Earth by `now`). */

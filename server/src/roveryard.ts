@@ -24,8 +24,12 @@ import {
 } from '@globalcity/shared';
 import type { PlayerRecord } from './players.ts';
 
-/** What the mayor's page is sent of their yard. */
-export const yardOf = (p: PlayerRecord): YardInfo => ({ solved: p.roverYard ?? {}, ...(p.roverSandbox ? { sandbox: p.roverSandbox } : {}) });
+/** What the mayor's page is sent of their yard. `building`: their city can build on Mars (its base site claimed). */
+export const yardOf = (p: PlayerRecord, building = false): YardInfo => ({
+  solved: p.roverYard ?? {},
+  ...(building ? { building } : {}),
+  ...(p.roverSandbox ? { sandbox: p.roverSandbox } : {}),
+});
 
 /** Keeps the sandbox map p's page sent, if it is one; true if it did. */
 export function keepSandbox(p: PlayerRecord, map: unknown): boolean {
@@ -57,8 +61,8 @@ export function changePrograms(
 }
 
 /** A solution of level `level` sent by p's page: kept (with its scores) if it solves it, and true; else false. */
-export function solveLevel(p: PlayerRecord, level: number, text: string, now = Date.now()): boolean {
-  const r = solveInto(p.roverYard ?? {}, level, text, now);
+export function solveLevel(p: PlayerRecord, level: number, text: string, now = Date.now(), building = false): boolean {
+  const r = solveInto(p.roverYard ?? {}, level, text, now, building);
   if (!r) return false;
   const { score: s, program } = r;
   p.roverYard = r.solved;
