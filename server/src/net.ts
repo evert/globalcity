@@ -1069,7 +1069,7 @@ export class Net {
     if (m.t === 'devBase') {
       // {t:'devBase', cargo?, fuel?, crew?, orbitCargo?, orbitCrew?, arriveIn?, skip?}: this player's Mars base: a cargo lander
       // with `cargo` down by its site at once (cargo), its tanks full of a crew's fuel (fuel), a crew of `crew` down at
-      // once, a cargo rocket with `orbitCargo` or a crew rocket with `orbitCrew` aboard in Mars orbit (free, no
+      // once (`crewCargo` with them), a cargo rocket with `orbitCargo` or a crew rocket with `orbitCrew` aboard in Mars orbit (free, no
       // spaceport), every crate set up as its rovers would (setUp), `skip` minutes on at once; answered {t:'devBase', ok}
       const p = client.player;
       const ok = !!this.mars && !!p && !!this.mars.baseSite(p.id);
@@ -1079,7 +1079,7 @@ export class Net {
         if (cargo) b.devLand(p!, cargo);
         if (m.fuel === true) b.devStock(p!.id, { methane: 2000, oxygen: 7500 });
         const seats = MARS_BASE.crewSeats;
-        if (isInt(m.crew) && m.crew >= 1 && m.crew <= seats) b.devLand(p!, {}, m.crew);
+        if (isInt(m.crew) && m.crew >= 1 && m.crew <= seats) b.devLand(p!, cleanManifest(m.crewCargo, MARS_BASE) ?? {}, m.crew);
         // (a rocket in orbit, as if flown: orbitCargo a manifest, orbitCrew 1..crewSeats aboard; landed from the Mars panel)
         const orbit = cleanManifest(m.orbitCargo, MARS_BASE);
         if (orbit) this.moonBases?.launches?.devMarsOrbit(p!, 'marscargo', orbit);
