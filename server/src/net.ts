@@ -1321,6 +1321,8 @@ export class Net {
     switch (msg.t) {
       case 'moonBase':
       case 'launch':
+      case 'rescue':
+      case 'moonHop':
       case 'moonSite':
       case 'moonSwitch':
       case 'moonSendHome':
@@ -1998,7 +2000,8 @@ export class Net {
   private myMoonBaseMsg(p: PlayerRecord): ServerMsg {
     const mb = this.moonBases!;
     const l = mb.launches;
-    const cantLaunch = mb.cantLaunch(p);
+    const cantLaunch = mb.cantLaunch(p),
+      cantRescue = mb.cantRescue(p);
     const base = mb.mine(p);
     const space: SpaceProgram | null = l
       ? {
@@ -2019,7 +2022,7 @@ export class Net {
           fireLevel: p.fireLevel ?? 0,
         }
       : null;
-    return { t: 'myMoonBase', base, cantLaunch, space, now: Date.now() };
+    return { t: 'myMoonBase', base, cantLaunch, cantRescue, space, now: Date.now() };
   }
   private flaresMsg(): ServerMsg {
     return { t: 'flares', list: this.game.flares.list(), now: Date.now() };
@@ -2083,6 +2086,15 @@ export class Net {
       } else {
         // (counting down on the pad first: that's said now, this at its ignition)
         this.liftoffNews(client, p, kind === 'lander' ? copy.replies.moonMessage.liftoffYourLanderOnIts : copy.replies.moonMessage.liftoff(launchNews(kind)));
+        this.sendStatsIfChanged(client);
+      }
+    } else if (msg.t === 'rescue' || msg.t === 'moonHop') {
+      const why = msg.t === 'rescue' ? mb.rescue(p, msg.base, msg.manifest) : mb.hop(p, msg.base, { x: msg.x, y: msg.y });
+      if (why) {
+        this.toast(client, why, 'error');
+        this.send(client, this.myMoonBaseMsg(p));
+      } else {
+        this.liftoffNews(client, p, copy.rescue.liftoff);
         this.sendStatsIfChanged(client);
       }
     } else if (msg.t === 'moonSite') {
@@ -2721,6 +2733,14 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       for (const [k, v] of Object.entries(m.manifest as Record<string, unknown>).slice(0, CARGO_IDS.length)) if (isInt(v)) manifest[k] = v;
       return { t: 'launch', kind, manifest: manifest as Manifest, crew: isInt(m.crew) ? m.crew : 0 };
     }
+    case 'rescue': {
+      if (typeof m.base !== 'string' || typeof m.manifest !== 'object' || m.manifest === null || Array.isArray(m.manifest)) return null;
+      const manifest: Record<string, number> = {};
+      for (const [k, v] of Object.entries(m.manifest as Record<string, unknown>).slice(0, CARGO_IDS.length)) if (isInt(v)) manifest[k] = v;
+      return { t: 'rescue', base: m.base, manifest: manifest as Manifest };
+    }
+    case 'moonHop':
+      return typeof m.base === 'string' && isInt(m.x) && isInt(m.y) ? { t: 'moonHop', base: m.base, x: m.x, y: m.y } : null;
     case 'moonSite':
       return isInt(m.cx) && isInt(m.cy) ? { t: 'moonSite', cx: m.cx, cy: m.cy } : null;
     case 'moonSwitch':

@@ -38,6 +38,7 @@ export { query } from './query.ts';
 export { queryServer } from './queryServer.ts';
 export { renderer } from './renderer.ts';
 export { replies } from './replies.ts';
+export { rescue } from './rescue.ts';
 export { rover } from './rover.ts';
 export { roverYard } from './roverYard.ts';
 export { science } from './science.ts';

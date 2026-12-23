@@ -24,6 +24,7 @@ import {
   needsResearch,
   scienceNews,
   FLIGHT_MS,
+  HOP_MS,
   HOME_MS,
   TRACKED_TRIP,
   NO_STOCKS,
@@ -45,6 +46,7 @@ import {
   applyBuildRules,
   addManifest,
   checkManifest,
+  checkRescueCargo,
   checkFirstLander,
   chunkKey,
   clearFootprint,
@@ -176,10 +178,11 @@ export class MoonBases extends BaseCore<BaseRec> {
         const b = f.base ? this.bases.get(f.base) : undefined;
         if (b) this.refresh(b);
         const land = b && this.landSpot(b, f);
+        const by = f.rescue ? this.helper(f) : b;
         return {
-          cityName: b?.cityName ?? '',
-          mayor: b?.mayor ?? '',
-          color: b?.color ?? '#ffffff',
+          cityName: by?.cityName ?? '',
+          mayor: by?.mayor ?? '',
+          color: by?.color ?? '#ffffff',
           cx: b?.cx ?? null,
           cy: b?.cy ?? null,
           ...(land ? { land } : {}),
@@ -533,18 +536,28 @@ export class MoonBases extends BaseCore<BaseRec> {
 
   /** Why p can't launch a lander now, or null when they can. `at`: as cantFly's. */
   cantLaunch(p: PlayerRecord, at?: number): string | null {
+    const why = this.cantSend(p, at);
+    if (why) return why;
+    const b = this.baseOf(p.id);
+    if (b && b.cx === null) return copy.moonEvents.cantLaunch.yourFirstLanderHasLand;
+    return (b && this.noPad(b)) || this.cantPay(p);
+  }
+  /** Why p can't launch a lander to another city's base now (whatever its base: cantHelp), or null when they can. */
+  cantRescue(p: PlayerRecord, at?: number): string | null {
+    return this.cantSend(p, at) ?? this.cantPay(p);
+  }
+  /** Why p can't send a lander to the Moon at all, its price and where it would land aside. */
+  private cantSend(p: PlayerRecord, at?: number): string | null {
     if (!this.moon) return copy.moonEvents.cantLaunch.thisServerHasNoMoon;
     const why = this.cantFly(p, at);
     if (why) return why;
-    const b = this.baseOf(p.id);
     const needs = MISSIONS.lander.needs;
     if (this.launches && needs && !this.launches.hasDone(p.id, needs)) return copy.moonEvents.cantLaunch.firstFly(missionLower(needs));
     // research a lander waits for (none now: the Moon base research went Dec 15)
     const tech = missionWaitsFor('lander', this.earth.players.science);
-    if (tech) return needsResearch(tech);
-    if (b && b.cx === null) return copy.moonEvents.cantLaunch.yourFirstLanderHasLand;
-    const pad = b && b.cx !== null ? this.noPad(b) : null;
-    if (pad) return pad;
+    return tech ? needsResearch(tech) : null;
+  }
+  private cantPay(p: PlayerRecord): string | null {
     if (p.funds < LAUNCH_COST) return copy.moonEvents.cantLaunch.launchCosts(LAUNCH_COST);
     return steelShort(p);
   }
@@ -567,15 +580,8 @@ export class MoonBases extends BaseCore<BaseRec> {
     if (first) return first;
     // goods come out of the city's stock (those free on the Earth: from nowhere), as far as the base's store has room
     // for them (its supplies: what its stores can't hold goes into canisters, stow)
-    for (const id of SPACE_GOOD_IDS) {
-      const kg = man[id] ?? 0;
-      if (!kg) continue;
-      const def = GOODS[id];
-      if (!def.free && kg > (p.goods?.[id] ?? 0) + 1e-9) return copy.market.notInStock;
-      if (def.baseMax === undefined) continue;
-      const room = def.baseMax - (b ? this.goodsHeld(b, id) : 0);
-      if (kg > room + 1e-9) return copy.moonEvents.launch.goodsRoom(def.fmt(Math.max(0, room)), def.name.toLowerCase());
-    }
+    const short = this.cantLoad(p, man, b);
+    if (short) return short;
     if (crew > 0) {
       const room = ((b ? this.habitats(b) : 0) + (man.habitat ?? 0)) * HABITAT_ROOM;
       const coming = (b ? this.crewToCome(b) : 0) + crew;
@@ -595,11 +601,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       } as unknown as BaseRec);
       this.bases.set(b.id, b);
     }
-    spend(p, 'construction', LAUNCH_COST);
-    useSteel(p);
-    for (const id of SPACE_GOOD_IDS) if (man[id] && !GOODS[id].free) p.goods = addGood(p.goods, id, -man[id]!);
-    madeStats(p);
-    this.earth.players.dirty = true;
+    this.pay(p, man);
     // (it counts down on the pad first: the flight is from its ignition)
     const ignite = now + config.countdownMs;
     const flight = this.tripOf(b, FLIGHT_MS, ignite);
@@ -641,6 +643,146 @@ export class MoonBases extends BaseCore<BaseRec> {
     this.hooks.changed();
     this.hooks.changedFor(p.id);
     return null;
+  }
+
+  /** Why the goods in `man` can't be loaded for base `b` (undefined: none yet), or null. */
+  private cantLoad(p: PlayerRecord, man: Manifest, b: BaseRec | undefined): string | null {
+    for (const id of SPACE_GOOD_IDS) {
+      const kg = man[id] ?? 0;
+      if (!kg) continue;
+      const def = GOODS[id];
+      if (!def.free && kg > (p.goods?.[id] ?? 0) + 1e-9) return copy.market.notInStock;
+      if (def.baseMax === undefined) continue;
+      const room = def.baseMax - (b ? this.goodsHeld(b, id) : 0);
+      if (kg > room + 1e-9) return copy.moonEvents.launch.goodsRoom(def.fmt(Math.max(0, room)), def.name.toLowerCase());
+    }
+    return null;
+  }
+  /** p pays for a lander's launch: its price, steel, and the goods aboard that aren't free. */
+  private pay(p: PlayerRecord, man: Manifest): void {
+    spend(p, 'construction', LAUNCH_COST);
+    useSteel(p);
+    for (const id of SPACE_GOOD_IDS) if (man[id] && !GOODS[id].free) p.goods = addGood(p.goods, id, -man[id]!);
+    madeStats(p);
+    this.earth.players.dirty = true;
+  }
+
+  // ---- rescues (another city's lander to a stranded crew) ----
+
+  /** The city that sent rescue `f`: as it is now, or as it was then if it's gone. */
+  private helper(f: FlightRec): { cityName: string; mayor: string; color: string } | undefined {
+    const o = f.ownerId ? this.earth.players.players.get(f.ownerId) : undefined;
+    return o && o.cityName ? { cityName: o.cityName, mayor: o.name, color: o.color } : f.rescue;
+  }
+  /** The base p's lander, there at `arriveAt`, would help, or why it can't. */
+  private cantHelp(p: PlayerRecord, id: string, arriveAt: number): BaseRec | string {
+    const b = this.bases.get(id);
+    if (!b || b.cx === null || !b.ownerId || !b.emergency) return copy.rescue.noOneStranded;
+    if (b.ownerId === p.id) return copy.rescue.yourOwnBase;
+    if (arriveAt >= b.emergency.until) return copy.rescue.tooLate;
+    return b;
+  }
+  /** A rescue's landing at base `b`: on a free pad, or with none beside it, bare (and it may crash). */
+  private rescueTo(b: BaseRec, p: PlayerRecord): Pick<FlightRec, 'id' | 'kind' | 'ownerId' | 'base' | 'leaveAt' | 'endAt' | 'rescue' | 'landPad' | 'bare'> {
+    const pad = this.freePads(b)[0];
+    return {
+      id: crypto.randomUUID(),
+      kind: 'lander',
+      ownerId: p.id,
+      base: b.id,
+      leaveAt: null,
+      endAt: null,
+      rescue: { cityName: p.cityName, mayor: p.name, color: p.color },
+      ...(pad ? { landPad: pad } : { bare: true }),
+    };
+  }
+  /** Everyone hears of rescue `f`, on its way to base `b`. */
+  private rescueNews(b: BaseRec, p: PlayerRecord, f: FlightRec): void {
+    this.refresh(b);
+    this.hooks.toast({
+      playerId: '*',
+      except: p.id,
+      kind: 'info',
+      msg: copy.rescue.onItsWay(cityOf(p.cityName, p.name), cityOf(b.cityName, b.mayor)),
+      ...flightNews(f),
+    });
+    this.hooks.changed();
+    this.hooks.changedFor(p.id);
+    if (b.ownerId) this.hooks.changedFor(b.ownerId);
+  }
+
+  /** p launches a lander from the Earth to base `id`, whose crew is stranded, with supplies or empty. Returns why not,
+   *  or null. */
+  rescue(p: PlayerRecord, id: string, manifest: unknown, now = this.now()): string | null {
+    const why = this.cantRescue(p, now);
+    if (why) return why;
+    const ignite = now + config.countdownMs;
+    const arriveAt = ignite + Math.max(Math.round(FLIGHT_MS / Math.max(1e-6, config.missionSpeed)), config.liftoffMs);
+    const b = this.cantHelp(p, id, arriveAt);
+    if (typeof b === 'string') return b;
+    const man = (manifest ?? {}) as Manifest;
+    const bad = checkRescueCargo(man) ?? this.cantLoad(p, man, b);
+    if (bad) return bad;
+    this.pay(p, man);
+    const spaceport = this.padOf(p) ?? undefined;
+    const f: FlightRec = { ...this.rescueTo(b, p), launchAt: ignite, arriveAt, manifest: { ...man }, ...(spaceport ? { pad: spaceport } : {}) };
+    this.flights.launch(f, now);
+    log(`${p.name} (${p.cityName}) launched a rescue to ${b.cityName}'s Moon base`);
+    this.rescueNews(b, p, f);
+    return null;
+  }
+
+  /** p's parked lander at `at` flies to base `id`, whose crew is stranded: it's that base's from then on. Returns why
+   *  not, or null. */
+  hop(p: PlayerRecord, id: string, at: { x: number; y: number }, now = this.now()): string | null {
+    const mine = this.baseOf(p.id);
+    if (!mine || mine.landers.length === 0) return copy.moonEvents.sendHome.yourBaseHasNoLander;
+    const l = this.landerAt(mine, at);
+    if (typeof l === 'string') return l;
+    const arriveAt = now + Math.max(Math.round(HOP_MS / Math.max(1e-6, config.missionSpeed)), config.liftoffMs);
+    const b = this.cantHelp(p, id, arriveAt);
+    if (typeof b === 'string') return b;
+    this.live(mine, now);
+    // (its life up to now can have flown the crew home, on this lander too)
+    if (!mine.landers.includes(l)) return copy.moonEvents.sendHome.yourBaseHasNoLander;
+    const { inLander, must } = this.livingIn(mine, now, l);
+    if (must > 0) return copy.moonEvents.scrapLander.crewLiveInIt(inLander);
+    let f: FlightRec | undefined;
+    this.liftOff(mine, l, at, (from) => {
+      f = { ...this.rescueTo(b, p), launchAt: now, arriveAt, hop: true, liftoff: from ?? { x: at.x, y: at.y } };
+      this.flights.add(f);
+    });
+    this.fitHoused(mine, now);
+    this.changedNow(mine, now);
+    log(`${p.name} (${p.cityName}) sent a parked lander to ${b.cityName}'s Moon base`);
+    this.save();
+    this.rescueNews(b, p, f!);
+    return null;
+  }
+
+  /** What rescue `f`, down at base `b`, did for the `before` crew stranded there, for everyone. */
+  private rescued(b: BaseRec, f: FlightRec, before: number): void {
+    const by = this.helper(f),
+      who = cityOf(by?.cityName ?? '', by?.mayor ?? ''),
+      whose = cityOf(b.cityName, b.mayor),
+      saved = before - b.crew;
+    const [mine, theirs] = !before
+      ? [copy.rescue.youLanded(whose), copy.rescue.landed(who, whose)]
+      : saved > 0
+        ? [copy.rescue.youRescued(saved, whose), copy.rescue.rescued(who, saved, whose)]
+        : !b.emergency
+          ? [copy.rescue.youSupplied(whose), copy.rescue.supplied(who, whose)]
+          : [copy.rescue.youLanded(whose), copy.rescue.landed(who, whose)];
+    if (f.ownerId)
+      this.hooks.toast({
+        playerId: f.ownerId,
+        kind: 'success',
+        big: true,
+        msg: mine,
+        ...this.atBase(b),
+        push: { title: copy.moonEvents.touchDown.touchdown, flight: f.id, url: MOON_PAGE },
+      });
+    this.hooks.toast({ playerId: '*', except: f.ownerId ?? undefined, kind: 'info', msg: theirs, ...this.atBase(b) });
   }
 
   /** Why p can't land its waiting lander on plot (cx, cy) now, or null when it can. */
@@ -728,9 +870,9 @@ export class MoonBases extends BaseCore<BaseRec> {
     const near = this.placed(b).find((p) => (m.landPad !== undefined ? p.key === m.landPad : p.id === 'lander'));
     const stowed = this.stow(b, near);
     if (b.lifeAt < gridFloor(now)) b.lifeAt = gridFloor(now); // (a base in standby starts its clock now)
-    log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} touched down at ${b.cx},${b.cy} with ${crew} crew`);
+    log(`Moon base ${b.cityName}: ${m.rescue ? 'a rescue lander' : `lander ${m.n ?? '?'}`} touched down at ${b.cx},${b.cy} with ${crew} crew`);
     const down = spot ? this.onWorld(spot) : this.atBase(b);
-    if (b.ownerId) {
+    if (b.ownerId && !m.rescue) {
       // a city's first lander to land adds its science (missions.ts) and FIRST_LANDING_SCIENCE, credited to its mayor;
       // the landers after it add none (Dec 14: the crewed orbit is the one to repeat for science)
       const sci = this.launches?.landed(b.ownerId) ? MISSIONS.lander.science + FIRST_LANDING_SCIENCE : 0;
@@ -761,10 +903,13 @@ export class MoonBases extends BaseCore<BaseRec> {
         ...down,
       });
     }
+    const before = b.emergency ? b.crew : 0;
     if (b.emergency) this.relieve(b, now);
+    if (m.rescue) this.rescued(b, m, before);
     this.changedNow(b, now);
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
+    if (m.rescue && m.ownerId) this.hooks.changedFor(m.ownerId);
     this.hooks.changed();
   }
 
@@ -819,6 +964,28 @@ export class MoonBases extends BaseCore<BaseRec> {
     const crew = m.crew ?? 0;
     b.lost += crew;
     log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} crashed landing without a pad, ${crew} crew lost`);
+    if (m.rescue) {
+      const by = this.helper(m);
+      if (m.ownerId)
+        this.hooks.toast({
+          playerId: m.ownerId,
+          kind: 'error',
+          msg: copy.rescue.youCrashed(cityOf(b.cityName, b.mayor)),
+          ...this.atBase(b),
+          push: { title: copy.moonEvents.crash.landerLost, flight: m.id, url: MOON_PAGE },
+        });
+      this.hooks.toast({
+        playerId: '*',
+        except: m.ownerId ?? undefined,
+        kind: 'info',
+        msg: copy.moonEvents.crash.sLanderCrashedOnMoon(cityOf(by?.cityName ?? '', by?.mayor ?? '')),
+        ...this.atBase(b),
+      });
+      this.save();
+      for (const id of [b.ownerId, m.ownerId]) if (id) this.hooks.changedFor(id);
+      this.hooks.changed();
+      return;
+    }
     const lost = crew ? copy.moonEvents.crash.crewAndCargoWereLost(crew) : copy.moonEvents.crash.noOneWasAboard;
     this.tell(b, copy.moonEvents.crash.yourLanderCrashedLandingWithout(lost), { title: copy.moonEvents.crash.landerLost, flight: m.id, url: MOON_PAGE });
     this.hooks.toast({
@@ -1110,6 +1277,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       complete: !!b.complete,
       crew: b.crew,
       stranded: b.emergency ? { resource: b.emergency.resource, until: b.emergency.until } : null,
+      ...(b.emergency ? { padsFree: this.freePads(b).length } : {}),
       lost: b.lost,
       modules: this.placed(b).filter((p) => p.id !== 'lander' && p.id !== 'canister').length,
       landers: b.landers.length,

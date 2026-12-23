@@ -1040,12 +1040,16 @@ export abstract class BaseCore<B extends CoreRec> {
   /** Parked lander `l` lifts off for the Earth with `crew` aboard, and flies home (a bare one: the lander module at
    *  `where`, else any, leaves the plot). */
   protected leave(b: B, l: LanderRec, crew: number, now: number, where?: { x: number; y: number }, take?: GoodsStock): void {
+    this.liftOff(b, l, where, (from) => this.flyHome(b, l, crew, now, from, take));
+  }
+  /** Parked lander `l` lifts off, and `fly` has its flight from there (its top-left tile). */
+  protected liftOff(b: B, l: LanderRec, where: { x: number; y: number } | undefined, fly: (from?: { x: number; y: number }) => void): void {
     b.landers = b.landers.filter((x) => x !== l);
     // where it stands: in the middle of its pad, or the lander module on the bare ground
     const at = this.bareLander(b, l, where);
     const [px, py] = (l.pad ?? '').split(',').map(Number);
     const liftoff = l.pad !== null ? onPad({ x: px, y: py }) : at && { x: at.x, y: at.y };
-    this.flyHome(b, l, crew, now, liftoff ?? undefined, take);
+    fly(liftoff ?? undefined);
     this.blast(b, l.pad, at);
     if (at) this.clearLander(at);
   }

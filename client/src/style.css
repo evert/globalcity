@@ -683,6 +683,35 @@ a {
   text-align: right;
   white-space: nowrap;
 }
+/* under a stranded base: what ran out, and Rescue */
+.moon-bases .lb-stranded {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 8px 8px 28px;
+  font-size: 12px;
+  color: #ffb37a;
+}
+.mb-panel .mb-stranded {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 179, 71, 0.35);
+  border-radius: 4px;
+  background: rgba(255, 179, 71, 0.1);
+}
+.mb-panel .mb-stranded .mb-what {
+  flex: 1;
+  min-width: 0;
+}
+.mb-panel .mb-stranded.tall {
+  flex-direction: column;
+  align-items: stretch;
+  margin-top: 8px;
+}
 /* the survey reports (marssurvey.ts): as wide as their sites */
 #marsSurvey {
   width: auto;

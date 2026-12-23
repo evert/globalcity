@@ -40,8 +40,7 @@ export const moonBuildings = {
       blurb: (water: number, oxygen: number, hydrogen: number) =>
         `Holds ${n(water)} kg of water, ${n(oxygen)} kg of oxygen or ${hydrogen} kg of hydrogen: you pick which`,
     },
-    tankMethane: (water: number, oxygen: number, methane: number) =>
-      `Holds ${n(water)} kg of water, ${n(oxygen)} kg of oxygen or ${n(methane)} kg of methane.`,
+    tankMethane: (water: number, oxygen: number, methane: number) => `Holds ${n(water)} kg of water, ${n(oxygen)} kg of oxygen or ${n(methane)} kg of methane.`,
     canister: {
       name: 'Supply canister',
       blurb: 'Supplies that didn’t fit the stores. Used up first, then removed',
@@ -132,5 +131,6 @@ export const moonBuildings = {
     ascent: 'Lifting off the Moon',
     coastHome: 'Coasting home',
     entry: 'Re-entering the atmosphere',
+    hop: 'Crossing the Moon',
   },
 };

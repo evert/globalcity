@@ -453,6 +453,10 @@ export type ClientMsg =
    *  (lunar.ts: the first goes into lunar orbit and waits for its mayor to pick a plot, 'moonSite'; later ones land at
    *  the base) */
   | { t: 'launch'; kind?: MissionKind; manifest?: Manifest; crew?: number; cargo?: Manifest }
+  /** launch a lander from the Earth to another city's Moon base (its id) whose crew is stranded, with supplies or empty */
+  | { t: 'rescue'; base: string; manifest: Manifest }
+  /** fly my base's parked lander at (x, y) (its pad's, or the lander module's, top-left tile) to such a base */
+  | { t: 'moonHop'; base: string; x: number; y: number }
   /** my first lander, waiting in lunar orbit: land it on plot (cx, cy), my base's (Moon page) */
   | { t: 'moonSite'; cx: number; cy: number }
   /** switch my base's module at (x, y) (its top-left tile) on or off, and whether it runs at night */
@@ -644,8 +648,9 @@ export type ServerMsg =
   | { t: 'fireHelis'; legs: HeliLeg[]; now: number; all?: boolean } // fire helicopters' legs as they start (`all`: every one's, on starting to watch); `now` the server clock
   /** every Moon base and the landers on their way (lunar.ts): on welcome and whenever they change; `now` the server clock */
   | { t: 'moonBases'; bases: MoonBaseInfo[]; flights: FlightInfo[]; splashdowns?: SplashInfo[]; pads?: PadWait[]; bursts?: BurstInfo[]; now: number } // `flights`: every flight, the landers too (missions.ts); `splashdowns`: capsules floating at sea (splash.ts); `pads`: the spaceports waiting for their next rocket; `bursts`: rockets just lost on their climb (burst.ts)
-  /** my own Moon base (null: none yet) and why I can't launch now (null: I can), on asking and when it changes */
-  | { t: 'myMoonBase'; base: MyMoonBase | null; cantLaunch: string | null; space: SpaceProgram | null; now: number }
+  /** my own Moon base (null: none yet), why I can't launch now (null: I can), and why I can't launch a rescue to another
+   *  city's base, on asking and when it changes */
+  | { t: 'myMoonBase'; base: MyMoonBase | null; cantLaunch: string | null; cantRescue: string | null; space: SpaceProgram | null; now: number }
   /** on Venus' map: every city's landers there, the last to land in each square (`older`: how many more came down there,
    *  by square: its number, row-major), what each city has done, and the volcano that smokes now; on starting to watch it, and when that changes */
   | { t: 'venus'; landers: VenusLanderInfo[]; older: [number, number][]; cities: VenusCityInfo[]; smoke: { x: number; y: number } | null; now: number }

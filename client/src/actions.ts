@@ -156,6 +156,15 @@ export class Actions {
     return this.net.send({ t: 'launch', manifest, crew });
   }
 
+  /** Launch a lander with supplies `manifest`, or none, to another city's stranded Moon base `base`. */
+  rescue(base: string, manifest: Manifest): boolean {
+    return this.net.send({ t: 'rescue', base, manifest });
+  }
+  /** Fly my Moon base's parked lander at `at` to such a base. */
+  moonHop(base: string, at: { x: number; y: number }): boolean {
+    return this.net.send({ t: 'moonHop', base, ...at });
+  }
+
   /** Launch mission `kind` (missions.ts), not a lander. */
   launchMission(kind: Exclude<MissionKind, 'lander'>, cargo?: Manifest, crew?: number): boolean {
     return this.net.send({ t: 'launch', kind, ...(cargo && Object.keys(cargo).length ? { cargo } : {}), ...(crew ? { crew } : {}) });

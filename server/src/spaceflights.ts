@@ -15,6 +15,7 @@ import {
   FAIL_LEAST_MS,
   type BurstInfo,
   FLIGHT_MS,
+  HOP_MS,
   MISSIONS,
   MISSION_SPEED,
   SPACEPORT_COOLDOWN_MS,
@@ -73,6 +74,10 @@ export interface FlightRec {
   landPad?: string;
   /** no free pad when it flew: it lands on the bare ground beside the base, and may crash */
   bare?: boolean;
+  /** another city's lander (ownerId's), sent to `base` as its crew was stranded; and that city as it was then */
+  rescue?: { cityName: string; mayor: string; color: string };
+  /** (a rescue) it flew from its city's own base, from where `liftoff` says, not from the Earth */
+  hop?: boolean;
   /** the share of the usual time it takes, fixed at launch (a lander tracked by its base's radio dish: lunar.ts
    *  TRACKED_TRIP); absent: all of it */
   trip?: number;
@@ -245,7 +250,7 @@ export class SpaceFlights {
   private retime(): void {
     let any = false;
     for (const f of this.flights) {
-      const flight = Math.max(Math.round((FLIGHT_MS * (f.trip ?? 1)) / Math.max(1e-6, config.missionSpeed)), config.liftoffMs);
+      const flight = Math.max(Math.round(((f.hop ? HOP_MS : FLIGHT_MS) * (f.trip ?? 1)) / Math.max(1e-6, config.missionSpeed)), config.liftoffMs);
       if (f.kind === 'lander' && !f.home && f.arriveAt - f.launchAt !== flight) {
         log(`flights: lander launched ${new Date(f.launchAt).toISOString()} re-timed to ${Math.round(flight / 60_000)} min`);
         f.arriveAt = f.launchAt + flight;
@@ -323,7 +328,8 @@ export class SpaceFlights {
       ...(f.kind === 'lander'
         ? {
             home: !!f.home,
-            n: f.n ?? (f.home ? 0 : 1),
+            ...(f.rescue ? { rescue: true } : { n: f.n ?? (f.home ? 0 : 1) }),
+            ...(f.hop && f.liftoff ? { hop: f.liftoff } : {}),
             bare: !!f.bare,
             cx: d.cx ?? null,
             cy: d.cy ?? null,

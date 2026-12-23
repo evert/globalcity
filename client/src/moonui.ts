@@ -77,6 +77,9 @@ import {
   type FlightInfo,
   type MissionKind,
   checkManifest,
+  checkRescueCargo,
+  HOP_MS,
+  SUPPLY_IDS,
   checkFirstLander,
   manifestTonnes,
   missionFlight,
@@ -265,6 +268,11 @@ export class LaunchPanel {
   /** the cargo of the next lander */
   private pack: Manifest = {};
   private crew = 0;
+  /** the stranded base (its id) the next lander goes to, and its supplies; null: my own base's landers */
+  private rescueId: string | null = null;
+  private rescuePack: Manifest = {};
+  /** Send parked lander pressed once with my base's last one: the next press does it */
+  private hopSure = false;
   /** the Mars cargo rocket's manifest being packed */
   private marsPack: Manifest = {};
   private askedBase = false;
@@ -339,6 +347,17 @@ export class LaunchPanel {
     state.on('mars', () => this.render());
   }
 
+  /** Open it to pack a rescue to stranded base `id`. */
+  openRescue(id: string): void {
+    this.tab = 'missions';
+    this.kind = 'lander';
+    this.rescueId = id;
+    this.rescuePack = {};
+    this.hopSure = false;
+    if (this.root.classList.contains('hidden')) this.toggle();
+    else this.render();
+  }
+
   toggle(): void {
     if (this.panels.toggle(this.root)) {
       this.actions.askMoonBase();
@@ -357,6 +376,7 @@ export class LaunchPanel {
           this.state.myMoonBase?.inFlight.length ||
           this.state.myMoonBase?.homeward.length ||
           this.myFlights().length ||
+          this.myRescues().length ||
           this.myCapsules().length
         )
           this.render();
@@ -431,11 +451,21 @@ export class LaunchPanel {
       return;
     }
     const k = this.picked();
+    const stranded = this.state.strandedBases(),
+      to = k === 'lander' && this.landerOpen() ? stranded.find((q) => q.id === this.rescueId) : undefined;
+    if (to) {
+      this.body.replaceChildren(this.missionList(k), ...this.rescueCargo(to));
+      this.foot.replaceChildren(...this.rescueFooter(to));
+      this.foot.classList.remove('hidden');
+      this.body.scrollTop = scroll;
+      return;
+    }
     this.body.replaceChildren(
       this.missionList(k),
       ...(k !== 'lander' || !this.landerOpen()
         ? this.missionAbout(k)
         : [
+            ...stranded.map((q) => this.strandedLine(q, copy.rescue.rescue, () => ((this.rescueId = q.id), (this.rescuePack = {}), (this.hopSure = false)))),
             el('p', {
               class: 'mb-sub muted',
               text: copy.moonPanel.launchPanel.landerCarriesAndSeatsCrew(tonnes(PAYLOAD_PER_LAUNCH), LANDER_SEATS, this.landsIn(), this.landerScience()),
@@ -461,6 +491,7 @@ export class LaunchPanel {
         .filter((f) => flightStage(f, now) !== 'over')
         .map((f) => this.followable(this.flightCard(f), f.id, 'space')),
       ...(b ? [...b.inFlight, ...b.homeward].map((m) => this.followable(this.flight(m), m.id, 'space')) : []),
+      ...this.myRescues().map((m) => this.followable(this.rescueFlight(m), m.id, 'space')),
       ...this.myCapsules().map((s) => this.followable(this.capsule(s), s.id, 'sea', () => this.finder.toSea(s.x, s.y))),
     ];
   }
@@ -517,6 +548,113 @@ export class LaunchPanel {
   private myFlights(): FlightInfo[] {
     const id = this.state.me?.id;
     return id ? this.state.flights.filter((f) => f.ownerId === id && f.kind !== 'lander') : [];
+  }
+  /** My landers on their way to other cities' bases. */
+  private myRescues(): FlightInfo[] {
+    const id = this.state.me?.id;
+    return id ? this.state.flights.filter((f) => f.ownerId === id && f.rescue) : [];
+  }
+  /** One of those, or one on its way to my base from another city. */
+  private rescueFlight(m: FlightInfo): HTMLElement {
+    const now = this.now(),
+      to = this.state.moonBases.find((b) => b.cx === m.cx && b.cy === m.cy);
+    const pct = Math.max(0, Math.min(100, ((now - m.launchAt) / Math.max(1, m.arriveAt - m.launchAt)) * 100));
+    return el(
+      'div',
+      { class: 'mb-flight' },
+      el(
+        'div',
+        { class: 'mb-flight-head' },
+        el('strong', { text: copy.rescue.lander(PHASE_NAMES[missionFlight(m, now).phase]) }),
+        el('span', { class: 'muted', text: copy.moonPanel.flight.landsIn(fmtDuration(Math.max(0, m.arriveAt - now))) }),
+      ),
+      ...flightBar(pct),
+      el('div', {
+        class: 'muted small',
+        text: m.ownerId === this.state.me?.id ? copy.rescue.to(to?.cityName || to?.mayor || '') : copy.space.card.sLander(m.cityName, '', false),
+      }),
+    );
+  }
+  /** A stranded base: whose, its crew, what ran out and how long they have, the landers on their way; and a button. */
+  private strandedLine(b: StrandedBase, label: string, press: () => void): HTMLElement {
+    const go = el('button', { class: 'btn small', type: 'button' }, label);
+    go.onclick = () => (press(), (this.body.scrollTop = 0), this.render());
+    return el('div', { class: 'mb-stranded' }, ...strandedText(this.state, b, this.now()), go);
+  }
+  /** A rescue's cargo: supplies, or none. */
+  private rescueCargo(b: StrandedBase): HTMLElement[] {
+    const left = PAYLOAD_PER_LAUNCH - manifestTonnes(this.rescuePack, 0);
+    const pads = this.state.moonBases.find((q) => q.id === b.id)?.padsFree ?? 0;
+    return [
+      this.strandedLine(b, copy.rescue.cancel, () => (this.rescueId = null)),
+      el('p', { class: 'mb-site muted', text: copy.moonPanel.landsIn.afterLiftoff(fmtDuration(FLIGHT_MS / MISSION_SPEED)) }),
+      ...(pads > 0 ? [] : [el('p', { class: 'mb-why', text: copy.rescue.noFreePad(Math.round(BARE_CRASH_ODDS * 4)) })]),
+      sect(copy.moonPanel.cargo.supplies),
+      ...SUPPLY_IDS.map((id) => {
+        const good = GOODS[id],
+          n = this.rescuePack[id] ?? 0,
+          have = good.free ? Infinity : Math.floor(cityStock(this.state.stats, id) + 1e-6),
+          most = Math.max(0, Math.min(have, good.landerMax));
+        return this.row(
+          el('span', { class: 'mb-icon', text: good.icon }),
+          good.name,
+          good.free ? '' : copy.market.inStock(good.fmt(have)),
+          `${good.landerMax} kg`,
+          this.stepper(
+            n,
+            good.name,
+            { less: n > 0, more: n < most && Math.min(good.packStep, most - n) / 1000 <= left + 1e-9 },
+            (k) => {
+              this.rescuePack = { ...this.rescuePack, [id]: Math.min(k, most) };
+              this.render();
+            },
+            good.packStep,
+          ),
+        );
+      }),
+    ];
+  }
+  /** With a lander parked at my own base: it, sent to `b` instead of one from the Earth (sooner, and no launch to pay). */
+  private rescueHop(b: StrandedBase): HTMLElement[] {
+    const life = this.state.myMoonBase?.life,
+      parked = life?.modules.filter((m) => m.lander === 'parked') ?? [],
+      l = parked.find((m) => m.id === 'pad') ?? parked[0],
+      ms = HOP_MS / MISSION_SPEED;
+    if (!life || !l || this.now() + ms >= b.stranded.until) return [];
+    const last = life.landers <= 1 && life.crew > 0;
+    const go = hopButton(copy.rescue.sendParked(fmtDuration(ms)), last && this.hopSure, () => {
+      if (last && !this.hopSure) {
+        this.hopSure = true;
+        this.render();
+        return;
+      }
+      if (!this.actions.moonHop(b.id, { x: l.x, y: l.y })) return;
+      this.rescueId = null;
+      this.tab = 'active';
+      this.panels.close(this.root);
+    });
+    return [el('div', { class: 'mb-row' }, go)];
+  }
+  /** What stops a rescue, and its Launch button. */
+  private rescueFooter(b: StrandedBase): HTMLElement[] {
+    const late = this.now() + FLIGHT_MS / MISSION_SPEED >= b.stranded.until;
+    const why = this.state.cantRescue ?? (late ? copy.rescue.tooLate : checkRescueCargo(this.rescuePack));
+    const go = el('button', { class: 'btn primary mb-go', type: 'button' }, copy.rescue.launch(money(LAUNCH_COST)));
+    go.disabled = !!why || !!this.waiting;
+    go.onclick = () => {
+      if (!this.actions.rescue(b.id, this.rescuePack)) return;
+      this.rescueId = null;
+      this.rescuePack = {};
+      this.tab = 'active';
+      this.panels.close(this.root);
+    };
+    return [
+      ...this.rescueHop(b),
+      this.steelLine(),
+      ...this.waitLine(),
+      ...(why ? [el('p', { class: 'mb-why', text: `⚠ ${why}` })] : []),
+      el('div', { class: 'mb-row' }, go),
+    ];
   }
   /** My city can send landers to the Moon: the mission before them is done (and any research they wait for). */
   private landerOpen(): boolean {
@@ -1057,6 +1195,7 @@ export class LaunchPanel {
 
   /** A lander on its way, there or home. */
   private flight(m: FlightInfo): HTMLElement {
+    if (m.rescue) return this.rescueFlight(m);
     const now = this.now();
     const f = missionFlight(m, now);
     const pct = Math.max(0, Math.min(100, ((now - m.launchAt) / Math.max(1, m.arriveAt - m.launchAt)) * 100));
@@ -1977,6 +2116,8 @@ export class ModulePanel {
   private homeHe3: number | null = null;
   /** Scrap pressed once on the base's last lander: the next press does it */
   private scrapSure = false;
+  /** Fly to a stranded base pressed once (its id) with the base's last lander: the next press does it */
+  private hopSure: string | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   /** a fuel cell plant's mode picker's place in its dialog (empty: the plant follows the day and night) */
   readonly modeSlot = el('div', { class: 'mb-mode' });
@@ -2017,6 +2158,7 @@ export class ModulePanel {
       this.homeHe3 = null;
     }
     this.scrapSure = false;
+    this.hopSure = null;
     this.at = { id, kind, x, y, whose };
     this.panels.open(this.root);
     this.render();
@@ -2057,6 +2199,7 @@ export class ModulePanel {
       ...this.power(m, life),
       ...this.stores(m, life),
       ...this.rover(m, life),
+      ...this.hop(m, life),
       ...this.flyHome(m, life),
       ...this.scrap(m, life),
     );
@@ -2629,6 +2772,38 @@ export class ModulePanel {
     const at = onPad({ x: m.x, y: m.y });
     return ((this.state.baseShown as MyMarsBase | null | undefined)?.parkedCargo ?? []).some((q) => q.x === at.x && q.y === at.y);
   }
+  /** A parked lander, while crews are stranded at other cities' bases: its flight to one of them. The last one takes a
+   *  second press while crew are there, as Scrap's. */
+  private hop(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
+    if (m.lander !== 'parked' || this.state.here.world !== 'moon') return [];
+    const now = Date.now() + this.state.serverOffset,
+      ms = HOP_MS / MISSION_SPEED;
+    const last = life.landers <= 1 && life.crew > 0;
+    const to = this.state.strandedBases().filter((b) => now + ms < b.stranded.until);
+    if (!to.length) return [];
+    return [
+      sect(copy.rescue.title),
+      ...to.map((b) => {
+        const go = hopButton(copy.rescue.fly(b.cityName || b.mayor, fmtDuration(ms)), last && this.hopSure === b.id, () => {
+          if (last && this.hopSure !== b.id) {
+            this.hopSure = b.id;
+            this.render();
+            return;
+          }
+          this.actions.moonHop(b.id, { x: m.x, y: m.y });
+          this.panels.close(this.root);
+        });
+        return el(
+          'div',
+          { class: 'mb-stranded tall' },
+          ...strandedText(this.state, b, now),
+          ...(b.padsFree ? [] : [el('p', { class: 'mb-why', text: copy.rescue.noFreePad(Math.round(BARE_CRASH_ODDS * 4)) })]),
+          go,
+        );
+      }),
+    ];
+  }
+
   /** A parked lander: scrapped for its tank. The last one takes a second press while crew are there: it's their way
    *  home (crew living in it: the server refuses, and says why). */
   private scrap(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
@@ -2653,6 +2828,29 @@ export class ModulePanel {
   }
 }
 
+/** The button that flies a parked lander to a stranded base; `sure`: pressed once, with the last lander. */
+function hopButton(label: string, sure: boolean, press: () => void): HTMLButtonElement {
+  const go = el('button', { class: `btn mb-go${sure ? ' danger' : ''}`, type: 'button' }, sure ? copy.rescue.lastLander : label);
+  go.onclick = press;
+  return go;
+}
+type StrandedBase = ReturnType<AppState['strandedBases']>[number];
+/** A stranded base in two lines: whose and its crew; what ran out, how long they have, and the landers on their way. */
+function strandedText(state: AppState, b: StrandedBase, now: number): HTMLElement[] {
+  const coming = state.landersTo(b);
+  const facts = [
+    copy.rescue.out(RESOURCE_NAMES[b.stranded.resource].toLowerCase(), fmtDuration(Math.max(0, b.stranded.until - now))),
+    ...(coming ? [copy.rescue.onWay(coming)] : []),
+  ];
+  return [
+    el(
+      'span',
+      { class: 'mb-what' },
+      el('span', { class: 'mb-name', text: copy.rescue.crewStranded(b.cityName || b.mayor, b.crew) }),
+      el('span', { class: 'mb-about', text: facts.join(' · ') }),
+    ),
+  ];
+}
 /** A dialog section's heading, as the Spaceport's: a caps title and a note on the right. */
 function sect(title: string, note = ''): HTMLElement {
   return el('div', { class: 'mb-sect' }, el('h3', { text: title }), ...(note ? [el('span', { class: 'muted small', text: note })] : []));

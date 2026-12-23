@@ -29,6 +29,8 @@ export class MoonStats {
     private readonly ask: () => void,
     /** fly the Moon's map to a base */
     private readonly visit: (b: MoonBaseInfo) => void,
+    /** pack a rescue to a stranded base */
+    private readonly rescue: (b: MoonBaseInfo) => void,
   ) {
     const close = el('button', { class: 'btn ghost round close', title: copy.moonStats.moonStats.close }, '×');
     close.onclick = () => this.panels.close(this.root);
@@ -181,7 +183,7 @@ export class MoonStats {
         el('span', { class: 'status', text: copy.moonStats.list.status }),
         el('span', { class: 'visit' }),
       ),
-      el('div', { class: 'lb-rows' }, ...sorted.map((b) => this.row(b, !!me && b.ownerId === me, now))),
+      el('div', { class: 'lb-rows' }, ...sorted.flatMap((b) => [this.row(b, !!me && b.ownerId === me, now), ...this.strandedRow(b, now)])),
     );
   }
 
@@ -219,6 +221,22 @@ export class MoonStats {
       el('span', { class: `status ${st.level}`, text: st.text, title: st.title }),
       visit,
     );
+  }
+
+  /** Under another city's stranded base: what ran out, how long its crew has, the landers on their way, and Rescue. */
+  private strandedRow(b: MoonBaseInfo, now: number): HTMLElement[] {
+    if (!b.stranded || !b.ownerId || b.ownerId === this.state.me?.id) return [];
+    const coming = this.state.landersTo(b);
+    const go = el('button', { class: 'btn small primary', type: 'button' }, copy.rescue.rescue);
+    go.onclick = () => {
+      this.panels.close(this.root);
+      this.rescue(b);
+    };
+    const facts = [
+      copy.rescue.out(RESOURCE_NAMES[b.stranded.resource].toLowerCase(), fmtDuration(Math.max(0, b.stranded.until - now))),
+      ...(coming ? [copy.rescue.onWay(coming)] : []),
+    ];
+    return [el('div', { class: 'lb-stranded' }, el('span', { text: facts.join(' · ') }), go)];
   }
 
   /** A base's state in a word or two, and more in its tooltip. */
