@@ -18,6 +18,8 @@ import {
   NO_STOCKS,
   stepDose,
   stormOn,
+  stormsOn,
+  type FlareHit,
   type LifeBase,
   type LifeStocks,
   type ModuleId,
@@ -133,6 +135,21 @@ describe('a base in a storm', () => {
     r.jobs.forEach((m, i) => (m < 0 ? expect(r.dose[i]).toBe(0) : near(r.dose[i], m === 2 ? DOSE_OUT : DOSE_IN)));
     expect(r.jobs.filter((m) => m === 2)).toHaveLength(3);
     expect(r.grounded).toBeNull();
+  });
+
+  it('a storm made stronger partway: twice the dose from then on, none of it before', () => {
+    const half = storm[0] + 3 * H;
+    const hit = { world: 'earth' as const, start: storm[0], end: storm[1] };
+    const run = (hits: FlareHit[]) =>
+      advanceLife(base(6, { storms: stormsOn([{ id: 1, at: 0, lon: 0, lat: 0, half: 9, hits }], 'earth') }), FULL, storm[0] - H, storm[1] + H).dose;
+    const usual = run([hit]),
+      strong = run([{ ...hit, strength: { by: 2, from: half } }]);
+    usual.forEach((d, i) => {
+      if (!d) return expect(strong[i]).toBe(0);
+      const rate = d > 100 ? DOSE_OUT : DOSE_IN;
+      expect(strong[i] - d).toBeCloseTo(3 * rate, 6);
+    });
+    expect(run([{ ...hit, strength: { by: 2, from: storm[0] - H } }]).filter((d) => d > 500)).toHaveLength(3);
   });
 
   it('grounds the miners in their third storm, and no one takes over', () => {

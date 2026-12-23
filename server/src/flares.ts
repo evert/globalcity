@@ -5,7 +5,7 @@
 // themselves only while the solarFlares setting is on (settings.ts; off by default): else only by hand (fire: the
 // admin's /admin/flare, or devFlare).
 import fs from 'node:fs';
-import { FLARE_SHOWN_MS, SUN_TURN_DAYS, flareHits, footOf, lonNorm, type FlareInfo, type FlareWorld } from '@globalcity/shared';
+import { FLARE_SHOWN_MS, SUN_TURN_DAYS, flareHits, footOf, lonNorm, stormNext, type FlareHit, type FlareInfo, type FlareWorld } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
 import { log, warn } from './util.ts';
 
@@ -202,6 +202,16 @@ export class Flares {
     const f = this.flare(at, lonNorm(lon), (this.rand() < 0.5 ? -1 : 1) * this.between(8, 30), aim === 'none' ? Math.min(h, 40) : h);
     this.save();
     return f;
+  }
+
+  /** The storm on `world` now, or the next one coming, takes its dose times `by` from now on (1: as usual). Null: none. */
+  strengthen(now: number, world: FlareWorld, by: number): FlareHit | null {
+    const next = stormNext(this.s.flares, world, now);
+    if (!next) return null;
+    if (by === 1) delete next.strength;
+    else next.strength = { by, from: now };
+    this.save();
+    return next;
   }
 
   /** devReset. */

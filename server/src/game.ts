@@ -20,6 +20,7 @@ import { Launches } from './launches.ts';
 import { VenusMissions } from './venusmissions.ts';
 import { MarsRovers, readMarsPlaces } from './marsrovers.ts';
 import { SpaceFlights } from './spaceflights.ts';
+import type { StormResult } from './admin.ts';
 import { Flares, stormsFrom } from './flares.ts';
 import { moonReset } from './moonreset.ts';
 import { missionNotice, type Notify } from './notify.ts';
@@ -366,6 +367,14 @@ export class Game {
     this.moonBases?.flaresChanged();
     this.mars?.base.flaresChanged();
   }
+  /** The storm on a world now, or coming, made `by` times as strong (admin.ts /admin/storm). */
+  strengthenStorm(world: FlareWorld, by: number): StormResult {
+    const h = this.flares.strengthen(Date.now(), world, by);
+    if (!h) return { ok: false, error: `no storm on or coming at ${world}` };
+    this.flaresChanged();
+    return { ok: true, world, by, start: h.start, end: h.end };
+  }
+
   /** A flare fired by hand (admin.ts /admin/flare, devFlare: Flares.devFire), heard at once. */
   fireFlare(now: number, aim: FlareWorld | 'none' | number | null, half?: number, ago = 0): FlareInfo {
     const f = this.flares.devFire(now, aim, half, ago);

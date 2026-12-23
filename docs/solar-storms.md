@@ -245,3 +245,6 @@ Working answers, not yet confirmed by the user (Dec 19: taken as given to build 
 7. **Regolith cover: over work modules (as above) or over habitats?** Habitats are already safe here, so recommend
    **work modules**.
 8. **Mars:** its own storms from flares aimed at it (Dec 19), at about 0.2× the dose, built with the Mars crew stage.
+
+**One storm made stronger by hand** (Dec 22): `deploy/pi/admin.sh storm earth 2` doubles the dose of the storm on or
+coming there (`FlareHit.strength`), from that moment on. Later storms are as usual.
