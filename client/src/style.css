@@ -2991,10 +2991,10 @@ a.btn {
   margin: 0 -4px;
   height: 50px;
 }
-#launchPanel .lm-fill {
-  display: flex;
-  gap: 6px;
-  margin: 8px 0 0;
+#launchPanel .lm-count {
+  color: #fff;
+  font-weight: bold;
+  text-align: right;
 }
 #launchPanel .lm-clear {
   margin: 0 auto 0 12px;

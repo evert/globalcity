@@ -25,7 +25,6 @@ export const rescue = {
   noFreePad: (odds: number) => `⚠ No free landing pad: ${odds} in 4 landings crash`,
   rescue: 'Rescue',
   cancel: 'Cancel',
-  launch: (cost: string) => `🚀 Launch rescue · ${cost}`,
   fly: (city: string, time: string) => `🚀 Fly to ${city} · ${time}`,
   sendParked: (time: string) => `Send parked lander · ${time}`,
   lastLander: '⚠ Last lander, crew can’t leave. Send it?',

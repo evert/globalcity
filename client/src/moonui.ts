@@ -814,6 +814,8 @@ export class LaunchPanel {
   /** What the rocket to my base on `to` carries, to pack: crew, supplies, modules (and machines), by the world's rules;
    *  each a row with its weight and stepper. */
   private packing(to: PackFor): HTMLElement[] {
+    const first = to === 'mars' ? this.state.space?.marsLoad : undefined;
+    if (first !== undefined) return this.starter(first);
     const W = to === 'mars' ? MARS_BASE : MOON_BASE,
       p = this.packs[to],
       M = copy.moonPanel.cargo;
@@ -856,20 +858,6 @@ export class LaunchPanel {
     const crewDays = W.crewSupplyDays ? copy.marsBase.manifest.crewSupplies(W.crewSupplyDays) : '';
     return [
       ...(to === 'moon' ? this.site() : []),
-      // (Mars's: on the Moon, working out what a base needs is the game)
-      ...(W.kits
-        ? [
-            el(
-              'div',
-              { class: 'lm-fill' },
-              ...W.kits.map((kit, i) => {
-                const b = el('button', { class: 'btn small', type: 'button' }, copy.moonPanel.launchPanel.starterLoad(i + 1));
-                b.onclick = () => ((this.packs[to] = { crew: 0, load: { ...kit } }), this.render());
-                return b;
-              }),
-            ),
-          ]
-        : []),
       sect(M.crewTitle),
       this.row({
         id: 'crew',
@@ -893,6 +881,32 @@ export class LaunchPanel {
       counted('cable', CABLE_STEP, CABLE.maxTiles, M.connectsModulesThatDontTouch),
       // (the extra lander last)
       ...(cargoIdsOf(W).includes('lander') ? moduleRow('lander') : []),
+    ];
+  }
+  /** What the rocket to my base on `to` carries: my packing, or on Mars the starter load that goes first. */
+  private aboard(to: PackFor): Pack {
+    const i = to === 'mars' ? this.state.space?.marsLoad : undefined;
+    return i === undefined ? this.packs[to] : { crew: 0, load: MARS_BASE.kits![i] };
+  }
+  /** Mars's starter load i, as it goes. */
+  private starter(i: number): HTMLElement[] {
+    const load = MARS_BASE.kits![i];
+    return [
+      sect(copy.moonPanel.launchPanel.starterLoad(i + 1)),
+      ...(Object.keys(load) as CargoId[]).map((id) => {
+        const good = isGoodId(id) ? goodOn(id, MARS_BASE) : null,
+          n = load[id]!;
+        return this.row({
+          id,
+          pic: good ? el('span', { class: 'mb-icon', text: good.icon }) : marsThumb(id),
+          name: good ? good.name : cargoLabel(id),
+          note: '',
+          tonnes: manifestTonnes({ [id]: n }, 0, MARS_BASE),
+          n,
+          ctl: el('span', { class: 'lm-count', text: String(good ? Math.ceil(n / good.packStep) : n) }),
+          about: '',
+        });
+      }),
     ];
   }
   /** One of the goods aboard (`W`: the base's world; `held`: what the base has of it, against its room): its count by
@@ -954,7 +968,7 @@ export class LaunchPanel {
   /** What stops the rocket packed for my base on Mars, if the client can tell (the server checks it all again). */
   private marsProblem(): string | null {
     const cant = this.state.space?.cant ?? {},
-      p = this.packs.mars,
+      p = this.aboard('mars'),
       C = copy.marsBase.cant;
     if (!p.crew) {
       if (cant.marscargo) return cant.marscargo;
@@ -972,7 +986,7 @@ export class LaunchPanel {
   }
   /** The foot of the rocket packed for my base on `to`. */
   private packFooter(to: PackFor): HTMLElement[] {
-    const p = this.packs[to];
+    const p = this.aboard(to);
     const why =
       to === 'mars'
         ? this.marsProblem()
@@ -986,7 +1000,7 @@ export class LaunchPanel {
       why,
       ms: to === 'moon' ? FLIGHT_MS * (this.state.myMoonBase?.tracking ? TRACKED_TRIP : 1) : flightMsAt(kind, this.now()),
       load: p,
-      clear: () => (this.packs[to] = { crew: 0, load: {} }),
+      ...(p === this.packs[to] ? { clear: () => (this.packs[to] = { crew: 0, load: {} }) } : {}),
       launch: () => {
         if (!(kind === 'lander' ? this.actions.launch(p.load, p.crew) : this.actions.launchMission(kind, p.load, p.crew))) return false;
         this.packs[to] = { crew: 0, load: {} };
@@ -1277,7 +1291,7 @@ export class LaunchPanel {
       'button',
       { class: 'nm', type: 'button', ...(r.about ? { 'aria-expanded': String(open) } : {}) },
       r.name,
-      ...(r.note.length ? [el('span', { class: 'note' }, ...r.note)] : []),
+      ...(r.note.length ? [el('span', { class: 'note' }, ...[r.note].flat())] : []),
     );
     name.onclick = () => {
       this.about = open ? null : r.id;

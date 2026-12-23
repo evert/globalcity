@@ -8,6 +8,7 @@ import {
   CAR_GAP,
   CHUNK,
   GOODS,
+  FIRST_FUEL_KG,
   PWRBIT,
   TERMINAL_TRANSFER_MS,
   TRADE_MILESTONE,
@@ -310,21 +311,33 @@ describe('steel', () => {
     const { a, b, m, boot } = setup();
     a.stats.built = { spaceport: 1 };
     m.tick(T0);
-    expect(a.goods).toEqual({ he3: 20, steel: GOODS.steel.startWith, hydrogen: GOODS.hydrogen.startWith });
+    expect(a.goods).toEqual({ he3: 20, steel: GOODS.steel.startWith, hydrogen: FIRST_FUEL_KG });
+    expect(b.goods?.hydrogen, 'no spaceport').toBeUndefined();
     expect(b.goods?.steel).toBeUndefined();
     a.goods = {};
     boot().tick(T0 + HOUR);
     expect(a.goods, 'not again after a restart').toEqual({});
+    // (b's first spaceport brings its fuel then, once)
+    b.goods = { hydrogen: 300 };
+    b.stats.built = { spaceport: 1 };
+    const again = boot();
+    again.tick(T0 + 2 * HOUR);
+    expect(b.goods.hydrogen).toBe(FIRST_FUEL_KG);
+    b.goods = {};
+    again.tick(T0 + 3 * HOUR);
+    boot().tick(T0 + 4 * HOUR);
+    expect(b.goods.hydrogen).toBeUndefined();
   });
-  it('a save from before hydrogen was made: the start’s hydrogen, but no steel again', () => {
+  it('a save from before rockets burned hydrogen: topped up once, but no steel again', () => {
     const { a, m, boot } = setup();
     a.stats.built = { spaceport: 1 };
     m.tick(T0);
     const file = (m as unknown as { file: string }).file;
-    fs.writeFileSync(file, JSON.stringify({ offers: [], shipments: [], steel: true }));
-    a.goods = {};
+    fs.writeFileSync(file, JSON.stringify({ offers: [], shipments: [], steel: true, stocked: ['steel', 'hydrogen'] }));
+    a.goods = { hydrogen: 500 };
+    delete a.fuelled;
     boot().tick(T0 + HOUR);
-    expect(a.goods).toEqual({ hydrogen: GOODS.hydrogen.startWith });
+    expect(a.goods).toEqual({ hydrogen: FIRST_FUEL_KG });
   });
 });
 
@@ -335,15 +348,14 @@ describe('hydrogen', () => {
     a.stats.indPop = 1000;
     for (let t = 0; t <= 24 * HOUR; t += 60_000) m.tick(T0 + t);
     expect(a.goods!.hydrogen).toBeCloseTo(madeDay('hydrogen', 1000), 0);
-    expect(madeDay('hydrogen', 1000)).toBe(50);
-    expect(a.stats.made!.hydrogen).toEqual({ t: 50, day: 50 });
+    expect(a.stats.made!.hydrogen).toEqual({ t: 2000, day: 2000 });
     a.goods = { hydrogen: GOODS.hydrogen.cityMax };
     m.tick(T0 + 25 * HOUR);
     expect(a.goods.hydrogen, 'full').toBe(GOODS.hydrogen.cityMax);
-    expect(m.offer(a, 'hydrogen', 100, 20)).toBeNull();
-    expect(m.buy(b, m.info(b).offers[0].id, 40, T0)).toBeNull();
+    expect(m.offer(a, 'hydrogen', 20_000, 20)).toBeNull();
+    expect(m.buy(b, m.info(b).offers[0].id, 12_000, T0)).toBeNull();
     m.tick(shipmentArrives(m.shipments[0]));
-    expect(b.goods!.hydrogen).toBe(40);
+    expect(b.goods!.hydrogen).toBe(12_000);
   });
   it('is the only supply sold: water, oxygen and food are free on the Earth', () => {
     const { a, b, m } = setup();

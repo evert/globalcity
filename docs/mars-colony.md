@@ -132,9 +132,9 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 
 | What                | Default                                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Cargo rocket        | $4M plus what it carries, 30 t payload, at most 3 rockets on their way at once                               |
+| Cargo rocket        | $6M (Dec 23; crew or not, contents free), 30 t payload, at most 3 rockets on their way at once                               |
 | Rover               | 1 t, $0.5M; the arm (GRAB, DROP, CABLE), no sensors; the survey rover's 600 Wh battery (Dec 21: one kind)    |
-| Modules             | the Moon's sizes, weights and power; prices in `MARS_BASE.prices`; the ice mine 5x5, 8 t, 10 kW, no workers  |
+| Modules             | the Moon's sizes, weights and power; free (Dec 23); the ice mine 5x5, 8 t, 10 kW, no workers  |
 | Battery             | 200 kWh, 50 kW in or out                                                                                     |
 | Ice mine            | 10 t of water a sol, holds 500 kg                                                                            |
 | Fuel plant          | a sol takes 9 t of water, makes 4 t methane and 16 t oxygen                                                  |

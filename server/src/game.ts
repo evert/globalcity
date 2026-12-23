@@ -228,6 +228,7 @@ export class Game {
       toast: hooks.toast,
       mine: (id: string) => net.myMarsBaseChanged(id),
       machine: (id: string, mid: string) => net.marsMachineChanged(id, mid),
+      loads: (id: string) => launches.hooks.changedFor(id),
       bases: () => net.marsBasesChanged(),
       map: () => net.marsRoversChanged(),
       flights: (id: string) => launches.marsCargoFlights(id),
@@ -252,6 +253,7 @@ export class Game {
         if (owner) yards.add(owner.id);
       }
     launches.grantOldRovers(yards);
+    launches.grantOldLoads();
     bases.launches = launches;
     const market = (this.market = new GoodsMarket(path.join(saveDir, 'market.json'), this.earth.world, players, sim));
     market.toast = (t) => net.deliverToast(t);

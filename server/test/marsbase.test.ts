@@ -303,6 +303,52 @@ describe('the Mars base', () => {
     }
   });
 
+  it('keeps the starter loads sent: one lost in a crash goes again, till they all went', () => {
+    const [k1, k2] = MARS_BASE.kits!;
+    const w = setup();
+    const a = mayor('a');
+    const next = () => w.r.base.nextLoad('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    expect(next()).toBe(0);
+    // (a rover down first, as from the dev hooks: the next ones may crash)
+    inOrbit(w, a, 'f0', { rover: 1 }, t);
+    noZone(w, 'a');
+    clearPlot(w, 'a');
+    const plot = plotOf(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f0', plot.x + 50, plot.y + 50, t);
+    expect(next()).toBe(0);
+    const told: string[] = [];
+    w.r.base.marsHooks.loads = (id) => told.push(id);
+    const roll = (v: number) => ((w.r.base as unknown as { rand: () => number }).rand = () => v);
+    inOrbit(w, a, 'f1', k1, t);
+    expect(next()).toBe(1);
+    roll(0);
+    t = landAt(w, a, 'f1', plot.x + 20, plot.y + 20, t);
+    expect([next(), told]).toEqual([0, ['a']]);
+    inOrbit(w, a, 'f2', k1, t);
+    inOrbit(w, a, 'f3', k2, t);
+    expect(next()).toBeNull();
+    // (all sent: free packing stays, whatever becomes of them)
+    t = landAt(w, a, 'f3', plot.x + 30, plot.y + 30, t);
+    expect(next()).toBeNull();
+    // a base saved before they were kept: past them once anything else went, or a crew could come
+    const b = rec(w, 'a') as unknown as { loads?: number[]; ready?: true; launches: number; cargo: object; wrecks: unknown[] };
+    const old = (sent: number[], launches: number, ready?: true) => {
+      delete b.loads;
+      delete b.ready;
+      Object.assign(b, { launches, cargo: {} }, ready ? { ready } : {});
+      w.r.base.oldLoads(() => sent);
+      return next();
+    };
+    expect(old([], 1)).toBeNull();
+    expect(old([], 0, true)).toBeNull();
+    expect(old([0, 1], 2)).toBeNull();
+    // (crashed, none of it here)
+    expect(old([0], 1)).toBe(0);
+    b.wrecks = [];
+    expect(old([0], 1)).toBe(1);
+  });
+
   it('takes a free pad at liftoff and lands on it by itself once at Mars', () => {
     const w = setup();
     const a = mayor('a');

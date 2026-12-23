@@ -22,6 +22,8 @@ export const marsBase = {
   cant: {
     noSite: 'No base site claimed',
     empty: 'Nothing packed',
+    // the first rockets carry the starter loads, in order
+    starterFirst: (i: number) => `Starter load ${i} goes first`,
     tooMany: 'Too many rockets on the way',
     machines: (max: number) => `At most ${max} rovers`,
     notInOrbit: 'No cargo waiting in orbit',
@@ -147,24 +149,8 @@ export const marsBase = {
     // its news, to the mayor
     news: (name: string) => `🔴 Mars milestone: ${name}`,
   },
-  // the cargo rocket's manifest (the Launch panel)
   manifest: {
-    machines: 'Machines',
-    modules: 'Modules',
-    // a module's footprint, its power
-    size: (w: number, h: number) => `${w}×${h}`,
-    kw: (kw: number) => `${n(kw)} kW`,
-    payload: 'Payload',
-    // the crew rocket's fuel: needed and held
-    fuel: 'Fuel in your tanks',
-    seats: 'Seats',
-    // what a crew needs: room in powered habitats
-    room: 'Room',
-    supplies: 'Supplies',
-    // the crew rocket: the supplies it brings its crew, free (days), and how much of each
+    // the supplies a crew brings along, in days
     crewSupplies: (days: number) => `Supplies for ${n(days)} days`,
-    kg: (kg: number) => `${n(kg)} kg`,
-    // what the crew rocket carries besides its crew
-    cargo: 'Cargo',
   },
 };

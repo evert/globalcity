@@ -700,4 +700,7 @@ export interface SpaceProgram {
   fireLevel: number;
   /** it has a Mars base, or a rocket on its way to one: no Moon base asked (marsBaseOpen) */
   marsStarted?: true;
+  /** the starter load (MARS_BASE.kits, by number) its next Mars base rocket carries, and nothing else, till they are
+   *  all sent */
+  marsLoad?: number;
 }

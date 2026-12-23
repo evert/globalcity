@@ -47,6 +47,8 @@ import {
   groundLegAt,
   orbitAt,
   orbitPlan,
+  GOODS,
+  launchFuelKg,
 } from '@globalcity/shared';
 
 /** The splashdown news of a crewed orbit that opens the landers (no science, so it reads to its end). */
@@ -137,6 +139,24 @@ describe('launches', () => {
       expect(p.goods.steel).toBe(100 - ROCKET_STEEL_T.small);
     } finally {
       config.launchSteel = 0;
+    }
+  });
+  it('burn hydrogen for what they carry, and a refused launch takes nothing', () => {
+    const { l, p } = setup();
+    config.launchFuel = true;
+    try {
+      fly(l, p, 'probe', T0); // (Earth orbit: none)
+      p.discovered = [discoveryOf('mars')!.id];
+      const need = launchFuelKg('mars');
+      p.goods = { hydrogen: need - 10, steel: 5 };
+      const funds = p.funds;
+      expect(l.launch(p, 'mars', T0 + DAY)).toBe(copy.market.launchNeedsHydrogen(GOODS.hydrogen.fmt(need)));
+      expect([p.goods, p.funds]).toEqual([{ hydrogen: need - 10, steel: 5 }, funds]);
+      p.goods = { hydrogen: need + 50 };
+      expect(l.launch(p, 'mars', T0 + DAY)).toBeNull();
+      expect(p.goods.hydrogen).toBe(50);
+    } finally {
+      config.launchFuel = false;
     }
   });
   it('places communications satellites from nearby cities apart in the ring, and old ones too', () => {
@@ -951,6 +971,7 @@ describe('the Mars rover mission', () => {
     mars.base.marsHooks.landed = (fid) => l.marsCargoLanded(fid, true);
     mars.base.marsHooks.landing = (fid) => l.marsCargoLanded(fid, false);
     const funds = p.funds;
+    l.marsLoad = () => null; // (past the starter loads)
     expect(l.launch(p, 'marscargo', done), 'a manifest it must have').not.toBeNull();
     expect(l.launch(p, 'marscargo', done, { rover: 2, solar: 2 })).toBeNull();
     expect(funds - p.funds).toBe(MISSIONS.marscargo.price);
@@ -1043,8 +1064,15 @@ describe('the Mars rocket', () => {
     // (a launch that fails if any can)
     dice.v = 0;
     expect(l.failChance(p.id)).toBeGreaterThan(0);
+    const C = copy.marsBase.cant;
     for (const [i, kit] of MARS_BASE.kits!.entries()) {
       const funds = p.funds;
+      // the starter loads first, in order, as they are, and no crew
+      expect(l.marsLoad(p)).toBe(i);
+      for (const other of [MARS_BASE.kits![1 - i], { ...kit, solar: kit.solar! + 1 }, { ...kit, rover: 0 }, { solar: 1 }])
+        expect(l.launch(p, 'marscargo', t + i, other)).toBe(C.starterFirst(i + 1));
+      expect(l.launch(p, 'marscargo', t + i, kit, 1)).toBe(C.starterFirst(i + 1));
+      expect(l.cantLaunch(p, 'marscargo', t + i)).toBeNull();
       expect(l.launch(p, 'marscargo', t + i, kit)).toBeNull();
       expect(funds - p.funds).toBe(MISSIONS.marscargo.price);
       const g = l.store.all().find((x) => x.launchAt === t + i + config.countdownMs)!;
@@ -1052,6 +1080,9 @@ describe('the Mars rocket', () => {
       expect(g.fails).toBeUndefined();
     }
     expect(mars.base.mine(p, t)!.cargo.map((c) => c.stage)).toEqual(['flying', 'flying']);
+    expect(l.marsLoad(p)).toBeNull();
+    // (then anything)
+    expect(l.cantLaunch(p, 'marscargo', t + 5, { solar: 1 })).toBeNull();
     // a save from when those two loads were missions of their own: they count as the cargo rocket
     l.store.dropWhere((x) => x.kind === 'marscargo');
     const save = JSON.parse(fs.readFileSync(file, 'utf8')) as { done: Record<string, string[]> };
@@ -1060,6 +1091,22 @@ describe('the Mars rocket', () => {
     const again = setup(file);
     expect(again.l.marsStarted(p.id)).toBe(true);
     expect(again.l.hasDone(p.id, 'marscargo')).toBe(true);
+    // (and as sent; one alone leaves the other to go)
+    type B = { loads?: number[]; launches: number; cargo: object };
+    const base = [...(mars.base as unknown as { bases: Map<string, B> }).bases.values()][0];
+    again.l.mars = mars;
+    delete base.loads;
+    again.l.grantOldLoads();
+    expect(l.marsLoad(p)).toBeNull();
+    save.done[p.id] = ['probe', 'mars', 'marsrover', 'marsbuild1'];
+    fs.writeFileSync(file, JSON.stringify(save));
+    const one = setup(file);
+    one.l.mars = mars;
+    delete base.loads;
+    base.launches = 1;
+    one.l.grantOldLoads();
+    expect(l.marsLoad(p)).toBe(1);
+    base.loads = [0, 1];
     // the survey complete: crew too
     expect(mars.devDone(p.id, t + 1000)).toBe(true);
     expect(l.knows(p, 'marscrew')).toBe(true);
@@ -1121,7 +1168,7 @@ describe('the Mars base waits for the Moon base', () => {
     expect(news.at(-1)!.open).toBe('baseLevels');
     expect(opened).toEqual([p.id]);
     expect(l.canBuildMars(p)).toBe(true);
-    expect(l.launch(p, 'marscargo', t, { rover: 1 })).toBeNull();
+    expect(l.launch(p, 'marscargo', t, MARS_BASE.kits![0])).toBeNull();
   });
 
   it('the Moon base first, then the site', async () => {
@@ -1140,7 +1187,7 @@ describe('the Mars base waits for the Moon base', () => {
     const { l, p, mars, news, t, file } = await landed();
     p.moonBase = true;
     expect(mars.devDone(p.id, t)).toBe(true);
-    expect(l.launch(p, 'marscargo', t, { rover: 1 })).toBeNull();
+    expect(l.launch(p, 'marscargo', t, MARS_BASE.kits![0])).toBeNull();
     delete p.moonBase;
     expect(l.marsStarted(p.id), 'on its way').toBe(true);
     expect(l.canBuildMars(p)).toBe(true);
@@ -1151,7 +1198,7 @@ describe('the Mars base waits for the Moon base', () => {
     // (its flight over, its base there)
     l.store.dropWhere((f) => f.kind === 'marscargo');
     expect(mars.base.has(p.id)).toBe(true);
-    expect(l.launch(p, 'marscargo', t, { rover: 1 })).toBeNull();
+    expect(l.launch(p, 'marscargo', t, MARS_BASE.kits![1])).toBeNull();
     // (a save with only the launch in it)
     const again = setup(file);
     expect(again.l.marsStarted(p.id)).toBe(true);

@@ -2022,6 +2022,7 @@ export class Net {
           nextScience: Object.fromEntries(MISSION_KINDS.filter((k) => MISSIONS[k].repeatable).map((k) => [k, l.nextScience(p.id, k)])),
           fireLevel: p.fireLevel ?? 0,
           ...(l.marsStarted(p.id) ? { marsStarted: true as const } : {}),
+          ...(l.marsLoad(p) !== null ? { marsLoad: l.marsLoad(p)! } : {}),
         }
       : null;
     return { t: 'myMoonBase', base, cantLaunch, cantRescue, space, now: Date.now() };

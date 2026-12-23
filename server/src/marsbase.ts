@@ -19,6 +19,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
+  isModuleId,
+  type CargoId,
   AHEAD,
   CARGO_FLYING_MAX,
   CARGO_LANDING_MS,
@@ -194,6 +196,8 @@ interface Cargo {
   /** a crew rocket's: the crew aboard, and its flight's length (the way home takes as long) */
   crew?: number;
   trip?: number;
+  /** the starter load it carries (MARS_BASE.kits, by number) */
+  load?: number;
   pad?: string;
   land?: { x: number; y: number; at: number; arrives: number; down: number; pad?: string; bare?: true };
 }
@@ -223,6 +227,9 @@ interface MarsRec extends CoreRec {
   /** its drilled site made a landing pad (Dec 22), once: the pad's key, or null (none fitted). None yet: a base saved
    *  before, or its site not drilled yet (zoneUp) */
   zone?: string | null;
+  /** the starter loads (MARS_BASE.kits, by number) sent, but one lost on the way (loadLost). None yet: a base saved
+   *  before Dec 23 (oldLoads) */
+  loads?: number[];
 }
 interface SaveFile {
   /** 4 since a new storage tank holds nothing till its mayor picks (Dec 22; before, one with none picked held water);
@@ -234,6 +241,10 @@ interface SaveFile {
 }
 
 const poseKey = (m: Machine): string => `${m.pose.x},${m.pose.y},${m.pose.dir}`;
+/** Is manifest m just `load`? */
+export const sameLoad = (m: Manifest, load: Manifest): boolean =>
+  ([...Object.keys(m), ...Object.keys(load)] as CargoId[]).every((id) => (m[id] ?? 0) === (load[id] ?? 0));
+
 /** Is wreck w on (x, y)? A machine's on its tile, a crashed lander's on its 3x3. */
 const wreckOn = (w: { x: number; y: number; lander?: true }, x: number, y: number): boolean =>
   w.lander ? wrapX(x - w.x) < 3 && y >= w.y && y < w.y + 3 : w.x === wrapX(x) && w.y === y;
@@ -246,6 +257,8 @@ export interface MarsBaseHooks {
   mine(id: string): void;
   /** machine `mid` of mayor `id` changed (its panel, for the pages watching it) */
   machine(id: string, mid: string): void;
+  /** the starter load mayor `id` sends next changed (a lost one) */
+  loads(id: string): void;
   /** what everyone sees of the bases changed */
   bases(): void;
   /** the machines on the map moved or changed */
@@ -297,6 +310,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     toast: () => {},
     mine: () => {},
     machine: () => {},
+    loads: () => {},
     bases: () => {},
     map: () => {},
     flights: () => [],
@@ -609,6 +623,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         told: now,
         home: [],
         trip: TRIP_MS,
+        loads: [],
       };
       this.bases.set(b.id, b);
       log(`${p.name} (${p.cityName}) started a Mars base at ${site.x},${site.y}`);
@@ -616,6 +631,11 @@ export class MarsBases extends BaseCore<MarsRec> {
     Object.assign(b, { cityName: p.cityName, mayor: p.name, color: p.color });
     b.launches++;
     b.cargo[fid] = { manifest: { ...manifest }, ...(crew ? { crew: crew.n, trip: crew.trip } : {}) };
+    const next = this.nextLoad(p.id);
+    if (next !== null && !crew && sameLoad(manifest, MARS_BASE.kits![next])) {
+      (b.loads ??= []).push(next);
+      b.cargo[fid].load = next;
+    }
     // (its drilled site a landing pad first: the first rocket takes it, Dec 22)
     this.zoneUp(b, now);
     // (a free pad: it's this rocket's, and it lands there by itself once at Mars: arrived; Dec 21, the user)
@@ -735,6 +755,7 @@ export class MarsBases extends BaseCore<MarsRec> {
   cargoGone(id: string, fid: string): void {
     const b = this.baseOf(id);
     if (!b?.cargo[fid]) return;
+    this.loadLost(b, b.cargo[fid]);
     delete b.cargo[fid];
     this.dirty = true;
     this.marsHooks.mine(id);
@@ -1225,7 +1246,10 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.live(b, t);
     // (any rover under it, any city's, is crushed: Dec 22, the user)
     this.crush({ x: l.x, y: l.y, w: 3, h: 3 }, t);
-    if (l.bare && this.rand() < MARS_BASE.bareCrashOdds) return this.crash(b, l, t);
+    if (l.bare && this.rand() < MARS_BASE.bareCrashOdds) {
+      this.loadLost(b, c);
+      return this.crash(b, l, t);
+    }
     const world = this.surface?.world;
     let at: Rect = { x: l.x, y: l.y, w: 3, h: 3 };
     if (l.pad) {
@@ -1682,6 +1706,41 @@ export class MarsBases extends BaseCore<MarsRec> {
     return [...this.bases.values()].map((b) => this.info(b));
   }
   /** Mayor p's base, for them (null: none). */
+  /** The starter load (MARS_BASE.kits, by number) mayor id's next rocket carries, and nothing else; null: all sent, any
+   *  cargo and crew from then on. */
+  nextLoad(id: string): number | null {
+    const sent = this.baseOf(id)?.loads ?? [];
+    const i = (MARS_BASE.kits ?? []).findIndex((_, k) => !sent.includes(k));
+    return i < 0 ? null : i;
+  }
+  /** Rocket c of b is lost: its starter load is to send again (not once they were all sent). */
+  private loadLost(b: MarsRec, c: Cargo | undefined): void {
+    if (c?.load === undefined || !b.loads || b.loads.length >= (MARS_BASE.kits ?? []).length) return;
+    b.loads = b.loads.filter((i) => i !== c.load);
+    if (b.ownerId) this.marsHooks.loads(b.ownerId);
+  }
+  /** At the start: the starter loads of the bases saved before they were kept (Dec 23). `flown`: those the city
+   *  launched. All of them once a rocket went with anything else or a crew could come; else those launched, but one lost
+   *  (a lander crashed and none of its modules here). */
+  oldLoads(flown: (id: string) => readonly number[]): void {
+    const kits = MARS_BASE.kits ?? [];
+    let any = false;
+    for (const b of this.bases.values()) {
+      if (b.loads) continue;
+      any = true;
+      const sent = b.ownerId ? flown(b.ownerId) : [];
+      if (b.ready || b.launches > sent.length || sent.length >= kits.length) {
+        b.loads = kits.map((_, i) => i);
+        continue;
+      }
+      // (one launch at most here)
+      const [c] = Object.values(b.cargo);
+      const here = (id: ModuleId): boolean => this.placed(b).some((q) => q.id === id) || (b.stock[id] ?? 0) > 0;
+      b.loads = sent.filter((i) => c || !b.wrecks.some((w) => w.lander) || (Object.keys(kits[i]) as CargoId[]).some((id) => isModuleId(id) && here(id)));
+      if (c && b.loads.length) c.load = b.loads[0];
+    }
+    if (any) this.saveNow();
+  }
   mine(p: PlayerRecord, now = this.now()): MyMarsBase | null {
     const b = this.baseOf(p.id);
     if (!b) return null;
