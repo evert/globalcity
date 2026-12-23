@@ -255,6 +255,9 @@ export const roverYard = {
     title: 'Load/Save',
     // its × button, to close it
     close: 'Close',
+    // empties the program being written (beside Load/Save); clicked once, it asks
+    clear: 'Clear',
+    clearSure: 'Clear?',
     // the name box's placeholder
     name: 'name',
     save: 'Save',

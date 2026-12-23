@@ -62,7 +62,7 @@ import type { Panels } from './panels.ts';
 import { CELL, ML, MT, Painter, loadArt, midX, midY, type Anim } from './roverpaint.ts';
 import { insertLine, moved, nudged, removeLine, spanOf } from './roveredit.ts';
 import type { YardHost } from './roverhost.ts';
-import { ProgramShelf, type ShelfHost } from './roverprograms.ts';
+import { ProgramShelf, clearButton, type ShelfHost } from './roverprograms.ts';
 import { ROW, drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
 import { button, codeField, elc as el } from './dom.ts';
 
@@ -210,6 +210,7 @@ export class RoverYardPanel {
   /** the mayor's stored programs: in the sandbox under its map, in a level over the program (Programs opens it) */
   private readonly shelf: ProgramShelf;
   private readonly shelfBtn: HTMLButtonElement;
+  private readonly clearBtn = clearButton(() => this.clear());
   private shelfOpen = false;
   private readonly left: HTMLElement;
   private readonly prog: HTMLElement;
@@ -320,7 +321,7 @@ export class RoverYardPanel {
     const prog = (this.prog = el(
       'section',
       'ry-prog',
-      el('div', 'ry-row', el('strong', '', T.program), el('span', 'ry-spacer'), this.count, this.shelfBtn, this.textBtn),
+      el('div', 'ry-row', el('strong', '', T.program), el('span', 'ry-spacer'), this.count, this.shelfBtn, this.clearBtn, this.textBtn),
       this.regs,
       this.listingBox,
       this.textBox,
@@ -974,6 +975,15 @@ export class RoverYardPanel {
     showTextError(this.text, this.textErr, this.textMode ? r : null);
     this.changed();
   }
+  /** Clear: the whole program gone, listing or text. */
+  private clear(): void {
+    if (this.locked) return;
+    this.program = [];
+    this.sel = -1;
+    this.text.value = '';
+    showTextError(this.text, this.textErr, null);
+    this.changed();
+  }
   /** The listing changed: its tests not yet run (while what was sent runs, they are that program's). */
   private unjudged(): void {
     if (this.sending) return;
@@ -994,7 +1004,10 @@ export class RoverYardPanel {
   private readText(done: boolean): void {
     const r = parse(this.text.value, this.kit);
     showTextError(this.text, this.textErr, r);
-    if (r.error >= 0) return this.save();
+    if (r.error >= 0) {
+      this.save();
+      return this.buttons();
+    }
     this.program = r.program;
     if (done) {
       this.sel = this.program.length - 1;
@@ -1282,6 +1295,7 @@ export class RoverYardPanel {
   private buttons(): void {
     const m = this.run.m,
       bad = this.over || !this.program.length;
+    this.clearBtn.disabled = this.locked || !(this.textMode ? this.text.value : this.program.length);
     this.sendBtn.disabled = bad || !!this.uplink;
     this.sendBtn.classList.toggle('busy', !!this.uplink);
     this.stepBtn.disabled = bad || this.sending || this.mode === 'run' || !!this.anim || !!this.waiting;
