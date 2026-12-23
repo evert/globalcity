@@ -1,0 +1,257 @@
+/* Mock-up of the rethought Launch dialog (launchmock.ts): on top of the game's own style.css. */
+body {
+  background: #0b0f17 radial-gradient(circle at 70% 20%, #16203a, #0b0f17 60%);
+}
+#mock {
+  position: fixed;
+  left: 12px;
+  top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  z-index: 60;
+}
+#launchPanel .lm-dest {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  margin: 2px 0 10px;
+}
+#launchPanel .lm-dest button {
+  font: inherit;
+  font-size: 11px;
+  color: var(--muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 7px 0 5px;
+  cursor: pointer;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+#launchPanel .lm-dest button:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+#launchPanel .lm-dest button.on {
+  color: var(--fg);
+  background: rgba(88, 196, 255, 0.1);
+  border-color: rgba(88, 196, 255, 0.4);
+}
+#launchPanel .lm-dest canvas {
+  image-rendering: pixelated;
+  width: 40px;
+  height: 40px;
+}
+#launchPanel .lm-dest button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+#launchPanel .lm-what {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 4px;
+}
+#launchPanel .lm-what .btn {
+  flex: 1;
+}
+#launchPanel .lm-what .btn.on {
+  background: rgba(88, 196, 255, 0.14);
+  border-color: rgba(88, 196, 255, 0.5);
+}
+/* a cargo row: picture, name, weight, stepper */
+#launchPanel .lm-row {
+  display: grid;
+  grid-template-columns: 32px 1fr auto 82px;
+  align-items: center;
+  gap: 0 10px;
+  padding: 3px 0;
+}
+#launchPanel .lm-row .nm {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+#launchPanel .lm-row.on .nm {
+  color: var(--fg);
+}
+#launchPanel .lm-row .stock {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+#launchPanel .lm-row .t {
+  text-align: right;
+  color: var(--muted);
+  opacity: 0.65;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#launchPanel .lm-row.on .t {
+  color: var(--fg);
+  opacity: 1;
+}
+#launchPanel .lm-row .mb-thumb,
+#launchPanel .lm-row .mb-icon {
+  opacity: 0.6;
+}
+#launchPanel .lm-row.on .mb-thumb,
+#launchPanel .lm-row.on .mb-icon {
+  opacity: 1;
+}
+#launchPanel.mars .mb-thumb {
+  background: #b5734a;
+}
+#launchPanel .lm-row .more {
+  grid-column: 2 / -1;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  padding: 1px 0 4px;
+}
+#launchPanel .mb-step {
+  grid-template-columns: 26px 30px 26px;
+}
+#launchPanel .mb-sect {
+  margin-top: 10px;
+}
+/* a mission to pick */
+#launchPanel .lm-m {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  gap: 0 10px;
+  align-items: center;
+  text-align: left;
+  font: inherit;
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+#launchPanel .lm-m:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+#launchPanel .lm-m.on {
+  background: rgba(88, 196, 255, 0.1);
+  border-color: rgba(88, 196, 255, 0.5);
+}
+#launchPanel .lm-m.off {
+  opacity: 0.5;
+}
+#launchPanel .lm-m canvas {
+  width: 38px;
+  height: 38px;
+  image-rendering: pixelated;
+}
+#launchPanel .lm-m small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+#launchPanel .lm-m .st {
+  font-size: 11px;
+  color: var(--muted);
+}
+#launchPanel .lm-m .st.ok {
+  color: var(--good);
+}
+#launchPanel .lm-bodies {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+#launchPanel .lm-bodies .lm-m {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  gap: 5px;
+  font-size: 11px;
+  margin: 0;
+  padding: 8px 2px 6px;
+}
+/* the same foot for every launch */
+#launchPanel .lm-load {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+#launchPanel .lm-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.1);
+  margin-bottom: 10px;
+}
+#launchPanel .lm-bar i {
+  display: block;
+  transition: width 0.12s;
+  box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.35);
+}
+#launchPanel .lm-key {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 6px;
+}
+#launchPanel .lm-foot {
+  display: grid;
+  grid-template-columns: 84px 1fr auto;
+  gap: 0 12px;
+  align-items: center;
+  min-height: 88px;
+}
+#launchPanel .lm-foot canvas {
+  justify-self: center;
+  image-rendering: pixelated;
+}
+#launchPanel .lm-cost b {
+  display: block;
+  font-size: 18px;
+  line-height: 1.3;
+}
+#launchPanel .lm-cost span {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+}
+#launchPanel .lm-cost .bad {
+  color: var(--bad);
+}
+#launchPanel .lm-foot .btn {
+  padding: 11px 24px;
+  font-weight: bold;
+  font-size: 14px;
+}
+#launchPanel .mb-why {
+  margin: 0 0 8px;
+}
+@media (max-width: 520px) {
+  #mock {
+    font-size: 11px;
+  }
+  #launchPanel {
+    top: auto;
+    bottom: 8px;
+    transform: translateX(-50%);
+    height: calc(100dvh - 90px);
+  }
+  #launchPanel .lm-foot {
+    grid-template-columns: 70px 1fr auto;
+    gap: 0 8px;
+  }
+  #launchPanel .lm-foot .btn {
+    padding: 11px 16px;
+  }
+}
