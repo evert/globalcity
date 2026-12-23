@@ -560,7 +560,7 @@ export class MoonBases extends BaseCore<BaseRec> {
   }
   private cantPay(p: PlayerRecord): string | null {
     if (p.funds < LAUNCH_COST) return copy.moonEvents.cantLaunch.launchCosts(LAUNCH_COST);
-    return steelShort(p);
+    return steelShort(p, 'lander');
   }
 
   /** Launch for p: `manifest` and `crew` on the lander (the first goes into lunar orbit and waits there for p to pick
@@ -662,7 +662,7 @@ export class MoonBases extends BaseCore<BaseRec> {
   /** p pays for a lander's launch: its price, steel, and the goods aboard that aren't free. */
   private pay(p: PlayerRecord, man: Manifest): void {
     spend(p, 'construction', LAUNCH_COST);
-    useSteel(p);
+    useSteel(p, 'lander');
     for (const id of SPACE_GOOD_IDS) if (man[id] && !GOODS[id].free) p.goods = addGood(p.goods, id, -man[id]!);
     madeStats(p);
     this.earth.players.dirty = true;

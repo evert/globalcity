@@ -20,6 +20,8 @@ import type { BaseWorld } from './baseworld.ts';
 
 /** What a launch costs. */
 export const LAUNCH_COST = 2_400_000; // (Dec 15: every mission 20% cheaper; was 3,000,000)
+/** A rocket to a city's Mars base, crew or none aboard. (Till Dec 23 $4M with each item's price on top, $8M with crew.) */
+export const MARS_LAUNCH_COST = 6_000_000;
 /** Tonnes a lander carries, its crew included (CREW_TONNES each). Launches are limited by their cost and the
  *  base's free landing pads: each pad holds one lander (docs/moon-survival.md). */
 export const PAYLOAD_PER_LAUNCH = 30;
@@ -360,7 +362,7 @@ export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SPACE_GOOD_IDS, 
 export const ALL_CARGO_IDS: readonly CargoId[] = [...ALL_MODULE_IDS, ...SPACE_GOOD_IDS, 'cable', 'rover'];
 const isMachine = (id: string): id is MachineId => id === 'rover';
 /** What a world's cargo rules need of it (baseworld.ts). */
-type CargoWorld = Pick<BaseWorld, 'defs' | 'modules' | 'goods' | 'goodCaps' | 'machines' | 'payloadT' | 'launchPrice' | 'prices'>;
+type CargoWorld = Pick<BaseWorld, 'defs' | 'modules' | 'goods' | 'goodCaps' | 'machines' | 'payloadT' | 'crewSeats' | 'seatT'>;
 /** Good `id` as a lander to `world` takes it: its cap and packing step there (BaseWorld.goodCaps), else GOODS'. */
 export const goodOn = (id: GoodId, world?: Pick<BaseWorld, 'goodCaps'>): GoodDef => ({ ...GOODS[id], ...world?.goodCaps[id] });
 const cargoTonnes = (id: CargoId, world?: CargoWorld): number =>
@@ -397,9 +399,6 @@ export function oldMachines(m: Manifest): boolean {
   delete old.robot;
   return true;
 }
-/** A launch to `world` with `m` aboard: the rocket and what it carries. */
-export const manifestPrice = (m: Manifest, world: CargoWorld): number =>
-  world.launchPrice + ALL_CARGO_IDS.reduce((t, id) => t + (m[id] ?? 0) * (world.prices[id] ?? 0), 0);
 export const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && Object.hasOwn(MODULES, v);
 /** A module's kind in the custom-building layer (CUSTOM_BUILDINGS) and its tool. */
 export const moduleKind = (id: ModuleId): string => `moon_${id}`;
@@ -464,7 +463,7 @@ export function manifestFromUnits(m: Manifest, unitKg = OLD_SUPPLY_UNIT_KG): Man
 }
 /** What a lander packed with `m` and `crew` aboard weighs, tonnes. */
 export const manifestTonnes = (m: Manifest, crew = 0, world?: CargoWorld): number =>
-  Math.round((world ? ALL_CARGO_IDS : CARGO_IDS).reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id, world), crew * CREW_TONNES) * 100) / 100;
+  Math.round((world ? ALL_CARGO_IDS : CARGO_IDS).reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id, world), crew * (world?.seatT ?? CREW_TONNES)) * 100) / 100;
 export const manifestCount = (m: Manifest, world?: CargoWorld): number => (world ? ALL_CARGO_IDS : CARGO_IDS).reduce((n, id) => n + (m[id] ?? 0), 0);
 export function addManifest(a: Manifest, b: Manifest, sign = 1): Manifest {
   const out: Manifest = { ...a };
@@ -495,7 +494,8 @@ export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => b
       return copy.moonBuildings.checkManifest.landerCarriesAtMostKg(goodOn(k, world).landerMax, GOODS[k].name.toLowerCase());
     if ((v as number) > cargoMax(k as CargoId, world)) return copy.moonBuildings.checkManifest.badCount;
   }
-  if (!Number.isInteger(crew) || crew < 0 || crew > LANDER_SEATS) return copy.moonBuildings.checkManifest.landerSeats(LANDER_SEATS);
+  const seats = world?.crewSeats ?? LANDER_SEATS;
+  if (!Number.isInteger(crew) || crew < 0 || crew > seats) return copy.moonBuildings.checkManifest.landerSeats(seats);
   const man = m as Manifest;
   if (manifestCount(man, world) === 0 && crew === 0) return copy.moonBuildings.checkManifest.packSomethingFirst;
   const tonnes = manifestTonnes(man, crew, world);

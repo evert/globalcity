@@ -8,7 +8,7 @@ import { copy } from './copy/index.ts';
 import {
   BARE_CRASH_ODDS,
   LANDER_SEATS,
-  LAUNCH_COST,
+  CREW_TONNES,
   MODULE_IDS,
   PAYLOAD_PER_LAUNCH,
   STORE_KG,
@@ -72,22 +72,18 @@ export interface BaseWorld {
   payloadT: number;
   /** a crew lander's seats (one flying home seats as many) */
   crewSeats: number;
-  /** what a crew rocket carries besides its crew, tonnes (the Moon's: none, its crew ride in a cargo lander) */
-  crewPayloadT: number;
-  /** days of water, oxygen and food a crew rocket brings each crew member, free and besides its payload */
+  /** what each crew member aboard takes of the payload, tonnes (their crewSupplyDays with them) */
+  seatT: number;
+  /** days of water, oxygen and food a lander brings each crew member aboard, besides its manifest */
   crewSupplyDays: number;
-  /** a launch's price, and what each thing it carries adds (cable: by the tile). Goods come from the city's stock, or
-   *  free (goods.ts) */
-  launchPrice: number;
-  prices: Partial<Record<CargoId, number>>;
   /** the goods a lander brings (goods.ts: the base's supplies first), and how they differ here from GOODS: the most a
    *  lander takes, kg, and the packing list's step */
   goods: readonly GoodId[];
   goodCaps: Partial<Record<GoodId, Pick<GoodDef, 'landerMax' | 'packStep'>>>;
   /** the machines a lander brings (marsbase.ts) */
   machines: readonly MachineId[];
-  /** fixed loads for a lander, in the order a base needs them (missions.ts MissionDef.kit: the Base Building
-   *  rockets); each within payloadT */
+  /** ready-made loads to start a base with, in the order it needs them (the Launch panel's Starter load buttons); each
+   *  within payloadT */
   kits?: readonly Manifest[];
 }
 
@@ -118,10 +114,8 @@ export const MOON_BASE: BaseWorld = {
   evac: null,
   payloadT: PAYLOAD_PER_LAUNCH,
   crewSeats: LANDER_SEATS,
-  crewPayloadT: 0,
+  seatT: CREW_TONNES,
   crewSupplyDays: 0,
-  launchPrice: LAUNCH_COST,
-  prices: {},
   goods: SPACE_GOOD_IDS,
   goodCaps: {},
   machines: [],
@@ -173,29 +167,13 @@ export const MARS_BASE: BaseWorld = {
   bareCrashOdds: 0.1,
   // (a full crew lander at a time: one flying home with fewer would leave the rest without one)
   evac: { days: 3, batch: 8 },
-  // (a cargo rocket: 30 t for $4M, what it carries on top (20 t till Dec 22, the user: a base that fills a crew's fuel
-  // home fits in two); a first useful base, ~34 t, two rockets, ~$13.5M: Dec 20)
+  // (20 t till Dec 22, the user: a base that fills a crew's fuel home fits in two rockets)
   payloadT: 30,
-  // (Dec 22, the user: a crew rocket seats 8, brings 14 days of supplies for them (a week first) and 10 t of cargo)
+  // (Dec 22, the user: 8 seats, with 14 days of supplies for them (a week first))
   crewSeats: 8,
-  crewPayloadT: 10,
+  // (Dec 23: a seat's share of the payload: all eight leave 10 t)
+  seatT: 2.5,
   crewSupplyDays: 14,
-  launchPrice: 4_000_000,
-  prices: {
-    // (Dec 21: the one machine, the robot's price)
-    rover: 500_000,
-    solar: 200_000,
-    battery: 400_000,
-    icemine: 1_000_000,
-    fuelplant: 1_500_000,
-    tank: 150_000,
-    store: 150_000,
-    pad: 300_000,
-    habitat: 2_000_000,
-    lab: 2_000_000,
-    hydroponics: 1_500_000,
-    cable: 1_000,
-  },
   // (no hydrogen: Mars's fuel is methane. Free from the Earth, as on the Moon (Dec 22); 10 t of each a rocket, by the
   // tonne, as when they were packed in 1 t units)
   goods: ['water', 'oxygen', 'food'],

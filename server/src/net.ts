@@ -24,7 +24,6 @@ import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
   cleanManifest,
   MARS_BASE,
-  MARS_CREW_CARGO,
   levelById,
   isWorldId,
   type MarsMapState,
@@ -2254,8 +2253,7 @@ export class Net {
       this.marsFeed.mine(c, mine, false, now);
     }
   }
-  /** p's base to one socket (nothing while they aren't told of the cargo rocket (launches.ts knows), nor have a base:
-   *  a Base Building rocket's, before the survey is complete). */
+  /** p's base to one socket (nothing while they aren't told of the cargo rocket (launches.ts knows), nor have a base). */
   private myMarsBaseMsg(p: PlayerRecord, now = Date.now()): ServerMsg {
     const told = !!this.moonBases?.launches?.knows(p, 'marscargo') || !!this.mars?.base.has(p.id);
     return { t: 'marsBase', base: told && this.mars ? this.mars.base.mine(p, now) : null, now };
@@ -2745,7 +2743,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       }
       if (kind === 'marscrew') {
         // (and what it carries besides its crew, if anything)
-        const cargo = cleanManifest(m.cargo, MARS_CREW_CARGO);
+        const cargo = cleanManifest(m.cargo, MARS_BASE);
         return isInt(m.crew) ? { t: 'launch', kind, crew: m.crew, ...(cargo ? { cargo } : {}) } : null;
       }
       if (kind !== 'lander') return { t: 'launch', kind };
@@ -2882,7 +2880,5 @@ const LAUNCH_NEWS: Partial<Record<MissionKind, string>> = {
   venusprobe: copy.replies.launchNews.venusprobe,
   venus: copy.replies.launchNews.venus,
   sunprobe: copy.replies.launchNews.sunprobe,
-  marsbuild1: copy.replies.launchNews.marscargo,
-  marsbuild2: copy.replies.launchNews.marscargo,
 };
 const launchNews = (k: MissionKind): string => LAUNCH_NEWS[k] ?? (isPlanetKind(k) ? copy.replies.launchNews.researchProbe(bodyInText(planetOf(k))) : '');

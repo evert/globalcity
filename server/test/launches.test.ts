@@ -37,10 +37,8 @@ import {
   YARD_AFTER_LAUNCH_MS,
   type LaunchKind,
   CARGO_LANDING_MS,
-  manifestPrice,
-  missionPrice,
   MARS_BASE,
-  MARS_CREW_CARGO,
+  ROCKET_STEEL_T,
   manifestTonnes,
   MARSBASE_MILESTONE,
   MOONBASE_MILESTONE,
@@ -123,6 +121,19 @@ describe('launches', () => {
       p.goods = { steel: 70 };
       expect(l.launch(p, 'probe', T0)).toBeNull();
       expect(p.goods.steel).toBe(20);
+    } finally {
+      config.launchSteel = 0;
+    }
+  });
+  it('take steel by their rocket’s size', () => {
+    const { l, p } = setup();
+    config.launchSteel = null;
+    try {
+      p.goods = { steel: ROCKET_STEEL_T.small - 1 };
+      expect(l.cantLaunch(p, 'probe')).toBe(copy.market.launchNeedsSteel(`${ROCKET_STEEL_T.small} t`));
+      p.goods = { steel: 100 };
+      expect(l.launch(p, 'probe', T0)).toBeNull();
+      expect(p.goods.steel).toBe(100 - ROCKET_STEEL_T.small);
     } finally {
       config.launchSteel = 0;
     }
@@ -940,7 +951,7 @@ describe('the Mars rover mission', () => {
     const funds = p.funds;
     expect(l.launch(p, 'marscargo', done), 'a manifest it must have').not.toBeNull();
     expect(l.launch(p, 'marscargo', done, { rover: 2, solar: 2 })).toBeNull();
-    expect(funds - p.funds).toBe(manifestPrice({ rover: 2, solar: 2 }, MARS_BASE));
+    expect(funds - p.funds).toBe(MISSIONS.marscargo.price);
     const g = l.list().find((x) => x.kind === 'marscargo')!;
     expect(mars.base.mine(p, done)!.cargo[0].stage).toBe('flying');
     // (it took the landing zone, the drilled site's pad, at liftoff: it comes down on it by itself, Dec 22)
@@ -961,19 +972,19 @@ describe('the Mars rover mission', () => {
     expect(unlockedOf(p)).toContain(MARSBASE_MILESTONE.id);
     expect(l.cantLaunch(p, 'marscrew', down), 'milestone earned').toBe(copy.marsBase.cant.habitat);
     {
-      // (the base ready for 8 more, a pad free: the crew rocket seats 8 and carries its cargo allowance, priced on top)
+      // (the base ready for 8 more, a pad free: the crew rocket seats 8 and carries what their seats leave of its payload)
       const inside = mars.base as unknown as { crewReady: unknown; freePads: unknown };
       const [ready, pads] = [inside.crewReady, inside.freePads];
       inside.crewReady = () => null;
       inside.freePads = () => ['0,0'];
       expect(l.launch(p, 'marscrew', down, undefined, MARS_BASE.crewSeats + 1)).toBe(copy.marsBase.cant.seats(MARS_BASE.crewSeats));
-      const heavy = { solar: Math.floor(MARS_BASE.crewPayloadT / manifestTonnes({ solar: 1 }, 0, MARS_BASE)) + 1 };
+      const heavy = { solar: Math.floor((MARS_BASE.payloadT - 8 * MARS_BASE.seatT) / manifestTonnes({ solar: 1 }, 0, MARS_BASE)) + 1 };
       expect(l.launch(p, 'marscrew', down, heavy, 8)).toBe(
-        copy.moonBuildings.checkManifest.tooHeavy(MARS_BASE.crewPayloadT, manifestTonnes(heavy, 0, MARS_CREW_CARGO)),
+        copy.moonBuildings.checkManifest.tooHeavy(MARS_BASE.payloadT, manifestTonnes(heavy, 8, MARS_BASE)),
       );
       const funds = p.funds;
       expect(l.launch(p, 'marscrew', down, { solar: 2 }, 8)).toBeNull();
-      expect(funds - p.funds).toBe(manifestPrice({ solar: 2 }, MARS_CREW_CARGO));
+      expect(funds - p.funds).toBe(MISSIONS.marscrew.price);
       const c = l.list().find((x) => x.kind === 'marscrew')!;
       expect(c.crew).toBe(8);
       const coming = mars.base.mine(p, down)!.cargo.find((x) => x.crew)!;
@@ -998,8 +1009,8 @@ describe('the Mars rover mission', () => {
   });
 });
 
-describe('the Base Building rockets (Dec 22)', () => {
-  it('open once the rover claims a base site; fixed loads, never fail, once each in order; the cargo rocket after the survey', async () => {
+describe('the Mars rocket', () => {
+  it('opens once the rover claims a base site; one price for any load, never fails; crew after the survey', async () => {
     const { MarsRovers } = await import('../src/marsrovers.ts');
     const { l, p, dice, file } = setup();
     const { World } = await import('../src/world.ts');
@@ -1023,40 +1034,35 @@ describe('the Base Building rockets (Dec 22)', () => {
     while (mars.land(p, 300, y, f.arriveAt + 1)) y++;
     const down = mars.landingOf(p.id, f.arriveAt + 1)!.down;
     mars.tick(down);
-    const builds = ['marsbuild1', 'marsbuild2'] as const;
-    const shown = (lx = l) => builds.filter((k) => lx.knows(p, k));
-    expect(shown(), 'no site yet').toEqual([]);
+    expect(l.knows(p, 'marscargo'), 'no site yet').toBe(false);
     // its base site drilled (claimed), the rest of its survey still to do
     const t = down + 60_000;
     expect(mars.devDone(p.id, t, ['site'])).toBe(true);
     expect(mars.surveyDone(p.id)).toBe(false);
-    expect(shown()).toEqual(['marsbuild1']);
-    expect(l.knows(p, 'marscargo'), 'the cargo rocket after the survey').toBe(false);
+    expect([l.knows(p, 'marscargo'), l.knows(p, 'marscrew')]).toEqual([true, false]);
     // (a launch that fails if any can)
     dice.v = 0;
     expect(l.failChance(p.id)).toBeGreaterThan(0);
-    for (const [i, k] of builds.entries()) {
+    for (const [i, kit] of MARS_BASE.kits!.entries()) {
       const funds = p.funds;
-      expect(l.cantLaunch(p, k, t)).toBeNull();
-      expect(l.launch(p, k, t + i)).toBeNull();
-      expect(funds - p.funds).toBe(manifestPrice(MARS_BASE.kits![i], MARS_BASE));
-      expect(missionPrice(k)).toBe(manifestPrice(MARS_BASE.kits![i], MARS_BASE));
+      expect(l.launch(p, 'marscargo', t + i, kit)).toBeNull();
+      expect(funds - p.funds).toBe(MISSIONS.marscargo.price);
       const g = l.store.all().find((x) => x.launchAt === t + i + config.countdownMs)!;
       expect(g).toMatchObject({ kind: 'marscargo', ownerId: p.id });
       expect(g.fails).toBeUndefined();
-      expect(shown(), 'its row gone once launched').toEqual(builds.slice(i + 1, i + 2));
     }
     expect(mars.base.mine(p, t)!.cargo.map((c) => c.stage)).toEqual(['flying', 'flying']);
-    expect(l.cantLaunch(p, 'marsbuild1', t)).toBe(copy.launchEvents.cantLaunch.noSuchMission);
-    expect(l.knows(p, 'marscargo')).toBe(false);
-    // kept across a restart
+    // a save from when those two loads were missions of their own: they count as the cargo rocket
+    l.store.dropWhere((x) => x.kind === 'marscargo');
+    const save = JSON.parse(fs.readFileSync(file, 'utf8')) as { done: Record<string, string[]> };
+    save.done[p.id] = ['probe', 'mars', 'marsrover', 'marsbuild1', 'marsbuild2'];
+    fs.writeFileSync(file, JSON.stringify(save));
     const again = setup(file);
-    again.l.mars = mars;
-    expect(builds.filter((k) => again.l.knows(again.p, k))).toEqual([]);
-    // the survey complete: the cargo rocket the mayor packs
+    expect(again.l.marsStarted(p.id)).toBe(true);
+    expect(again.l.hasDone(p.id, 'marscargo')).toBe(true);
+    // the survey complete: crew too
     expect(mars.devDone(p.id, t + 1000)).toBe(true);
-    expect(l.knows(p, 'marscargo')).toBe(true);
-    expect(shown()).toEqual([]);
+    expect(l.knows(p, 'marscrew')).toBe(true);
   });
 });
 
@@ -1101,11 +1107,10 @@ describe('the Mars base waits for the Moon base', () => {
     const told = (): string[] => news.map((n) => n.msg).filter((m) => TOLD.includes(m));
     expect(told()).toEqual([N.claimed]);
     expect(l.canBuildMars(p)).toBe(false);
-    for (const k of ['marsbuild1', 'marscargo', 'marscrew'] as const) {
+    for (const k of ['marscargo', 'marscrew'] as const) {
       expect(l.knows(p, k), k).toBe(true);
       expect(l.cantLaunch(p, k, t), k).toBe(MOONBASE_MILESTONE.unlock);
     }
-    expect(l.launch(p, 'marsbuild1', t)).toBe(MOONBASE_MILESTONE.unlock);
     expect(l.launch(p, 'marscargo', t, { rover: 1 })).toBe(MOONBASE_MILESTONE.unlock);
     expect(l.list().some((x) => x.kind === 'marscargo')).toBe(false);
     expect(mars.base.has(p.id)).toBe(false);
@@ -1116,7 +1121,7 @@ describe('the Mars base waits for the Moon base', () => {
     expect(news.at(-1)!.open).toBe('baseLevels');
     expect(opened).toEqual([p.id]);
     expect(l.canBuildMars(p)).toBe(true);
-    expect(l.launch(p, 'marsbuild1', t)).toBeNull();
+    expect(l.launch(p, 'marscargo', t, { rover: 1 })).toBeNull();
   });
 
   it('the Moon base first, then the site', async () => {
@@ -1128,7 +1133,7 @@ describe('the Mars base waits for the Moon base', () => {
     expect(mars.devDone(p.id, t)).toBe(true);
     expect(news.map((n) => n.msg).filter((m) => TOLD.includes(m))).toEqual([N.claimedOpen]);
     expect(opened).toEqual([p.id]);
-    expect(l.cantLaunch(p, 'marsbuild1', t)).toBeNull();
+    expect(l.cantLaunch(p, 'marscargo', t)).toBeNull();
   });
 
   it('a city that sent a rocket before then goes on without one, over a restart too', async () => {
@@ -1139,14 +1144,14 @@ describe('the Mars base waits for the Moon base', () => {
     delete p.moonBase;
     expect(l.marsStarted(p.id), 'on its way').toBe(true);
     expect(l.canBuildMars(p)).toBe(true);
-    for (const k of ['marsbuild1', 'marscargo'] as const) expect(l.cantLaunch(p, k, t), k).toBeNull();
+    expect(l.cantLaunch(p, 'marscargo', t)).toBeNull();
     const n = news.length;
     mars.moonBaseDone(p.id, l.marsStarted(p.id));
     expect(news.length, 'nothing new to tell').toBe(n);
     // (its flight over, its base there)
     l.store.dropWhere((f) => f.kind === 'marscargo');
     expect(mars.base.has(p.id)).toBe(true);
-    expect(l.launch(p, 'marsbuild1', t)).toBeNull();
+    expect(l.launch(p, 'marscargo', t, { rover: 1 })).toBeNull();
     // (a save with only the launch in it)
     const again = setup(file);
     expect(again.l.marsStarted(p.id)).toBe(true);

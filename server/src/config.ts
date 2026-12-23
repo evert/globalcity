@@ -35,7 +35,6 @@ import {
   MONUMENT_MIN_POP,
   STEPS_PER_MONTH,
   UNPOWERED_WARN_STEPS,
-  LAUNCH_STEEL_T,
 } from '@globalcity/shared';
 
 export interface Config {
@@ -62,8 +61,8 @@ export interface Config {
   bareCrashOdds: number;
   /** launches other than the landers fail now and then (missions.ts failChance); off for tests */
   launchFails: boolean;
-  /** tonnes of steel each rocket takes (LAUNCH_STEEL) */
-  launchSteel: number;
+  /** tonnes of steel each rocket takes (LAUNCH_STEEL); null: by its size (missions.ts launchSteelT) */
+  launchSteel: number | null;
   routeCheck: boolean;
   routeCheckEvery: number;
   unpoweredWarnSteps: number;
@@ -101,7 +100,7 @@ export function configFromEnv(): Config {
     landerMinuteMs: envNum('LANDER_MINUTE_MS', LANDER_MINUTE_MS),
     bareCrashOdds: envNum('BARE_CRASH_ODDS', BARE_CRASH_ODDS),
     launchFails: process.env.LAUNCH_FAILS !== '0',
-    launchSteel: envZeroOk('LAUNCH_STEEL', LAUNCH_STEEL_T),
+    launchSteel: process.env.LAUNCH_STEEL ? envZeroOk('LAUNCH_STEEL', 0) : null,
     routeCheck: process.env.ROUTE_CHECK !== '0',
     routeCheckEvery: envNum('ROUTE_CHECK_EVERY', STEPS_PER_MONTH),
     unpoweredWarnSteps: envNum('UNPOWERED_WARN_STEPS', UNPOWERED_WARN_STEPS),

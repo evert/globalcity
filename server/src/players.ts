@@ -32,6 +32,8 @@ import {
   chunkKey,
   parseChunkKey,
   colorForId,
+  launchSteelT,
+  type MissionKind,
   type PlayerStats,
   type PlayerPublic,
   type ClaimInfo,
@@ -492,12 +494,14 @@ export function madeStats(p: PlayerRecord): void {
   }
   p.stats.made = Object.keys(made).length ? made : undefined;
 }
-/** Why p's city has too little steel for a launch, or null. */
-export const steelShort = (p: PlayerRecord): string | null =>
-  (p.goods?.steel ?? 0) < config.launchSteel - 1e-6 ? copy.market.launchNeedsSteel(GOODS.steel.fmt(config.launchSteel)) : null;
-/** A rocket's steel, out of p's stock. */
-export function useSteel(p: PlayerRecord): void {
-  p.goods = addGood(p.goods, 'steel', -config.launchSteel);
+/** The steel a rocket for mission `kind` takes, tonnes. */
+const steelFor = (kind: MissionKind): number => config.launchSteel ?? launchSteelT(kind);
+/** Why p's city has too little steel to launch mission `kind`, or null. */
+export const steelShort = (p: PlayerRecord, kind: MissionKind): string | null =>
+  (p.goods?.steel ?? 0) < steelFor(kind) - 1e-6 ? copy.market.launchNeedsSteel(GOODS.steel.fmt(steelFor(kind))) : null;
+/** Its rocket's steel, out of p's stock. */
+export function useSteel(p: PlayerRecord, kind: MissionKind): void {
+  p.goods = addGood(p.goods, 'steel', -steelFor(kind));
   madeStats(p);
 }
 /** Recompute the milestone part of a player's stats from their record. */

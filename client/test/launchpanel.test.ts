@@ -90,11 +90,11 @@ describe('a locked mission in the Launch panel', () => {
 
   it('the rockets to the Mars base wait for the Moon base, but for a city that has started one', () => {
     const p = program(['probe', 'marsrover']);
-    for (const k of ['marsbuild1', 'marscargo', 'marscrew'] as const) {
+    for (const k of ['marscargo', 'marscrew'] as const) {
       expect(missionLock(k, p), k).toEqual({ text: `🔒 ${MOONBASE_MILESTONE.name}`, why: MOONBASE_MILESTONE.unlock, milestone: MOONBASE_MILESTONE.id });
       expect(missionLock(k, { ...p, marsStarted: true }, [MARSBASE_MILESTONE.id]), k).toBeNull();
     }
-    expect(missionLock('marsbuild1', p, [MOONBASE_MILESTONE.id])).toBeNull();
+    expect(missionLock('marscargo', p, [MOONBASE_MILESTONE.id])).toBeNull();
     for (const k of ['mars', 'marsrover'] as const) expect(missionLock(k, p), k).toBeNull();
   });
 });

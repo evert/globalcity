@@ -35,7 +35,7 @@ import {
   HEAT_PER_H,
   MACHINES_MAX,
   MARS_BASE,
-  MARS_CREW_CARGO,
+  MARS_LAUNCH_COST,
   MARS_CREW_LANDER_KIND,
   crewSupplies,
   manifestCount,
@@ -67,7 +67,6 @@ import {
   lifeFlows,
   lightMs,
   machineKit,
-  manifestPrice,
   moduleOfKind,
   moduleTool,
   noProgress,
@@ -564,25 +563,19 @@ export class MarsBases extends BaseCore<MarsRec> {
   /** Why p can't send a cargo rocket with `manifest` now (the launch's own checks are launches.ts'), or null. */
   cantCargo(p: PlayerRecord, manifest: Manifest): string | null {
     if (!this.marsHooks.site(p.id)) return copy.marsBase.cant.noSite;
-    return this.cantLoad(p, manifest, MARS_BASE);
+    return this.cantLoad(p, manifest, 0);
   }
-  /** Why `manifest` can't fly to p's base on a rocket that carries as `world` says (MARS_BASE: a cargo rocket's;
-   *  missions.ts MARS_CREW_CARGO: a crew rocket's), or null. */
-  private cantLoad(p: PlayerRecord, manifest: Manifest, world: typeof MARS_CREW_CARGO): string | null {
+  /** Why `manifest` and `crew` aboard can't fly to p's base, or null. */
+  private cantLoad(p: PlayerRecord, manifest: Manifest, crew: number): string | null {
     const C = copy.marsBase.cant;
     const b = this.baseOf(p.id);
-    // (a crew rocket may fly with nothing but its crew)
-    const crew = world !== MARS_BASE;
-    if (!crew || manifestCount(manifest, world)) {
-      const why = checkManifest(manifest, 0, (id) => !!b && this.hasModule(b, id), world);
-      if (why) return why;
-    }
+    const why = checkManifest(manifest, crew, (id) => !!b && this.hasModule(b, id), MARS_BASE);
+    if (why) return why;
     const coming = Object.values(b?.cargo ?? {});
     if (coming.length >= CARGO_FLYING_MAX) return C.tooMany;
     const machines = (b?.machines.filter((r) => !r.lost).length ?? 0) + coming.reduce((a, c) => a + (c.manifest.rover ?? 0), 0);
     if (machines + (manifest.rover ?? 0) > MACHINES_MAX) return C.machines(MACHINES_MAX);
-    const price = manifestPrice(manifest, world);
-    if (p.funds < price) return copy.launchEvents.cantLaunch.thisLaunchCosts(price);
+    if (p.funds < MARS_LAUNCH_COST) return copy.launchEvents.cantLaunch.thisLaunchCosts(MARS_LAUNCH_COST);
     return null;
   }
   /** p's rocket `fid` lifted off with `manifest` (and a crew rocket's crew) (launches.ts): their base starts with it. */
@@ -636,7 +629,7 @@ export class MarsBases extends BaseCore<MarsRec> {
   private crewOf(b: MarsRec): { here: number; coming: number } {
     return { here: b.crew, coming: Object.values(b.cargo).reduce((a, c) => a + (c.crew ?? 0), 0) };
   }
-  /** Why p can't send a crew rocket with `n` aboard (and `cargo`: missions.ts MARS_CREW_CARGO) now, or null: the tanks
+  /** Why p can't send a crew rocket with `n` aboard (and `cargo`) now, or null: the tanks
    *  hold the fuel to fly everyone home (on Mars, on the way, aboard), and the habitats with power have room for them
    *  all. */
   cantCrew(p: PlayerRecord, n: number, now = this.now(), cargo: Manifest = {}): string | null {
@@ -649,7 +642,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (Object.keys(b.cargo).length >= CARGO_FLYING_MAX) return C.tooMany;
     // (and a free landing pad: a crew never comes down on the bare ground, Dec 21, the user)
     if (!this.freePads(b).length) return this.noPad(b) ?? copy.moonEvents.noPad.yourBaseHasNoLanding;
-    return this.cantLoad(p, cargo, MARS_CREW_CARGO);
+    return this.cantLoad(p, cargo, n);
   }
   /** The crew aboard mayor id's rocket `fid` on its way (a crew rocket's), if any. */
   crewAboard(id: string, fid: string): number | undefined {

@@ -20,7 +20,7 @@ import {
   MOON_BASE,
   MACHINES_MAX,
   MARS_BASE,
-  MARS_CREW_CARGO,
+  MARS_LAUNCH_COST,
   MISSIONS,
   PLANS_MAX,
   ROVER_CAP,
@@ -40,7 +40,6 @@ import {
   landable,
   landingGoals,
   lightMs,
-  manifestPrice,
   manifestTonnes,
   moduleOfKind,
   moduleTool,
@@ -202,7 +201,7 @@ describe('the Mars base', () => {
     expect(rec(w, 'a')).toMatchObject({ cx: plotOf(w.r.baseSite('a')!).cx, cy: plotOf(w.r.baseSite('a')!).cy });
   });
 
-  it('packs by the Moon’s rules with Mars’s payload, prices and machine cap', () => {
+  it('packs by the Moon’s rules with Mars’s payload and machine cap', () => {
     const w = setup();
     const a = mayor('a');
     const t = survey(w.r, a, 200, 2000, T0);
@@ -1127,18 +1126,20 @@ describe('the crew', () => {
     expect(b.crew).toBe(0);
   });
 
-  it('a crew rocket carries up to its crew cargo allowance besides them; it lands as crates, the lander a crew lander', () => {
+  it('crew and cargo share the payload; it lands as crates, the lander a crew lander', () => {
     const { w, a, t } = crewBase(4);
-    const W = MARS_CREW_CARGO;
-    expect(W.payloadT).toBe(MARS_BASE.crewPayloadT);
-    expect(W.payloadT).toBeLessThan(MARS_BASE.payloadT);
-    // (the most solar arrays that fit, and one more)
-    const most = Math.floor(W.payloadT / manifestTonnes({ solar: 1 }, 0, MARS_BASE));
+    const W = MARS_BASE;
+    // (all eight leave 10 t)
+    expect(W.payloadT - W.crewSeats * W.seatT).toBe(10);
+    // (the most solar arrays that fit beside four, and one more)
+    const most = Math.floor((W.payloadT - 4 * W.seatT) / manifestTonnes({ solar: 1 }, 0, W));
     expect(w.r.base.cantCrew(a, 4, t, { solar: most + 1 })).toBe(
-      copy.moonBuildings.checkManifest.tooHeavy(W.payloadT, manifestTonnes({ solar: most + 1 }, 0, W)),
+      copy.moonBuildings.checkManifest.tooHeavy(W.payloadT, manifestTonnes({ solar: most + 1 }, 4, W)),
     );
     expect(w.r.base.cantCrew(a, 4, t, { solar: most })).toBeNull();
-    expect(manifestPrice({ solar: most }, W)).toBe(MISSIONS.marscrew.price + most * MARS_BASE.prices.solar!);
+    a.funds = MARS_LAUNCH_COST - 1;
+    expect(w.r.base.cantCrew(a, 4, t, { solar: 1 })).toBe(copy.launchEvents.cantLaunch.thisLaunchCosts(MARS_LAUNCH_COST));
+    a.funds = 1e9;
     const b = rec(w, 'a');
     const stocked = b.stock.solar ?? 0;
     inOrbit(w, a, 'c1', { solar: most }, t, 4);
@@ -1350,16 +1351,14 @@ describe('one machine kind (Dec 21)', () => {
     expect(cleanManifest({ robot: 2, rover: 1, solar: 1 }, MARS_BASE)).toEqual({ rover: 3, solar: 1 });
     expect(cleanManifest({ robot: 1 }, MARS_BASE)).toEqual({ rover: 1 });
     expect(cleanManifest({ robot: -1 }, MARS_BASE)).toBeNull();
-    expect(Object.keys(MARS_BASE.prices)).not.toContain('robot');
   });
 });
 
 describe('supplies are goods (Dec 22)', () => {
   it('packs them by the kg, free, up to 10,000 kg of each; no hydrogen', () => {
     const w = setup();
-    const a = mayor('a', MARS_BASE.launchPrice);
+    const a = mayor('a', MARS_LAUNCH_COST);
     const t = survey(w.r, a, 200, 2000, T0);
-    expect(manifestPrice({ water: 10_000, oxygen: 10_000 }, MARS_BASE)).toBe(MARS_BASE.launchPrice);
     expect(w.r.base.cantCargo(a, { water: 10_000, oxygen: 5_000 })).toBeNull();
     expect(w.r.base.cantCargo(a, { food: 10_001 })).toBe(copy.moonBuildings.checkManifest.landerCarriesAtMostKg(10_000, GOODS.food.name.toLowerCase()));
     expect(w.r.base.cantCargo(a, { hydrogen: 100 })).toBe(copy.moonBuildings.checkManifest.cantBePacked('hydrogen'));
