@@ -591,9 +591,11 @@ def garage():
     return im, [{lamp: WARM_, (13, 16): (120, 255, 120, 255)}]
 
 
-def fuelcell():
+def fuelcell(makes=None, f=0):
     """A fuel cell plant: a low white cabinet with two ribbed fuel cell stacks on it, a radiator panel on legs to the
-    east, the electrolyser with its status light, and pipes to two spheres: hydrogen (big) and oxygen. 3x2."""
+    east, the electrolyser with its status light, and pipes to two spheres: hydrogen (big) and oxygen. 3x2. At work, frame f
+    of PLANT_FRAMES: making 'power', the stacks aglow between their plates and the radiator hot; making 'hydrogen', the
+    electrolyser's bath bubbling, hydrogen running down its pipe, a band of light round its sphere."""
     im = canvas(3, 2)
 
     def ball(gx, gy, r, L):
@@ -644,7 +646,51 @@ def fuelcell():
     person(im, 2, 28)
     lit = {p: WIN for p in wins}
     lit.update({lamp: WARM_, status: (120, 255, 120, 255)})
+    def glow(p, c, night):
+        px(im, *p, c); lit[p] = night
+    if makes == 'power':
+        for sy in (Y, Y + 4):
+            sx = X + 4
+            for k, u in enumerate(range(1, SW - 1, 2)):
+                hot = (k - f) % PLANT_FRAMES == 0                # (a brighter gap runs along each stack)
+                for y in (sy, sy + 1): glow((sx + u, y), WHITE if hot else YELLOW, (255, 250, 205, 255) if hot else (255, 236, 120, 255))
+                for v in range(SH): glow(south_px(sx, sy, SW, SD, SH, 1, u, v), YELLOW if hot else ORANGE, (255, 170, 60, 255))
+        for v in range(1, RH - 1):
+            for u in range(3, RW - 1, 3): glow((RX + RL + u + v, RY - RL - v), ORANGE, (255, 120, 40, 255))
+    if makes == 'hydrogen':
+        BATH, PIPE = (150, 205, 255, 255), (120, 180, 255, 255)
+        for y in range(EY, EY + 3):
+            for x in range(EX + 1, EX + 6):
+                bubble = (x * 3 + y * 5 + f) % PLANT_FRAMES == 0
+                glow((x, y), WHITE if bubble else WATER, (225, 240, 255, 255) if bubble else BATH)
+        for y in (19, 20): glow((13, y), WATER, BATH)
+        for x in range(26, 32):
+            head = (x - f) % PLANT_FRAMES < 2                     # (runs east, to the sphere)
+            glow((x, 20), WATER if head else BLUE, BATH if head else PIPE)
+        cx, cy, r = 38, 22, 6
+        for x in range(cx - r, cx + r + 1):
+            dx = x - cx
+            y0 = cy + round(math.sqrt(r * r - dx * dx) * .35)
+            for y in (y0, y0 + 1):
+                if dx * dx + (y - cy) ** 2 <= r * r - 2: glow((x, y), WATER if dx < -1 else BLUE, PIPE)
     return im, [lit]
+
+
+PLANT_FRAMES = 4
+
+
+def plant_looks():
+    """The fuel cell plant at work, by what it makes: moon_fuelcell-<makes>.png and its night lights, PLANT_FRAMES
+    each side by side (client/src/custom.ts PLANT_LOOKS)."""
+    for makes in ('hydrogen', 'power'):
+        day, dark = (Image.new('RGBA', (48 * PLANT_FRAMES, 32), (0, 0, 0, 0)) for _ in range(2))
+        for f in range(PLANT_FRAMES):
+            im, (lit,) = fuelcell(makes, f)
+            day.paste(finish(im), (48 * f, 0))
+            for (x, y), c in lit.items(): dark.putpixel((48 * f + x, y), c)
+        for d in (HERE, MOON_BUILDINGS):
+            day.save(os.path.join(d, f'moon_fuelcell-{makes}.png'))
+            dark.save(os.path.join(d, f'moon_fuelcell-{makes}-night.png'))
 
 
 def pad():
@@ -872,6 +918,7 @@ if __name__ == '__main__':
         work = [fn(f)[0] for f in range(fn.work)] if hasattr(fn, 'work') else None
         made[slug] = (save_moon(im, slug, w, h, title, idea, night, work), w, h)
     track = track_tiles()
+    plant_looks()
     # a sheet of every module on regolith at 3x, for review
     REG, SPECK = (0x9b, 0x98, 0x92), (0x7c, 0x79, 0x74)
     order = ['lander', 'habitat', 'control', 'lab', 'hydroponics', 'icemine', 'he3mine', 'dish', 'garage', 'fuelcell', 'pad', 'solar', 'tank']

@@ -1,7 +1,7 @@
 // Custom-building layer: buildings of any width x height drawn as one image over their footprint (the
 // world only holds generic fill tiles there). The server sends the full list on connect and every
 // add/remove after that. A predicted build (predict.ts) adds or hides one ahead of the server, until settled.
-import { CUSTOM_BUILDINGS, workImage, type CustomBuilding } from '@globalcity/shared';
+import { CUSTOM_BUILDINGS, workImage, type CustomBuilding, type PlantMakes } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { CREW_WALK, SOLAR_CLEANER } from './cleaner.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
@@ -26,6 +26,11 @@ export const MARS_ART: Readonly<Record<string, string>> = Object.fromEntries([
 export const artOf = (kind: string, world: string): string => (world === 'mars' ? (MARS_ART[kind] ?? kind) : kind);
 /** Mars' solar arrays with dust on them, by their look (as DUSTY_SOLAR). */
 export const MARS_DUSTY_SOLAR = { 1: 'mars_solar-dusty', 2: 'mars_solar-verydusty' } as const;
+/** A fuel cell plant at work, by what it makes (MoonBaseInfo.making): PLANT_FRAMES whole images side by side, each shown
+ *  for PLANT_FRAME_MS; its lights at night the same, in <name>-night.png (art/prototype/moon/moonbase.py). */
+export const PLANT_LOOKS: Readonly<Record<PlantMakes, string>> = { hydrogen: 'moon_fuelcell-hydrogen', power: 'moon_fuelcell-power' };
+export const PLANT_FRAMES = 4;
+export const PLANT_FRAME_MS = 250;
 /** The images key of the spaceports' rocket sprite (rockets.ts; the Mars rockets' own: ROCKETS). */
 export const ROCKET_IMAGE = 'rocket';
 /** The cities' landers on Venus, and their wrecks (venuslanders.ts). */
@@ -88,7 +93,7 @@ export class CustomLayer {
       // (the missions' own rockets: rockets.ts)
       ...Object.values(ROCKETS).map((r) => r.image),
     ];
-    for (const name of [...sprites, ...Object.values(DUSTY_SOLAR), SOLAR_CLEANER, CREW_WALK]) {
+    for (const name of [...sprites, ...Object.values(DUSTY_SOLAR), ...Object.values(PLANT_LOOKS), SOLAR_CLEANER, CREW_WALK]) {
       const img = new Image();
       img.onload = () => this.onChange();
       img.src = versioned(`/assets/buildings/${name}.png`);

@@ -20,6 +20,7 @@ import {
   TANK_KG,
   type CanisterHolds,
   type FuelCellMode,
+  type PlantMakes,
   type ModuleId,
   type TankHolds,
 } from './lunar.ts';
@@ -463,6 +464,21 @@ export interface LifeFlows {
   plant?: { n: number; share: number };
   /** fuel plants that would run but stand still: the methane stores are full */
   full?: number[];
+}
+
+/** What each of the base's fuel cell plants makes now, by its index into the base's modules (an idle one isn't in it),
+ *  from its flows with their `grids` (lifeFlows `detail`): what its grid does, if its mode lets it. */
+export function plantsMaking(mods: readonly LifeModule[], f: Pick<LifeFlows, 'running' | 'grids'>): Map<number, PlantMakes> {
+  const out = new Map<number, PlantMakes>();
+  for (const g of f.grids ?? []) {
+    const makes = g.fuelCell > 1e-6 ? 'power' : g.split > 1e-6 ? 'hydrogen' : null;
+    if (!makes) continue;
+    for (const i of g.modules) {
+      const m = mods[i];
+      if (m.id === 'fuelcell' && f.running.includes(i) && ((m.mode ?? 'auto') === 'auto' || m.mode === makes)) out.set(i, makes);
+    }
+  }
+  return out;
 }
 
 /** How the base runs with `stocks` at a moment when the sun is up or not. Each power grid (LifeModule.grid) balances

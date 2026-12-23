@@ -361,6 +361,22 @@ describe('a Moon base', () => {
     await waitFor(() => iceStill() === (lastMine(m)!.base!.life!.modules.find((x) => x.id === 'icemine')!.state !== 'running') || null, 'as its panel has it');
   });
 
+  it('everyone on the Moon sees what its hydrogen plant makes, as its own page does', async () => {
+    const v = await TestClient.connect('Plant watcher', { world: 'moon' });
+    const seen = () =>
+      [...v.log]
+        .reverse()
+        .find((x): x is Extract<ServerMsg, { t: 'moonBases' }> => x.t === 'moonBases')
+        ?.bases.find((b) => b.ownerId === a.welcome!.player.id);
+    await waitFor(() => seen(), 'the bases, with the welcome');
+    const base = (await mine(m)).base!,
+      fc = base.life!.modules.find((x) => x.id === 'fuelcell')!,
+      { fuelCell, split } = base.life!.power;
+    const want = fc.state !== 'running' ? null : fuelCell > 1e-6 ? 'power' : split > 1e-6 ? 'hydrogen' : null;
+    expect(base.making ?? []).toEqual(want ? [[fc.x, fc.y, want]] : []);
+    expect(seen()!.making).toEqual(base.making);
+  });
+
   it('sends a lander home to free its pad: it flies home, and splashes down', async () => {
     const n = m.toasts.length;
     m.send({ t: 'moonSendHome', crew: 0 });
