@@ -25,7 +25,20 @@ import {
 } from './lunar.ts';
 import { GOODS } from './goods.ts';
 import { moveDust } from './lunardust.ts';
-import { DOSE_HEAL, DOSE_IN, DOSE_LIMIT, DOSE_MAX, DOSE_OUT, NIGHT_DOSE, STORM_INSIDE, STORM_OUTSIDE, STORM_WORK_DEFAULT, type StormSpan } from './flares.ts';
+import {
+  DOSE_HEAL,
+  DOSE_IN,
+  DOSE_LIMIT,
+  DOSE_MAX,
+  DOSE_OUT,
+  DOSE_SPREAD,
+  NIGHT_DOSE,
+  STORM_INSIDE,
+  STORM_OUTSIDE,
+  STORM_WORK_DEFAULT,
+  type StormSpan,
+} from './flares.ts';
+import { hashOf } from './splash.ts';
 import { MOON_BASE, MOON_SHED_ORDER, type BaseWorld } from './baseworld.ts';
 
 /** One step: ten minutes. */
@@ -222,6 +235,17 @@ export function crewRates(modules: readonly Pick<LifeModule, 'id'>[], jobs: read
   let landers = f.inLander;
   for (let i = rates.length - 1; i >= 0; i--) if (rates[i] === null && landers-- > 0) rates[i] = stormRate('lander', f.sunUp);
   return rates.map((r) => (r ?? 0) * (f.stormBy ?? 1));
+}
+/** Crew member `i`'s share of the usual dose at the base in the storm on at `ms`: 1 give or take DOSE_SPREAD, the same
+ *  all through that storm (told by its end: its strength can change partway). */
+export function crewLuck(base: Pick<LifeBase, 'storms' | 'lat' | 'lon'>, ms: number, i: number): number {
+  const end = (base.storms ?? []).reduce((last, [a, b]) => (a <= ms && ms < b ? Math.max(last, b) : last), 0);
+  if (!end) return 1;
+  // (well mixed: the last step of murmur3)
+  let h = hashOf(`${end}:${base.lat}:${base.lon}:${i}`);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return 1 + DOSE_SPREAD * (((h ^ (h >>> 16)) >>> 0) / 2 ** 31 - 1);
 }
 /** The dose at work in a module of `id` in a storm (or living in a lander), mSv an hour: by lunar night, less. */
 export const stormRate = (id: ModuleId, sunUp: boolean): number =>
@@ -820,7 +844,12 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
       arrays.forEach((i, k) => (modules[i].dust = dust[k]));
     }
     if (dose.length) {
-      stepDose(dose, crewRates(modules, jobs, r.f), STEP_H);
+      const at = t;
+      stepDose(
+        dose,
+        crewRates(modules, jobs, r.f).map((x, i) => (x ? x * crewLuck(base, at, i) : 0)),
+        STEP_H,
+      );
       // (the grounded leave their work, and no one takes it over: a mine short of its shift stops)
       jobs.forEach((m, i) => {
         if (m < 0 || dose[i] < DOSE_LIMIT) return;

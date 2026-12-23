@@ -149,6 +149,9 @@ export const DOSE_OUT = 50;
 /** mSv an hour inside a work module (a lab, a hydroponics bay, the fuel cell plant) or a parked lander. A running
  *  habitat: none. */
 export const DOSE_IN = 10;
+/** In each storm, each of the crew takes up to this share more or less than the others at the same work (lunarlife.ts
+ *  crewLuck), so they don't all go over DOSE_LIMIT at once. */
+export const DOSE_SPREAD = 0.2;
 /** The dose a base takes by lunar night, of the day's (DOSE_OUT, DOSE_IN): hour by hour, by its own sun. */
 export const NIGHT_DOSE = 0.5;
 /** Over this (mSv) a crew member is grounded: no work, no cleaning, till a lander takes them home. */
