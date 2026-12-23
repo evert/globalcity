@@ -137,6 +137,8 @@ export const DOSE_IN = 10;
 export const NIGHT_DOSE = 0.5;
 /** Over this (mSv) a crew member is grounded: no work, no cleaning, till a lander takes them home. */
 export const DOSE_LIMIT = 600;
+/** This many grounded at a base with a lander fly home by themselves. */
+export const GROUNDED_HOME = 4;
 /** mSv a day a crew member's dose falls (not while grounded). */
 export const DOSE_HEAL = 10;
 /** A dose is kept no higher than this, mSv. */

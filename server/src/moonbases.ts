@@ -250,6 +250,7 @@ export class MoonBases extends BaseCore<BaseRec> {
     crewMoved: copy.moonEvents.fitHoused.someYourMoonCrewMoved,
     stormTitle: copy.moonEvents.storm.title,
     overLimit: copy.moonEvents.storm.overLimit,
+    groundedHome: copy.moonEvents.storm.groundedHome,
     stormFor: copy.moonEvents.storm.stormFor,
     stormIn: copy.moonEvents.storm.stormIn,
     ranOutCrewLeft: copy.moonEvents.runOut.ranOutCrewLeft,
