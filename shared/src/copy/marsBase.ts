@@ -134,8 +134,6 @@ export const marsBase = {
     // its news, to the mayor and to everyone else
     news: '🔴 Your Mars base is ready for a crew! You can build Mars mission control back on Earth.',
     sNews: (cityName: string, name: string) => `🔴 ${cityName} (${name}) has a Mars base ready for a crew`,
-    // the crew rocket's tooltip while locked: what the base holds and needs (the Launch panel's figures)
-    have: (methane: string, oxygen: string, room: string) => `Methane ${methane}, oxygen ${oxygen}, habitat room ${room}`,
   },
   // the milestones before the Mars base, in order: a name, and what earns it
   steps: {

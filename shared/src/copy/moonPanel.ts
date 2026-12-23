@@ -12,9 +12,11 @@ export const moonPanel = {
     missions: 'Missions',
     starterLoad: (i: number) => `Starter load ${i}`,
     astronauts: 'Astronauts',
+    habitatRoom: 'Habitat room',
     modulesAndRovers: 'Modules and rovers',
-    // a rocket's steel, and what the city has of it (or of a good to pack)
+    // a rocket's steel and hydrogen, and what the city has of it (or of a good to pack)
     steel: (amount: string) => `${amount} steel`,
+    hydrogen: (amount: string) => `${amount} hydrogen`,
     inStock: (amount: string) => `${amount} in stock`,
     // the way there, and the chance the launch fails
     flight: (time: string) => `${time} flight`,

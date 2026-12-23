@@ -25,6 +25,7 @@ import {
   goodOn,
   isGoodId,
   launchSteelT,
+  launchHydrogenKg,
   mayFail,
   MACHINES_MAX,
   FC_KWH_PER_KG_H2,
@@ -202,9 +203,15 @@ function cableThumb(): HTMLElement {
   paintMoonToolIcon(c, 'wire');
   return c;
 }
-/** A Mars cargo item's picture, small. */
-const marsThumb = (id: CargoId): HTMLElement =>
-  isModuleId(id) ? thumb(id, id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleKind(id)) : cargoThumb(id);
+/** A Mars cargo item's picture, small: a module's own art, on Mars's ground (style.css; the toolbar's icons have the
+ *  Moon's painted in). */
+function marsThumb(id: CargoId): HTMLElement {
+  if (!isModuleId(id)) return cargoThumb(id);
+  const own = (MARS_BASE.kinds as Partial<Record<ModuleId, string>>)[id],
+    kind = own ?? moduleKind(id);
+  const src = own ? CUSTOM_BUILDINGS[own]?.image : `/assets/buildings/${artOf(kind, 'mars')}.png`;
+  return el('img', { class: 'mb-thumb', src: src ?? '', alt: '' });
+}
 
 /** What a city keeps of good `id` on the Earth, as its stats say. */
 const cityStock = (stats: PlayerStats | null | undefined, id: GoodId): number => (id === 'he3' ? (stats?.he3?.kg ?? 0) : (stats?.made?.[id]?.t ?? 0));
@@ -930,12 +937,18 @@ export class LaunchPanel {
       room: [base?.life?.room ?? 0, all],
     };
   }
-  /** Those figures in a line. */
-  private crewHave(): string {
+  /** Those figures, a line each, what falls short marked. */
+  private crewHave(): HTMLElement[] {
     const B = copy.marsBase.panel,
       n = this.crewNeeds();
+    const line = (name: string, [held, need]: [number, number], text: string): HTMLElement =>
+      el('span', { class: held < need ? 'bad' : '', text: `${name} ${text}` });
     const kg = ([held, need]: [number, number]): string => B.kg(Math.floor(held), need);
-    return copy.marsBase.milestone.have(kg(n.methane), kg(n.oxygen), B.of(...n.room));
+    return [
+      line(B.methane, n.methane, kg(n.methane)),
+      line(B.oxygen, n.oxygen, kg(n.oxygen)),
+      line(copy.moonPanel.launchPanel.habitatRoom, n.room, B.of(...n.room)),
+    ];
   }
 
   /** What stops the rocket packed for my base on Mars, if the client can tell (the server checks it all again). */
@@ -992,13 +1005,15 @@ export class LaunchPanel {
       launch: () => k !== 'lander' && this.actions.launchMission(k),
     });
   }
-  /** Every launch's foot: its payload (`load`, `clear`: empty it), what stops it, its rocket, price and steel, the way
+  /** Every launch's foot: its payload (`load`, `clear`: empty it), what stops it, its rocket, price, steel and hydrogen, the way
    *  there (`ms`, at the real pace) and the odds, and Launch. */
   private launchFoot(f: { kind: MissionKind; why: string | null; ms: number; load?: Pack; clear?: () => void; launch: () => boolean }): HTMLElement[] {
     const B = copy.moonPanel.launchPanel,
       price = MISSIONS[f.kind].price,
       steel = launchSteelT(f.kind),
-      stock = this.state.stats?.made?.steel?.t ?? 0;
+      stock = cityStock(this.state.stats, 'steel'),
+      hydrogen = launchHydrogenKg(f.kind, f.load?.load, f.load?.crew),
+      held = cityStock(this.state.stats, 'hydrogen');
     const out: HTMLElement[] = [];
     if (f.load) {
       const W = f.kind === 'lander' ? MOON_BASE : MARS_BASE,
@@ -1022,19 +1037,22 @@ export class LaunchPanel {
     }
     // (nothing aboard yet: the button is off, and nothing to say)
     const why = f.why === copy.moonBuildings.checkManifest.packSomethingFirst ? null : f.why;
-    const stop = why ?? this.waiting;
+    // (the server says so too, of what is packed only once it's launched)
+    const short = held < hydrogen ? copy.market.launchNeedsHydrogen(GOODS.hydrogen.fmt(hydrogen)) : null;
+    const stop = why ?? short ?? this.waiting;
     if (stop) out.push(el('p', { class: 'mb-why', text: `⚠ ${stop}` }));
     const facts = [B.flight(fmtDuration(f.ms / MISSION_SPEED)), ...(mayFail(f.kind) ? [B.fails(Math.round((this.state.space?.failChance ?? 0) * 100))] : [])];
     const go = el('button', { class: 'btn primary', type: 'button' }, B.launch);
-    go.disabled = !!f.why || !!this.waiting;
+    go.disabled = !!f.why || !!stop;
     // (launched: the panel gets out of the way, to watch it go)
     go.onclick = () => {
       if (!f.launch()) return;
       this.tab = 'active';
       this.panels.close(this.root);
     };
+    // (what it takes / what the city has)
     const uses = (amount: string, held: string, short: boolean): HTMLElement =>
-      el('span', {}, el('span', { class: short ? 'bad' : '', text: amount }), el('span', { class: 'muted', text: ` · ${B.inStock(held)}` }));
+      el('div', { title: B.inStock(held) }, el('span', { class: short ? 'bad' : '', text: amount }), el('span', { class: 'muted', text: ` / ${held}` }));
     out.push(
       el(
         'div',
@@ -1045,7 +1063,8 @@ export class LaunchPanel {
           { class: 'lm-cost' },
           el('b', { class: this.state.funds < price ? 'bad' : '', text: shortMoney(price) }),
           uses(B.steel(GOODS.steel.fmt(steel)), GOODS.steel.fmt(stock), stock < steel),
-          el('span', { class: 'muted', text: facts.join(' · ') }),
+          ...(MISSIONS[f.kind].earthOrbit ? [] : [uses(B.hydrogen(GOODS.hydrogen.fmt(hydrogen)), GOODS.hydrogen.fmt(held), held < hydrogen)]),
+          ...facts.map((text) => el('div', { class: 'muted', text })),
         ),
         go,
       ),
@@ -1243,13 +1262,22 @@ export class LaunchPanel {
   }
 
   /** One row to pack: a picture, its name (a press shows what it is) with a note under it, its weight, and its stepper. */
-  private row(r: { id: string; pic: HTMLElement; name: string; note: string; tonnes: number; n: number; ctl: HTMLElement; about: string }): HTMLElement {
+  private row(r: {
+    id: string;
+    pic: HTMLElement;
+    name: string;
+    note: string | HTMLElement[];
+    tonnes: number;
+    n: number;
+    ctl: HTMLElement;
+    about: string;
+  }): HTMLElement {
     const open = this.about === r.id && !!r.about;
     const name = el(
       'button',
       { class: 'nm', type: 'button', ...(r.about ? { 'aria-expanded': String(open) } : {}) },
       r.name,
-      ...(r.note ? [el('span', { class: 'note', text: r.note })] : []),
+      ...(r.note.length ? [el('span', { class: 'note' }, ...r.note)] : []),
     );
     name.onclick = () => {
       this.about = open ? null : r.id;

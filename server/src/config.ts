@@ -63,6 +63,8 @@ export interface Config {
   launchFails: boolean;
   /** tonnes of steel each rocket takes (LAUNCH_STEEL); null: by its size (missions.ts launchSteelT) */
   launchSteel: number | null;
+  /** rockets burn hydrogen (LAUNCH_FUEL=0: they don't) */
+  launchFuel: boolean;
   routeCheck: boolean;
   routeCheckEvery: number;
   unpoweredWarnSteps: number;
@@ -101,6 +103,7 @@ export function configFromEnv(): Config {
     bareCrashOdds: envNum('BARE_CRASH_ODDS', BARE_CRASH_ODDS),
     launchFails: process.env.LAUNCH_FAILS !== '0',
     launchSteel: process.env.LAUNCH_STEEL ? envZeroOk('LAUNCH_STEEL', 0) : null,
+    launchFuel: process.env.LAUNCH_FUEL !== '0',
     routeCheck: process.env.ROUTE_CHECK !== '0',
     routeCheckEvery: envNum('ROUTE_CHECK_EVERY', STEPS_PER_MONTH),
     unpoweredWarnSteps: envNum('UNPOWERED_WARN_STEPS', UNPOWERED_WARN_STEPS),

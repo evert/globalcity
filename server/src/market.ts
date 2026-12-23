@@ -21,6 +21,7 @@ import {
   TRANSFER_MS,
   CHUNK,
   addGood,
+  withFirstFuel,
   chunkOf,
   cityHolds,
   copy,
@@ -70,8 +71,8 @@ export class GoodsMarket implements NetWorld {
   /** what's on its way changed */
   changed: () => void = () => {};
   toast: (t: SimToast) => void = () => {};
-  /** the goods the cities with a spaceport have had what they start with of (GOODS startWith: steel and hydrogen, Dec 21
-   *  2026, when launches came to use them) */
+  /** the goods the cities with a spaceport have had what they start with of (GOODS startWith: steel, Dec 21
+   *  2026, when launches came to use it; for hydrogen, PlayerRecord.fuelled) */
   private stocked: GoodId[] = [];
   private madeAt = 0;
   private readonly ways = new Map<string, { at: number; list: Way[] }>();
@@ -328,6 +329,11 @@ export class GoodsMarket implements NetWorld {
     this.stocked.push(...first);
     for (const p of this.players.players.values()) {
       if (p.monument || !p.chunks.length) continue;
+      // (a city with a spaceport gets its first rocket fuel, once)
+      if (!p.fuelled && (p.stats.built?.spaceport ?? 0) > 0) {
+        p.goods = withFirstFuel(p.goods);
+        p.fuelled = true;
+      }
       for (const id of MADE_GOOD_IDS) {
         if (first.includes(id) && (p.stats.built?.spaceport ?? 0) > 0) p.goods = { ...p.goods, [id]: Math.max(p.goods?.[id] ?? 0, GOODS[id].startWith!) };
         const more = Math.min(madeDay(id, p.stats.indPop ?? 0) * days, this.room(p, id));

@@ -2757,6 +2757,7 @@ a.btn {
 #launchPanel .lm-dest button {
   font: inherit;
   font-size: 11px;
+  letter-spacing: -0.02em;
   color: var(--muted);
   background: none;
   border: 1px solid transparent;
@@ -2784,7 +2785,7 @@ a.btn {
 #launchPanel .lm-what {
   display: flex;
   gap: 4px;
-  margin: 0 0 4px;
+  margin: 0 0 8px;
 }
 #launchPanel .lm-what .btn {
   flex: 1;
@@ -2912,9 +2913,7 @@ a.btn {
   padding: 8px 2px 6px;
 }
 /* the same foot for every launch */
-#launchPanel .lm-load {
-  display: flex;
-  justify-content: space-between;
+#launchPanel .mb-load {
   font-size: 12px;
   margin-bottom: 5px;
 }
@@ -2946,11 +2945,15 @@ a.btn {
   font-size: 18px;
   line-height: 1.3;
 }
-#launchPanel .lm-cost span {
-  display: block;
+#launchPanel .lm-cost div {
   font-size: 12px;
   line-height: 1.5;
+  white-space: nowrap;
 }
+#launchPanel .lm-row .note > span {
+  display: block;
+}
+#launchPanel .lm-row .note .bad,
 #launchPanel .lm-cost .bad {
   color: var(--bad);
 }
@@ -2964,11 +2967,22 @@ a.btn {
 }
 @media (max-width: 520px) {
   #launchPanel .lm-foot {
-    grid-template-columns: 70px 1fr auto;
+    grid-template-columns: 60px 1fr auto;
+    gap: 0 8px;
+  }
+  #launchPanel .lm-foot canvas {
+    width: 60px;
+    height: 60px;
+  }
+  #launchPanel .lm-row {
+    grid-template-columns: 32px 1fr auto auto;
     gap: 0 8px;
   }
   #launchPanel .lm-foot .btn {
     padding: 11px 16px;
+  }
+  #launchPanel .lm-cost div {
+    font-size: 11px;
   }
 }
 
@@ -3021,6 +3035,8 @@ a.btn {
   margin: 6px 0;
 }
 #launchPanel .mb-science {
+  font-size: 12px;
+  line-height: 1.4;
   color: #c9b3ff;
 }
 

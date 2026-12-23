@@ -82,7 +82,7 @@ import {
   type LifeResult,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
-import { madeStats, spend, steelShort, useSteel, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
+import { madeStats, spend, rocketShort, useGoods, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
 import type { Launches } from './launches.ts';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
@@ -560,7 +560,7 @@ export class MoonBases extends BaseCore<BaseRec> {
   }
   private cantPay(p: PlayerRecord): string | null {
     if (p.funds < LAUNCH_COST) return copy.moonEvents.cantLaunch.launchCosts(LAUNCH_COST);
-    return steelShort(p, 'lander');
+    return rocketShort(p, 'lander');
   }
 
   /** Launch for p: `manifest` and `crew` on the lander (the first goes into lunar orbit and waits there for p to pick
@@ -581,7 +581,7 @@ export class MoonBases extends BaseCore<BaseRec> {
     if (first) return first;
     // goods come out of the city's stock (those free on the Earth: from nowhere), as far as the base's store has room
     // for them (its supplies: what its stores can't hold goes into canisters, stow)
-    const short = this.cantLoad(p, man, b);
+    const short = this.cantLoad(p, man, b, crew);
     if (short) return short;
     if (crew > 0) {
       const room = ((b ? this.habitats(b) : 0) + (man.habitat ?? 0)) * HABITAT_ROOM;
@@ -602,7 +602,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       } as unknown as BaseRec);
       this.bases.set(b.id, b);
     }
-    this.pay(p, man);
+    this.pay(p, man, crew);
     // (it counts down on the pad first: the flight is from its ignition)
     const ignite = now + config.countdownMs;
     const flight = this.tripOf(b, FLIGHT_MS, ignite);
@@ -646,8 +646,8 @@ export class MoonBases extends BaseCore<BaseRec> {
     return null;
   }
 
-  /** Why the goods in `man` can't be loaded for base `b` (undefined: none yet), or null. */
-  private cantLoad(p: PlayerRecord, man: Manifest, b: BaseRec | undefined): string | null {
+  /** Why the goods in `man` can't be loaded for base `b` (undefined: none yet), or its rocket fuelled, or null. */
+  private cantLoad(p: PlayerRecord, man: Manifest, b: BaseRec | undefined, crew: number): string | null {
     for (const id of SPACE_GOOD_IDS) {
       const kg = man[id] ?? 0;
       if (!kg) continue;
@@ -657,13 +657,12 @@ export class MoonBases extends BaseCore<BaseRec> {
       const room = def.baseMax - (b ? this.goodsHeld(b, id) : 0);
       if (kg > room + 1e-9) return copy.moonEvents.launch.goodsRoom(def.fmt(Math.max(0, room)), def.name.toLowerCase());
     }
-    return null;
+    return rocketShort(p, 'lander', man, crew);
   }
-  /** p pays for a lander's launch: its price, steel, and the goods aboard that aren't free. */
-  private pay(p: PlayerRecord, man: Manifest): void {
+  /** p pays for a lander's launch: its price, steel, fuel, and the goods aboard that aren't free. */
+  private pay(p: PlayerRecord, man: Manifest, crew: number): void {
     spend(p, 'construction', LAUNCH_COST);
-    useSteel(p, 'lander');
-    for (const id of SPACE_GOOD_IDS) if (man[id] && !GOODS[id].free) p.goods = addGood(p.goods, id, -man[id]!);
+    useGoods(p, 'lander', man, crew);
     madeStats(p);
     this.earth.players.dirty = true;
   }
@@ -722,9 +721,9 @@ export class MoonBases extends BaseCore<BaseRec> {
     const b = this.cantHelp(p, id, arriveAt);
     if (typeof b === 'string') return b;
     const man = (manifest ?? {}) as Manifest;
-    const bad = checkRescueCargo(man) ?? this.cantLoad(p, man, b);
+    const bad = checkRescueCargo(man) ?? this.cantLoad(p, man, b, 0);
     if (bad) return bad;
-    this.pay(p, man);
+    this.pay(p, man, 0);
     const spaceport = this.padOf(p) ?? undefined;
     const f: FlightRec = { ...this.rescueTo(b, p), launchAt: ignite, arriveAt, manifest: { ...man }, ...(spaceport ? { pad: spaceport } : {}) };
     this.flights.launch(f, now);

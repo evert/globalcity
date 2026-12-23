@@ -11,6 +11,7 @@ process.env.TMPDIR = inject('tmp');
 configureWorld(FIXTURE_W, FIXTURE_H);
 // (the tests' own Launches and MoonBases too: no countdown on the pad unless a test asks for one)
 config.countdownMs = 0;
-// (nor steel for the rocket)
+// (nor steel or fuel for the rocket)
 config.launchSteel = 0;
+config.launchFuel = false;
 afterAll(closeAll);
