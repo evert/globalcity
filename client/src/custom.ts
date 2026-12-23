@@ -21,6 +21,7 @@ export const DUSTY_SOLAR = { 1: 'moon_solar-dusty', 2: 'moon_solar-verydusty' } 
  *  modules, landers, pad and crates have theirs as their kinds' images (tools.ts). art/prototype/mars/modules. */
 export const MARS_ART: Readonly<Record<string, string>> = Object.fromEntries([
   ...['control', 'dish', 'garage', 'habitat', 'hydroponics', 'icemine', 'lab', 'solar', 'tank'].map((id) => [`moon_${id}`, `mars_${id}`]),
+  // (steel's and glass's have only Mars' look: tools.ts)
   ...['food', 'hydrogen', 'oxygen', 'water'].map((h) => [`moon_canister_${h}`, `mars_canister_${h}`]),
 ]);
 /** The images key of custom-building `kind`'s look on world `world` (Mars': MARS_ART; else its own). */

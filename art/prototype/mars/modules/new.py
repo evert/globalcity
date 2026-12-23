@@ -11,6 +11,7 @@ see-through ground), with Mars dust over them (_mars.dust: in the feet, on the r
   mars_workshop   4x4  workshop: a long white hall with a saw-tooth glass roof and a wide open door, a welding arm inside;
                        in its yard an orange gantry crane over steel plates and a rack of glass. At work (-work, eight
                        frames) the crane carries a plate to and fro and the arm welds
+  mars_canister_steel, _glass  1x1  supply crates: strapped plates on a pallet; sheets on edge in a wooden frame
   mars_crate      1x1  a packed cargo crate a robot can carry: a white box with ribbed sides, orange straps and
                        a dark label plate (the game may tint it)
 
@@ -367,9 +368,38 @@ def crate():
     return im, [{lamp: LED}]
 
 
+def canister_steel():
+    """A supply crate of steel, 1x1: plates stacked on a dark pallet, two orange straps over them."""
+    im = canvas(1, 1)
+    X, Y, W, D, H = 6, 4, 9, 6, 5
+    block(im, X, Y, W, D, H, roof=LIGHT, west=MID, south=MID, skew=1, sh=(2, 1), edge=False, base_line=BLACK)
+    for v in range(H - 1):                                 # the plates' edges, one light, one dark
+        for u in range(W): px(im, *south_px(X, Y, W, D, H, 1, u, v), DARK if v % 2 else MID)
+        for u in range(D): px(im, *west_px(X, Y, W, D, H, 1, u, v), MID if v % 2 else LIGHT)
+    line(im, [(X, Y), (X + W - 1, Y)], WHITE); line(im, [(X, Y), (X, Y + D - 1)], WHITE)
+    for u in (2, 6):                                       # the straps
+        line(im, [(X + u, Y), (X + u, Y + D - 1)], ORANGE)
+        for v in range(H - 1): px(im, *south_px(X, Y, W, D, H, 1, u, v), ORANGE)
+    return im, None
+
+
+def canister_glass():
+    """A supply crate of glass, 1x1: a wooden frame, open at the top, sheets standing on edge in it."""
+    im = canvas(1, 1)
+    X, Y, W, D, H = 6, 4, 9, 6, 5
+    block(im, X, Y, W, D, H, roof=SAND, west=DIRT, south=SAND, skew=1, sh=(2, 1), edge=False, base_line=DARK)
+    for u in range(1, W - 1):                              # the sheets' top edges, a dark gap between
+        for d in range(1, D - 1): px(im, X + u, Y + d, (WHITE if u < 3 else WATER) if u % 2 else DARK)
+    for u in range(1, W - 1):                              # the glass seen through the south side's slats
+        for v in (1, 2): px(im, *south_px(X, Y, W, D, H, 1, u, v), DARK if u == 4 else WATER)
+    line(im, [(X, Y), (X + W - 1, Y)], DIRT); line(im, [(X, Y), (X, Y + D - 1)], DIRT)
+    return im, None
+
+
 if __name__ == '__main__':
     for slug, w, h, fn, foot in (('battery', 3, 2, battery, 2), ('fuelplant', 3, 3, fuelplant_night, 2),
                                  ('crate', 1, 1, crate, 1), ('store', 2, 2, store, 2),
+                                 ('canister_steel', 1, 1, canister_steel, 1), ('canister_glass', 1, 1, canister_glass, 1),
                                  ('workshop', 4, 4, workshop, 2)):
         with tops(globals()) as found:
             im, night = fn()

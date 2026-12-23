@@ -37,6 +37,7 @@ as on the Moon.
 | mars_pad.png | 80x80 | **5x5** (Moon: 4x4) | 1 |
 | mars_battery.png (new) | 48x32 | 3x2 | 2 |
 | mars_fuelplant.png (new) | 48x48 | 3x3 | 2 |
+| mars_canister_steel / glass.png (new) | 16x16 | 1x1 | - |
 | mars_crate.png (new) | 16x16 | 1x1 | 1 |
 | mars_store.png (new) | 32x32 | 2x2 | - |
 | mars_workshop.png (new; `-work`: 64 frames, its gantry carrying a plate from the steel to the door, a weld glowing) | 64x64 | 4x4 | 2 |
