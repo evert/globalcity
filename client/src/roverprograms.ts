@@ -19,6 +19,24 @@ function button(cls: string, text: string, on: () => void, label = ''): HTMLButt
   }
   return b;
 }
+/** How long Clear stays asking (ms). */
+const CLEAR_ASKS_MS = 3000;
+/** The Clear button by a program's head: `on` at the second click, while it still asks. */
+export function clearButton(on: () => void): HTMLButtonElement {
+  let asking = 0;
+  const ask = (yes: boolean): void => {
+    clearTimeout(asking);
+    asking = yes ? window.setTimeout(() => ask(false), CLEAR_ASKS_MS) : 0;
+    b.textContent = yes ? T.clearSure : T.clear;
+    b.classList.toggle('danger', yes);
+  };
+  const b = button('btn small', T.clear, () => {
+    if (!asking) return ask(true);
+    ask(false);
+    on();
+  });
+  return b;
+}
 const byName = (a: RoverProgram, b: RoverProgram): number => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
 export interface ShelfHost {
