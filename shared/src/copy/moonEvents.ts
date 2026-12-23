@@ -7,6 +7,7 @@ export const moonEvents = {
   ventText: {
     vented: (kg: string, holds: string) => `Vented ${kg} of ${holds}: the base’s other stores couldn’t hold it`,
   },
+  lostText: (amount: string, good: string) => `Lost ${amount} of ${good}: the other stores are full`,
   ventedText: {
     of: (v: string, k: string) => `${v} of ${k}`,
     vented: (parts: string[]) => `Vented ${and(parts)}`,
@@ -134,6 +135,8 @@ export const moonEvents = {
   },
   scrapLander: {
     noCrew: 'Scrapping a lander takes crew at the base',
+    loaded: 'The lander isn’t empty',
+    noRoom: (amount: string) => `No room for ${amount} of steel`,
     crewLiveInIt: (inLander: number) => `${inLander} crew live in landers. Make room in a habitat with power first`,
   },
   moonBases: {

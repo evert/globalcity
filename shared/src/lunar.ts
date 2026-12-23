@@ -33,6 +33,11 @@ export const CREW_TONNES = 0.1;
 export const BARE_CRASH_ODDS = 0.25;
 /** What scrapping a parked lander gives the base's cargo: its propellant tank, as a storage tank. */
 export const LANDER_SCRAP = { tank: 1 } as const;
+/** What a scrapped lander can become (baseworld.ts scrap: a world's): a storage tank, a store, or LANDER_STEEL. */
+export type ScrapInto = 'tank' | 'store' | 'steel';
+export const isScrapInto = (v: unknown): v is ScrapInto => v === 'tank' || v === 'store' || v === 'steel';
+/** Tonnes of steel a scrapped lander gives. */
+export const LANDER_STEEL = 5;
 /** Crew a habitat houses. */
 export const HABITAT_ROOM = 10;
 /** The research that allows launches (science.ts): the one that brings the spaceport. */
@@ -113,9 +118,12 @@ export const CANISTER_KG: Record<CanisterHolds, number> = { water: 250, oxygen: 
 /** The most supply canisters a base has: what more would hold is vented. */
 export const CANISTERS_MAX = 40;
 /** What a store for solids holds (baseworld.ts storeHolds: a world's): one of the base's stocks. */
-export type StoreHolds = 'food';
-/** A store's size, kg of each it can hold (a world's: baseworld.ts storeKg). */
-export const STORE_KG: Record<StoreHolds, number> = { food: 3_000 };
+export type StoreHolds = 'food' | 'steel' | 'glass';
+export const STORE_HOLDS: readonly StoreHolds[] = ['food', 'steel', 'glass'];
+export const isStoreHolds = (v: unknown): v is StoreHolds => STORE_HOLDS.includes(v as StoreHolds);
+/** A store's size, of each it can hold, in the good's unit (food kg, steel and glass tonnes; a world's: baseworld.ts
+ *  storeKg). */
+export const STORE_KG: Record<StoreHolds, number> = { food: 3_000, steel: 20, glass: 20 };
 const mod = (d: Omit<ModuleDef, 'kw' | 'workers' | 'nightOn'> & Partial<ModuleDef>): ModuleDef => ({ kw: 0, workers: 0, nightOn: true, ...d });
 /** Module `id` as it is on `world` (baseworld.ts: its changes there); left out, the Moon's. */
 export const defOf = (id: ModuleId, world?: Pick<BaseWorld, 'defs'>): ModuleDef => {
@@ -987,8 +995,10 @@ export interface MoonModuleInfo {
   crew?: number;
   /** a fuel cell plant's mode (always given for one) */
   mode?: FuelCellMode;
-  /** a storage tank's contents (absent: none picked yet, it holds nothing) */
-  holds?: TankHolds;
+  /** a storage tank's or a store's contents (absent: none picked yet, it holds nothing) */
+  holds?: TankHolds | StoreHolds;
+  /** a parked lander's goods still aboard (Mars: baseworld.ts landerHolds); absent: none */
+  aboard?: GoodsStock;
   /** an outside module's storm switch (lunarlife.ts StormSwitch; always given for one) */
   storm?: 'work' | 'shelter';
   /** the doses of the crew who work there, mSv, least first (absent: none of the base's crew has any) */
@@ -1039,8 +1049,11 @@ export interface MoonLife {
   pads: number;
   /** pads with no lander on them or on its way */
   padsFree: number;
+  /** all the base has, and can hold: what is still aboard the landers too (`aboard`) */
   stocks: LifeStocks;
   caps: LifeStocks;
+  /** (Mars) what is still aboard the parked landers, all told, steel and glass too; absent: nothing */
+  aboard?: GoodsStock;
   /** how each stock is changing now, kg an hour (below 0: going down); all 0 in standby or while stranded */
   rates: LifeStocks;
   sunUp: boolean;

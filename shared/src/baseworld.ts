@@ -11,6 +11,7 @@ import {
   LAUNCH_COST,
   MODULE_IDS,
   PAYLOAD_PER_LAUNCH,
+  STORE_HOLDS,
   STORE_KG,
   TANK_KG,
   type CargoId,
@@ -18,6 +19,7 @@ import {
   type Manifest,
   type ModuleDef,
   type ModuleId,
+  type ScrapInto,
   type StoreHolds,
   type TankHolds,
 } from './lunar.ts';
@@ -45,10 +47,14 @@ export interface BaseWorld {
   /** what a storage tank can hold, and how much of each (kg) */
   tankHolds: readonly TankHolds[];
   tankKg: Partial<Record<TankHolds, number>>;
-  /** what a store (for solids) holds, and how much of each (kg); none: the world has no stores. With one, a store
-   *  holds it */
+  /** what a store (for solids) can hold, and how much of each (in the good's unit); none: the world has no stores */
   storeHolds: readonly StoreHolds[];
   storeKg: Partial<Record<StoreHolds, number>>;
+  /** a lander keeps the goods it brought that the stores have no room for (lunarlife.ts LifeBase.aboard); false: they
+   *  go into supply canisters */
+  landerHolds: boolean;
+  /** what a scrapped lander can become */
+  scrap: readonly ScrapInto[];
   /** water an ice mine digs a day (kg), for each worker there; or, one that takes none, for each mine */
   iceKgDay: number;
   /** water an ice mine holds itself (kg) */
@@ -110,6 +116,8 @@ export const MOON_BASE: BaseWorld = {
   tankKg: TANK_KG,
   storeHolds: [],
   storeKg: {},
+  landerHolds: false,
+  scrap: ['tank'],
   iceKgDay: 50,
   mineHoldsKg: 0,
   battery: { kwh: 0, kw: 0 },
@@ -138,8 +146,8 @@ const perDay = (perSol: number): number => (perSol * 24) / SOL_H;
 
 /** What a cargo rocket to Mars takes of each supply, kg. */
 const MARS_SUPPLY_CAP = { landerMax: 10_000, packStep: 1_000 };
-/** ... and of each of the workshop's materials, tonnes: as much as it lifts; a base holds this much of each. */
-const MARS_MATERIAL_CAP = { landerMax: 30, packStep: 1, baseMax: 500 };
+/** ... and of each of the workshop's materials, tonnes: as much as it lifts. */
+const MARS_MATERIAL_CAP = { landerMax: 30, packStep: 1 };
 /** What a Mars storage tank holds of each (kg). */
 const MARS_TANK_KG = { water: 5_000, oxygen: 8_000, methane: 2_000 } as const;
 /** Mars (docs/mars-colony.md): rovers build it before crew come, so what needs no crew runs with none; the sun rises and
@@ -166,8 +174,10 @@ export const MARS_BASE: BaseWorld = {
   storms: 'mars',
   tankHolds: ['water', 'oxygen', 'methane'],
   tankKg: MARS_TANK_KG,
-  storeHolds: ['food'],
+  storeHolds: STORE_HOLDS,
   storeKg: STORE_KG,
+  landerHolds: true,
+  scrap: ['tank', 'store', 'steel'],
   iceKgDay: perDay(10_000),
   mineHoldsKg: 500,
   battery: { kwh: 200, kw: 50 },

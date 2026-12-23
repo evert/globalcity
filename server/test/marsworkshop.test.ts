@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   AHEAD,
   CABLE,
-  MARS_BASE,
   SHOP_CABLE,
   SHOP_MAX,
   copy,
@@ -150,17 +149,11 @@ describe('the Mars workshop', () => {
     expect(w.state().shop).toHaveLength(SHOP_MAX - 1);
   });
 
-  it('holds only so much of each material, what is on its way too; glass comes out of the city’s stock', () => {
+  it('its glass comes out of the city’s stock; the base takes any amount', () => {
     const w = setup({ glass: 30 });
-    const most = MARS_BASE.goodCaps.glass!.baseMax!;
     w.p.goods = { glass: 5 };
     expect(w.base.cantCargo(w.p, { glass: 6 })).toBe(copy.market.notInStock);
     expect(w.base.cantCargo(w.p, { glass: 5 })).toBeNull();
-    w.p.goods = { glass: 100 };
-    w.state().goods!.glass = most - 40;
-    w.base.launched(w.p, 'f', { glass: 30 }, w.now());
-    expect(w.base.cantCargo(w.p, { glass: 11 })).not.toBeNull();
-    expect(w.base.cantCargo(w.p, { glass: 10 })).toBeNull();
   });
 
   it('is saved, a base without one as before', () => {
@@ -172,10 +165,5 @@ describe('the Mars workshop', () => {
     w.r.base.flush();
     const again = new MarsRovers(w.file, flat, [], { world: w.world });
     expect(again.base.stateOf('a')).toEqual(w.state());
-    // (materials stay when its crew flies home)
-    const goods = w.state().goods;
-    w.base.devStock('a', { methane: 5000, oxygen: 20_000 });
-    expect(w.base.sendHome(w.p, 4, undefined, w.now())).toBeNull();
-    expect(w.state().goods).toEqual(goods);
   });
 });

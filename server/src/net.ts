@@ -86,6 +86,8 @@ import {
   type Manifest,
   isFuelCellMode,
   isAnyTankHolds,
+  isScrapInto,
+  isStoreHolds,
   isTankHolds,
   isStormSwitch,
   type MissionKind,
@@ -2120,7 +2122,7 @@ export class Net {
       if (why) this.toast(client, why, 'error');
       else this.liftoffNews(client, p, copy.replies.moonMessage.landerLiftedOffForEarth(msg.crew));
     } else if (msg.t === 'moonScrap') {
-      const why = mb.scrapLander(p, msg.x, msg.y);
+      const why = mb.scrapLander(p, msg.x, msg.y, undefined, msg.into);
       this.toast(client, why ?? copy.replies.moonMessage.landerScrapped, why ? 'error' : 'success');
     } else if (msg.t === 'moonShop') {
       const why = mb.setShop(p, msg.id, msg.drop);
@@ -2760,7 +2762,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
             ...(typeof m.night === 'boolean' ? { night: m.night } : {}),
             ...(isInt(m.workers) ? { workers: m.workers } : {}),
             ...(isFuelCellMode(m.mode) ? { mode: m.mode } : {}),
-            ...((m.world === 'mars' ? isAnyTankHolds : isTankHolds)(m.holds) ? { holds: m.holds } : {}),
+            ...(isTankHolds(m.holds) || (m.world === 'mars' && (isAnyTankHolds(m.holds) || isStoreHolds(m.holds))) ? { holds: m.holds } : {}),
             ...(isStormSwitch(m.storm) ? { storm: m.storm } : {}),
             ...(m.world === 'mars' ? { world: 'mars' as const } : {}),
           }
@@ -2789,7 +2791,9 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
         : null;
     }
     case 'moonScrap':
-      return isInt(m.x) && isInt(m.y) ? { t: 'moonScrap', x: m.x, y: m.y, ...(m.world === 'mars' ? { world: 'mars' as const } : {}) } : null;
+      return isInt(m.x) && isInt(m.y)
+        ? { t: 'moonScrap', x: m.x, y: m.y, ...(isScrapInto(m.into) ? { into: m.into } : {}), ...(m.world === 'mars' ? { world: 'mars' as const } : {}) }
+        : null;
     case 'myVenus':
       return { t: 'myVenus' };
     case 'venusSpot':

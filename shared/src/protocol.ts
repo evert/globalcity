@@ -9,7 +9,7 @@ import type { AirportInfo } from './flights.ts';
 import type { SantaTree } from './santa.ts';
 import type { PortInfo, SeaRoute } from './ships.ts';
 import type { CustomBuilding } from './tools.ts';
-import type { FuelCellMode, Manifest, MoonBaseInfo, MyMoonBase, TankHolds } from './lunar.ts';
+import type { FuelCellMode, Manifest, MoonBaseInfo, MyMoonBase, ScrapInto, StoreHolds, TankHolds } from './lunar.ts';
 import type { FlightInfo, MissionKind, SpaceProgram, PadWait } from './missions.ts';
 import type { BurstInfo } from './burst.ts';
 import type { SplashInfo } from './splash.ts';
@@ -469,7 +469,7 @@ export type ClientMsg =
       night?: boolean;
       workers?: number;
       mode?: FuelCellMode;
-      holds?: TankHolds;
+      holds?: TankHolds | StoreHolds;
       storm?: 'work' | 'shelter';
       /** a Mars base's (else the Moon's) */
       world?: 'mars';
@@ -486,8 +486,9 @@ export type ClientMsg =
   | { t: 'marketOffer'; good: GoodId; kg: number; price: number }
   | { t: 'marketCancel'; id: string }
   | { t: 'marketBuy'; id: string; kg: number }
-  /** scrap the parked lander on the pad, or the lander module, whose top-left tile is (x, y), for LANDER_SCRAP */
-  | { t: 'moonScrap'; x: number; y: number; world?: 'mars' }
+  /** scrap the parked lander on the pad, or the lander module, whose top-left tile is (x, y), `into` one of its
+   *  world's (BaseWorld.scrap; absent: a storage tank) */
+  | { t: 'moonScrap'; x: number; y: number; into?: ScrapInto; world?: 'mars' }
   /** my work on Venus (answered with 'myVenus'; venuslander.ts) */
   | { t: 'myVenus' }
   /** when my ship is overhead at a tile of Venus, for a plan (answered with 'venusSpot') */

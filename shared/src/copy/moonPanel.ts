@@ -406,9 +406,11 @@ export const moonPanel = {
   scrap: {
     scrap: 'Scrap',
     gives: 'gives a storage tank',
+    into: { tank: 'Storage tank', store: 'Dry store', steel: (amount: string) => `${amount} of steel` },
     scrapLander: '🔧 Scrap lander',
     lastLander: '⚠ Last lander, crew can’t leave. Scrap it?',
   },
+  aboard: 'Aboard',
   workersText: {
     n1Worker: '1 worker',
     workers: (min: number, count: number) => `${min} to ${count} workers, ${min} to run`,

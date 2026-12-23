@@ -78,7 +78,6 @@ import {
   OLD_MARS_SUPPLY_UNIT_KG,
   SUPPLY_IDS,
   MATERIAL_IDS,
-  goodOn,
   onPad,
   parse,
   planAt,
@@ -202,7 +201,7 @@ interface Cargo {
   land?: { x: number; y: number; at: number; arrives: number; down: number; pad?: string; bare?: true };
 }
 /** A Mars base: the Moon's record (basecore.ts) and Mars's own. */
-interface MarsRec extends CoreRec {
+export interface MarsRec extends CoreRec {
   site: SiteBox;
   machines: Mach[];
   /** its machines lost where they stopped, and its cargo landers crashed (`lander`: on the 3x3 from (x, y)) */
@@ -231,7 +230,7 @@ interface MarsRec extends CoreRec {
 interface SaveFile {
   /** 4 since a new storage tank holds nothing till its mayor picks (Dec 22; before, one with none picked held water);
    *  3 since supplies are goods, by the kg (Dec 22); 2: by the 1 t unit (OLD_MARS_SUPPLY_UNIT_KG) */
-  v: 2 | 3 | 4;
+  v: 2 | 3 | 4 | 5;
   bases: MarsRec[];
   /** the tiles cleared, and by whom (tile key, mayor id) */
   cleared: [number, string][];
@@ -288,7 +287,7 @@ export class MarsBases extends BaseCore<MarsRec> {
   private readonly programs = new Map<string, Program>();
   private dirty = false;
   /** the save's version as written (SaveFile v): 3 while its tanks wait for a Mars world to say what they hold */
-  private saveV: 3 | 4 = 4;
+  private saveV: 3 | 4 | 5 = 5;
   private savedAt = 0;
   /** the tiles each base's machines charge on (by a powered grid), as of the base's life (`at`) */
   private readonly charging = new Map<string, { at: string; tiles: Set<number> }>();
@@ -343,7 +342,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile | { bases?: { ownerId: string }[]; cleared?: [number, string][] };
         for (const [k, id] of f.cleared ?? []) this.clearedBy.set(k, id);
         for (const k of this.clearedBy.keys()) this.cleared.add(k);
-        if ('v' in f && (f.v === 2 || f.v === 3 || f.v === 4))
+        if ('v' in f && (f.v === 2 || f.v === 3 || f.v === 4 || f.v === 5))
           for (const b of f.bases) {
             if (oneRover(b)) log(`Mars base ${b.cityName}: its robots are rovers now`);
             if (f.v < 3 && suppliesInKg(b)) {
@@ -351,10 +350,11 @@ export class MarsBases extends BaseCore<MarsRec> {
               this.dirty = true;
             }
             this.bases.set(b.id, b);
-            if (f.v < 4 && !mars) this.saveV = 3;
-            else if (f.v < 4) {
-              const n = this.tanksHoldWater(b);
+            if (f.v < 5 && !mars) this.saveV = f.v < 4 ? 3 : 4;
+            else if (f.v < 5) {
+              const n = f.v < 4 ? this.tanksHoldWater(b) : 0;
               if (n) log(`Mars base ${b.cityName}: ${n} storage tanks hold water`);
+              this.storesHoldFood(b);
               this.dirty = true;
             }
           }
@@ -422,10 +422,13 @@ export class MarsBases extends BaseCore<MarsRec> {
   /** Crew the tanks hold the fuel to fly home. */
   protected override fuelFor(b: MarsRec): number {
     const f = MARS_BASE.returnFuel!;
-    return Math.floor(Math.min(stockOf(b.stocks, 'methane') / f.methane, b.stocks.oxygen / f.oxygen) + 1e-9);
+    // (the oxygen in the stores: what is aboard a lander isn't in the tanks)
+    const oxygen = Math.max(0, b.stocks.oxygen - (this.aboard(b).oxygen ?? 0));
+    return Math.floor(Math.min(stockOf(b.stocks, 'methane') / f.methane, oxygen / f.oxygen) + 1e-9);
   }
   protected override cantFlyHome(b: MarsRec, l: LanderRec, crew: number): string | null {
     if (!this.seatsIn(l)) return copy.moonEvents.sendHome.thatIsntLander;
+    if (l.aboard) return copy.moonEvents.scrapLander.loaded;
     return crew > this.fuelFor(b) ? copy.marsBase.cant.crewFuel : null;
   }
   /** A crew lander lifts off for home with `crew`, burning their fuel; everyone sees it go from `liftoff` (its top-left
@@ -585,16 +588,9 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (machines + (manifest.rover ?? 0) > MACHINES_MAX) return C.machines(MACHINES_MAX);
     const price = manifestPrice(manifest, world);
     if (p.funds < price) return copy.launchEvents.cantLaunch.thisLaunchCosts(price);
-    // (the workshop's materials, out of the city's stock, as far as the base has room; the steel with the rocket's own:
-    // players.ts steelShort)
-    for (const id of MATERIAL_IDS) {
-      const t = manifest[id] ?? 0;
-      if (!t) continue;
-      if (id !== 'steel' && t > (p.goods?.[id] ?? 0) + 1e-9) return copy.market.notInStock;
-      const def = goodOn(id, world),
-        room = (def.baseMax ?? Infinity) - (b ? this.goodsHeld(b, id) : 0);
-      if (t > room + 1e-9) return copy.moonEvents.launch.goodsRoom(def.fmt(Math.max(0, room)), def.name.toLowerCase());
-    }
+    // (the workshop's materials, out of the city's stock; the steel with the rocket's own: players.ts steelShort. The
+    // lander holds what the base has no room for)
+    for (const id of MATERIAL_IDS) if (id !== 'steel' && (manifest[id] ?? 0) > (p.goods?.[id] ?? 0) + 1e-9) return copy.market.notInStock;
     return null;
   }
   /** p's rocket `fid` lifted off with `manifest` (and a crew rocket's crew) (launches.ts): their base starts with it. */
@@ -1219,7 +1215,10 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (b.crew <= 0 || b.emergency || b.cx === null) return;
     const fc = forecastLife(this.lifeBase(b), b.stocks, Math.max(now, b.lifeAt));
     if (!fc.runsOut || fc.runsOut.at - Math.max(now, b.lifeAt) > e.days * 24 * H) return;
-    const l = b.landers.find((q) => this.seatsIn(q) > 0);
+    // (an empty one first; what the stores have no room for goes with a loaded one)
+    const crewed = b.landers.filter((q) => this.seatsIn(q) > 0);
+    const l = crewed.find((q) => !q.aboard) ?? crewed[0];
+    if (l) this.settle(b, undefined, l);
     const n = Math.min(e.batch, b.crew, this.fuelFor(b), l ? this.seatsIn(l) : 0);
     if (!l || n <= 0) return;
     this.evacuating = true;
@@ -1258,8 +1257,9 @@ export class MarsBases extends BaseCore<MarsRec> {
       const click = clickFor(3, 3, l.x, l.y);
       if (!world || !applyBuildRules(world, this.builder(b), kind as ToolId, click.x, click.y, { moonBase: true }).ok)
         warn(`Mars base ${b.cityName}: no room for the lander at ${l.x},${l.y}`);
-      b.landers.push({ pad: null, ...(c.crew ? {} : { cargo: true as const }) });
+      b.landers.push({ pad: null, at: key(l.x, l.y), ...(c.crew ? {} : { cargo: true as const }) });
     }
+    const lander = b.landers[b.landers.length - 1];
     this.blast(b, l.pad ?? null, l);
     // (the first cargo down: the survey rover, parked, joins the base as its first rover, Dec 20; still surveying (a
     // Base Building rocket, Dec 22), once its survey is complete: surveyParked)
@@ -1272,7 +1272,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       this.seat(b);
     }
     // what it brought (a crew rocket: its crew's days of supplies too): machines drive off; modules stay packed, crates
-    // round it; cable and supplies to the stock (what the stores can't hold: canisters, stow)
+    // round it; cable to the stock; goods to the stores, or they stay aboard till there is room (settle)
     const m = c.crew ? addManifest(c.manifest, crewSupplies(c.crew, MARS_BASE.crewSupplyDays)) : c.manifest;
     const spots = this.aroundLander(b, at);
     let machines = 0,
@@ -1283,7 +1283,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       this.addMachine(b, s.x, s.y, s.dir, t);
       machines++;
     }
-    const modules = this.unload(b, m, t);
+    const modules = this.unload(b, m, t, lander);
     delete modules.rover;
     b.stock = addManifest(b.stock, modules);
     for (const k of MARS_BASE.modules)
@@ -1291,7 +1291,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         this.stocked(b, k, at);
         crates++;
       }
-    this.stow(b, at);
+    this.settle(b);
     b.clean = true;
     if (b.emergency) this.relieve(b, t);
     this.changedNow(b, t);
@@ -1463,9 +1463,10 @@ export class MarsBases extends BaseCore<MarsRec> {
       if (!id || id === 'canister') return 'nothing';
       // (a cargo lander, empty: scrapped into a storage tank, freeing its pad; a crew lander waits for its crew)
       const k = key(at.x, at.y);
-      const l = id === 'lander' ? b.landers.find((q) => q.pad === null && q.cargo) : id === 'pad' ? b.landers.find((q) => q.pad === k) : undefined;
-      if (l) {
+      const l = id === 'lander' ? this.landerAt(b, at) : b.landers.find((q) => id === 'pad' && q.pad === k);
+      if (l && typeof l !== 'string') {
         if (!l.cargo) return 'nothing';
+        if (l.aboard) return 'blocked';
         this.scrap(b, l, { x: at.x, y: at.y }, t);
         return this.acted(b);
       }
@@ -1938,7 +1939,8 @@ export class MarsBases extends BaseCore<MarsRec> {
   devStock(id: string, s: Partial<Record<'water' | 'oxygen' | 'food' | 'methane' | 'kwh', number>>): void {
     const b = this.baseOf(id);
     if (!b) return;
-    Object.assign(b.stocks, s);
+    const aboard = this.aboard(b);
+    for (const [k, n] of Object.entries(s) as [keyof typeof s, number][]) b.stocks[k] = n + (k === 'methane' || k === 'kwh' ? 0 : (aboard[k] ?? 0));
     this.saveNow();
     this.marsHooks.mine(id);
   }
@@ -1963,7 +1965,7 @@ export class MarsBases extends BaseCore<MarsRec> {
   /** (tests) mayor id's base's stocks, cargo and crew */
   stateOf(id: string): ({ stocks: MarsRec['stocks']; stock: Manifest; crew: number; landers: LanderRec[] } & Pick<MarsRec, 'goods' | 'shop'>) | null {
     const b = this.baseOf(id);
-    return b ? { stocks: { ...b.stocks }, stock: { ...b.stock }, crew: b.crew, landers: b.landers.map((l) => ({ ...l })), goods: b.goods, shop: b.shop } : null;
+    return b ? { stocks: { ...b.stocks }, stock: { ...b.stock }, crew: b.crew, landers: structuredClone(b.landers), goods: b.goods, shop: b.shop } : null;
   }
 }
 const BASE_R_DEV = 10;

@@ -18,12 +18,14 @@ import {
   moduleKw,
   moduleMinWorkers,
   TANK_KG,
+  isAnyTankHolds,
   type CanisterHolds,
   type FuelCellMode,
   type ModuleId,
+  type StoreHolds,
   type TankHolds,
 } from './lunar.ts';
-import { GOODS } from './goods.ts';
+import { GOODS, type MaterialId } from './goods.ts';
 import { moveDust } from './lunardust.ts';
 import { DOSE_HEAL, DOSE_IN, DOSE_LIMIT, DOSE_MAX, DOSE_OUT, NIGHT_DOSE, STORM_INSIDE, STORM_OUTSIDE, STORM_WORK_DEFAULT, type StormSpan } from './flares.ts';
 import { MOON_BASE, MOON_SHED_ORDER, type BaseWorld } from './baseworld.ts';
@@ -127,8 +129,8 @@ export interface LifeModule {
   grid?: number;
   /** a fuel cell plant's mode; absent: auto */
   mode?: FuelCellMode;
-  /** a storage tank's contents; absent: none picked yet, it holds nothing */
-  holds?: TankHolds;
+  /** a storage tank's or a store's contents; absent: none picked yet, it holds nothing */
+  holds?: TankHolds | StoreHolds;
   /** a supply canister's contents (always given for one) */
   contents?: CanisterHolds;
   /** a mine standing on or beside a rich patch of what it digs (rover.ts): RICH_BONUS more */
@@ -178,7 +180,11 @@ export interface LifeBase {
   world?: BaseWorld;
   /** helium 3 from the Earth in its store, kg: that much less room for what its mines dig; absent: none */
   he3Kept?: number;
+  /** what of its stocks is still aboard the landers there (baseworld.ts landerHolds), all told: it moves into the
+   *  stores as they have room, after what is made there. Absent: none */
+  aboard?: Aboard;
 }
+export type Aboard = Partial<Record<LifeStock, number>>;
 /** The world base `b` stands on. */
 const worldOf = (b: Pick<LifeBase, 'world'>): BaseWorld => b.world ?? MOON_BASE;
 
@@ -294,17 +300,33 @@ export function lifeCaps(modules: readonly LifeModule[], canisters = true, world
   if (world.mineHoldsKg) caps.water += n('icemine') * world.mineHoldsKg;
   if (world.battery.kwh) caps.kwh = n('battery') * world.battery.kwh;
   // (a tank its mayor hasn't picked a stock for yet holds nothing)
-  for (const m of modules) if (m.id === 'tank' && m.holds) caps[m.holds] = stockOf(caps, m.holds) + tankKg(m.holds, world);
-  // (a store for solids: what its world's hold, the first of them while there is no picking)
-  const solid = world.storeHolds[0];
-  if (solid) caps[solid] += n('store') * (world.storeKg[solid] ?? 0);
+  for (const m of modules) if (m.id === 'tank' && isAnyTankHolds(m.holds)) caps[m.holds] = stockOf(caps, m.holds) + tankKg(m.holds, world);
+  // (nor a store for solids; the materials': materialCap)
+  caps.food += storesOf(modules, 'food') * (world.storeKg.food ?? 0);
   if (canisters) for (const m of modules) if (m.id === 'canister' && m.contents) caps[m.contents] += CANISTER_KG[m.contents];
   return caps;
 }
 
-/** What a base's stores hold of what it makes there (lifeCaps, without canisters), beside the goods kept in them. */
-export function roomCaps(base: Pick<LifeBase, 'modules' | 'he3Kept' | 'world'>): LifeStocks {
-  const caps = lifeCaps(base.modules, false, worldOf(base));
+const storesOf = (modules: readonly Pick<LifeModule, 'id' | 'holds'>[], holds: StoreHolds): number =>
+  modules.filter((m) => m.id === 'store' && m.holds === holds).length;
+/** What the stores hold of material `k`, tonnes. */
+export const materialCap = (modules: readonly Pick<LifeModule, 'id' | 'holds'>[], k: MaterialId, world: BaseWorld): number =>
+  storesOf(modules, k) * (world.storeKg[k] ?? 0);
+/** `caps` and what is `aboard` the landers: what the base's stocks can be. */
+export function withAboard(caps: LifeStocks, aboard: Aboard | undefined): LifeStocks {
+  if (!aboard) return caps;
+  const out = { ...caps };
+  for (const k of Object.keys(aboard) as LifeStock[]) out[k] = stockOf(caps, k) + aboard[k]!;
+  return out;
+}
+/** What leaves the landers for the stores: of `aboard`, as far as `cap` (the stores') has room beside the rest of
+ *  `stock`. */
+export const unloads = (stock: number, aboard: number, cap: number): number => Math.max(0, Math.min(aboard, cap - (stock - aboard)));
+
+/** What a base's stores hold of what it makes there (lifeCaps, without canisters), beside the goods kept in them (and
+ *  what is still aboard the landers, on top). */
+export function roomCaps(base: Pick<LifeBase, 'modules' | 'he3Kept' | 'aboard' | 'world'>): LifeStocks {
+  const caps = withAboard(lifeCaps(base.modules, false, worldOf(base)), base.aboard);
   return { ...caps, he3: Math.max(0, caps.he3 - (base.he3Kept ?? 0)) };
 }
 
@@ -355,9 +377,10 @@ export function canisterChange(
  *  base's stock of it the other stores can't hold (no more than the tank's size: a stock over the caps from cargo
  *  keeps the rest, as ever). `caps`: the base's now, the tank's share in them. */
 export function tankVent(stocks: LifeStocks, caps: LifeStocks, holds: TankHolds, world: BaseWorld = MOON_BASE): number {
-  const size = tankKg(holds, world);
-  return Math.max(0, Math.min(size, stockOf(stocks, holds) - (stockOf(caps, holds) - size)));
+  return storeVent(stockOf(stocks, holds), stockOf(caps, holds), tankKg(holds, world));
 }
+/** ... of any store of `size`, with `stock` in the base and `cap` for it, this one's share in it. */
+export const storeVent = (stock: number, cap: number, size: number): number => Math.max(0, Math.min(size, stock - (cap - size)));
 /** A storage tank's size on `world`, kg of `holds`. */
 export const tankKg = (holds: TankHolds, world: BaseWorld = MOON_BASE): number => world.tankKg[holds] ?? (holds === 'methane' ? 0 : TANK_KG[holds]);
 
@@ -515,7 +538,7 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | numbe
   // the shared stores, as power: what the fuel cells could give (the hydrogen, and the oxygen left after breathing),
   // and what splitting could take (the water above the reserve and the bays' own, while either tank has room: what the
   // other can't take is vented)
-  const cap = lifeCaps(mods, false, world);
+  const cap = withAboard(lifeCaps(mods, false, world), base.aboard);
   const o2 = Math.max(0, stocks.oxygen - (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
   let fcLeft = Math.min((stocks.hydrogen * FC_KWH_PER_KG_H2) / STEP_H, (o2 / 8) * (FC_KWH_PER_KG_H2 / STEP_H));
   const spare = Math.max(
@@ -671,6 +694,8 @@ export interface LifeResult {
   lander: number | null;
   /** the first step on which hydroponics bays stood still for want of water, or null */
   dry: number | null;
+  /** what is still aboard the landers then (LifeBase.aboard); absent: there was none */
+  aboard?: Aboard;
   /** the modules' dust then (0 for all but the solar arrays), and the array being cleaned (LifeBase.cleaning) */
   dust: number[];
   cleaning?: number;
@@ -713,7 +738,18 @@ function step(
   s: LifeStocks,
   ms: number,
   cap: LifeStocks,
-): { s: LifeStocks; ranOut: Resource | null; labs: number; rover: number; inLander: number; idle: number; dry: boolean; running: number[]; f: LifeFlows } {
+): {
+  s: LifeStocks;
+  ranOut: Resource | null;
+  labs: number;
+  rover: number;
+  inLander: number;
+  idle: number;
+  dry: boolean;
+  running: number[];
+  f: LifeFlows;
+  aboard?: Aboard;
+} {
   const f = lifeFlows(base, s, sunAt(base, ms), stormBy(base, ms));
   const workers = f.workers;
   // (the work done there: a module that takes workers does as much as its workers; one that takes none, one's worth)
@@ -727,7 +763,12 @@ function step(
   // made
   // (what a full store can't take is lost: water left in the mine, hydrogen vented; a store already over its cap,
   // say from cargo, keeps what it has)
-  const add = (k: LifeStock, kg: number) => (n[k] = Math.max(n[k]!, Math.min(cap[k]!, n[k]! + kg)));
+  const made: Aboard = {};
+  const add = (k: LifeStock, kg: number) => {
+    const was = n[k]!;
+    n[k] = Math.max(was, Math.min(cap[k]!, was + kg));
+    if (base.aboard) made[k] = (made[k] ?? 0) + n[k]! - was;
+  };
   add('water', (dug('icemine') * world.iceKgDay * STEP_H) / 24);
   const farmed = (count('hydroponics') * f.bays.share * STEP_H) / 24; // workers' days
   add('food', farmed * HYDRO_FEEDS * CREW_FOOD_KG_DAY);
@@ -759,8 +800,20 @@ function step(
     if (n[r] < -1e-9) ranOut ??= r;
   }
   for (const k of Object.keys(n) as LifeStock[]) n[k] = Math.max(0, n[k]!);
+  // (the landers fill what room the stores have once production has; what is used comes out of the stores, and off a
+  // lander only what they are short of)
+  let aboard: Aboard | undefined;
+  if (base.aboard) {
+    aboard = {};
+    for (const k of Object.keys(base.aboard) as LifeStock[]) {
+      const had = base.aboard[k]!;
+      const stays = Math.min(n[k]!, had - unloads(s[k]! + (made[k] ?? 0), had, cap[k]! - had));
+      if (stays > 1e-6) aboard[k] = stays;
+    }
+  }
   return {
     s: n,
+    ...(aboard ? { aboard } : {}),
     ranOut,
     labs: Math.min(LAB_RESEARCHERS_MAX, count('lab')),
     rover: Math.min(1, count('garage')),
@@ -787,7 +840,7 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
   // (the solar arrays, copied: their dust moves on with each step)
   const arrays: number[] = [];
   const modules = base.modules.map((m, i) => (m.id === 'solar' ? (arrays.push(i), { ...m, dust: dustless ? 0 : (m.dust ?? 0) }) : { ...m }));
-  const now = { ...base, modules };
+  const now: Omit<LifeBase, 'modules'> & { modules: LifeModule[] } = { ...base, modules };
   const dust = arrays.map((i) => modules[i].dust ?? 0);
   const mined = arrays.some((i) => modules[i].mines?.length);
   let cleaning = base.cleaning === undefined ? -1 : arrays.indexOf(base.cleaning);
@@ -808,16 +861,21 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
     dry,
     dust: modules.map((m) => m.dust ?? 0),
     ...(cleaning >= 0 ? { cleaning: arrays[cleaning] } : {}),
+    ...(now.aboard ? { aboard: now.aboard } : {}),
     dose: [...dose],
     jobs: [...jobs],
     workers: modules.map((m) => m.workers),
     grounded,
   });
   if ((base.crew <= 0 && worldOf(base).standby) || t >= end) return done(Math.max(t, end), null);
-  const cap = roomCaps(base);
+  let cap = roomCaps(base);
   for (; t < end; t += LIFE_STEP_MS) {
     const r = step(now, s, t, cap);
     s = r.s;
+    if (r.aboard) {
+      now.aboard = r.aboard;
+      cap = roomCaps(now);
+    }
     labHours += r.labs * STEP_H;
     roverHours += r.rover * STEP_H;
     for (const i of r.running) if (modules[i].id === 'workshop') shopHours += STEP_H;
@@ -852,9 +910,10 @@ export function lifeRates(base: LifeBase, stocks: LifeStocks, ms: number): LifeS
   const t = gridFloor(ms);
   const world = worldOf(base);
   if (base.crew <= 0 && world.standby) return noStocks(world);
-  const cap = roomCaps(base);
-  const a = step(base, stocks, t, cap).s;
-  const b = step(base, a, t + LIFE_STEP_MS, cap).s;
+  const first = step(base, stocks, t, roomCaps(base)),
+    a = first.s;
+  const then = first.aboard ? { ...base, aboard: first.aboard } : base;
+  const b = step(then, a, t + LIFE_STEP_MS, roomCaps(then)).s;
   const r = noStocks(world);
   for (const k of Object.keys(r) as LifeStock[]) r[k] = (b[k]! - a[k]!) / STEP_H;
   return r;
@@ -879,10 +938,10 @@ export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, h
   const t0 = gridFloor(from);
   const now = lifeFlows(base, stocks, sunAt(base, t0), stormOn(base, t0), detail);
   const rates = lifeRates(base, stocks, t0);
+  const world = worldOf(base);
   // (the water a fuel cell plant splits doesn't count: it stops by itself, well above the crew's reserve; nor does a
   // fuel plant's)
   rates.water += now.splitKw / SPLIT_KWH_PER_KG;
-  const world = worldOf(base);
   if (now.plant) rates.water += (world.plant.water * now.plant.n * now.plant.share) / 24;
   // (the oxygen for the crew's fuel home isn't theirs to breathe: Mars)
   const reserve = (world.returnFuel?.oxygen ?? 0) * base.crew;
