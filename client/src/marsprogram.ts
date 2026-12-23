@@ -25,6 +25,23 @@ import {
 
 const T = copy.marsRover.panel;
 
+/** What the Mars rover's row in the Launch panel says of the one my city has, in place of a price: a city has one at a
+ *  time. Null: none (or lost, its survey unfinished: another can go). `over`: the city's survey is complete. */
+export function roverMark(m: Pick<MyMarsRover, 'stage'> | null | undefined, over: boolean): { text: string; cls: 'go' | 'ok' } | null {
+  const S = copy.moonPanel.status;
+  switch (m?.stage) {
+    case 'flying':
+      return { text: S.onTheWay, cls: 'go' };
+    case 'orbit':
+      return { text: S.inOrbit, cls: 'go' };
+    case 'ground':
+    case 'parked':
+      return { text: S.onMars, cls: 'ok' };
+    default:
+      return over ? { text: S.done, cls: 'ok' } : null;
+  }
+}
+
 /** A command on its way to the rover, then what it does there: Land here (then its descent, till touchdown), a
  *  program (then its run, as long as it runs), Stop (it only goes). Seen here as it happens on Mars. */
 export interface Link {

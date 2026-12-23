@@ -6,6 +6,7 @@ import {
   ROVER_LANDING_MS,
   SPEC,
   boot,
+  copy,
   lightMs,
   noProgress,
   parse,
@@ -18,7 +19,19 @@ import {
   type RoverLogEntry,
   type RoverStep,
 } from '@globalcity/shared';
-import { DRAWN_BEHIND_MS, MARS_AT, drawnPose, landerRover, linkView, linksOf, panelModel, roverInOrbit, shownNext, shownRover } from '../src/marsprogram.ts';
+import {
+  DRAWN_BEHIND_MS,
+  MARS_AT,
+  drawnPose,
+  landerRover,
+  linkView,
+  linksOf,
+  panelModel,
+  roverInOrbit,
+  roverMark,
+  shownNext,
+  shownRover,
+} from '../src/marsprogram.ts';
 
 const T0 = Date.UTC(2027, 0, 10, 12);
 const base = (o: Partial<MyMarsRover>): MyMarsRover => ({
@@ -55,6 +68,20 @@ const entry = (o: Partial<RoverLogEntry>): RoverLogEntry => ({
   ...o,
 });
 const draft = parse('FWD; LFT; FWD').program;
+
+describe('the rover in the list of missions', () => {
+  const S = copy.moonPanel.status;
+  it('says where my rover is, from its launch on', () => {
+    const at = (stage: MyMarsRover['stage']): string | undefined => roverMark({ stage }, false)?.text;
+    expect((['flying', 'orbit', 'ground', 'parked'] as const).map(at)).toEqual([S.onTheWay, S.inOrbit, S.onMars, S.onMars]);
+  });
+  it('leaves the price when another can go: none yet, or lost with its survey unfinished', () => {
+    expect(roverMark(null, false)).toBeNull();
+    expect(roverMark(undefined, false)).toBeNull();
+    expect(roverMark({ stage: 'lost' }, false)).toBeNull();
+    expect(roverMark({ stage: 'lost' }, true)?.text, 'survey complete: no more').toBe(S.done);
+  });
+});
 
 describe('the rover panel, one for every stage', () => {
   it('in orbit: a kit of one Land, its tile the one picked, Send alone', () => {

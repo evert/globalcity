@@ -170,6 +170,8 @@ import {
 } from './moonwork.ts';
 import { baseSupply } from './baseenergy.ts';
 import { el, kw } from './dom.ts';
+import { roverMark } from './marsprogram.ts';
+import { surveyDone } from './marssurvey.ts';
 
 /** "2 d 4 h", "3 h 12 min", "45 s" */
 export function fmtDuration(ms: number): string {
@@ -687,6 +689,13 @@ export class LaunchPanel {
   private fireLevel(): number {
     return this.state.space?.fireLevel ?? 0;
   }
+  /** The rover my city has, as its mission's row says it (null: none). */
+  private roverMark(): ReturnType<typeof roverMark> {
+    // (its flight first: the rover itself isn't heard of till it is there, and the last one may be lost)
+    const f = this.underWay('marsrover');
+    const m = f ? { stage: flightStage(f, this.now()) === 'there' ? ('orbit' as const) : ('flying' as const) } : this.state.myMars;
+    return roverMark(m, surveyDone(this.state.myMars));
+  }
   /** The way to my rover, once it is at Mars. */
   private marsWork(): HTMLElement[] {
     const stage = this.state.myMars?.stage;
@@ -721,6 +730,8 @@ export class LaunchPanel {
   /** What mission k's row says on its right: done, in orbit, under way, locked, or its price. */
   private status(k: MissionKind): { text: string; cls: string; why?: string } {
     const m = MISSIONS[k];
+    const rover = k === 'marsrover' ? this.roverMark() : null;
+    if (rover) return rover;
     const mine = this.underWay(k);
     if (mine && k === 'venus' && flightStage(mine, this.now()) === 'there')
       return { text: copy.venusMissions.panel.left(this.state.myVenus?.ship?.landers ?? 0), cls: 'go' };
@@ -1061,6 +1072,7 @@ export class LaunchPanel {
   /** What stops mission k, and its Launch button. */
   private missionFooter(k: MissionKind): HTMLElement[] {
     if (isPlanetKind(k) && this.finished(k)) return []; // (its probe there, or the last lander sent)
+    if (k === 'marsrover' && this.roverMark()) return []; // (one rover a city: no price while it has one)
     const m = MISSIONS[k];
     const cargo = k === 'marscargo',
       crew = k === 'marscrew';

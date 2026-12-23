@@ -34,6 +34,9 @@ export const moonPanel = {
     inOrbit: 'In orbit',
     inPlace: 'In place',
     underWay: 'Under way',
+    // the Mars rover's row: its city has one, on its way or landed
+    onTheWay: 'On the way',
+    onMars: 'On Mars',
     done: '✓ Done',
     darkLunarNight: 'Dark: lunar night',
     landerParked: 'Lander parked',
