@@ -184,6 +184,7 @@ import {
   storeName,
   noRoomLine,
   inCanisters,
+  tonnesOf,
   inTanks,
   type StoreBase,
   tankSwitchLine,
@@ -1815,7 +1816,7 @@ export class BasePanel {
           el('span', { class: 'mb-name', text: copy.moonPanel.canisterRows.supplyCanisterS(c[k].n, k) }),
           el('span', {
             class: 'mb-state ok',
-            text: copy.moonPanel.canisterRows.inThem(CANISTER_NAMES[k].icon, isCanisterHolds(k) ? kg(inCans) : GOODS[k].fmt(+inCans.toFixed(1))),
+            text: copy.moonPanel.canisterRows.inThem(CANISTER_NAMES[k].icon, isCanisterHolds(k) ? kg(inCans) : tonnesOf(inCans)),
           }),
         ),
       );
@@ -2504,7 +2505,7 @@ export class ModulePanel {
       el('p', { class: 'mb-line', text: `${CANISTER_NAMES[k].icon} ${text}` }),
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
       el('p', { class: 'mb-line', text: `📦 ${canisterLine()}` }),
-      el('p', { class: 'muted small', text: copy.moonPanel.canister.suppliesThatDidntFitStores }),
+      ...(vent ? [el('p', { class: 'muted small', text: copy.moonPanel.canister.suppliesThatDidntFitStores })] : []),
       ...(vent ? [el('p', { class: `mb-free${vent.vents ? ' none' : ''}`, text: `${vent.vents ? '⚠' : '💨'} ${vent.text}` })] : []),
     ];
   }

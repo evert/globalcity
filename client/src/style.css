@@ -3094,7 +3094,11 @@ a.btn {
   padding: 1px 0;
 }
 #modulePanel .mb-crew {
+  flex-wrap: wrap;
   margin: 10px 0 6px;
+}
+#modulePanel .mb-seats {
+  flex-wrap: wrap;
 }
 #modulePanel .mb-seat {
   width: 44px;

@@ -476,6 +476,8 @@ export const TANK_NAMES: Record<TankHolds, { icon: string; name: string }> = {
   hydrogen: { icon: '🔋', name: copy.moonModules.tankNames.hydrogen.name },
   methane: { icon: '🔥', name: copy.moonModules.tankNames.methane.name },
 };
+/** ... of steel or glass, tonnes to a tenth. */
+export const tonnesOf = (v: number): string => `${+v.toFixed(1)} t`;
 const kgOf = (v: number): string => `${fmtAmount(v)} kg`;
 /** How full the base's stock of `k` is, all its stores together, for a tank's button: "2,400 of 3,000 kg". */
 export function stockFill(k: CanisterHolds | TankHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): string {
@@ -537,7 +539,7 @@ export function canisterStatus(
   return {
     icon: CANISTER_NAMES[contents].icon,
     text: copy.moonModules.canisterStatus.leftInCanisters(
-      isCanisterHolds(contents) ? kgOf(inCans) : GOODS[contents].fmt(+inCans.toFixed(1)),
+      isCanisterHolds(contents) ? kgOf(inCans) : tonnesOf(inCans),
       contents,
       canistersOf(life.modules)[contents].n,
     ),
@@ -575,7 +577,7 @@ export function storeFill(k: StoreHolds, { life, goods, world }: StoreBase): { h
   const have = k === 'food' ? life.stocks.food : (goods?.[k] ?? 0),
     cap = k === 'food' ? life.caps.food : materialCap(life.modules, k, world) + (life.aboard?.[k] ?? 0) + (life.crated?.[k] ?? 0);
   const n = k === 'food' ? fmtAmount(have) : String(+have.toFixed(1));
-  return { have, cap, text: `${n} of ${k === 'food' ? kgOf(cap) : GOODS[k].fmt(cap)}` };
+  return { have, cap, text: `${n} of ${k === 'food' ? kgOf(cap) : tonnesOf(cap)}` };
 }
 /** Why module `m` of a base where nothing is ever lost (Mars) can't be switched, or null: the other stores have no room
  *  for what it holds. */
