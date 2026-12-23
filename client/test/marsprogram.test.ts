@@ -12,12 +12,13 @@ import {
   programText,
   step,
   CARGO_LANDING_MS,
+  type FlightInfo,
   type MyCargo,
   type MyMarsRover,
   type RoverLogEntry,
   type RoverStep,
 } from '@globalcity/shared';
-import { DRAWN_BEHIND_MS, MARS_AT, drawnPose, landerRover, linkView, linksOf, panelModel, shownNext, shownRover } from '../src/marsprogram.ts';
+import { DRAWN_BEHIND_MS, MARS_AT, drawnPose, landerRover, linkView, linksOf, panelModel, roverInOrbit, shownNext, shownRover } from '../src/marsprogram.ts';
 
 const T0 = Date.UTC(2027, 0, 10, 12);
 const base = (o: Partial<MyMarsRover>): MyMarsRover => ({
@@ -207,5 +208,30 @@ describe("a rocket's lander in the same panel", () => {
     const down = panelModel(k, null, [], landing.arrives + 1000);
     expect(down.lit).toBe(0);
     expect(down.litUntil).toBe(landing.down);
+  });
+});
+
+describe('my rover clicked in the space view', () => {
+  const rover: FlightInfo = {
+    id: 'r',
+    ownerId: 'me',
+    cityName: 'C',
+    mayor: 'M',
+    color: '#fff',
+    crew: 0,
+    kind: 'marsrover',
+    launchAt: T0 - 1000,
+    arriveAt: T0,
+    leaveAt: null,
+    endAt: null,
+  };
+  const opens = (o: Partial<FlightInfo>, now = T0) => roverInOrbit([{ ...rover, ...o }], 'r', 'me', now);
+  it('in orbit, its landing to pick: its panel', () => expect(opens({})).toBe(true));
+  it("on its way, coming down, another city's or another craft: not", () => {
+    expect(opens({}, T0 - 1)).toBe(false);
+    expect(opens({ marsLand: { x: 1, y: 2, at: T0, down: T0 + 1 } })).toBe(false);
+    expect(opens({ ownerId: 'other' })).toBe(false);
+    expect(opens({ kind: 'mars' })).toBe(false);
+    expect(opens({ id: 'q' })).toBe(false);
   });
 });

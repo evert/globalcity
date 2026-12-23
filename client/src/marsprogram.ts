@@ -7,9 +7,11 @@ import type { LinkLook } from './linkstatus.ts';
 import {
   ORBIT_KIT,
   copy,
+  flightStage,
   lightMs,
   programText,
   type Dir,
+  type FlightInfo,
   type Kit,
   noProgress,
   type MyCargo,
@@ -80,6 +82,10 @@ export const EMPTY: MyMarsRover = {
  *  down as the rover does till touchdown. */
 export const landerRover = (k: MyCargo): MyMarsRover =>
   k.stage === 'orbit' && !k.landing ? { ...EMPTY, stage: 'orbit' } : { ...EMPTY, stage: 'ground', landing: k.landing };
+
+/** Is flight `id` mayor `me`'s survey rover in orbit round Mars, its landing still to pick? */
+export const roverInOrbit = (flights: readonly FlightInfo[], id: string, me: string | undefined, now: number): boolean =>
+  flights.some((f) => f.id === id && f.kind === 'marsrover' && f.ownerId === me && flightStage(f, now) === 'there' && !f.marsLand);
 
 /** On the ground taking programs: working, or parked with its survey done (it works on till it joins the base). */
 export const atWork = (m: MyMarsRover): boolean => m.stage === 'ground' || (m.stage === 'parked' && !m.joined);

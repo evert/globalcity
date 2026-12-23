@@ -54,7 +54,7 @@ import { goToWorld } from './address.ts';
 import { draggableSheet, isSheet } from './draggable.ts';
 import { roverCard, siteCard, type FlightCard } from './flightcard.ts';
 import { LinkStatus, clock, hhmm } from './linkstatus.ts';
-import { EMPTY, atWork, landerRover, linkView, panelModel, shownNext, shownRover, type PanelModel } from './marsprogram.ts';
+import { EMPTY, atWork, landerRover, linkView, panelModel, roverInOrbit, shownNext, shownRover, type PanelModel } from './marsprogram.ts';
 import { baseBlock } from './marsbasepanel.ts';
 import { reportTable, surveyDone } from './marssurvey.ts';
 import type { BaseGhosts } from './marsbaseart.ts';
@@ -396,8 +396,14 @@ export class MarsPanel {
     if (q && this.state.here.world === 'mars' && !this.globe) this.actions.flyToTile(q.x + 0.5, q.y + 0.5, Math.max(this.renderer.cam.zoom, 2));
   }
   /** My rocket `id` clicked (in orbit in the space view; its lander coming down on the map): its lander's panel, open
-   *  on Mars' map at the base (the dock's Rover's way). Whether it was one of mine. */
+   *  on Mars' map at the base (the dock's Rover's way); my survey rover in orbit: the dock's Rover's own, its landing
+   *  to pick. Whether it was one of mine. */
   showLander(id: string, inOrbit = false): boolean {
+    if (inOrbit && roverInOrbit(this.state.flights, id, this.state.me?.id, this.now)) {
+      this.select('');
+      this.show();
+      return true;
+    }
     const k = this.state.myBase?.cargo.find((q) => q.id === id);
     if (!k || (inOrbit ? k.stage !== 'orbit' || !!k.landing : !this.subjects.includes(LANDER + id))) return false;
     this.select(LANDER + id);
