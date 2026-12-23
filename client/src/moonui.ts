@@ -119,6 +119,7 @@ import {
   isModuleId,
   manifestPrice,
 } from '@globalcity/shared';
+import { afterPress } from './afterpress.ts';
 import { cargoThumb } from './marsbaseart.ts';
 import { artOf } from './custom.ts';
 import type { AppState } from './state.ts';
@@ -289,6 +290,9 @@ export class LaunchPanel {
   /** what it says of the next rocket ('': it's on the pad) */
   private waiting = '';
 
+  /** render, for what isn't my own click (afterpress.ts) */
+  private readonly redraw: () => void;
+
   constructor(
     private readonly state: AppState,
     private readonly actions: Actions,
@@ -344,9 +348,11 @@ export class LaunchPanel {
       this.foot,
     );
     this.panels.register(this.root);
-    state.on('moon', () => this.render());
-    state.on('venus', () => this.render());
-    state.on('mars', () => this.render());
+    // (never between a press and its click: the button would be gone)
+    this.redraw = afterPress(this.root, () => this.render());
+    state.on('moon', this.redraw);
+    state.on('venus', this.redraw);
+    state.on('mars', this.redraw);
   }
 
   /** Open it to pack a rescue to stranded base `id`. */
@@ -381,7 +387,7 @@ export class LaunchPanel {
           this.myRescues().length ||
           this.myCapsules().length
         )
-          this.render();
+          this.redraw();
       }, 1000);
     }
   }
@@ -1614,6 +1620,9 @@ export class BasePanel {
   /** it opened (UI: a panel in the same place closes) */
   onOpen: () => void = () => {};
 
+  /** render, for what isn't my own click (afterpress.ts) */
+  private readonly redraw: () => void;
+
   constructor(
     private readonly state: AppState,
     private readonly actions: Actions,
@@ -1627,9 +1636,11 @@ export class BasePanel {
     this.head = el('h2', { text: copy.moonPanel.basePanel.moonBase });
     this.root = el('div', { id: 'basePanel', class: 'panel card mb-panel hidden' }, close, this.head, this.body);
     this.panels.register(this.root);
-    state.on('moon', () => this.render());
-    state.on('mars', () => this.render());
-    state.on('flares', () => this.render());
+    // (never between a press and its click: the button would be gone)
+    this.redraw = afterPress(this.root, () => this.render());
+    state.on('moon', this.redraw);
+    state.on('mars', this.redraw);
+    state.on('flares', this.redraw);
   }
 
   private now(): number {
@@ -1653,7 +1664,7 @@ export class BasePanel {
         if (this.root.classList.contains('hidden')) {
           clearInterval(this.timer!);
           this.timer = null;
-        } else this.render();
+        } else this.redraw();
       }, 15_000);
     }
   }
@@ -1926,6 +1937,9 @@ export class MoonHud {
   /** a click on the ⚡ line: the base's Energy panel (baseenergy.ts) */
   onEnergy: (() => void) | null = null;
 
+  /** render, for what isn't my own click (afterpress.ts) */
+  private readonly redraw: () => void;
+
   constructor(
     private readonly state: AppState,
     open: () => void,
@@ -1933,11 +1947,13 @@ export class MoonHud {
     this.stats = [this.crew.root, this.landers.root, this.pads.root, this.sun.root];
     this.box = el('div', { id: 'moonHud', class: 'panel mb-hud hidden', role: 'button', tabindex: '0', title: copy.moonPanel.moonHud.yourBase });
     this.box.onclick = open;
-    state.on('moon', () => this.render());
-    state.on('mars', () => this.render());
-    state.on('world', () => this.render());
-    state.on('flares', () => this.render());
-    setInterval(() => this.render(), 15_000); // (the countdowns)
+    // (never between a press and its click: the button would be gone)
+    this.redraw = afterPress(this.box, () => this.render());
+    state.on('moon', this.redraw);
+    state.on('mars', this.redraw);
+    state.on('world', this.redraw);
+    state.on('flares', this.redraw);
+    setInterval(this.redraw, 15_000); // (the countdowns)
     this.render();
   }
 
@@ -2134,6 +2150,9 @@ export class ModulePanel {
   /** a fuel cell plant's mode picker's place in its dialog (empty: the plant follows the day and night) */
   readonly modeSlot = el('div', { class: 'mb-mode' });
 
+  /** render, for what isn't my own click (afterpress.ts) */
+  private readonly redraw: () => void;
+
   constructor(
     private readonly state: AppState,
     private readonly actions: Actions,
@@ -2156,8 +2175,10 @@ export class ModulePanel {
       this.body,
     );
     this.panels.register(this.root, { onClose: () => (this.at = null) });
-    state.on('moon', () => this.render());
-    state.on('mars', () => this.render());
+    // (never between a press and its click: the button would be gone)
+    this.redraw = afterPress(this.root, () => this.render());
+    state.on('moon', this.redraw);
+    state.on('mars', this.redraw);
   }
 
   /** Open the dialog of the module of custom-building `kind` at (x, y) (its top-left tile); false if it's no module.
@@ -2179,7 +2200,7 @@ export class ModulePanel {
       if (this.root.classList.contains('hidden')) {
         clearInterval(this.timer!);
         this.timer = null;
-      } else this.render();
+      } else this.redraw();
     }, 15_000);
     return true;
   }
