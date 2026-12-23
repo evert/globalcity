@@ -256,6 +256,11 @@ export const moonPanel = {
     hydrogen: (hydrogen: string, hydrogenText: string) => `Hydrogen: ${hydrogen} of ${hydrogenText}`,
     methane: (methane: string, methaneText: string) => `Methane: ${methane} of ${methaneText}`,
     helium3: (he3: string, he3Text: string) => `Helium 3: ${he3} of ${he3Text}. Flies home with the next lander`,
+    // (Mars: its oxygen in two parts, the crew's air and the fuel held back to fly them home)
+    air: 'To breathe',
+    airOf: (air: string, of: string) => `Oxygen to breathe: ${air} of ${of}`,
+    flightHome: 'Flight home',
+    flightHomeOf: (home: string, of: string) => `Oxygen for the flight home: ${home} of ${of}`,
     // (as the Earth's: in use / there to use, Dec 22, the user: "a consistent design for the power usage and demand")
     used: (load: string, supply: string) => `⚡ ${load} / ${supply} kW`,
     crewIdle: (idle: number) => `👷 ${idle} crew idle`,

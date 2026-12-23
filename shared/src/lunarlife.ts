@@ -19,13 +19,15 @@ import {
   moduleMinWorkers,
   TANK_KG,
   isAnyTankHolds,
+  isCanisterHolds,
   type CanisterHolds,
+  type CrateHolds,
   type FuelCellMode,
   type ModuleId,
   type StoreHolds,
   type TankHolds,
 } from './lunar.ts';
-import { GOODS, type MaterialId } from './goods.ts';
+import { GOODS, MATERIAL_IDS, type GoodsStock, type MaterialId } from './goods.ts';
 import { moveDust } from './lunardust.ts';
 import { DOSE_HEAL, DOSE_IN, DOSE_LIMIT, DOSE_MAX, DOSE_OUT, NIGHT_DOSE, STORM_INSIDE, STORM_OUTSIDE, STORM_WORK_DEFAULT, type StormSpan } from './flares.ts';
 import { MOON_BASE, MOON_SHED_ORDER, type BaseWorld } from './baseworld.ts';
@@ -132,7 +134,7 @@ export interface LifeModule {
   /** a storage tank's or a store's contents; absent: none picked yet, it holds nothing */
   holds?: TankHolds | StoreHolds;
   /** a supply canister's contents (always given for one) */
-  contents?: CanisterHolds;
+  contents?: CrateHolds;
   /** a mine standing on or beside a rich patch of what it digs (rover.ts): RICH_BONUS more */
   rich?: boolean;
   /** a solar array's dust (lunardust.ts): the share of its power it loses; absent: clean */
@@ -284,7 +286,7 @@ export const SHED_ORDER: readonly ModuleId[] = MOON_SHED_ORDER;
 /** What a base can hold: its stores, and (unless `canisters` is false) its supply canisters, CANISTER_KG each. The
  *  life steps fill only the stores (they pass false): what the canisters hold is cargo the stores had no room for,
  *  and a stock over the stores' caps only runs down, as ever, so the canisters empty first and are never refilled. */
-export function lifeCaps(modules: readonly LifeModule[], canisters = true, world: BaseWorld = MOON_BASE): LifeStocks {
+export function lifeCaps(modules: readonly Pick<LifeModule, 'id' | 'holds' | 'contents'>[], canisters = true, world: BaseWorld = MOON_BASE): LifeStocks {
   const n = (id: ModuleId) => modules.filter((m) => m.id === id).length;
   const hab = n('habitat'),
     fc = n('fuelcell');
@@ -303,7 +305,7 @@ export function lifeCaps(modules: readonly LifeModule[], canisters = true, world
   for (const m of modules) if (m.id === 'tank' && isAnyTankHolds(m.holds)) caps[m.holds] = stockOf(caps, m.holds) + tankKg(m.holds, world);
   // (nor a store for solids; the materials': materialCap)
   caps.food += storesOf(modules, 'food') * (world.storeKg.food ?? 0);
-  if (canisters) for (const m of modules) if (m.id === 'canister' && m.contents) caps[m.contents] += CANISTER_KG[m.contents];
+  if (canisters) for (const m of modules) if (m.id === 'canister' && isCanisterHolds(m.contents)) caps[m.contents] += CANISTER_KG[m.contents];
   return caps;
 }
 
@@ -319,6 +321,53 @@ export function withAboard(caps: LifeStocks, aboard: Aboard | undefined): LifeSt
   for (const k of Object.keys(aboard) as LifeStock[]) out[k] = stockOf(caps, k) + aboard[k]!;
   return out;
 }
+
+// ---- a world whose landers keep their goods (baseworld.ts landerHolds): no good of the base is ever lost ----
+/** What a base has that its stores hold. */
+export type Stored = Exclude<LifeStock, 'he3' | 'kwh'> | MaterialId;
+const STORED: readonly Stored[] = ['water', 'oxygen', 'hydrogen', 'food', 'methane', ...MATERIAL_IDS];
+/** A base's stores, and all it has (`aboard`: the share still on its landers). */
+export interface Stores {
+  modules: readonly Pick<LifeModule, 'id' | 'holds' | 'contents'>[];
+  stocks: LifeStocks;
+  goods?: GoodsStock;
+  aboard?: GoodsStock;
+  world: BaseWorld;
+}
+const isMaterial = (k: Stored): k is MaterialId => k === 'steel' || k === 'glass';
+const storeCaps = ({ modules, world }: Pick<Stores, 'modules' | 'world'>): Record<Stored, number> => {
+  const caps = lifeCaps(modules, false, world);
+  return Object.fromEntries(STORED.map((k) => [k, isMaterial(k) ? materialCap(modules, k, world) : stockOf(caps, k)])) as Record<Stored, number>;
+};
+/** What of each the base has off its landers, past what stores with `caps` hold (only those over). */
+function overStores(s: Stores, caps: Record<Stored, number>): Partial<Record<Stored, number>> {
+  const out: Partial<Record<Stored, number>> = {};
+  for (const k of STORED) {
+    const off = (isMaterial(k) ? (s.goods?.[k] ?? 0) : stockOf(s.stocks, k)) - (k === 'methane' ? 0 : (s.aboard?.[k] ?? 0));
+    if (off - caps[k] > 1e-6) out[k] = off - caps[k];
+  }
+  return out;
+}
+/** What the base has off its landers that its stores can't hold: what its supply crates hold, where it has any. */
+export const overStored = (s: Stores): Partial<Record<Stored, number>> => overStores(s, storeCaps(s));
+/** What is in the base's supply crates, by good. */
+export function inCrates(s: Stores): Partial<Record<CrateHolds, number>> {
+  const out: Partial<Record<CrateHolds, number>> = {};
+  if (!s.modules.some((m) => m.id === 'canister')) return out;
+  const over = overStored(s);
+  for (const m of s.modules) if (m.contents && over[m.contents]) out[m.contents] = over[m.contents];
+  return out;
+}
+/** What module `m` (one of s.modules) holds that the base's other stores have no room for, were it gone or switched:
+ *  then it can't be. Empty: nothing would be lost. */
+export function noRoomWithout(s: Stores, m: Stores['modules'][number]): Stored[] {
+  const caps = storeCaps(s);
+  if (m.id === 'canister') return m.contents && overStores(s, caps)[m.contents] ? [m.contents] : [];
+  const rest = storeCaps({ modules: s.modules.filter((q) => q !== m), world: s.world });
+  const over = overStores(s, rest);
+  return STORED.filter((k) => over[k] && caps[k] - rest[k] > 1e-6);
+}
+
 /** What leaves the landers for the stores: of `aboard`, as far as `cap` (the stores') has room beside the rest of
  *  `stock`. */
 export const unloads = (stock: number, aboard: number, cap: number): number => Math.max(0, Math.min(aboard, cap - (stock - aboard)));
@@ -931,6 +980,14 @@ export interface LifeForecast {
   toDry: number | null;
 }
 
+/** The oxygen held back for `crew`'s fuel home, kg (the Moon's landers bring their own: 0). */
+export const homeOxygen = (crew: number, world: BaseWorld): number => (world.returnFuel?.oxygen ?? 0) * crew;
+/** A base's oxygen in two: what its crew can breathe, and what is held back for their flight home. */
+export function oxygenParts(oxygen: number, crew: number, world: BaseWorld): { air: number; home: number } {
+  const home = Math.min(oxygen, homeOxygen(crew, world));
+  return { air: oxygen - home, home };
+}
+
 /** How long the base's supplies last at the rate they go now, up to `horizonMs` (default a lunar day). On purpose no
  *  more than that: it knows nothing of the night to come, nor of the power. Getting through the night is the mayor's
  *  to work out (Dec 16). */
@@ -944,7 +1001,7 @@ export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, h
   rates.water += now.splitKw / SPLIT_KWH_PER_KG;
   if (now.plant) rates.water += (world.plant.water * now.plant.n * now.plant.share) / 24;
   // (the oxygen for the crew's fuel home isn't theirs to breathe: Mars)
-  const reserve = (world.returnFuel?.oxygen ?? 0) * base.crew;
+  const reserve = homeOxygen(base.crew, world);
   /** when `k` is down to `floor` */
   const until = (k: LifeStock, floor = 0): number | null => {
     const rate = stockOf(rates, k);

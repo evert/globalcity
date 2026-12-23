@@ -99,7 +99,10 @@ import {
   moduleKind,
   canisterKind,
   canisterOfKind,
-  CANISTER_HOLDS,
+  CRATE_HOLDS,
+  isCanisterHolds,
+  homeOxygen,
+  oxygenParts,
   CUSTOM_BUILDINGS,
   TOOLS,
   type Manifest,
@@ -174,13 +177,13 @@ import {
   roverStatus,
   surveyLine,
   stockFill,
-  storeCaps,
   TANK_NAMES,
   tankStatus,
   storeStatus,
   storeFill,
   storeName,
-  storeSwitchLine,
+  noRoomLine,
+  inCanisters,
   inTanks,
   type StoreBase,
   tankSwitchLine,
@@ -1799,10 +1802,9 @@ export class BasePanel {
   /** The supply canisters, a row for each stock they hold: how many, what's in them (a click opens the first). */
   private canisterRows(life: MoonLife): HTMLElement[] {
     const c = canistersOf(life.modules);
-    const store = storeCaps(life);
-    return CANISTER_HOLDS.filter((k) => c[k].n > 0).map((k) => {
+    return CRATE_HOLDS.filter((k) => c[k].n > 0).map((k) => {
       const first = life.modules.find((m) => m.id === 'canister' && m.contents === k)!;
-      const inCans = Math.max(0, Math.min(c[k].kg, life.stocks[k] - store[k]));
+      const inCans = inCanisters(k, life);
       const name = el(
         'button',
         { class: 'mb-open', type: 'button', title: copy.moonPanel.canisterRows.clickForFirstOnesDialog(MODULES.canister.name, MODULES.canister.blurb) },
@@ -1811,7 +1813,10 @@ export class BasePanel {
           'span',
           { class: 'mb-what' },
           el('span', { class: 'mb-name', text: copy.moonPanel.canisterRows.supplyCanisterS(c[k].n, k) }),
-          el('span', { class: 'mb-state ok', text: copy.moonPanel.canisterRows.inThem(CANISTER_NAMES[k].icon, kg(inCans)) }),
+          el('span', {
+            class: 'mb-state ok',
+            text: copy.moonPanel.canisterRows.inThem(CANISTER_NAMES[k].icon, isCanisterHolds(k) ? kg(inCans) : GOODS[k].fmt(+inCans.toFixed(1))),
+          }),
         ),
       );
       name.onclick = () => this.openModule(first);
@@ -2062,6 +2067,36 @@ export class MoonHud {
         el('span', { class: 'mb-hud-val', text }),
         rateEl(life, k),
       );
+    // (Mars: the crew's air apart from the oxygen held back for their flight home)
+    const W = baseWorldHere(this.state),
+      need = homeOxygen(life.crew, W),
+      { air, home } = oxygenParts(st.oxygen, life.crew, W);
+    const part = (name: string, title: string, have: number, of: number, warn: boolean, rate?: HTMLElement): HTMLElement =>
+      el(
+        'div',
+        { class: 'mb-hud-row', title },
+        el('span', { class: 'mb-hud-ico', text: SUPPLY_ICON.oxygen }),
+        el(
+          'div',
+          { class: 'mb-hud-part' },
+          el('span', { text: name }),
+          el(
+            'div',
+            { class: 'mb-bar' },
+            el('div', { class: `mb-fill${warn ? ' warn' : ''}`, style: `width:${of > 0 ? Math.min(100, (have / of) * 100).toFixed(1) : 0}%` }),
+          ),
+        ),
+        el('span', { class: 'mb-hud-val', text: kg(have) }),
+        ...(rate ? [rate] : []),
+      );
+    const oxygen = (): HTMLElement[] => {
+      const H = copy.moonPanel.moonHud,
+        most = Math.max(0, cap.oxygen - need);
+      return [
+        part(H.air, withRate(life, 'oxygen', H.airOf(kg(air), kg(most))), air, most, out === 'oxygen' || air < most * 0.15, rateEl(life, 'oxygen')),
+        part(H.flightHome, H.flightHomeOf(kg(home), kg(need)), home, need, home < need),
+      ];
+    };
     const low = (k: keyof typeof cap): boolean => stockOf(cap, k) > 0 && stockOf(st, k) < stockOf(cap, k) * 0.15;
     const bays = baysLine(life, (at) => fmtDuration(at - now));
     const p = life.power;
@@ -2084,7 +2119,7 @@ export class MoonHud {
       ...(storm?.on ? stormCrew(life, true).map((text) => el('div', { class: 'mb-hud-dose', text })) : []),
       ...(life.grounded ? [el('div', { class: 'mb-hud-idle', text: copy.moonPanel.basePanel.grounded(life.grounded) })] : []),
       row('water', copy.moonPanel.moonHud.water(kg(st.water), kg(cap.water)), kg(st.water), out === 'water' || low('water')),
-      row('oxygen', copy.moonPanel.moonHud.oxygen(kg(st.oxygen), kg(cap.oxygen)), kg(st.oxygen), out === 'oxygen' || low('oxygen')),
+      ...(need ? oxygen() : [row('oxygen', copy.moonPanel.moonHud.oxygen(kg(st.oxygen), kg(cap.oxygen)), kg(st.oxygen), out === 'oxygen' || low('oxygen'))]),
       row('food', copy.moonPanel.moonHud.food(kg(st.food), kg(cap.food)), kg(st.food), out === 'food' || low('food')),
       // (Mars': the crew rocket's methane)
       mars
@@ -2357,12 +2392,9 @@ export class ModulePanel {
     const W = baseWorldHere(this.state),
       base = storeBase(this.state, life),
       holds = m.holds;
-    const sw =
-      m.id === 'tank' && holds
-        ? tankSwitchLine(holds as TankHolds, life, W)
-        : holds && storeSwitchLine(holds as StoreHolds, base)
-          ? { text: storeSwitchLine(holds as StoreHolds, base)!, vents: 1 }
-          : null;
+    // (on Mars nothing is lost: it can't be switched then)
+    const full = holds ? noRoomLine(m, base) : null;
+    const sw = m.id === 'tank' && holds && !W.landerHolds ? tankSwitchLine(holds as TankHolds, life, W) : full ? { text: full, vents: 1 } : null;
     const btn = (v: TankHolds | StoreHolds, { icon, name }: { icon: string; name: string }, have: number, cap: number, fill: string): HTMLElement => {
       const pct = cap > 0 ? Math.min(100, (have / cap) * 100) : 0;
       const b = el(
@@ -2371,12 +2403,14 @@ export class ModulePanel {
           class: `btn mb-toggle${v === holds ? ' primary' : ''}`,
           type: 'button',
           'aria-pressed': String(v === holds),
-          title: v === holds ? copy.moonPanel.tank.itHolds(name) : sw ? copy.moonPanel.tank.holdInstead(name, sw.text) : copy.moonPanel.tank.hold(name),
+          title:
+            v === holds ? copy.moonPanel.tank.itHolds(name) : sw && !full ? copy.moonPanel.tank.holdInstead(name, sw.text) : copy.moonPanel.tank.hold(name),
         },
         el('span', { class: 'mb-holds-name' }, el('span', { class: 'mb-holds-ico', text: icon }), ' ', name),
         el('span', { class: 'mb-holds-fill', text: fill }),
         el('span', { class: 'mb-bar' }, el('span', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
       );
+      b.disabled = !!full && v !== holds;
       b.onclick = () => v !== holds && this.actions.moonSwitch(m.x, m.y, { holds: v });
       return b;
     };
@@ -2460,15 +2494,18 @@ export class ModulePanel {
   private canister(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
     if (m.id !== 'canister' || !m.contents) return [];
     const k = m.contents;
-    const pct = life.caps[k] > 0 ? Math.min(100, (life.stocks[k] / life.caps[k]) * 100) : 0;
-    const vent = canisterVentLine(k, life);
+    const base = storeBase(this.state, life);
+    const { have, cap, text } = k === 'steel' || k === 'glass' ? storeFill(k, base) : { have: life.stocks[k], cap: life.caps[k], text: stockFill(k, life) };
+    const pct = cap > 0 ? Math.min(100, (have / cap) * 100) : 0;
+    // (on Mars it stays till it's empty)
+    const vent = isCanisterHolds(k) && !base.world.landerHolds ? canisterVentLine(k, life) : null;
     return [
       sect(copy.moonPanel.canister.bases(CANISTER_NAMES[k].name), copy.moonPanel.canister.allStoresAndCanisters),
-      el('p', { class: 'mb-line', text: `${CANISTER_NAMES[k].icon} ${stockFill(k, life)}` }),
+      el('p', { class: 'mb-line', text: `${CANISTER_NAMES[k].icon} ${text}` }),
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
       el('p', { class: 'mb-line', text: `📦 ${canisterLine()}` }),
       el('p', { class: 'muted small', text: copy.moonPanel.canister.suppliesThatDidntFitStores }),
-      el('p', { class: `mb-free${vent.vents ? ' none' : ''}`, text: `${vent.vents ? '⚠' : '💨'} ${vent.text}` }),
+      ...(vent ? [el('p', { class: `mb-free${vent.vents ? ' none' : ''}`, text: `${vent.vents ? '⚠' : '💨'} ${vent.text}` })] : []),
     ];
   }
 
@@ -2870,10 +2907,11 @@ export class ModulePanel {
     const B = copy.marsBase.panel;
     const cost = (k: 'methane' | 'oxygen'): HTMLElement => {
       const need = fuel![k] * n,
-        held = Math.floor(inTanks(life, k));
+        held = Math.floor(inTanks(life, k, m));
       return el('p', { class: `small${held < need ? ' mb-why' : ' muted'}`, text: `${B[k]} ${B.kg(held, need)}` });
     };
-    if (fuel) go.disabled = !!m.aboard || inTanks(life, 'methane') < fuel.methane * n || inTanks(life, 'oxygen') < fuel.oxygen * n;
+    // (a loaded one leaves only with crew: its goods come off first)
+    if (fuel) go.disabled = (!!m.aboard && !n) || inTanks(life, 'methane') < fuel.methane * n || inTanks(life, 'oxygen', m) < fuel.oxygen * n;
     return [
       sect(copy.moonPanel.flyHome.flyHome, copy.moonPanel.flyHome.seats(lander)),
       ...(fuel ? [cost('methane'), cost('oxygen')] : []),

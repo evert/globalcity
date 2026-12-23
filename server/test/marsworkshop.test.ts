@@ -243,6 +243,7 @@ describe('the Mars workshop', () => {
     expect(w.put('habitat', 40, 20).ok).toBe(true);
     expect(w.plans()).toEqual([]);
     expect(w.state().goods).toEqual({ steel: 9, glass: 1 });
+    w.base.devStock('a', { water: 0, oxygen: 0, food: 0 }); // (what is in it has nowhere else to go)
     expect(w.click('bulldozer', 41, 21).ok).toBe(true);
     expect(w.crates('habitat')).toHaveLength(1);
   });

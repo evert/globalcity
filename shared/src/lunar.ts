@@ -114,6 +114,11 @@ export const isCanisterHolds = (v: unknown): v is CanisterHolds => CANISTER_HOLD
 /** A supply canister's size, kg: a storage tank's to the tile (a quarter of one), so a tank is never worse; food, a
  *  crate of the same weight (docs/moon-survival.md, Supply canisters). */
 export const CANISTER_KG: Record<CanisterHolds, number> = { water: 250, oxygen: 250, hydrogen: 30, food: 250 };
+/** What a supply crate can hold: a canister's, and on a world whose landers keep their goods (baseworld.ts landerHolds)
+ *  the stores' materials too. */
+export type CrateHolds = CanisterHolds | StoreHolds;
+export const CRATE_HOLDS: readonly CrateHolds[] = [...CANISTER_HOLDS, 'steel', 'glass'];
+export const isCrateHolds = (v: unknown): v is CrateHolds => CRATE_HOLDS.includes(v as CrateHolds);
 /** The most supply canisters a base has: what more would hold is vented. */
 export const CANISTERS_MAX = 40;
 /** What a store for solids holds (baseworld.ts storeHolds: a world's): one of the base's stocks. */
@@ -448,14 +453,14 @@ export const crateOfKind = (kind: string): ModuleId | null => {
 };
 /** A supply canister holding `holds`: its kind in the custom-building layer, one for each, so the map draws each in
  *  its colours. */
-export const canisterKind = (holds: CanisterHolds): `moon_canister_${CanisterHolds}` => `moon_canister_${holds}`;
+export const canisterKind = <K extends CrateHolds>(holds: K): `moon_canister_${K}` => `moon_canister_${holds}`;
 /** What the supply canister of custom-building kind `kind` holds, or null if it's none. */
-export const canisterOfKind = (kind: string): CanisterHolds | null => {
+export const canisterOfKind = (kind: string): CrateHolds | null => {
   const h = kind.startsWith('moon_canister_') ? kind.slice(14) : '';
-  return isCanisterHolds(h) ? h : null;
+  return isCrateHolds(h) ? h : null;
 };
 /** A placed module's kind in the custom-building layer: a canister's by what it holds. */
-export const placedKind = (m: { id: ModuleId; contents?: CanisterHolds }): string =>
+export const placedKind = (m: { id: ModuleId; contents?: CrateHolds }): string =>
   m.id === 'canister' && m.contents ? canisterKind(m.contents) : moduleKind(m.id);
 /** What a base needs placed for the Moon base milestone. */
 export const CORE_MODULES: readonly ModuleId[] = ['habitat', 'lab', 'hydroponics', 'solar'];
@@ -1005,7 +1010,7 @@ export interface MoonModuleInfo {
   /** in a solar storm, running: what each of them takes now, mSv an hour */
   rate?: number;
   /** a supply canister's contents (always given for one) */
-  contents?: CanisterHolds;
+  contents?: CrateHolds;
   /** a running hydroponics bay's: the water it uses now, kg a day, and whether the water isn't enough for all it could
    *  grow */
   water?: number;
@@ -1051,6 +1056,8 @@ export interface MoonLife {
   /** all the base has, and can hold: what is still aboard the landers too (`aboard`) */
   stocks: LifeStocks;
   caps: LifeStocks;
+  /** (Mars) what is in the supply crates by a lander's pad, of those; absent: nothing */
+  crated?: GoodsStock;
   /** (Mars) what is still aboard the parked landers, all told, steel and glass too; absent: nothing */
   aboard?: GoodsStock;
   /** how each stock is changing now, kg an hour (below 0: going down); all 0 in standby or while stranded */

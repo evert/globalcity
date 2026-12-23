@@ -16,6 +16,7 @@ import {
   STORE_KG,
   TANK_KG,
   type CargoId,
+  type CrateHolds,
   type MachineId,
   type Manifest,
   type ModuleDef,
@@ -54,6 +55,9 @@ export interface BaseWorld {
   /** a lander keeps the goods it brought that the stores have no room for (lunarlife.ts LifeBase.aboard); false: they
    *  go into supply canisters */
   landerHolds: boolean;
+  /** (landerHolds) a supply crate's size, of what a lander still held when its crew left on it, in the good's unit; one
+   *  more than CRATES_EACH would take goes in the last */
+  crateKg: Partial<Record<CrateHolds, number>>;
   /** what a scrapped lander can become */
   scrap: readonly ScrapInto[];
   /** water an ice mine digs a day (kg), for each worker there; or, one that takes none, for each mine */
@@ -101,6 +105,9 @@ export interface BaseWorld {
   kits?: readonly Manifest[];
 }
 
+/** The most supply crates of one good a base's ground has (BaseWorld.crateKg). */
+export const CRATES_EACH = 8;
+
 /** When power runs short on the Moon, modules are shut down in this order; habitats only after them all (lunarlife.ts). */
 export const MOON_SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics'];
 
@@ -118,6 +125,7 @@ export const MOON_BASE: BaseWorld = {
   storeHolds: [],
   storeKg: {},
   landerHolds: false,
+  crateKg: {},
   scrap: ['tank'],
   iceKgDay: 50,
   mineHoldsKg: 0,
@@ -180,6 +188,8 @@ export const MARS_BASE: BaseWorld = {
   storeHolds: STORE_HOLDS,
   storeKg: STORE_KG,
   landerHolds: true,
+  // (as a canister: a quarter of a tank or a store)
+  crateKg: { water: 1_250, oxygen: 2_000, hydrogen: 30, food: 750, steel: 5, glass: 5 },
   scrap: ['tank', 'store', 'steel'],
   iceKgDay: perDay(10_000),
   mineHoldsKg: 500,

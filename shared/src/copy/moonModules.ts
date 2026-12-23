@@ -198,7 +198,6 @@ export const moonModules = {
   storeStatus: {
     holdsBaseHas: (holds: string, holdsText: string) => `Holds ${holds}: the base has ${holdsText}`,
     empty: 'Empty: pick what it holds',
-    switchingLoses: (amount: string, holds: string) => `Switching loses ${amount} of ${holds}`,
   },
   troubleWords: {
     dark: 'unpowered',

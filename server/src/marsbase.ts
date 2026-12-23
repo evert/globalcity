@@ -422,17 +422,18 @@ export class MarsBases extends BaseCore<MarsRec> {
   protected override toolOf(id: ModuleId): ToolId {
     return id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleTool(id);
   }
-  /** Crew the tanks hold the fuel to fly home. */
-  protected override fuelFor(b: MarsRec): number {
+  /** Crew the tanks (and supply crates) hold the fuel to fly home. */
+  protected override fuelFor(b: MarsRec, l?: LanderRec): number {
     const f = MARS_BASE.returnFuel!;
-    // (the oxygen in the stores: what is aboard a lander isn't in the tanks)
-    const oxygen = Math.max(0, b.stocks.oxygen - (this.aboard(b).oxygen ?? 0));
+    // (the oxygen in the stores: what is aboard a lander isn't in the tanks, but `l`'s comes off as it leaves)
+    const oxygen = Math.max(0, b.stocks.oxygen - (this.aboard(b).oxygen ?? 0) + (l?.aboard?.oxygen ?? 0));
     return Math.floor(Math.min(stockOf(b.stocks, 'methane') / f.methane, oxygen / f.oxygen) + 1e-9);
   }
   protected override cantFlyHome(b: MarsRec, l: LanderRec, crew: number): string | null {
     if (!this.seatsIn(l)) return copy.moonEvents.sendHome.thatIsntLander;
-    if (l.aboard) return copy.moonEvents.scrapLander.loaded;
-    return crew > this.fuelFor(b) ? copy.marsBase.cant.crewFuel : null;
+    // (with no one aboard, only an empty one: its goods come off just so that crew can leave)
+    if (l.aboard && !crew) return copy.moonEvents.scrapLander.loaded;
+    return crew > this.fuelFor(b, l) ? copy.marsBase.cant.crewFuel : null;
   }
   /** A crew lander lifts off for home with `crew`, burning their fuel; everyone sees it go from `liftoff` (its top-left
    *  tile). */
@@ -1286,11 +1287,10 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (b.crew <= 0 || b.emergency || b.cx === null) return;
     const fc = forecastLife(this.lifeBase(b), b.stocks, Math.max(now, b.lifeAt));
     if (!fc.runsOut || fc.runsOut.at - Math.max(now, b.lifeAt) > e.days * 24 * H) return;
-    // (an empty one first; what the stores have no room for goes with a loaded one)
+    // (an empty one first; a loaded one's goods stay: liftOff)
     const crewed = b.landers.filter((q) => this.seatsIn(q) > 0);
     const l = crewed.find((q) => !q.aboard) ?? crewed[0];
-    if (l) this.settle(b, undefined, l);
-    const n = Math.min(e.batch, b.crew, this.fuelFor(b), l ? this.seatsIn(l) : 0);
+    const n = Math.min(e.batch, b.crew, this.fuelFor(b, l), l ? this.seatsIn(l) : 0);
     if (!l || n <= 0) return;
     this.evacuating = true;
     try {

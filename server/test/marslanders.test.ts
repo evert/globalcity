@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   AHEAD,
+  CRATES_EACH,
   LANDER_STEEL,
   MARS_BASE,
   ROVER_LANDING_MS,
@@ -16,6 +17,7 @@ import {
   groundAt,
   landable,
   landingGoals,
+  lifeCaps,
   lightMs,
   type Heights,
   type Manifest,
@@ -80,8 +82,19 @@ function setup(more: Manifest = {}) {
       base.tick(t);
     }
   };
+  const life = () => base.mine(p, t)!.life!;
+  const cans = () => world.buildings.list().filter((q) => canisterOfKind(q.kind));
+  /** the supply crates there, how many of each good */
+  const crates = () => {
+    const n: Record<string, number> = {};
+    for (const q of cans()) n[canisterOfKind(q.kind)!] = (n[canisterOfKind(q.kind)!] ?? 0) + 1;
+    return n;
+  };
+  const stores = () => lifeCaps(life().modules, false, MARS_BASE);
+  const takeUp = (x: number, y: number) =>
+    (base as unknown as { takeUp(b: MarsRec, x: number, y: number, now: number): { ok: boolean; msg?: string } }).takeUp(b(), x, y, t);
   const total = () => b().landers.reduce((n, l) => n + (l.aboard?.water ?? 0), 0);
-  return { r, base, p, b, file, world, state, mods, land, at, run, total, now: () => t };
+  return { r, base, p, b, file, world, state, mods, land, at, run, total, life, cans, crates, stores, takeUp, now: () => t };
 }
 
 const HAB_FOOD = 1000;
@@ -101,14 +114,16 @@ describe('goods aboard the landers', () => {
     expect(l.aboard).toEqual({ food: 2000, steel: 25 });
     expect(w.base.setTank(w.p, s2.x, s2.y, 'steel', w.now())).toBeNull();
     expect(l.aboard).toEqual({ food: 2000, steel: 5 });
-    // (switched: what its steel has no other room for is lost; the food moves in)
+    // (its steel has no other room: it can't be switched; used up, it can, and the food moves in)
+    expect(w.base.setTank(w.p, s2.x, s2.y, 'food', w.now())).toBe(copy.moonEvents.moonBases.noRoomFor(['steel']));
+    expect(w.state().goods).toEqual({ steel: 25 });
+    w.b().goods = { steel: 5 };
     expect(w.base.setTank(w.p, s2.x, s2.y, 'food', w.now())).toBeNull();
-    expect(w.state().goods).toEqual({ steel: 5 });
     expect(l.aboard).toEqual({ steel: 5 });
     expect(w.world.buildings.list().some((q) => canisterOfKind(q.kind))).toBe(false);
   });
 
-  it('feed the crew; the lander can’t be scrapped or flown home till it is empty', () => {
+  it('feed the crew; the lander can’t be scrapped, or flown home with no one, till it is empty', () => {
     const w = setup();
     w.base.devStock('a', { food: HAB_FOOD, water: 400, oxygen: 100, methane: 5000 });
     const l = w.land({}, 4);
@@ -159,7 +174,7 @@ describe('goods aboard the landers', () => {
     expect(w.state().stock.tank ?? 0).toBe((had.tank ?? 0) + 1);
   });
 
-  it('an evacuation takes a loaded lander: its goods into the stores as far as they fit, the rest lost', () => {
+  it('an evacuation takes a loaded lander: its goods into the stores as far as they fit, the rest in crates by its pad', () => {
     const w = setup({ tank: 2 });
     const [a, b] = w.mods('tank');
     w.base.setTank(w.p, a.x, a.y, 'oxygen', w.now());
@@ -172,8 +187,99 @@ describe('goods aboard the landers', () => {
     w.run(1);
     expect(w.b().crew).toBe(0);
     expect(w.b().landers.some((q) => !q.cargo)).toBe(false);
-    expect(w.state().goods?.glass ?? 0).toBe(0);
+    expect(w.state().goods).toEqual({ glass: 10 });
+    expect(w.crates()).toEqual({ glass: 10 / MARS_BASE.crateKg.glass! });
     expect(w.state().stocks.food).toBeGreaterThan(0);
+  });
+
+  it('an evacuation with full tanks and a lander full of everything loses nothing; the crates run down, never up', () => {
+    const w = setup({ tank: 3, store: 1 });
+    w.mods('tank').forEach((m, i) => w.base.setTank(w.p, m.x, m.y, (['water', 'oxygen', 'methane'] as const)[i], w.now()));
+    w.base.setTank(w.p, w.mods('store')[0].x, w.mods('store')[0].y, 'steel', w.now());
+    const cap = w.life().caps;
+    w.base.devStock('a', { water: cap.water, oxygen: cap.oxygen, methane: cap.methane!, food: 0 });
+    w.b().goods = { steel: 20 };
+    const l = w.land({ water: 3000, oxygen: 3000, steel: 3, glass: 1 }, 4);
+    expect(l.aboard).toMatchObject({ water: expect.any(Number), oxygen: expect.any(Number), steel: 3, glass: 1 });
+    w.base.devStock('a', { food: 4 * 1.8 * 2 });
+    const had = structuredClone(w.state().stocks);
+    const at = w.at(l);
+    w.run(1);
+    expect(w.b().crew).toBe(0);
+    expect(w.b().landers.some((q) => q === l)).toBe(false);
+    const s = w.state();
+    const breath = (kg: number) => (4 * kg) / 12; // (at most two hours of it)
+    expect(s.goods).toEqual({ steel: 23, glass: 1 });
+    expect(s.stocks.water).toBeGreaterThan(had.water - breath(0.5));
+    expect(s.stocks.oxygen).toBeGreaterThan(had.oxygen - 4 * MARS_BASE.returnFuel!.oxygen - breath(0.84));
+    // (the fuel home came out of the oxygen: nothing over the tanks is left of it)
+    expect(w.crates()).toEqual({ water: Math.ceil((s.stocks.water - cap.water) / MARS_BASE.crateKg.water!), steel: 1, glass: 1 });
+    expect(w.life().crated).toMatchObject({ steel: 3, glass: 1 });
+    expect(w.life().crated!.water).toBeCloseTo(s.stocks.water - cap.water, 6);
+    // (by where it stood)
+    for (const q of w.cans()) expect(Math.max(at.x - q.x, q.x - (at.x + 2), at.y - q.y, q.y - (at.y + 2))).toBeLessThan(5);
+    // saved, and loaded again
+    w.r.base.flush();
+    const again = new MarsRovers(w.file, flat, [], { world: w.world });
+    expect(again.base.stateOf('a')).toEqual(w.state());
+    // a crate can't be taken up; a store set up for glass takes the glass, and its crate goes
+    const g = w.cans().find((q) => canisterOfKind(q.kind) === 'glass')!;
+    expect(w.takeUp(g.x, g.y)).toMatchObject({ ok: false, msg: copy.moonEvents.moonBases.noRoomFor(['glass']) });
+    w.b().goods = { steel: 15 };
+    w.run(1);
+    expect(w.crates().steel).toBeUndefined();
+    expect(w.crates().glass).toBeUndefined();
+    // (its water used to under the tanks': gone too, and more water brings none back)
+    w.base.devStock('a', { water: 100 });
+    w.run(1);
+    expect(w.crates()).toEqual({});
+  });
+
+  it('a mayor’s flight home with crew leaves its goods in at most so many crates; its oxygen counts as fuel', () => {
+    const w = setup();
+    w.base.devStock('a', { water: 500, food: HAB_FOOD, oxygen: 100, methane: 5000 });
+    const l = w.land({ water: 9000, oxygen: 1000 }, 1);
+    const { x, y } = w.at(l);
+    expect(w.base.sendHome(w.p, 1, { x, y }, w.now())).toBe(copy.marsBase.cant.crewFuel);
+    expect(l.aboard, 'refused: as it was').toBeDefined();
+    const two = w.land({ oxygen: 9000 }, 1);
+    const had = structuredClone(w.state().stocks);
+    expect(w.base.sendHome(w.p, 1, w.at(two), w.now())).toBeNull();
+    const s = w.state().stocks;
+    expect(s.water).toBe(had.water);
+    expect(s.oxygen).toBeCloseTo(had.oxygen - 1750, 6);
+    expect(w.b().crew).toBe(1);
+    expect(w.b().landers).toContain(l);
+    // (what is still on the other isn't in them)
+    expect(w.life().crated!.oxygen).toBeCloseTo(s.oxygen - l.aboard!.oxygen! - w.stores().oxygen, 6);
+    expect(w.crates().oxygen).toBeLessThanOrEqual(CRATES_EACH);
+    w.base.devStock('a', { oxygen: 100_000 });
+    const o2 = w.state().stocks.oxygen;
+    expect(w.base.sendHome(w.p, 1, w.at(l), w.now())).toBeNull();
+    expect(w.crates()).toMatchObject({ water: CRATES_EACH, oxygen: CRATES_EACH });
+    expect(w.state().stocks.oxygen).toBeCloseTo(o2 - 1750, 6);
+    expect(w.state().stocks.water).toBe(had.water);
+  });
+
+  it('a store, tank, habitat, ice mine or crate stays while the others can’t take what it holds, by hand or by rover', () => {
+    const w = setup({ tank: 2, icemine: 1 });
+    const [a, b] = w.mods('tank');
+    w.base.setTank(w.p, a.x, a.y, 'water', w.now());
+    w.base.setTank(w.p, b.x, b.y, 'methane', w.now());
+    const full = w.stores();
+    const no = (...k: string[]) => ({ ok: false, msg: copy.moonEvents.moonBases.noRoomFor(k) });
+    w.base.devStock('a', { water: full.water, methane: 10, oxygen: 0, food: 0 });
+    const before = structuredClone(w.state());
+    for (const id of ['tank', 'icemine', 'habitat']) expect(w.takeUp(w.mods(id)[0].x, w.mods(id)[0].y), id).toMatchObject(no('water'));
+    expect(w.takeUp(b.x, b.y)).toMatchObject(no('methane'));
+    expect(w.base.setTank(w.p, b.x, b.y, 'water', w.now())).toBe(no('methane').msg);
+    expect(w.state(), 'nothing changed').toEqual(before);
+    // (what holds nothing goes as ever; so does an empty one)
+    expect(w.takeUp(w.mods('solar')[0].x, w.mods('solar')[0].y).ok).toBe(true);
+    w.base.devStock('a', { water: full.water - MARS_BASE.mineHoldsKg, methane: 0 });
+    expect(w.takeUp(w.mods('icemine')[0].x, w.mods('icemine')[0].y).ok).toBe(true);
+    expect(w.base.setTank(w.p, b.x, b.y, 'oxygen', w.now())).toBeNull();
+    expect(w.state().stocks.water).toBe(full.water - MARS_BASE.mineHoldsKg);
   });
 
   it('only the oxygen in the stores is fuel home', () => {

@@ -3350,6 +3350,16 @@ body.bare > :not(canvas) {
   white-space: nowrap;
   color: var(--muted);
 }
+/* a stock shown in parts, each named (Mars' oxygen) */
+#moonHud .mb-hud-part {
+  display: grid;
+  gap: 2px;
+}
+#moonHud .mb-hud-part span {
+  font-size: 10px;
+  line-height: 1;
+  color: var(--muted);
+}
 #moonHud .mb-hud-power {
   font-size: 11px;
   white-space: nowrap;

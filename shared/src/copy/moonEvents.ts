@@ -7,7 +7,6 @@ export const moonEvents = {
   ventText: {
     vented: (kg: string, holds: string) => `Vented ${kg} of ${holds}: the base’s other stores couldn’t hold it`,
   },
-  lostText: (amount: string, good: string) => `Lost ${amount} of ${good}: the other stores are full`,
   ventedText: {
     of: (v: string, k: string) => `${v} of ${k}`,
     vented: (parts: string[]) => `Vented ${and(parts)}`,
@@ -145,6 +144,8 @@ export const moonEvents = {
     landerComingInThisPad: 'A lander is coming in to this pad',
     whatItsStoresHeldIn: (added: number) => `📦 What its stores held is in ${added === 1 ? 'a supply canister' : `${added} supply canisters`} where it stood`,
     moduleHasModulesHaveNo: (cut: number, cutText: string) => `${cut === 1 ? 'A module has' : `${cut} modules have`} no power now. ${cutText}`,
+    // (Mars) a store, tank, habitat, ice mine or supply crate can't go or change: what it holds fits nowhere else
+    noRoomFor: (goods: readonly string[]) => `No room for its ${and([...goods])}`,
     noPowerLineLeftAt: 'No power line left at the base. Send more on a launch',
     onlyBasesModulesCanBe: 'Only the base’s modules can be built on the Moon',
     supplyCanistersArentPlaced: 'Supply canisters can’t be placed: the base puts them down when its stores are full',

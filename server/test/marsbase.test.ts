@@ -146,6 +146,7 @@ interface Rec {
   crew: number;
   stock: Record<string, number>;
   stocks: Record<string, number>;
+  goods?: Record<string, number>;
   landers: { pad: string | null; cargo?: true }[];
   machines: { id: string; n: number; m: { pose: { x: number; y: number; dir: Dir }; regs: Record<string, number> }; carry?: string }[];
   home: unknown[];
@@ -683,6 +684,29 @@ describe('blueprints', () => {
     expect(kinds(w, (k) => moduleOfKind(k) === 'solar').map((q) => [q.x, q.y])).toEqual([[x + 3, y + 4]]);
     expect(w.r.base.mine(a, t)!.plans).toBeUndefined();
     expect(b.stock.solar ?? 0).toBe(0);
+  });
+
+  it('a rover stops at a store the others can’t take the goods of, and at a supply crate', () => {
+    const { w, a, t: t0, plot, b, rover, run, last } = blueprintBase({ solar: 1 });
+    const x = plot.x + 10,
+      y = plot.y + 10;
+    put(w, 'a', 'tank', x, y, t0);
+    expect(w.r.base.setTank(a, x, y, 'methane', t0)).toBeNull();
+    w.r.base.devStock('a', { methane: 100 });
+    let t = run('GRAB', x - 1, y, 1, t0);
+    expect(last(t)).toMatchObject({ op: 'GRAB', why: 'blocked' });
+    expect(rover.carry).toBeUndefined();
+    expect(b.stocks.methane).toBe(100);
+    const base = w.r.base as unknown as { rules: BuildOpts; builder(b: Rec): BuildPlayer };
+    expect(applyBuildRules(w.world, base.builder(b), 'moon_canister_steel', x + 6, y - 6, base.rules)).toMatchObject({ ok: true });
+    b.goods = { steel: 3 };
+    t = run('GRAB', x + 5, y - 6, 1, t);
+    expect(last(t)).toMatchObject({ op: 'GRAB', why: 'nothing' });
+    expect(b.goods).toEqual({ steel: 3 });
+    // (empty, the tank goes with it as ever)
+    w.r.base.devStock('a', { methane: 0 });
+    run('GRAB', x - 1, y, 1, t);
+    expect(rover.carry).toBe('tank');
   });
 
   it('a rover stops safely holding the wrong crate, or standing on the blueprint', () => {
@@ -1645,7 +1669,7 @@ describe('a lander crushes the rovers it comes down on (Dec 22)', () => {
 });
 
 describe('the store (Dec 22)', () => {
-  it('flies as cargo; set up, it holds nothing till picked; in a save from before (v 4) it held food; taken up, what the others can’t hold is lost', () => {
+  it('flies as cargo; set up, it holds nothing till picked; in a save from before (v 4) it held food; not taken up while the others can’t hold what it holds', () => {
     const w = setup();
     const a = mayor('a');
     let t = survey(w.r, a, 200, 2000, T0);
@@ -1669,13 +1693,17 @@ describe('the store (Dec 22)', () => {
     const w2 = setup(w.file, w.world);
     const kg = MARS_BASE.storeKg.food!;
     expect(caps(w2)).toBe(2 * kg);
-    // taken up: back in the cargo; its food has nowhere to go, and no canister is made
+    // full, it can't be taken up; with room in the other, it's back in the cargo
     w2.r.base.devStock('a', { food: 2 * kg });
     const takeUp = (internals(w2) as unknown as { takeUp(b: Rec, x: number, y: number, now: number): { ok: boolean; msg?: string } }).takeUp.bind(
       internals(w2),
     );
     const had = rec(w2, 'a').stock.store ?? 0;
-    expect(takeUp(rec(w2, 'a'), x + 1, y + 1, t)).toMatchObject({ ok: true, msg: expect.any(String) });
+    expect(takeUp(rec(w2, 'a'), x + 1, y + 1, t)).toMatchObject({ ok: false, msg: copy.moonEvents.moonBases.noRoomFor(['food']) });
+    expect(rec(w2, 'a').stock.store ?? 0).toBe(had);
+    expect(rec(w2, 'a').stocks.food).toBe(2 * kg);
+    w2.r.base.devStock('a', { food: kg });
+    expect(takeUp(rec(w2, 'a'), x + 1, y + 1, t).ok).toBe(true);
     expect(rec(w2, 'a').stock.store).toBe(had + 1);
     expect(rec(w2, 'a').stocks.food).toBeCloseTo(kg);
     expect(kinds(w2, (k) => canisterOfKind(k) !== null)).toHaveLength(0);
