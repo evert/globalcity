@@ -24,6 +24,10 @@ import {
   moduleMinWorkers,
   cantHire,
   tankVent,
+  storeVent,
+  materialCap,
+  GOODS,
+  type GoodsStock,
   canisterVent,
   CANISTER_HOLDS,
   CANISTER_KG,
@@ -541,8 +545,30 @@ export function canisterVentLine(contents: CanisterHolds, life: Pick<MoonLife, '
 // ---- a store for solids ----
 /** A store's state, for the top of its dialog and its row in the Base panel: "Holds food: the base has 2,400 of
  *  3,000 kg". */
-export function storeStatus(holds: StoreHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { icon: string; text: string; level: StatusLevel } {
-  return { icon: CANISTER_NAMES[holds].icon, text: copy.moonModules.storeStatus.holdsBaseHas(holds, stockFill(holds, life)), level: 'ok' };
+export function storeStatus(holds: StoreHolds | undefined, base: StoreBase): { icon: string; text: string; level: StatusLevel } {
+  if (!holds) return { icon: '◌', text: copy.moonModules.storeStatus.empty, level: 'idle' };
+  return { icon: storeName(holds).icon, text: copy.moonModules.storeStatus.holdsBaseHas(storeName(holds).name, storeFill(holds, base).text), level: 'ok' };
+}
+/** What a store's panel needs of its base. */
+export interface StoreBase {
+  life: Pick<MoonLife, 'stocks' | 'caps' | 'aboard' | 'modules'>;
+  goods?: GoodsStock;
+  world: BaseWorld;
+}
+export const storeName = (k: StoreHolds): { icon: string; name: string } =>
+  k === 'food' ? CANISTER_NAMES.food : { icon: GOODS[k].icon, name: GOODS[k].name.toLowerCase() };
+/** The base's stock of `k` and what it can be, all stores (and what is still aboard the landers). */
+export function storeFill(k: StoreHolds, { life, goods, world }: StoreBase): { have: number; cap: number; text: string } {
+  const have = k === 'food' ? life.stocks.food : (goods?.[k] ?? 0),
+    cap = k === 'food' ? life.caps.food : materialCap(life.modules, k, world) + (life.aboard?.[k] ?? 0);
+  const n = k === 'food' ? fmtAmount(have) : String(+have.toFixed(1));
+  return { have, cap, text: `${n} of ${k === 'food' ? kgOf(cap) : GOODS[k].fmt(cap)}` };
+}
+/** What switching a store that holds `k` to something else loses, or null. */
+export function storeSwitchLine(k: StoreHolds, base: StoreBase): string | null {
+  const { have, cap } = storeFill(k, base);
+  const lost = storeVent(have, cap, base.world.storeKg[k] ?? 0);
+  return lost > 1e-6 ? copy.moonModules.storeStatus.switchingLoses(GOODS[k].fmt(lost), storeName(k).name) : null;
 }
 
 // ---- dust on the solar arrays (lunardust.ts) ----
@@ -624,3 +650,7 @@ export function padsLine(pads: readonly Pick<MoonModuleInfo, 'lander'>[]): strin
     .flatMap((t) => (t ? [t.replaceAll(' ', '\u00a0')] : []))
     .join('\u00a0· ');
 }
+
+/** The fuel for the way home, kg: what the tanks hold, not the landers. */
+export const inTanks = (life: Pick<MoonLife, 'stocks' | 'aboard'>, k: 'methane' | 'oxygen'): number =>
+  Math.max(0, stockOf(life.stocks, k) - (k === 'oxygen' ? (life.aboard?.oxygen ?? 0) : 0));

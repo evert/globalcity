@@ -5,6 +5,7 @@
 // Numbers only (docs/mars-colony.md; no hints).
 import { MARS_BASE, copy, stockOf, type MyMarsBase } from '@globalcity/shared';
 import { fmtDuration } from './moonui.ts';
+import { inTanks } from './moonwork.ts';
 import { bar, elc as el } from './dom.ts';
 
 const B = copy.marsBase.panel;
@@ -34,6 +35,7 @@ export function baseBlock(base: MyMarsBase, now: number): HTMLElement {
   ];
   // the crew's fuel home: everyone's (on Mars, on the way, a full lander more)
   const f = MARS_BASE.returnFuel!;
+  const home = life ? Math.floor(inTanks(life, 'oxygen')) : 0;
   const fly = base.crew + base.crewComing + MARS_BASE.crewSeats;
   parts.push(
     el('h3', '', B.crewFuel),
@@ -41,7 +43,7 @@ export function baseBlock(base: MyMarsBase, now: number): HTMLElement {
       'div',
       'mr-stats',
       stat(B.methane, B.t(held('methane'), f.methane * fly), bar(held('methane') / (f.methane * fly))),
-      stat(B.oxygen, B.t(held('oxygen'), f.oxygen * fly), bar(held('oxygen') / (f.oxygen * fly))),
+      stat(B.oxygen, B.t(home, f.oxygen * fly), bar(home / (f.oxygen * fly))),
     ),
   );
   if (base.crew || base.crewComing || base.home.length) {

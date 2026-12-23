@@ -104,7 +104,11 @@ import {
   type MoonLife,
   type MoonModuleInfo,
   type FuelCellMode,
+  type ScrapInto,
+  type StoreHolds,
   type TankHolds,
+  GOOD_IDS,
+  LANDER_STEEL,
   type Resource,
   type ModuleId,
   type ToolId,
@@ -171,6 +175,11 @@ import {
   TANK_NAMES,
   tankStatus,
   storeStatus,
+  storeFill,
+  storeName,
+  storeSwitchLine,
+  inTanks,
+  type StoreBase,
   tankSwitchLine,
   workLine,
   workOutput,
@@ -1071,7 +1080,7 @@ export class LaunchPanel {
     const all = (base?.crew ?? 0) + (base?.crewComing ?? 0) + this.marsSeats;
     return {
       methane: [s ? stockOf(s, 'methane') : 0, f.methane * all],
-      oxygen: [s?.oxygen ?? 0, f.oxygen * all],
+      oxygen: [base?.life ? inTanks(base.life, 'oxygen') : 0, f.oxygen * all],
       room: [base?.life?.room ?? 0, all],
     };
   }
@@ -1835,9 +1844,11 @@ export class BasePanel {
             level: 'idle',
           }
         : m.id === 'tank'
-          ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds, life))
-          : m.id === 'store' && baseWorldHere(this.state).storeHolds[0]
-            ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(storeStatus(baseWorldHere(this.state).storeHolds[0], life))
+          ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(tankStatus(m.holds as TankHolds | undefined, life))
+          : m.id === 'store'
+            ? (({ icon, text, level }) => ({ icon: '', text: `${icon} ${text}`, level }))(
+                storeStatus(m.holds as StoreHolds | undefined, storeBase(this.state, life)),
+              )
             : m.id === 'control'
               ? { icon: '', text: copy.moonPanel.moduleRow.notInUseYet, level: 'idle' }
               : def.kw || def.workers
@@ -2232,6 +2243,7 @@ export class ModulePanel {
       ...this.stores(m, life),
       ...this.rover(m, life),
       ...this.hop(m, life),
+      ...this.aboard(m),
       ...this.flyHome(m, life),
       ...this.scrap(m, life),
     );
@@ -2324,25 +2336,31 @@ export class ModulePanel {
     );
   }
 
-  /** A storage tank's contents: water, oxygen or hydrogen, each with how full the base's stock is, and what
-   *  switching would vent, said before. */
+  /** A storage tank's or a store's contents: each it can hold with how full the base's stock is, and what switching
+   *  would vent or lose, said before. */
   private tank(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
-    if (m.id !== 'tank') return [];
-    const holds = m.holds;
-    const sw = holds ? tankSwitchLine(holds, life, baseWorldHere(this.state)) : null;
-    const btn = (v: TankHolds): HTMLElement => {
-      const { icon, name } = TANK_NAMES[v];
-      const pct = stockOf(life.caps, v) > 0 ? Math.min(100, (stockOf(life.stocks, v) / stockOf(life.caps, v)) * 100) : 0;
+    if (m.id !== 'tank' && m.id !== 'store') return [];
+    const W = baseWorldHere(this.state),
+      base = storeBase(this.state, life),
+      holds = m.holds;
+    const sw =
+      m.id === 'tank' && holds
+        ? tankSwitchLine(holds as TankHolds, life, W)
+        : holds && storeSwitchLine(holds as StoreHolds, base)
+          ? { text: storeSwitchLine(holds as StoreHolds, base)!, vents: 1 }
+          : null;
+    const btn = (v: TankHolds | StoreHolds, { icon, name }: { icon: string; name: string }, have: number, cap: number, fill: string): HTMLElement => {
+      const pct = cap > 0 ? Math.min(100, (have / cap) * 100) : 0;
       const b = el(
         'button',
         {
           class: `btn mb-toggle${v === holds ? ' primary' : ''}`,
           type: 'button',
           'aria-pressed': String(v === holds),
-          title: v === holds ? copy.moonPanel.tank.itHolds(v) : sw ? copy.moonPanel.tank.holdInstead(v, sw.text) : copy.moonPanel.tank.hold(v),
+          title: v === holds ? copy.moonPanel.tank.itHolds(name) : sw ? copy.moonPanel.tank.holdInstead(name, sw.text) : copy.moonPanel.tank.hold(name),
         },
         el('span', { class: 'mb-holds-name' }, el('span', { class: 'mb-holds-ico', text: icon }), ' ', name),
-        el('span', { class: 'mb-holds-fill', text: stockFill(v, life) }),
+        el('span', { class: 'mb-holds-fill', text: fill }),
         el('span', { class: 'mb-bar' }, el('span', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
       );
       b.onclick = () => v !== holds && this.actions.moonSwitch(m.x, m.y, { holds: v });
@@ -2353,7 +2371,12 @@ export class ModulePanel {
       el(
         'div',
         { class: 'mb-switches mb-modes mb-holds', role: 'group', 'aria-label': copy.moonPanel.tank.holds },
-        ...baseWorldHere(this.state).tankHolds.map(btn),
+        ...(m.id === 'tank'
+          ? W.tankHolds.map((v) => btn(v, TANK_NAMES[v], stockOf(life.stocks, v), stockOf(life.caps, v), stockFill(v, life)))
+          : W.storeHolds.map((v) => {
+              const f = storeFill(v, base);
+              return btn(v, storeName(v), f.have, f.cap, f.text);
+            })),
       ),
       ...(sw ? [el('p', { class: `mb-free${sw.vents ? ' none' : ''}`, text: `${sw.vents ? '⚠' : '💨'} ${sw.text}` })] : []),
     ];
@@ -2466,9 +2489,9 @@ export class ModulePanel {
           : m.id === 'lander'
             ? { icon: '🚀', text: copy.moonPanel.status.parkedSeats(baseWorldHere(this.state).crewSeats), level: 'ok' }
             : m.id === 'tank'
-              ? tankStatus(m.holds, life)
-              : m.id === 'store' && baseWorldHere(this.state).storeHolds[0]
-                ? storeStatus(baseWorldHere(this.state).storeHolds[0], life)
+              ? tankStatus(m.holds as TankHolds | undefined, life)
+              : m.id === 'store'
+                ? storeStatus(m.holds as StoreHolds | undefined, storeBase(this.state, life))
                 : m.id === 'canister' && m.contents
                   ? canisterStatus(m.contents, life)
                   : m.id === 'fuelcell' && m.state === 'running'
@@ -2644,14 +2667,6 @@ export class ModulePanel {
           : []),
       ];
     }
-    // (a store for solids: each stock it can hold, the whole base's)
-    if (m.id === 'store')
-      return [
-        sect(copy.moonPanel.tank.holds, copy.moonPanel.stores.wholeBases),
-        ...baseWorldHere(this.state).storeHolds.flatMap((k) =>
-          bar(life.stocks[k], life.caps[k], copy.moonPanel.stores.food(kg(life.stocks[k]), kg(life.caps[k])), k),
-        ),
-      ];
     if (m.id === 'he3mine')
       return [
         sect(copy.moonPanel.stores.stored),
@@ -2837,10 +2852,10 @@ export class ModulePanel {
     const B = copy.marsBase.panel;
     const cost = (k: 'methane' | 'oxygen'): HTMLElement => {
       const need = fuel![k] * n,
-        held = Math.floor(stockOf(life.stocks, k));
+        held = Math.floor(inTanks(life, k));
       return el('p', { class: `small${held < need ? ' mb-why' : ' muted'}`, text: `${B[k]} ${B.kg(held, need)}` });
     };
-    if (fuel) go.disabled = stockOf(life.stocks, 'methane') < fuel.methane * n || stockOf(life.stocks, 'oxygen') < fuel.oxygen * n;
+    if (fuel) go.disabled = !!m.aboard || inTanks(life, 'methane') < fuel.methane * n || inTanks(life, 'oxygen') < fuel.oxygen * n;
     return [
       sect(copy.moonPanel.flyHome.flyHome, copy.moonPanel.flyHome.seats(lander)),
       ...(fuel ? [cost('methane'), cost('oxygen')] : []),
@@ -2856,6 +2871,17 @@ export class ModulePanel {
         text: copy.moonPanel.flyHome.itDoesntComeBack(he3, fmtHe3(he3)),
       }),
       el('div', { class: 'mb-switches' }, go),
+    ];
+  }
+
+  /** What a parked lander still holds, by good. */
+  private aboard(m: MoonModuleInfo): HTMLElement[] {
+    if (!m.aboard) return [];
+    return [
+      sect(copy.moonPanel.aboard),
+      ...GOOD_IDS.filter((id) => m.aboard![id]).map((id) =>
+        el('div', { class: 'mb-fuel' }, el('span', { text: `${GOODS[id].icon} ${GOODS[id].name}` }), el('span', { text: GOODS[id].fmt(m.aboard![id]!) })),
+      ),
     ];
   }
 
@@ -2903,24 +2929,42 @@ export class ModulePanel {
     if (m.lander !== 'parked') return [];
     const last = life.landers <= 1 && life.crew > 0 && !life.inLander;
     const sure = last && this.scrapSure;
-    const b = el(
-      'button',
-      { class: `btn mb-go${sure ? ' danger' : ''}`, type: 'button' },
-      sure ? copy.moonPanel.scrap.lastLander : copy.moonPanel.scrap.scrapLander,
-    );
-    b.onclick = () => {
-      if (last && !sure) {
-        this.scrapSure = true;
-        this.render();
-        return;
-      }
-      this.actions.moonScrap(m.x, m.y);
-      this.panels.close(this.root);
+    const T = copy.moonPanel.scrap,
+      W = baseWorldHere(this.state);
+    const button = (text: string, into?: ScrapInto): HTMLButtonElement => {
+      const b = el('button', { class: `btn mb-go${sure ? ' danger' : ''}`, type: 'button' }, text);
+      b.onclick = () => {
+        if (last && !sure) {
+          this.scrapSure = true;
+          this.render();
+          return;
+        }
+        this.actions.moonScrap(m.x, m.y, into);
+        this.panels.close(this.root);
+      };
+      b.disabled = !!m.aboard;
+      return b;
     };
-    return [sect(copy.moonPanel.scrap.scrap, copy.moonPanel.scrap.gives), el('div', { class: 'mb-switches' }, b)];
+    if (W.scrap.length === 1) return [sect(T.scrap, T.gives), el('div', { class: 'mb-switches' }, button(sure ? T.lastLander : T.scrapLander))];
+    // (what it becomes: the steel needs room in the stores)
+    const steel = storeFill('steel', storeBase(this.state, life));
+    return [
+      sect(T.scrap),
+      ...(sure ? [el('p', { class: 'mb-why', text: T.lastLander })] : []),
+      el(
+        'div',
+        { class: 'mb-switches' },
+        ...W.scrap.map((into) => {
+          const b = button(into === 'steel' ? T.into.steel(GOODS.steel.fmt(LANDER_STEEL)) : T.into[into], into);
+          if (into === 'steel' && steel.cap - steel.have < LANDER_STEEL - 1e-9) b.disabled = true;
+          return b;
+        }),
+      ),
+    ];
   }
 }
 
+const storeBase = (state: AppState, life: MoonLife): StoreBase => ({ life, goods: state.baseShown?.goods, world: baseWorldHere(state) });
 /** The button that flies a parked lander to a stranded base; `sure`: pressed once, with the last lander. */
 function hopButton(label: string, sure: boolean, press: () => void): HTMLButtonElement {
   const go = el('button', { class: `btn mb-go${sure ? ' danger' : ''}`, type: 'button' }, sure ? copy.rescue.lastLander : label);

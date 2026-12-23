@@ -1,5 +1,17 @@
 // Game-level actions shared by the UI and the input handler.
-import type { GoodsStock, ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode, TankHolds, ShopId, SandboxMap } from '@globalcity/shared';
+import type {
+  GoodsStock,
+  ToolId,
+  BuildOpts,
+  Manifest,
+  MissionKind,
+  FuelCellMode,
+  ScrapInto,
+  StoreHolds,
+  TankHolds,
+  ShopId,
+  SandboxMap,
+} from '@globalcity/shared';
 import { AHEAD, CHUNK, CHUNKS_X, CHUNKS_Y, clamp, groundAt, inWorld, planAt } from '@globalcity/shared';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
@@ -131,7 +143,7 @@ export class Actions {
   moonSwitch(
     x: number,
     y: number,
-    sw: { on?: boolean; night?: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds; storm?: 'work' | 'shelter' },
+    sw: { on?: boolean; night?: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds | StoreHolds; storm?: 'work' | 'shelter' },
   ): boolean {
     return this.net.send({ t: 'moonSwitch', x, y, ...sw, ...this.onMars() });
   }
@@ -143,8 +155,8 @@ export class Actions {
   }
 
   /** Scrap my Moon base's parked lander at (x, y) (its pad's, or the lander module's, top-left tile). */
-  moonScrap(x: number, y: number): boolean {
-    return this.net.send({ t: 'moonScrap', x, y, ...this.onMars() });
+  moonScrap(x: number, y: number, into?: ScrapInto): boolean {
+    return this.net.send({ t: 'moonScrap', x, y, ...(into ? { into } : {}), ...this.onMars() });
   }
   /** One more `id` at the end of my base's workshops' queue, or its item `drop` (an `id`) out of it. */
   moonShop(id: ShopId, drop?: number): boolean {
