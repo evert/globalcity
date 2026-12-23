@@ -469,6 +469,8 @@ export type ClientMsg =
       workers?: number;
       mode?: FuelCellMode;
       holds?: TankHolds | StoreHolds;
+      /** (Mars) empty the tank or store, which holds this: basecore.ts emptyTank */
+      empty?: TankHolds | StoreHolds;
       storm?: 'work' | 'shelter';
       /** a Mars base's (else the Moon's) */
       world?: 'mars';

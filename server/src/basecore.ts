@@ -55,6 +55,7 @@ import {
   isStoreHolds,
   inCrates,
   noRoomWithout,
+  emptyLoses,
   overStored,
   materialCap,
   stockOf,
@@ -1422,6 +1423,26 @@ export abstract class BaseCore<B extends CoreRec> {
     return null;
   }
 
+  /** p empties their base's storage tank or store at (x, y), of `holds`: the other stores take what they can, the rest is
+   *  thrown away (ventTank), and it holds nothing till they pick again, so nothing refills it. Only where a full one
+   *  can't be switched (landerHolds). Returns why not, or null. */
+  emptyTank(p: PlayerRecord, x: number, y: number, holds: TankHolds | StoreHolds, now = this.now()): string | null {
+    const b = this.baseOf(p.id);
+    const mod = b && this.placed(b).find((m) => m.x === x && m.y === y);
+    if (!b || !mod || !this.world.landerHolds) return `nothing to empty at ${x}, ${y}`; // (only a stale or hand-made request)
+    if (mod.id !== 'tank' && mod.id !== 'store') return copy.moonEvents.tank.isntStorageTank(this.def(mod.id).name.toLowerCase());
+    this.live(b, now);
+    const sw = b.switches[mod.key];
+    if (!sw || sw.holds !== holds) return null; // (switched or emptied since they asked)
+    const lost = this.ventTank(b, mod.key);
+    delete sw.holds;
+    this.stow(b);
+    log(`${this.name} base ${b.cityName}: a ${mod.id} emptied, ${+lost.toFixed(1)} of ${holds} thrown away`);
+    this.save();
+    this.hooks.changedFor(p.id);
+    return null;
+  }
+
   /** Base b's storage tanks from a save before a new one held nothing till its mayor picked (Dec 22), when one with
    *  none picked held water: water, said now. Once, as the save's world has it (moonbases.ts, marsbase.ts). How many. */
   protected tanksHoldWater(b: B): number {
@@ -1444,9 +1465,20 @@ export abstract class BaseCore<B extends CoreRec> {
     }
   }
 
-  /** What the storage tank at `k` holds, as far as the other stores can't take it, vented now (it's switched or taken
-   *  up): kg. */
+  /** What the storage tank (or store: landerHolds) at `k` holds, as far as the other stores can't take it, vented now
+   *  (it's switched, taken up or emptied), in the good's unit. */
   protected ventTank(b: B, k: string): number {
+    if (this.world.landerHolds) {
+      const placed = this.placed(b),
+        s = this.stores(b, placed),
+        m = s.modules[placed.findIndex((q) => q.key === k)];
+      const lost = m ? emptyLoses(s, m) : 0;
+      if (!lost) return 0;
+      const good = m.holds!;
+      if (good === 'steel' || good === 'glass') b.goods = addGood(b.goods, good, -lost);
+      else b.stocks[good] = stockOf(b.stocks, good) - lost;
+      return lost;
+    }
     const lb = this.lifeBase(b);
     const holds = lb.modules[lb.keys.indexOf(k)]?.holds;
     if (!isAnyTankHolds(holds)) return 0;

@@ -368,6 +368,14 @@ export function noRoomWithout(s: Stores, m: Stores['modules'][number]): Stored[]
   return STORED.filter((k) => over[k] && caps[k] - rest[k] > 1e-6);
 }
 
+/** What tank or store `m` (one of s.modules) holds that the others can't take: what emptying it throws away. */
+export function emptyLoses(s: Stores, m: Stores['modules'][number]): number {
+  const k = m.holds;
+  if (!k) return 0;
+  const rest = storeCaps({ modules: s.modules.filter((q) => q !== m), world: s.world });
+  return Math.min(storeCaps(s)[k] - rest[k], overStores(s, rest)[k] ?? 0);
+}
+
 /** What leaves the landers for the stores: of `aboard`, as far as `cap` (the stores') has room beside the rest of
  *  `stock`. */
 export const unloads = (stock: number, aboard: number, cap: number): number => Math.max(0, Math.min(aboard, cap - (stock - aboard)));

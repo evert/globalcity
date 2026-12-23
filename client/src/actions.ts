@@ -138,7 +138,15 @@ export class Actions {
   moonSwitch(
     x: number,
     y: number,
-    sw: { on?: boolean; night?: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds | StoreHolds; storm?: 'work' | 'shelter' },
+    sw: {
+      on?: boolean;
+      night?: boolean;
+      workers?: number;
+      mode?: FuelCellMode;
+      holds?: TankHolds | StoreHolds;
+      empty?: TankHolds | StoreHolds;
+      storm?: 'work' | 'shelter';
+    },
   ): boolean {
     return this.net.send({ t: 'moonSwitch', x, y, ...sw, ...this.onMars() });
   }

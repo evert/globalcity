@@ -8,6 +8,7 @@ import {
   MOON_BASE,
   canisterKind,
   canisterOfKind,
+  emptyLoses,
   forecastLife,
   inCrates,
   lifeCaps,
@@ -46,6 +47,17 @@ describe('supply crates', () => {
     expect(at(water, { water: cap + 1 })).toEqual(['water']);
     expect(at(glass, {}, { goods: { glass: 1 } })).toEqual(['glass']);
     expect(at(tank, {}, { goods: { glass: 1 } })).toEqual([]);
+  });
+
+  it('emptying a tank throws away what the others can’t take, and leaves what is in crates and on landers', () => {
+    const size = MARS_BASE.tankKg.water!;
+    const lost = (kg: number, aboard = 0) => emptyLoses(base([hab, tank, water], { water: kg }, { aboard: { water: aboard } }), tank);
+    expect(lost(cap)).toBe(size);
+    expect(lost(cap - size)).toBe(0);
+    expect(lost(cap - size + 7)).toBe(7);
+    expect(lost(cap + 900), 'crates').toBe(size);
+    expect(lost(cap + 900, 900), 'a lander').toBe(size);
+    expect(emptyLoses(base([hab, { id: 'tank' }], { water: 900 }), { id: 'tank' })).toBe(0);
   });
 
   it('come in a kind and a size for each good, few enough to stay bounded', () => {

@@ -184,6 +184,8 @@ import {
   storeName,
   noRoomLine,
   inCanisters,
+  emptying,
+  kgOf,
   tonnesOf,
   inTanks,
   type StoreBase,
@@ -2207,6 +2209,8 @@ export class ModulePanel {
   private homeHe3: number | null = null;
   /** Scrap pressed once on the base's last lander: the next press does it */
   private scrapSure = false;
+  /** Empty was pressed: what it throws away is shown, to press again */
+  private emptySure = false;
   /** Fly to a stranded base pressed once (its id) with the base's last lander: the next press does it */
   private hopSure: string | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -2249,6 +2253,7 @@ export class ModulePanel {
       this.homeHe3 = null;
     }
     this.scrapSure = false;
+    this.emptySure = false;
     this.hopSure = null;
     this.at = { id, kind, x, y, whose };
     this.panels.open(this.root);
@@ -2428,6 +2433,41 @@ export class ModulePanel {
             })),
       ),
       ...(sw ? [el('p', { class: `mb-free${sw.vents ? ' none' : ''}`, text: `${sw.vents ? '⚠' : '💨'} ${sw.text}` })] : []),
+      ...(W.landerHolds && holds ? this.empty(m, holds, life, base) : []),
+    ];
+  }
+
+  /** (Mars) Empty, the way to be rid of what no other store has room for: a second press, with what it throws away. */
+  private empty(m: MoonModuleInfo, holds: TankHolds | StoreHolds, life: MoonLife, base: StoreBase): HTMLElement[] {
+    const T = copy.moonPanel.tank;
+    const button = (text: string, cls: string, press: () => void): HTMLElement => {
+      const b = el('button', { class: `btn ${cls}`, type: 'button' }, text);
+      b.onclick = press;
+      return b;
+    };
+    const ask = (sure: boolean): void => ((this.emptySure = sure), this.render());
+    if (!this.emptySure)
+      return [
+        el(
+          'div',
+          { class: 'mb-switches' },
+          button(T.empty, 'mb-toggle', () => ask(true)),
+        ),
+      ];
+    const { lost, home } = emptying(m, life.crew, base);
+    const amount = holds === 'steel' || holds === 'glass' ? tonnesOf(lost) : kgOf(lost);
+    return [
+      el('p', { class: 'mb-why', text: lost ? T.throwsAway(amount, holds) : T.throwsNothing }),
+      ...(home >= 1 ? [el('p', { class: 'mb-why', text: `⚠ ${T.flightHome(kgOf(home))}` })] : []),
+      el(
+        'div',
+        { class: 'mb-switches' },
+        button(T.empty, 'danger mb-toggle', () => {
+          this.actions.moonSwitch(m.x, m.y, { empty: holds });
+          ask(false);
+        }),
+        button(T.cancel, 'mb-toggle', () => ask(false)),
+      ),
     ];
   }
 

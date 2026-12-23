@@ -155,8 +155,12 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
   the one leaving. Fuel is taken before the crates are put down.
 - **No good is ever lost** (Dec 22, the user: "block it"). A store, tank, habitat, ice mine or supply crate can't be
   taken up or switched while the base's other stores have no room for what it holds (`lunarlife.ts` `noRoomWithout`):
-  it is refused with nothing changed, its panel's buttons are disabled, and a rover's GRAB stops (`blocked`). There is
-  no venting on Mars: the way out is another store, or using it up. A battery's charge isn't a good.
+  it is refused with nothing changed, its panel's buttons are disabled, and a rover's GRAB stops (`blocked`). The way
+  out is **Empty** below. A battery's charge isn't a good.
+- **Empty** (Dec 23, the user's yes), in a tank's or dry store's panel: the other stores take what they can, the rest
+  is thrown away, and it holds nothing till its mayor picks again, so no lander or mine refills it
+  (`BaseCore.emptyTank`). A second press, with the amount, and how much of it was for the flight home. No crew needed,
+  as for switching.
 - The HUD shows oxygen in two parts: to breathe, and for the flight home (1,750 kg a crew member, held back first:
   `oxygenParts`). The warning and the evacuation go by the first. Methane is all for the flight home: one line.
 - Two landers: the one that came first empties first. Its panel lists what is aboard.

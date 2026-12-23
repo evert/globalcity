@@ -2112,7 +2112,9 @@ export class Net {
       const why =
         msg.holds !== undefined
           ? mb.setTank(p, msg.x, msg.y, msg.holds)
-          : mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers, msg.mode, undefined, msg.storm);
+          : msg.empty !== undefined
+            ? mb.emptyTank(p, msg.x, msg.y, msg.empty)
+            : mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers, msg.mode, undefined, msg.storm);
       if (why) this.toast(client, why, 'error'); // (as a refused landing or flight home)
     } else if (msg.t === 'moonSendHome') {
       const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined, undefined, msg.goods);
@@ -2757,6 +2759,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
             ...(isInt(m.workers) ? { workers: m.workers } : {}),
             ...(isFuelCellMode(m.mode) ? { mode: m.mode } : {}),
             ...(isTankHolds(m.holds) || (m.world === 'mars' && (isAnyTankHolds(m.holds) || isStoreHolds(m.holds))) ? { holds: m.holds } : {}),
+            ...(m.world === 'mars' && (isAnyTankHolds(m.empty) || isStoreHolds(m.empty)) ? { empty: m.empty } : {}),
             ...(isStormSwitch(m.storm) ? { storm: m.storm } : {}),
             ...(m.world === 'mars' ? { world: 'mars' as const } : {}),
           }

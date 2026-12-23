@@ -25,6 +25,7 @@ import {
   cantHire,
   tankVent,
   noRoomWithout,
+  emptyLoses,
   materialCap,
   GOODS,
   type GoodsStock,
@@ -478,7 +479,7 @@ export const TANK_NAMES: Record<TankHolds, { icon: string; name: string }> = {
 };
 /** ... of steel or glass, tonnes to a tenth. */
 export const tonnesOf = (v: number): string => `${+v.toFixed(1)} t`;
-const kgOf = (v: number): string => `${fmtAmount(v)} kg`;
+export const kgOf = (v: number): string => `${fmtAmount(v)} kg`;
 /** How full the base's stock of `k` is, all its stores together, for a tank's button: "2,400 of 3,000 kg". */
 export function stockFill(k: CanisterHolds | TankHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): string {
   return `${fmtAmount(stockOf(life.stocks, k))} of ${kgOf(stockOf(life.caps, k))}`;
@@ -586,6 +587,18 @@ export function noRoomLine(m: Pick<MoonModuleInfo, 'x' | 'y'>, { life, goods, wo
   if (!world.landerHolds || !at) return null;
   const lost = noRoomWithout({ modules: life.modules, stocks: life.stocks, goods, aboard: life.aboard, world }, at);
   return lost.length ? copy.moonEvents.moonBases.noRoomFor(lost) : null;
+}
+
+/** What emptying tank or store `m` would throw away (emptyLoses), and how much of that the base's crew needs for their
+ *  flight home, kg. */
+export function emptying(m: Pick<MoonModuleInfo, 'x' | 'y'>, crew: number, { life, goods, world }: StoreBase): { lost: number; home: number } {
+  const at = life.modules.find((q) => q.x === m.x && q.y === m.y);
+  const lost = at ? emptyLoses({ modules: life.modules, stocks: life.stocks, goods, aboard: life.aboard, world }, at) : 0;
+  const k = at?.holds;
+  if (k !== 'oxygen' && k !== 'methane') return { lost, home: 0 };
+  const has = inTanks(life, k),
+    need = (world.returnFuel?.[k] ?? 0) * crew;
+  return { lost, home: Math.max(0, Math.min(need, has) - (has - lost)) };
 }
 
 // ---- dust on the solar arrays (lunardust.ts) ----

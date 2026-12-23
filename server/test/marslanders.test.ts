@@ -139,6 +139,54 @@ describe('goods aboard the landers', () => {
     expect(w.b().crew).toBe(4);
   });
 
+  it('a tank or store is emptied: the others take what they can, the rest is thrown away, and nothing refills it', () => {
+    const w = setup({ tank: 3, icemine: 1, store: 1 });
+    const [a, b, c] = w.mods('tank');
+    const set = (m: { x: number; y: number }, k: 'water' | 'oxygen' | 'steel') => expect(w.base.setTank(w.p, m.x, m.y, k, w.now())).toBeNull();
+    const empty = (m: { x: number; y: number }, k: 'water' | 'oxygen' | 'steel') => w.base.emptyTank(w.p, m.x, m.y, k, w.now());
+    const holds = (m: { x: number; y: number }) => w.life().modules.find((q) => q.x === m.x && q.y === m.y)!.holds;
+    set(a, 'water');
+    set(b, 'water');
+    const size = MARS_BASE.tankKg.water!;
+    // (room in the other for 1 t of it)
+    w.base.devStock('a', { water: w.stores().water - 1000 });
+    expect(empty(a, 'oxygen'), 'not what it holds: nothing happens').toBeNull();
+    expect(holds(a)).toBe('water');
+    expect(empty(a, 'water')).toBeNull();
+    expect(holds(a)).toBeUndefined();
+    expect(w.state().stocks.water).toBe(w.stores().water);
+    // a lander with more, and the ice mine: neither fills it again
+    const l = w.land({ water: 3000 });
+    expect(l.aboard).toEqual({ water: 3000 });
+    const before = w.state().stocks.water;
+    expect(empty(b, 'water')).toBeNull();
+    expect(w.state().stocks.water).toBe(before - size);
+    expect(l.aboard).toEqual({ water: 3000 });
+    w.run(3);
+    expect([holds(a), holds(b)]).toEqual([undefined, undefined]);
+    expect(w.state().stocks.water).toBe(w.stores().water + 3000);
+    expect(l.aboard).toEqual({ water: 3000 });
+    // empty, it can be taken up; steel goes too, the lander's stays; a habitat can't be emptied
+    expect(w.takeUp(a.x, a.y).ok).toBe(true);
+    const [s] = w.mods('store');
+    set(s, 'steel');
+    const two = w.land({ steel: 25 });
+    expect(empty(s, 'steel')).toBeNull();
+    expect(w.state().goods).toEqual({ steel: 5 });
+    expect(two.aboard).toEqual({ steel: 5 });
+    const [hab] = w.mods('habitat');
+    expect(empty(hab, 'water')).not.toBeNull();
+    // the crew's fuel home goes as well
+    set(c, 'oxygen');
+    w.base.devStock('a', { oxygen: 5000 });
+    expect(empty(c, 'oxygen')).toBeNull();
+    expect(w.state().stocks.oxygen).toBeCloseTo(w.stores().oxygen, 6);
+    // saved holding nothing
+    w.r.base.flush();
+    const again = new MarsRovers(w.file, flat, [], { world: w.world });
+    expect(again.base.stateOf('a')).toEqual(w.state());
+  });
+
   it('two full landers: the first empties first, nothing lost', () => {
     const w = setup({ tank: 1 });
     const one = w.land({ water: 3000 }),

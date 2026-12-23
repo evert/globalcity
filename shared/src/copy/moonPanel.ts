@@ -301,6 +301,12 @@ export const moonPanel = {
     holdInstead: (v: string, swText: string) => `Hold ${v} instead. ${swText}`,
     // a button's tooltip, nothing picked yet
     hold: (v: string) => `Hold ${v}`,
+    // (Mars) emptying it: what the other stores can't take is thrown away; `kg` of that was the crew's fuel home
+    empty: 'Empty',
+    cancel: 'Cancel',
+    throwsAway: (amount: string, good: string) => `Throws away ${amount} of ${good}`,
+    throwsNothing: 'Throws nothing away',
+    flightHome: (kg: string) => `${kg} of it is for the flight home`,
     holds: 'Holds',
     basesStocks: 'the base’s stocks, all stores',
   },
