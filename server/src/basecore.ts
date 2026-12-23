@@ -89,6 +89,7 @@ import {
   type FlareInfo,
   type StormSwitch,
   DOSE_LIMIT,
+  GROUNDED_HOME,
   doseFor,
   groundedOf,
   hasStormSwitch,
@@ -226,6 +227,7 @@ export interface BaseSays {
   crewMoved(freed: number): string;
   stormTitle: string;
   overLimit(count: number, mSv: number): string;
+  groundedHome(count: number, mSv: number): string;
   stormFor(h: number): string;
   stormIn(h: number, min: number): string;
   ranOutCrewLeft(what: string): string;
@@ -823,6 +825,7 @@ export abstract class BaseCore<B extends CoreRec> {
     if (sci > 0 && b.ownerId) this.hooks.science(b.ownerId, sci);
     this.lifeEnds(b, r, from, before);
     if (r.ranOut) this.runOut(b, r.ranOut, r.at);
+    this.groundedHome(b, now);
     if (this.changedNow(b, now)) this.hooks.changed();
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
@@ -872,6 +875,25 @@ export abstract class BaseCore<B extends CoreRec> {
     if (b.groundTold === told) return;
     b.groundTold = told;
     this.tell(b, this.says.overLimit(n, DOSE_LIMIT), { title: this.says.stormTitle, flight: `storm-${b.id}`, url: this.page });
+  }
+
+  /** Every GROUNDED_HOME grounded crew fly home on a parked lander with seats for them, the last one too, as far as the
+   *  fuel goes. Fewer of them, or with no lander there, they wait. */
+  protected groundedHome(b: B, now: number): void {
+    let n = 0;
+    while (!b.emergency && groundedOf(b.dose) >= GROUNDED_HOME && this.fuelFor(b) >= GROUNDED_HOME) {
+      const free = b.landers.filter((l) => this.seatsIn(l) >= GROUNDED_HOME),
+        l = free.find((x) => x.pad !== null) ?? free[0];
+      if (!l) break;
+      this.leave(b, l, GROUNDED_HOME, now);
+      this.crewLeave(b, GROUNDED_HOME);
+      n += GROUNDED_HOME;
+    }
+    if (!n) return;
+    this.fitWorkers(b);
+    log(`${this.name} base ${b.cityName}: ${n} grounded crew flew home`);
+    this.tell(b, this.says.groundedHome(n, DOSE_LIMIT), { title: this.says.stormTitle, flight: `storm-${b.id}`, url: this.page });
+    this.hooks.changed();
   }
 
   /** The flares changed (one flashed): the mayors who hear of the world's storms (unlocked) hear of one coming. */
@@ -1232,6 +1254,9 @@ export abstract class BaseCore<B extends CoreRec> {
     const why = this.cantFlyHome(b, l, crew);
     if (why) return why;
     this.live(b, now);
+    // (its life up to now can have flown crew home, on this lander too)
+    if (!b.landers.includes(l)) return copy.moonEvents.sendHome.yourBaseHasNoLander;
+    if (crew > b.crew) return copy.moonEvents.sendHome.landerSeats(most, b.crew);
     const { inLander, must } = this.livingIn(b, now, l);
     if (crew < must) return copy.moonEvents.sendHome.crewLiveInLanderS(inLander, b.landers.length, must);
     this.leave(b, l, crew, now, at, take);

@@ -370,6 +370,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     crewMoved: copy.marsBase.events.crewMoved,
     stormTitle: copy.marsBase.events.title,
     overLimit: copy.marsBase.events.overLimit,
+    groundedHome: copy.marsBase.events.groundedHome,
     stormFor: copy.marsBase.events.stormFor,
     stormIn: copy.marsBase.events.stormIn,
     ranOutCrewLeft: copy.marsBase.events.ranOutCrewLeft,

@@ -76,6 +76,7 @@ export const marsBase = {
     stormIn: (h: number, min: number) => `☀ Solar storm at your Mars base in ${h ? `${h} h` : `${min} min`}`,
     stormFor: (h: number) => `☀ Solar storm at your Mars base for ${h} h`,
     overLimit: (count: number, mSv: number) => `☀ ${count} crew at your Mars base ${count === 1 ? 'is' : 'are'} over ${mSv} mSv`,
+    groundedHome: (count: number, mSv: number) => `🚀 ${count} crew over ${mSv} mSv are flying home from your Mars base`,
     ranOutCrewLeft: (what: string) => `🚨 Your Mars base ran out of ${what}. The crew flew home.`,
     ranOutCrewStranded: (what: string, crew: number) => `🚨 Your Mars base ran out of ${what}, and ${crew} crew can’t fly home. They have 48 hours.`,
     crewStrandedAt: (crew: number, cityName: string, what: string) => `🚨 ${crew} crew are stranded at ${cityName}'s Mars base, out of ${what}.`,

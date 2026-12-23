@@ -47,7 +47,8 @@ The cloud thrown out with it (the CME) is a cone of about 30–90°; a rare wide
    set to shelter walk to a habitat, and that module stands still, as it does when it's off for the night. Crew who
    clean the arrays stay in. Everyone else keeps on and takes a dose each step, at their place's rate.
 4. **All clear.** The crew walk back out and the modules run again. A crew member whose dose went over `DOSE_LIMIT`
-   is **grounded**: no work and no cleaning, still eating and breathing, until a lander takes them home.
+   is **grounded**: no work and no cleaning, still eating and breathing, until a lander takes them home (four fly
+   by themselves).
 5. **Recovery.** Each crew member's dose falls by `DOSE_HEAL` a day, down to 0. Being grounded doesn't heal: it lasts
    until they fly home.
 
@@ -232,9 +233,9 @@ Working answers, not yet confirmed by the user (Dec 19: taken as given to build 
    else.
 2. **Do inside modules (lab, hydroponics, fuel cell plant) take a dose?** Recommend **yes, at `DOSE_IN`, with no
    switch**. It's small and recovery mostly cancels it. Without it, only the mines and the garage matter.
-3. **Grounded crew: wait for a lander, or leave on their own?** Recommend **they wait**, grounded, until the mayor
-   sends a lander home or an evacuation takes them first. Leaving on their own would use up a lifeboat without the
-   mayor's say.
+3. **Grounded crew: wait for a lander, or leave on their own?** Decided by the user, Dec 22: **four of them fly home by
+   themselves** (`GROUNDED_HOME`) on a parked lander, the base's last one too. Fewer than four wait for more, for the
+   mayor to send a lander, or for an evacuation, which take them first.
 4. **Does dose recover?** Recommend **yes, −10 mSv a day**. In reality it doesn't, but without recovery every crew
    member is eventually grounded even at a base that only takes inside doses.
 5. **Shared dose (lowest first) or fixed jobs?** Decided by the user, Dec 21: **fixed jobs**, swapped by hand (above).
