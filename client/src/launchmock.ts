@@ -52,7 +52,8 @@ interface City {
   name: string;
   funds: number;
   steel: number;
-  open: Place[];
+  /** the places its mayor has found: the others aren't shown */
+  found: Place[];
   base: BaseId[];
   done: string[];
   crewOk: boolean;
@@ -62,7 +63,7 @@ const CITIES: City[] = [
     name: 'Established city',
     funds: 48e6,
     steel: 320,
-    open: ['orbit', 'moon', 'mars', 'venus', 'deep'],
+    found: ['orbit', 'moon', 'mars', 'venus', 'deep'],
     base: ['moon', 'mars'],
     done: ['probe', 'crewed', 'comms', 'mars', 'marsrover', 'venusprobe'],
     crewOk: true,
@@ -71,12 +72,12 @@ const CITIES: City[] = [
     name: 'Mars base just started',
     funds: 14e6,
     steel: 60,
-    open: ['orbit', 'moon', 'mars', 'venus', 'deep'],
+    found: ['orbit', 'moon', 'mars'],
     base: ['moon', 'mars'],
     done: ['probe', 'crewed', 'weather', 'mars', 'marsrover'],
     crewOk: false,
   },
-  { name: 'New spaceport', funds: 1.1e6, steel: 500, open: ['orbit'], base: [], done: [], crewOk: false },
+  { name: 'New spaceport', funds: 1.1e6, steel: 500, found: ['orbit', 'moon'], base: [], done: [], crewOk: false },
 ];
 let city = CITIES[0];
 let place: Place = 'moon';
@@ -97,61 +98,32 @@ const step = (b: BaseId, id: CargoId): number => (isGoodId(id) ? goodStep(b, id)
 const each = (b: BaseId, id: CargoId): number =>
   isGoodId(id) ? 0.001 : id === 'cable' ? 0.05 : isModuleId(id) ? (b === 'mars' ? defOf(id, MARS_BASE) : MODULES[id]).tonnes : 1;
 const STOCK: Partial<Record<CargoId, string>> = { hydrogen: '480 kg', he3: '12 kg' };
-const sizeOf = (k: MissionKind): Size => (MISSIONS[k].earthOrbit ? 'small' : 'medium');
+const sizeOf = (k: MissionKind): Size => (k === 'lander' ? 'heavy' : MISSIONS[k].earthOrbit ? 'small' : 'medium');
 
 // ---- pictures ----
-const PAL: Record<string, string[]> = {
-  orbit: ['#0d2a52', '#1d5a9c', '#3f8fd0', '#d9ecf7'],
-  moon: ['#34353b', '#6d6e74', '#a3a3a6', '#d8d7d2'],
-  mars: ['#3f170f', '#8a3b1f', '#c4643a', '#eba878'],
-  venus: ['#4d3413', '#a8762d', '#dcb05c', '#f8e3a8'],
-  deep: ['#3a2a55', '#6b4f93', '#a586c8', '#e0c9ef'],
-  sunprobe: ['#c24a08', '#f08a1a', '#ffc53d', '#fff3b8'],
-  mercuryprobe: ['#2f2a28', '#635a55', '#978c84', '#c9beb4'],
-  jupiterprobe: ['#4a2d1c', '#a8713f', '#d9ad78', '#f6e6c8'],
-  saturnprobe: ['#4b3a1b', '#a48644', '#d8bd78', '#f5e7ba'],
-  uranusprobe: ['#17444e', '#4695a3', '#86ccd4', '#d4f3f3'],
-  neptuneprobe: ['#101f5c', '#2a4fb4', '#4e80e0', '#a9ccfa'],
-};
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-/** A small dithered planet, 40 art px. */
-function planet(id: string, r = 14): HTMLCanvasElement {
-  const c = el('canvas', { 'aria-hidden': 'true' });
-  c.width = c.height = 40;
-  const g = c.getContext('2d')!,
-    pal = PAL[id] ?? PAL.moon;
-  const bands = ['jupiterprobe', 'saturnprobe', 'venus'].includes(id);
-  const ring = (front: boolean): void => {
-    if (id !== 'saturnprobe') return;
-    for (let a = 0; a < 720; a++) {
-      const t = (a * Math.PI) / 360;
-      if (Math.sin(t) > 0 !== front) continue;
-      for (const k of [15, 16, 18]) {
-        g.fillStyle = k === 16 ? pal[2] : pal[1];
-        g.fillRect(Math.round(20 + Math.cos(t) * k - 0.5), Math.round(20 + Math.sin(t) * k * 0.3 - Math.cos(t) * 4 - 0.5), 1, 1);
-      }
-    }
-  };
-  if (id === 'saturnprobe') r = 10;
-  ring(false);
-  for (let y = -r; y < r; y++)
-    for (let x = -r; x < r; x++) {
-      const px = x + 0.5,
-        py = y + 0.5;
-      if (px * px + py * py > r * r) continue;
-      const z = Math.sqrt(r * r - px * px - py * py) / r;
-      let l = id === 'sunprobe' ? 0.35 + z * 0.65 : (-px * 0.5 - py * 0.55) / r + z * 0.67;
-      if (bands) l += Math.sin((py + px * 0.25) * 1.3) * 0.13;
-      else if (id !== 'sunprobe' && id !== 'uranusprobe') l += (Math.sin(px * 0.9 + py * 0.4 + r) * Math.cos(py * 0.75 - px * 0.35) > 0.35 ? -1 : 0.25) * 0.2;
-      const v = Math.max(0, Math.min(3, Math.floor(l * 3.4 + BAYER[((y + 40) % 4) * 4 + ((x + 40) % 4)] / 16 - 0.4)));
-      g.fillStyle = pal[v];
-      // (the Earth's land)
-      if (id === 'orbit' && v > 0 && Math.sin(px * 0.45 + 1) * Math.cos(py * 0.38 - px * 0.12) > 0.3) g.fillStyle = v > 1 ? '#5fa04a' : '#2f6432';
-      g.fillRect(20 + x, 20 + y, 1, 1);
-    }
-  ring(true);
+/** The dithered planets (assets/ui/planets.png, baked by tools/prototype/planets/strip.mjs on branch planet-dither): a row
+ *  a body, 60 px a frame; the destinations' turn once in TURN frames. */
+const SHEET = ['orbit', 'moon', 'mars', 'venus', 'saturnprobe', 'sunprobe', 'mercuryprobe', 'jupiterprobe', 'uranusprobe', 'neptuneprobe'];
+const TURN = 64,
+  FRAME_MS = 200;
+const sheet = Object.assign(new Image(), { src: '/assets/ui/planets.png' });
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let since = performance.now();
+function paintPlanet(c: HTMLCanvasElement): void {
+  const f = c.dataset.turns && !still ? Math.floor((performance.now() - since) / FRAME_MS) % TURN : 0;
+  const g = c.getContext('2d')!;
+  g.clearRect(0, 0, c.width, c.height);
+  g.drawImage(sheet, f * 60, SHEET.indexOf(c.dataset.planet!) * 60 + 5, 60, 50, 0, 0, 60, 50);
+}
+function planet(id: string, turns = false): HTMLCanvasElement {
+  const c = el('canvas', { 'aria-hidden': 'true', 'data-planet': id, ...(turns ? { 'data-turns': '1' } : {}) });
+  c.width = 60;
+  c.height = 50;
+  if (sheet.naturalWidth) paintPlanet(c);
   return c;
 }
+sheet.onload = () => document.querySelectorAll<HTMLCanvasElement>('[data-planet]').forEach(paintPlanet);
+setInterval(() => document.querySelectorAll<HTMLCanvasElement>('[data-turns]').forEach(paintPlanet), FRAME_MS);
 /** Part of a sprite, `k` CSS px an art px, in a w x h picture. */
 function sprite(src: string, [sx, sy, sw, sh]: number[], w: number, h: number, k = 1): HTMLCanvasElement {
   const c = el('canvas', { 'aria-hidden': 'true' });
@@ -175,13 +147,15 @@ const rocket = (b: BaseId | null, crew: number): HTMLCanvasElement =>
       : sprite('buildings/marscargo-rocket', [0, 0, 84, 84], 84, 84)
     : sprite('buildings/rocket', [0, 0, 64, 68], 84, 84);
 const craft = (k: MissionKind): HTMLCanvasElement =>
-  k === 'marsrover'
-    ? sprite('buildings/mars-rover', [0, 0, 16, 11], 38, 38, 2)
-    : k === 'venus'
-      ? sprite('venus-ship', [0, 0, 19, 19], 38, 38, 2)
-      : k === 'crewed'
-        ? sprite('homeward', [0, 0, 37, 37], 38, 38, 1)
-        : sprite('satellite', [0, k === 'comms' ? 38 : k === 'probe' ? 76 : 0, 19, 19], 38, 38, 2);
+  k === 'lander'
+    ? sprite('buildings/moon_lander', [0, 0, 32, 32], 38, 38)
+    : k === 'marsrover'
+      ? sprite('buildings/mars-rover', [0, 0, 16, 11], 38, 38, 2)
+      : k === 'venus'
+        ? sprite('venus-ship', [0, 0, 19, 19], 38, 38, 2)
+        : k === 'crewed'
+          ? sprite('homeward', [0, 0, 37, 37], 38, 38, 1)
+          : sprite('satellite', [0, k === 'comms' ? 38 : k === 'probe' ? 76 : 0, 19, 19], 38, 38, 2);
 function thumb(b: BaseId, id: CargoId): HTMLElement {
   if (isGoodId(id)) return el('span', { class: 'mb-icon', text: GOODS[id].icon });
   if (id === 'cable' || (isModuleId(id) && b === 'moon' && hasMoonToolIcon(id))) {
@@ -262,7 +236,14 @@ function pack(b: BaseId): HTMLElement[] {
       STOCK[id] ? `${STOCK[id]} in stock` : '',
     );
   };
+  const fill = (name: string, load: Partial<Record<CargoId, number>>): HTMLElement => {
+    const x = el('button', { class: 'btn small', type: 'button' }, name);
+    x.onclick = () => ((p.load = { ...load }), (p.crew = 0), draw());
+    return x;
+  };
   return [
+    // (Mars only: on the Moon, working out what a base needs is the game)
+    ...(b === 'mars' ? [el('div', { class: 'lm-fill' }, ...(MARS_BASE.kits ?? []).map((k, i) => fill(`Starter load ${i + 1}`, k)))] : []),
     sect('Crew'),
     row(
       'crew',
@@ -280,7 +261,7 @@ function pack(b: BaseId): HTMLElement[] {
   ];
 }
 
-const LOCK: Record<string, string> = { weather: 'probe', comms: 'probe', crewed: 'probe' };
+const LOCK: Record<string, string> = { lander: 'crewed', weather: 'probe', comms: 'probe', crewed: 'probe' };
 const lockOf = (k: MissionKind): string =>
   LOCK[k] && !city.done.includes(LOCK[k]) ? `First fly the ${MISSIONS[LOCK[k] as MissionKind].name.toLowerCase()}` : '';
 function mission(k: MissionKind): HTMLElement {
@@ -309,20 +290,21 @@ function bodyTile(k: MissionKind): HTMLElement {
   return b;
 }
 
+/** The missions to a place (the Moon's before a base: the lander, locked). */
+const kindsAt = (p: Place): MissionKind[] => (p === 'moon' && !city.base.includes('moon') ? ['lander'] : FIXED[p]);
 /** The first mission there not flown yet. */
-const fresh = (p: Place): MissionKind => FIXED[p].find((k) => !city.done.includes(k)) ?? FIXED[p][0];
+const fresh = (p: Place): MissionKind => kindsAt(p).find((k) => !city.done.includes(k)) ?? kindsAt(p)[0];
 
 function draw(): void {
   const base = (place === 'moon' || place === 'mars') && city.base.includes(place) ? (place as BaseId) : null;
   if (!base) mode = 'fixed';
-  const kinds = FIXED[place];
+  const kinds = kindsAt(place);
   if (!kinds.includes(picked)) picked = fresh(place);
   panel.classList.toggle('mars', place === 'mars');
   dest.replaceChildren(
-    ...PLACES.map(([id, name]) => {
-      const b = el('button', { type: 'button', class: id === place ? 'on' : '' }, planet(id), name);
-      b.disabled = !city.open.includes(id);
-      b.onclick = () => ((place = id), (picked = fresh(id)), (mode = 'base'), (open = null), (body.scrollTop = 0), draw());
+    ...PLACES.filter(([id]) => city.found.includes(id)).map(([id, name]) => {
+      const b = el('button', { type: 'button', class: id === place ? 'on' : '' }, planet(id === 'deep' ? 'saturnprobe' : id, id === place), name);
+      b.onclick = () => ((place = id), (since = performance.now()), (picked = fresh(id)), (mode = 'base'), (open = null), (body.scrollTop = 0), draw());
       return b;
     }),
   );
@@ -360,6 +342,8 @@ function draw(): void {
   const go = el('button', { class: 'btn primary', type: 'button' }, 'Launch');
   go.disabled = !!why || (!!w && w.all === 0);
   const part = (t: number, color: string): HTMLElement => el('i', { style: `width:${(t / 30) * 100}%;background:${color}` });
+  const clear = el('button', { class: 'lm-clear', type: 'button' }, 'Clear');
+  clear.onclick = () => (packing && Object.assign(packs[packing], { crew: 0, load: {} }), draw());
   foot.replaceChildren(
     ...(w && packing
       ? [
@@ -367,6 +351,7 @@ function draw(): void {
             'div',
             { class: 'lm-load' },
             el('span', { class: 'muted', text: 'Payload' }),
+            ...(w.all ? [clear] : []),
             el('span', { class: w.all > 29.99 ? 'warn' : '', text: `${+w.all.toFixed(1)} / ${BASE[packing].payload} t` }),
           ),
           el('div', { class: 'lm-bar' }, part(w.crew, '#ffd27a'), part(w.supplies, '#58c4ff'), part(w.modules, '#a9b4c8')),
@@ -394,7 +379,7 @@ for (const c of CITIES) {
   const b = el('button', { class: `btn${c === city ? ' primary' : ''}`, type: 'button' }, c.name);
   b.onclick = () => {
     city = c;
-    place = c.open.includes(place) ? place : c.open[0];
+    place = c.found.includes(place) ? place : c.found[0];
     picked = fresh(place);
     mode = 'base';
     for (const x of bar.querySelectorAll('.btn')) x.classList.toggle('primary', x === b);
