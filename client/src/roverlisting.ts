@@ -5,7 +5,7 @@
 // read as words (their text is the player's own, shown as text only). Its edits (roveredit.ts) keep the blocks whole.
 import { MAX_NUMBER, SPEC, blocks, copy, linePower, pieces, type Op, type Parsed, type Program } from '@globalcity/shared';
 import { lineWords, opIcon, regLabel, regTip, rich } from './roveryard.ts';
-import { elc as el } from './dom.ts';
+import { codeField, elc as el } from './dom.ts';
 
 /** a row's height (px; style.css .ry-line) */
 export const ROW = 36;
@@ -162,8 +162,7 @@ export function valueField(value: string, regs: readonly string[], onChange: (v:
   f.className = 'ry-pick ry-val';
   f.value = regLabel(value);
   regTip(f, value);
-  f.autocomplete = 'off';
-  f.spellcheck = false;
+  codeField(f);
   f.size = 5;
   const read = (t: string): string | null => {
     t = t.trim();
