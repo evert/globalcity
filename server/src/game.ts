@@ -163,6 +163,7 @@ export class Game {
       },
     };
     bases.hooks = hooks;
+    bases.milestone = (id) => this.mars?.moonBaseDone(id, launches.marsStarted(id));
     flights.changed = hooks.changed;
     const launches = (this.launches = new Launches(path.join(saveDir, 'launches.json'), players, Math.random, flights));
     launches.flares = () => this.flares.flashed(bases.now()); // (a storm at the Earth puts its satellites at risk)
@@ -212,6 +213,12 @@ export class Game {
       flight: (id) => launches.marsRoverFlight(id),
       sites: () => net.marsSitesChanged(),
       goals: (id) => this.marsRewards(id, true),
+      canBuild: (id) => {
+        const p = players.players.get(id);
+        return !!p && launches.canBuildMars(p);
+      },
+      yard: (id) => net.hasYard(id),
+      building: (id) => net.marsBuilding(id),
     };
     // (Mars' own solar storms. None that was over before the server started: a base's life catching up takes no dose)
     const boot = Date.now();

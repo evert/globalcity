@@ -146,6 +146,7 @@ import {
   isWorldId,
   type BodyId,
   type ToastOpen,
+  BASE_LEVELS,
   type VenusLanderInfo,
 } from '@globalcity/shared';
 import { fireStationRows } from './firestations.ts';
@@ -1947,6 +1948,7 @@ export class UI {
   openNews(msg: string, what: ToastOpen | undefined, at: Place | undefined): void {
     goToNews(what, at, {
       report: () => this.openSurvey(),
+      baseLevels: () => this.roverYard.openLevel(BASE_LEVELS[0].id),
       follow: (id, tell) => this.flightFollower?.follow(id, tell) ?? false,
       ship: (id) => this.shipFollower?.follow(id) ?? false,
       goTo: (p) => this.goToNewsPlace(msg, p),

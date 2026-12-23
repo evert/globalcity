@@ -385,6 +385,7 @@ export class RoverYardPanel {
       }
       if (!this.onOverview && this.score?.pass.every(Boolean) && Object.hasOwn(this.solved, this.level.id)) host.boards?.askBoard(this.level.id);
       this.render();
+      this.goWanted();
     });
     host.on('board', () => {
       if (this.isOpen && (this.onOverview || this.score)) this.render();
@@ -398,14 +399,30 @@ export class RoverYardPanel {
     return this.panels.isOpen(this.root);
   }
   /** Open it on the overview of its levels. */
-  open(): void {
+  open(then?: () => void): void {
+    this.wanted = 0;
     this.host.askYard();
     this.panels.open(this.root);
     this.showOverview();
     loadArt(() => {
       this.ready = true;
       this.render();
+      then?.();
     });
+  }
+  /** Open it on level `id` (news of it), once its art is there and the levels solved are heard; if it is open. */
+  openLevel(id: number): void {
+    this.open(() => this.goWanted());
+    this.wanted = id;
+    this.goWanted();
+  }
+  /** the level openLevel waits to show (0: none) */
+  private wanted = 0;
+  private goWanted(): void {
+    const id = this.wanted;
+    if (!id || !this.ready || !this.host.yard() || !this.isLevelOpen(id)) return;
+    this.wanted = 0;
+    if (this.onOverview) this.begin(id);
   }
   /** Open it on the sandbox, with program `text` in it (the Mars rover's panel: try it before sending it). */
   openSandbox(text = ''): void {
@@ -430,7 +447,7 @@ export class RoverYardPanel {
     return this.host.yard()?.solved ?? {};
   }
   private isLevelOpen(id: number): boolean {
-    return levelOpen(id, (k) => Object.hasOwn(this.solved, k));
+    return levelOpen(id, (k) => Object.hasOwn(this.solved, k), !!this.host.yard()?.building);
   }
   /** the levels solved */
   private get solvedIds(): number[] {
@@ -467,6 +484,7 @@ export class RoverYardPanel {
   // --- a level -----------------------------------------------------------------------------------------------------------
   private begin(id: number): void {
     if (!this.ready) return;
+    this.wanted = 0;
     this.halt();
     this.onOverview = false;
     if (!this.frameId) this.frameId = requestAnimationFrame((t) => this.frame(t));

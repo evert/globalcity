@@ -110,6 +110,7 @@ import {
   topLevel,
   YARD_RATES,
   type ToastOpen,
+  type YardInfo,
   newsPlace,
 } from '@globalcity/shared';
 import { cityRates } from './history.ts';
@@ -1641,7 +1642,7 @@ export class Net {
     this.yardPages.add(client);
     this.players.noteUserAgent(p, client.userAgent);
     const { id, token, name, cityName } = p;
-    this.send(client, { t: 'yardHello', player: { id, token, name, cityName }, yard: yardOf(p), solve: this.yardSolves(p) });
+    this.send(client, { t: 'yardHello', player: { id, token, name, cityName }, yard: this.yardInfo(p), solve: this.yardSolves(p) });
     log(`${p.name} (${p.id.slice(0, 8)}) opened the rover levels`);
   }
   /** A message from the rover levels' own page: ping and the rover yard's only. */
@@ -2021,6 +2022,7 @@ export class Net {
           failChance: l.failChance(p.id),
           nextScience: Object.fromEntries(MISSION_KINDS.filter((k) => MISSIONS[k].repeatable).map((k) => [k, l.nextScience(p.id, k)])),
           fireLevel: p.fireLevel ?? 0,
+          ...(l.marsStarted(p.id) ? { marsStarted: true as const } : {}),
         }
       : null;
     return { t: 'myMoonBase', base, cantLaunch, cantRescue, space, now: Date.now() };
@@ -2306,10 +2308,27 @@ export class Net {
 
   /** The rover test yard's messages, from the game's page or the rover levels' own. */
   private onYardMessage(client: Client, p: PlayerRecord, msg: YardMsg): void {
-    if (msg.t === 'roverYard') this.send(client, { t: 'roverYard', yard: yardOf(p) });
+    if (msg.t === 'roverYard') this.send(client, { t: 'roverYard', yard: this.yardInfo(p) });
     else if (msg.t === 'roverSolve') this.onYardSolve(client, p, msg.level, msg.program);
     else if (msg.t === 'roverBoard' || msg.t === 'roverRanks') this.onYardBoard(client, p, msg);
     else this.onYardKeep(client, p, msg);
+  }
+  /** Can p's city build a base on Mars (launches.ts)? The yard's base levels open with it. */
+  private canBuildMars(p: PlayerRecord): boolean {
+    return !!this.moonBases?.launches?.canBuildMars(p);
+  }
+  private yardInfo(p: PlayerRecord): YardInfo {
+    return yardOf(p, this.canBuildMars(p));
+  }
+  /** Has mayor `id`'s city a rover test yard? */
+  hasYard(id: string): boolean {
+    const p = this.players.players.get(id);
+    return !!p && countCustom(this.earth.world, p, 'roveryard') > 0;
+  }
+  /** Mayor `id`'s city can build on Mars from now: their pages' yards hear. */
+  marsBuilding(id: string): void {
+    const p = this.players.players.get(id);
+    if (p) for (const c of this.yardSocketsOf(id)) this.send(c, { t: 'roverYard', yard: this.yardInfo(p) });
   }
   /** Do p's solutions count? A mayor with a city needs the city's yard; one without a city (the rover levels' own
    *  page) needs none. */
@@ -2323,9 +2342,10 @@ export class Net {
     const top = topLevel(p.roverYard);
     // (the base levels: only for mayors with a city, Dec 20)
     const base = !!levelById(level)?.base && p.chunks.length === 0;
-    if (p.monument || base || !this.yardSolves(p) || !solveLevel(p, level, program)) return this.toast(client, copy.roverYard.notSolved, 'error');
+    if (p.monument || base || !this.yardSolves(p) || !solveLevel(p, level, program, Date.now(), this.canBuildMars(p)))
+      return this.toast(client, copy.roverYard.notSolved, 'error');
     this.players.dirty = true;
-    for (const c of this.yardSocketsOf(p.id)) this.send(c, { t: 'roverYard', yard: yardOf(p) });
+    for (const c of this.yardSocketsOf(p.id)) this.send(c, { t: 'roverYard', yard: this.yardInfo(p) });
     // (its rovers on Mars run what the yard gives: their panels hear the new instructions and memory at once)
     this.myMarsRoverChanged(p.id);
     for (const c of this.socketsOf(p.id)) if (c.marsMachine) this.sendMachine(c, p, c.marsMachine);

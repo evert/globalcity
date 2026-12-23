@@ -1153,6 +1153,8 @@ export class MoonBases extends BaseCore<BaseRec> {
 
   // ---- building ----
 
+  /** mayor `id` reached the Moon base milestone (game.ts: a Mars base may open) */
+  milestone: (id: string) => void = () => {};
   /** The core base stands: the Moon base milestone, for good. */
   private checkMilestone(b: BaseRec, p: PlayerRecord): void {
     if (b.complete || !this.moon || b.cx === null || b.cy === null) return;
@@ -1170,6 +1172,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       msg: copy.moonEvents.checkMilestone.yourMoonBaseComplete,
       ...this.atBase(b),
     });
+    this.milestone(p.id);
     this.hooks.toast({
       playerId: '*',
       except: p.id,

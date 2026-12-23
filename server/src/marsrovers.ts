@@ -267,7 +267,24 @@ export class MarsRovers {
     sites(): void;
     /** goals of mayor `id`'s city were done (as seen from the Earth): its rewards */
     goals(id: string): void;
-  } = { toast: () => {}, mine: () => {}, map: () => {}, landed: () => {}, landing: () => {}, flight: () => null, sites: () => {}, goals: () => {} };
+    /** can mayor `id`'s city build on its base site (launches.ts canBuildMars), and has it a rover test yard? */
+    canBuild(id: string): boolean;
+    yard(id: string): boolean;
+    /** mayor `id`'s city can build on Mars from now (the Base Building rockets, the yard's levels) */
+    building(id: string): void;
+  } = {
+    toast: () => {},
+    mine: () => {},
+    map: () => {},
+    landed: () => {},
+    landing: () => {},
+    flight: () => null,
+    sites: () => {},
+    goals: () => {},
+    canBuild: () => true,
+    yard: () => false,
+    building: () => {},
+  };
 
   /** the cities' bases on their claimed sites, once their surveys are complete (marsbase.ts) */
   readonly base: MarsBases;
@@ -1061,7 +1078,7 @@ export class MarsRovers {
       if (e.goals?.length) rewards = true;
       const claim = this.cities.get(r.ownerId)?.claim;
       if (e.goals?.includes('site') && claim?.id === r.id && claim.at === e.at) {
-        own(copy.marsRover.news.claimed);
+        this.tellBuilding(r.ownerId, at.at);
         this.hooks.toast({ playerId: '*', except: r.ownerId, kind: 'info', msg: copy.marsRover.news.sClaimed(r.cityName), ...at });
       }
       // (crushed: told as it was, crush)
@@ -1080,6 +1097,37 @@ export class MarsRovers {
     this.dirty = true;
     if (rewards) this.hooks.goals(r.ownerId);
     return true;
+  }
+
+  /** News for mayor `id`: their city's first base site is claimed. Once it can build there (its Moon base first, Dec 22),
+   *  that too; with a rover test yard, its base levels are open, and a click opens it. */
+  private tellBuilding(id: string, at: { world: 'mars'; x: number; y: number }): void {
+    const N = copy.marsRover.news,
+      open = this.hooks.canBuild(id),
+      yard = open && this.hooks.yard(id);
+    this.hooks.toast({
+      playerId: id,
+      kind: 'success',
+      msg: yard ? N.claimedYard : open ? N.claimedOpen : N.claimed,
+      at,
+      ...(yard ? { open: 'baseLevels' as const } : {}),
+    });
+    if (open) this.hooks.building(id);
+  }
+  /** Mayor `id`'s city has its Moon base now: with a site claimed and no Mars base started, it can build there from now,
+   *  with news. */
+  moonBaseDone(id: string, started: boolean): void {
+    const s = this.claimedSite(id);
+    if (!s || started) return;
+    const yard = this.hooks.yard(id);
+    this.hooks.toast({
+      playerId: id,
+      kind: 'success',
+      msg: yard ? copy.marsRover.news.openYard : copy.marsRover.news.open,
+      at: { world: 'mars', x: s.x, y: s.y },
+      ...(yard ? { open: 'baseLevels' as const } : {}),
+    });
+    this.hooks.building(id);
   }
 
   // --- what the pages are told -----------------------------------------------------------------------------------------
@@ -1287,11 +1335,14 @@ export class MarsRovers {
     if (this.base.has(p.id)) return copy.marsBase.cant.baseThere;
     const clash = claimClash(this.sites(), p.id, rep.site);
     if (clash) return copy.marsRover.cant.tooClose(clash.cityName);
+    // (its first, when the one drilled couldn't be claimed by itself: autoClaim)
+    const first = !c.claim;
     c.claim = { id, at: now, cityName: p.cityName, color: p.color };
     log(`${p.name} (${p.cityName}) claimed a base site on Mars at ${rep.site.x},${rep.site.y}`);
     this.save();
     this.hooks.sites();
     this.hooks.mine(p.id);
+    if (first) this.tellBuilding(p.id, { world: 'mars', x: rep.site.x, y: rep.site.y });
     return null;
   }
   /** The goals mayor id's city has done on Mars (any of its rovers, as seen from the Earth by `now`). */

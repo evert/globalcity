@@ -78,6 +78,9 @@ describe('the control centre, disabled', () => {
 
   it('the core base is the milestone without one; taken up, one is gone', () => {
     const { mb, p, ctl, build, rec } = oldSave();
+    // (told once, the milestone theirs by then: a Mars base may open with it, game.ts)
+    const told: boolean[] = [];
+    mb.milestone = (id) => id === p.id && told.push(!!p.moonBase);
     for (const [id, at] of [
       ['habitat', T(2, 2)],
       ['lab', T(6, 2)],
@@ -89,6 +92,7 @@ describe('the control centre, disabled', () => {
     // (the solar array: the old save's)
     expect(rec().complete).toBe(true);
     expect(p.moonBase).toBe(true);
+    expect(told).toEqual([true]);
     expect(build('bulldozer', [ctl[0] + 1, ctl[1] + 1]).ok).toBe(true);
     const b = mb.mine(p, T0)!;
     expect(b.life!.modules.some((m) => m.id === 'control')).toBe(false);

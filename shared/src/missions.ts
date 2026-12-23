@@ -21,7 +21,7 @@
 import type { GoodsStock } from './goods.ts';
 import type { VenusDropInfo } from './venusdrop.ts';
 import { copy } from './copy/index.ts';
-import { ENTRY_H, FLIGHT_H, FLIGHT_MS, LAUNCH_COST, manifestPrice, type Manifest } from './lunar.ts';
+import { ENTRY_H, FLIGHT_H, FLIGHT_MS, LAUNCH_COST, MOONBASE_MILESTONE, manifestPrice, type Manifest } from './lunar.ts';
 import { MARS_BASE } from './baseworld.ts';
 import { MARSBASE_MILESTONE, type MissionMilestone } from './marsmilestone.ts';
 import { hasTech, techById, techUnlocks, type TechDef } from './science.ts';
@@ -62,6 +62,9 @@ export interface MissionDef {
   needs: MissionKind | null;
   /** the milestone its city must have first (shown locked by its name till then: missionLock) */
   lockedBy?: MissionMilestone;
+  /** a rocket to the city's Mars base: it waits for the Moon base milestone (Dec 22, the user), but for a city that sent
+   *  one before that (SpaceProgram.marsStarted) */
+  moonBase?: true;
   /** the world's research it needs besides spaceflight (science.ts TECHS id; null: none) */
   tech: string | null;
   /** science it adds to the world's research when it succeeds (in orbit for the probe and satellites, splashdown for
@@ -300,6 +303,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 0,
     stormLoss: 0,
     kit: 0,
+    moonBase: true,
   },
   marsbuild2: {
     kind: 'marsbuild2',
@@ -321,6 +325,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 0,
     stormLoss: 0,
     kit: 1,
+    moonBase: true,
   },
   // (the Mars base, docs/mars-colony.md stage 3: once the city's rover survey is complete, cargo rockets bring
   // rovers and modules to its base site; the price is the rocket's, what it carries comes on top: marsbase.ts)
@@ -331,6 +336,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     where: copy.missions.missions.marscargo.where,
     does: copy.missions.missions.marscargo.does,
     needs: 'marsrover', // (no row till the city's survey is complete: launches.ts knows)
+    moonBase: true,
     tech: null,
     science: 0,
     price: 4_000_000, // (the rocket; what it carries on top: lunar.ts manifestPrice, baseworld.ts MARS_BASE)
@@ -354,6 +360,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     does: copy.missions.missions.marscrew.does,
     needs: 'marscargo',
     lockedBy: MARSBASE_MILESTONE,
+    moonBase: true,
     tech: null,
     science: 0,
     price: 8_000_000,
@@ -552,6 +559,9 @@ export const missionLower = (k: MissionKind): string =>
     .replace(/\bmoon\b/, 'Moon')
     .replace(/\bmars\b/, 'Mars')
     .replace(/\bvenus\b/, 'Venus');
+/** May a city send rockets to its Mars base (once it has a base site there): it has the Moon base milestone, or
+ *  `started` its Mars base before that was asked. `unlocked`: its milestones. */
+export const marsBaseOpen = (unlocked: readonly string[], started: boolean): boolean => started || unlocked.includes(MOONBASE_MILESTONE.id);
 /** What mission k's row in the Launch panel says while it's locked: the milestone its city needs first ("🔒 Mars
  *  base", with what earns it), the mission to fly first ("🔒 Probe"), or that it waits for research ("🔒 Research",
  *  with what it needs, "Needs Weather satellites research"); null when it isn't locked (nor is one its city has done
@@ -564,6 +574,8 @@ export function missionLock(
   unlocked: readonly string[] = [],
 ): { text: string; why: string; milestone?: string } | null {
   const m = MISSIONS[k];
+  if (m.moonBase && !marsBaseOpen(unlocked, !!space?.marsStarted))
+    return { text: `🔒 ${MOONBASE_MILESTONE.name}`, why: MOONBASE_MILESTONE.unlock, milestone: MOONBASE_MILESTONE.id };
   if (m.lockedBy) {
     if (!unlocked.includes(m.lockedBy.id) && !space?.done.includes(k))
       return { text: `🔒 ${m.lockedBy.name}`, why: m.lockedBy.unlock, milestone: m.lockedBy.id };
@@ -745,4 +757,6 @@ export interface SpaceProgram {
   nextScience: Partial<Record<MissionKind, number>>;
   /** its fire level: how many of its Venus requests are answered (venus.ts) */
   fireLevel: number;
+  /** it has a Mars base, or a rocket on its way to one: no Moon base asked (marsBaseOpen) */
+  marsStarted?: true;
 }

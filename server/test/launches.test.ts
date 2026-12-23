@@ -43,6 +43,7 @@ import {
   MARS_CREW_CARGO,
   manifestTonnes,
   MARSBASE_MILESTONE,
+  MOONBASE_MILESTONE,
   PAD_COUNTDOWN_MS,
   groundLegAt,
   orbitAt,
@@ -904,6 +905,7 @@ describe('the Mars rover mission', () => {
     const t = T0 + 40 * DAY;
     expect(l.launch(p, 'marsrover', t)).toBeNull();
     expect(l.cantLaunch(p, 'marsrover', t + 1)).toMatch(/under ?way/i);
+    p.moonBase = true;
     const f = l.list().find((x) => x.kind === 'marsrover')!;
     expect(f.arriveAt - f.launchAt).toBe(pace(flightMsAt('marsrover', t)));
     expect(mars.mine(p, f.arriveAt - 1)!.stage).toBe('flying');
@@ -1009,6 +1011,7 @@ describe('the Base Building rockets (Dec 22)', () => {
     mars.hooks.landed = (id) => l.marsRoverLanded(id);
     mars.hooks.landing = (id) => l.marsRoverLanding(id);
     mars.base.marsHooks.flights = (id) => l.marsCargoFlights(id);
+    p.moonBase = true;
     p.discovered = [discoveryOf('mars')!.id];
     fly(l, p, 'probe', T0);
     fly(l, p, 'mars', T0 + DAY);
@@ -1054,6 +1057,99 @@ describe('the Base Building rockets (Dec 22)', () => {
     expect(mars.devDone(p.id, t + 1000)).toBe(true);
     expect(l.knows(p, 'marscargo')).toBe(true);
     expect(shown()).toEqual([]);
+  });
+});
+
+describe('the Mars base waits for the Moon base', () => {
+  /** p, its rover down on Mars; `site`: its base site claimed there and its survey done */
+  async function landed() {
+    const { MarsRovers } = await import('../src/marsrovers.ts');
+    const { World } = await import('../src/world.ts');
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ml-')), 'launches.json');
+    const { l, p } = setup(file);
+    const mars = new MarsRovers(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mr-')), 'marsrovers.json'), { at: () => 0 }, [], {
+      world: new World(1024, 4096),
+    });
+    const news: { msg: string; open?: unknown }[] = [],
+      opened: string[] = [];
+    l.mars = mars;
+    mars.hooks.toast = (t) => t.playerId === p.id && news.push({ msg: t.msg, ...(t.open ? { open: t.open } : {}) });
+    mars.hooks.canBuild = () => l.canBuildMars(p);
+    mars.hooks.building = (id) => opened.push(id);
+    mars.hooks.flight = (id) => l.marsRoverFlight(id);
+    mars.hooks.landed = (id) => l.marsRoverLanded(id);
+    mars.base.marsHooks.flights = (id) => l.marsCargoFlights(id);
+    p.discovered = [discoveryOf('mars')!.id];
+    fly(l, p, 'probe', T0);
+    expect(l.cantLaunch(p, 'marsrover'), 'the rover needs no Moon base').toBeNull();
+    expect(l.launch(p, 'marsrover', T0 + 40 * DAY)).toBeNull();
+    const f = l.list().find((x) => x.kind === 'marsrover')!;
+    l.tick(f.arriveAt);
+    let y = 2000;
+    while (mars.land(p, 300, y, f.arriveAt + 1)) y++;
+    const down = mars.landingOf(p.id, f.arriveAt + 1)!.down;
+    mars.tick(down);
+    const t = down + 60_000;
+    return { l, p, mars, news, opened, t, file };
+  }
+  const N = copy.marsRover.news;
+  const TOLD: string[] = [N.claimed, N.claimedOpen, N.claimedYard, N.open, N.openYard];
+
+  it('the site first, then the Moon base', async () => {
+    const { l, p, mars, news, opened, t } = await landed();
+    expect(mars.devDone(p.id, t)).toBe(true);
+    const told = (): string[] => news.map((n) => n.msg).filter((m) => TOLD.includes(m));
+    expect(told()).toEqual([N.claimed]);
+    expect(l.canBuildMars(p)).toBe(false);
+    for (const k of ['marsbuild1', 'marscargo', 'marscrew'] as const) {
+      expect(l.knows(p, k), k).toBe(true);
+      expect(l.cantLaunch(p, k, t), k).toBe(MOONBASE_MILESTONE.unlock);
+    }
+    expect(l.launch(p, 'marsbuild1', t)).toBe(MOONBASE_MILESTONE.unlock);
+    expect(l.launch(p, 'marscargo', t, { rover: 1 })).toBe(MOONBASE_MILESTONE.unlock);
+    expect(l.list().some((x) => x.kind === 'marscargo')).toBe(false);
+    expect(mars.base.has(p.id)).toBe(false);
+    p.moonBase = true;
+    mars.hooks.yard = () => true;
+    mars.moonBaseDone(p.id, l.marsStarted(p.id));
+    expect(told()).toEqual([N.claimed, N.openYard]);
+    expect(news.at(-1)!.open).toBe('baseLevels');
+    expect(opened).toEqual([p.id]);
+    expect(l.canBuildMars(p)).toBe(true);
+    expect(l.launch(p, 'marsbuild1', t)).toBeNull();
+  });
+
+  it('the Moon base first, then the site', async () => {
+    const { l, p, mars, news, opened, t } = await landed();
+    p.moonBase = true;
+    mars.moonBaseDone(p.id, false);
+    expect(opened, 'no site yet').toEqual([]);
+    expect(l.canBuildMars(p)).toBe(false);
+    expect(mars.devDone(p.id, t)).toBe(true);
+    expect(news.map((n) => n.msg).filter((m) => TOLD.includes(m))).toEqual([N.claimedOpen]);
+    expect(opened).toEqual([p.id]);
+    expect(l.cantLaunch(p, 'marsbuild1', t)).toBeNull();
+  });
+
+  it('a city that sent a rocket before then goes on without one, over a restart too', async () => {
+    const { l, p, mars, news, t, file } = await landed();
+    p.moonBase = true;
+    expect(mars.devDone(p.id, t)).toBe(true);
+    expect(l.launch(p, 'marscargo', t, { rover: 1 })).toBeNull();
+    delete p.moonBase;
+    expect(l.marsStarted(p.id), 'on its way').toBe(true);
+    expect(l.canBuildMars(p)).toBe(true);
+    for (const k of ['marsbuild1', 'marscargo'] as const) expect(l.cantLaunch(p, k, t), k).toBeNull();
+    const n = news.length;
+    mars.moonBaseDone(p.id, l.marsStarted(p.id));
+    expect(news.length, 'nothing new to tell').toBe(n);
+    // (its flight over, its base there)
+    l.store.dropWhere((f) => f.kind === 'marscargo');
+    expect(mars.base.has(p.id)).toBe(true);
+    expect(l.launch(p, 'marsbuild1', t)).toBeNull();
+    // (a save with only the launch in it)
+    const again = setup(file);
+    expect(again.l.marsStarted(p.id)).toBe(true);
   });
 });
 
