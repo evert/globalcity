@@ -8,6 +8,9 @@ see-through ground), with Mars dust over them (_mars.dust: in the feet, on the r
                        sphere and a white oxygen one (blue collar) on legs, a small flare stack burning
   mars_store      2x2  dry store for solids (food): a low insulated shed, its roof quilted in padded panels, a
                        roll-up door in the south face, a vent on the roof, a food crate by the door
+  mars_workshop   4x4  workshop: a long white hall with a saw-tooth glass roof and a wide open door, a welding arm inside;
+                       in its yard an orange gantry crane over steel plates and a rack of glass. At work (-work, eight
+                       frames) the crane carries a plate to and fro and the arm welds
   mars_crate      1x1  a packed cargo crate a robot can carry: a white box with ribbed sides, orange straps and
                        a dark label plate (the game may tint it)
 
@@ -195,6 +198,98 @@ def store():
     return im, None
 
 
+def workshop(f=None):
+    """The workshop, 4x4: a long white hall, its roof three saw teeth of glass, a yellow band and a wide open door in its
+    south face with a welding arm inside; the yard before it: stacked steel plates, a rack of glass panes, a finished
+    crate, and a gantry crane on two rails over them. `f` 0..7: at work, the trolley out with a plate and back, the arm
+    welding."""
+    im = canvas(4, 4)
+    X, Y, W, D, H = 19, 3, 40, 16, 13
+    block(im, X, Y, W, D, H, roof=LIGHT, west=WHITE, south=MID, skew=1, sh=(3, 3))
+    # the roof's saw teeth: a strip of glass, its white ridge, a dark gutter
+    teeth = []
+    for v in (2, 7, 12):
+        line(im, [(X + 2, Y + v - 1), (X + W - 3, Y + v - 1)], WHITE)
+        for u in range(2, W - 2):
+            for k in (0, 1):
+                c = LIGHT if u % 6 == 1 else WATER if (u + v + k) % 12 in (3, 4) else BLACK if k else DARK
+                px(im, X + u, Y + v + k, c)
+                if c != LIGHT: teeth.append((X + u, Y + v + k))
+        line(im, [(X + 2, Y + v + 2), (X + W - 3, Y + v + 2)], DARK)
+    line(im, [(X, Y), (X + W - 1, Y)], WHITE)
+    # the south face: panel seams, a yellow band under the eaves, windows east of the door
+    for u in range(4, W, 5):
+        for v in range(1, H): px(im, *south_px(X, Y, W, D, H, 1, u, v), LIGHT)
+    for u in range(W): px(im, *south_px(X, Y, W, D, H, 1, u, 1), YELLOW)
+    wins = [south_px(X, Y, W, D, H, 1, u, v) for u in (30, 31, 34, 35) for v in (4, 5)]
+    for q in wins: px(im, *q, BLACK)
+    for v in range(1, H, 4): line(im, [west_px(X, Y, W, D, H, 1, 1, v), west_px(X, Y, W, D, H, 1, D - 2, v)], LIGHT)
+    # the door: black inside, a striped lintel, the floor lit; the welding arm at its bench
+    inside = []
+    for u in range(7, 26):
+        for v in range(3, H):
+            q = south_px(X, Y, W, D, H, 1, u, v)
+            if v == 3: px(im, *q, YELLOW if u % 4 < 2 else BLACK)
+            else:
+                px(im, *q, DARK if v >= H - 2 else BLACK)
+                inside.append(q)
+    q = lambda u, v: south_px(X, Y, W, D, H, 1, u, v)
+    tip = 17 if f is not None and f % 4 in (1, 2) else 19
+    for u in range(16, 24): px(im, *q(u, 10), LIGHT); px(im, *q(u, 11), MID)      # its bench, a plate on it
+    for (u, v) in ((11, 11), (12, 11), (12, 10), (12, 9), (12, 8), (13, 7), (14, 6), (15, 6), (16, 6)): px(im, *q(u, v), ORANGE)
+    line(im, [q(16, 6), q(tip, 9)], ORANGE)
+    arc = q(tip, 9)
+    sparks = []
+    if f is not None:
+        px(im, *arc, WHITE)
+        for (a, b) in (((1, 0), (-1, -1)), ((1, -1), (2, 0)), ((-1, 0), (1, 1)), ((0, -1), (2, -1)))[f % 4]:
+            px(im, arc[0] + a, arc[1] + b, YELLOW); sparks.append((arc[0] + a, arc[1] + b))
+    # an extractor on the roof's west end
+    cylinder(im, X + 4, Y + 1, 2, 4, top=DARK, rim=LIGHT, shadow=2)
+    # the yard's rails, east to west, on the ground
+    for y in (41, 59):
+        line(im, [(2, y), (58, y)], DARK)
+        for x in range(3, 58, 5): mb.deep(im, x, y + 1)
+    # steel plates, stacked; a rack of glass, the panes on edge; a crate that's done
+    for k in range(3):
+        block(im, 9 + k, 48 - k * 2, 11, 6, 2, roof=LIGHT, west=WHITE, south=DARK, skew=1, sh=(2, 1) if k == 0 else None, base_line=BLACK)
+    for u in (3, 7): px(im, 11 + u, 45, MID)
+    gx, gy = 27, 46
+    block(im, gx, gy, 12, 5, 5, roof=WATER, west=DIRT, south=WATER, skew=1, sh=(2, 1), base_line=DARK)
+    for k in (0, 2, 4): line(im, [(gx, gy + k), (gx + 11, gy + k)], WHITE)
+    for u in (0, 6, 11):
+        line(im, [(gx + u, gy), (gx + u, gy + 4)], DIRT)
+        for v in range(5): px(im, *south_px(gx, gy, 12, 5, 5, 1, u, v), DIRT)
+    for (u, v) in ((3, 3), (4, 2), (5, 1), (9, 3), (10, 2)): px(im, *south_px(gx, gy, 12, 5, 5, 1, u, v), WHITE)
+    cx, cy = 48, 48
+    block(im, cx, cy, 8, 6, 5, roof=LIGHT, west=WHITE, south=MID, skew=1, sh=(2, 1), base_line=DARK)
+    for u in (2, 5):
+        line(im, [(cx + u, cy), (cx + u, cy + 5)], ORANGE)
+        for v in range(5): px(im, *south_px(cx, cy, 8, 6, 5, 1, u, v), ORANGE)
+    # the gantry: a leg on each rail, its beam across the yard, north to south; the trolley and its hook
+    gantry = 31 if f is None else (31, 33, 35, 33)[f // 2]
+    h = 13
+    for y in (41, 59):
+        for s in range(h):
+            px(im, gantry + s, y - s, ORANGE); px(im, gantry + 1 + s, y - s, DARK)
+        rect(im, gantry - 1, y, gantry + 2, y, BLACK)
+    bx = gantry + h
+    rect(im, bx, 41 - h, bx + 2, 59 - h, ORANGE)
+    line(im, [(bx + 2, 41 - h), (bx + 2, 59 - h)], DARK)
+    ty = 41 - h + (3 if f is None else (8, 6, 4, 6)[f // 2])
+    rect(im, bx - 1, ty, bx + 3, ty + 2, YELLOW); rect(im, bx, ty + 1, bx + 2, ty + 1, BLACK)
+    if f is not None:                                       # a plate on its hook
+        line(im, [(bx - 1, ty + 3), (bx - 3, ty + 5)], BLACK)
+        rect(im, bx - 9, ty + 6, bx + 1, ty + 7, WHITE); line(im, [(bx - 9, ty + 8), (bx + 1, ty + 8)], DARK)
+        workshop.keep = {(x, y) for x in range(bx - 9, bx + 2) for y in (ty + 6, ty + 7)}
+    lamp = (bx + 1, 41 - h)
+    px(im, *lamp, RED)
+    lit = {p_: WARM_ if (p_[0] + p_[1]) % 2 else WIN for p_ in inside if im.getpixel(p_) in (BLACK, DARK)}
+    lit.update({p_: WIN for p_ in wins})
+    lit.update({p_: WARM_ for p_ in teeth if im.getpixel(p_) in (WATER, DARK, BLACK)})
+    return im, [{**lit, lamp: BEAC}, lit]
+
+
 def crate():
     """A packed cargo crate, 1x1: a white box (the lid light, the lit west side white, the south side mid) ribbed
     along its south side, two orange straps over the lid and down the sides, a dark label plate on the west."""
@@ -215,8 +310,14 @@ def crate():
 
 if __name__ == '__main__':
     for slug, w, h, fn, foot in (('battery', 3, 2, battery, 2), ('fuelplant', 3, 3, fuelplant_night, 2),
-                                 ('crate', 1, 1, crate, 1), ('store', 2, 2, store, 2)):
+                                 ('crate', 1, 1, crate, 1), ('store', 2, 2, store, 2),
+                                 ('workshop', 4, 4, workshop, 2)):
         with tops(globals()) as found:
             im, night = fn()
-        out = save_mars(dust(im, slug, foot=foot, tops=found), slug, w, h, night)
+        work = []
+        for f in range(8 if slug == 'workshop' else 0):
+            with tops(globals()) as t:
+                fim, _ = fn(f)
+            work.append(dust(fim, slug, foot=foot, tops=t, keep=fn.keep))
+        out = save_mars(dust(im, slug, foot=foot, tops=found), slug, w, h, night, work)
         print('mars_' + slug, out.size, len(night or ()), 'night frames')
