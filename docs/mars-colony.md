@@ -26,8 +26,8 @@ Decided by the user Dec 18 2026:
    as the rover is, and each program waits the real light time. Crew come later.
 2. **No launch windows.** Flights go any time; the trip takes longer the further Mars is (`flightMsAt`).
 3. **One colony per city.** No shared Mars city.
-4. **The colony is in domes.** No cars. All new art. (Dec 18 said zones run by the city simulation; since Dec 19 the
-   mayor places buildings inside, below.)
+4. **The colony is zones in domes.** No cars. All new art. (Dec 22: a zone here is a building with a purpose, which the
+   mayor places, not an area that fills in by itself.)
 5. **One clock for the whole solar system** (`marsClock`, `marsSubsolarPoint` in sun.ts: a sol is 24 h 39 m).
 
 Decided by the user Dec 20 2026:
@@ -230,8 +230,18 @@ the colony ship (docs/shipyard.md, branch shipyard: 20 colonists a ring).
 
 ### Inside a dome
 
-The buildings agreed Dec 19: quarters, greenhouse, shops, park, clinic, gym. Machines stay outside: only what people need
-goes under the glass. Homes and jobs come from the buildings, as in the prototype (branch mars-colony-proto, its README has
+Zones on Mars are buildings with a purpose (the user, Dec 22). The mayor picks what a dome needs and places it. The
+buildings agreed Dec 19, by purpose:
+
+| Purpose | Buildings    |
+| ------- | ------------ |
+| Living  | quarters     |
+| Food    | greenhouse   |
+| Trade   | shops        |
+| Health  | clinic, gym  |
+| Leisure | park         |
+
+Machines stay outside: only what people need goes under the glass. Homes and jobs come from the buildings, as in the prototype (branch mars-colony-proto, its README has
 every figure).
 
 ### Trains
