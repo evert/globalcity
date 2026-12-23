@@ -131,6 +131,6 @@ export const moonBuildings = {
     ascent: 'Lifting off the Moon',
     coastHome: 'Coasting home',
     entry: 'Re-entering the atmosphere',
-    hop: 'Crossing the Moon',
+    hop: 'Flying to another base',
   },
 };
