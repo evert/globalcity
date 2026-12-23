@@ -39,7 +39,7 @@ as on the Moon.
 | mars_fuelplant.png (new) | 48x48 | 3x3 | 2 |
 | mars_crate.png (new) | 16x16 | 1x1 | 1 |
 | mars_store.png (new) | 32x32 | 2x2 | - |
-| mars_workshop.png (new; `-work`: 8 frames, its crane and welding arm) | 64x64 | 4x4 | 2 |
+| mars_workshop.png (new; `-work`: 64 frames, its gantry carrying a plate from the steel to the door, a weld glowing) | 64x64 | 4x4 | 2 |
 
 A night strip (`-night.png`) has one frame for each footprint's width, side by side, with only the lights in it. It
 works the way the Moon's does: frame 1 has the beacons on and frame 2 has them off.

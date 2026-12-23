@@ -986,8 +986,9 @@ function moduleBuildings(): Record<string, CustomDef> {
     fuelplant: 2,
     workshop: 2,
   };
-  // moving while they run: frames in the -work strip (art/prototype/moon/moonbase.py WORK_FRAMES)
-  const work: Partial<Record<ModuleId, number>> = { he3mine: 8, workshop: 8 };
+  // moving while they run: frames in the -work strip (art/prototype/moon/moonbase.py WORK_FRAMES; the
+  // workshop's: art/prototype/mars/modules/new.py SHOP_FRAMES)
+  const work: Partial<Record<ModuleId, number>> = { he3mine: 8, workshop: 64 };
   const out: Record<string, CustomDef> = {};
   for (const m of Object.values(MODULES))
     out[`moon_${m.id}`] = {
