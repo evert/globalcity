@@ -39,6 +39,7 @@ export const moonPanel = {
     onMars: 'On Mars',
     done: '✓ Done',
     darkLunarNight: 'Dark: lunar night',
+    darkNight: 'Dark: night', // (Mars)
     landerParked: 'Lander parked',
     landerComingIn: 'Lander coming in',
     free: 'Free',

@@ -34,6 +34,7 @@ import {
   RESOURCE_NAMES,
   CREW_TONNES,
   LANDER_SEATS,
+  MARS_CREW_LANDER_KIND,
   BARE_CRASH_ODDS,
   HABITAT_ROOM,
   CREW_WATER_KG_DAY,
@@ -1832,7 +1833,11 @@ export class BasePanel {
     const sun = make
       ? life.sunUp
         ? { icon: '☀', text: copy.moonPanel.moduleRow.making(kw(make.kw)) + dust, level: 'ok' }
-        : { icon: '🌑', text: copy.moonPanel.moduleRow.darkLunarNight + dust, level: 'idle' }
+        : {
+            icon: '🌑',
+            text: (this.state.here.world === 'mars' ? copy.moonPanel.status.darkNight : copy.moonPanel.moduleRow.darkLunarNight) + dust,
+            level: 'idle',
+          }
       : null;
     const st = sun
       ? r.trouble
@@ -2231,9 +2236,10 @@ export class ModulePanel {
     // (a supply canister: by what it holds)
     const holds = canisterOfKind(at.kind);
     this.title.textContent = holds ? `${def.name}: ${CANISTER_NAMES[holds].name}` : def.name;
-    this.sub.textContent = def.blurb;
     const life = this.state.baseShown?.life;
     const m = life?.modules.find((q) => q.x === at.x && q.y === at.y && q.id === at.id);
+    // (a cargo lander has no seats)
+    this.sub.textContent = m?.id === 'lander' && this.state.here.world === 'mars' && this.cargoLander(m) ? '' : def.blurb;
     if (!life || !m) {
       this.body.replaceChildren(...this.notMine(at.id, at.whose));
       return;
@@ -2482,10 +2488,12 @@ export class ModulePanel {
 
   /** What it's doing, in a coloured line, and the sun when the sun matters to it. */
   private status(m: MoonModuleInfo, life: MoonLife): HTMLElement[] {
+    const mars = this.state.here.world === 'mars',
+      S = copy.moonPanel.status;
     const def = defOf(m.id, baseWorldHere(this.state));
     const v =
       m.id === 'solar'
-        ? (moduleNow(m, life) ?? { icon: '🌑', text: copy.moonPanel.status.darkLunarNight, level: 'idle' })
+        ? (moduleNow(m, life) ?? { icon: '🌑', text: mars ? S.darkNight : S.darkLunarNight, level: 'idle' })
         : m.id === 'pad'
           ? m.lander === 'parked'
             ? { icon: '🚀', text: copy.moonPanel.status.landerParked, level: 'ok' }
@@ -2493,7 +2501,7 @@ export class ModulePanel {
               ? { icon: '🛬', text: copy.moonPanel.status.landerComingIn, level: 'ok' }
               : { icon: '🛬', text: copy.moonPanel.status.free, level: 'idle' }
           : m.id === 'lander'
-            ? { icon: '🚀', text: copy.moonPanel.status.parkedSeats(baseWorldHere(this.state).crewSeats), level: 'ok' }
+            ? { icon: '🚀', text: mars && this.cargoLander(m) ? S.landerParked : S.parkedSeats(baseWorldHere(this.state).crewSeats), level: 'ok' }
             : m.id === 'tank'
               ? tankStatus(m.holds as TankHolds | undefined, life)
               : m.id === 'store'
@@ -2531,7 +2539,11 @@ export class ModulePanel {
       out.push(
         el('p', {
           class: 'muted small',
-          text: copy.moonPanel.status.lunarDayLunarNightSunrise(life.sunUp, sun.sunUp, fmtDuration(sun.at - Date.now() - this.state.serverOffset)),
+          text: (mars ? copy.moonPanel.basePanel.marsDayNightSunrise : S.lunarDayLunarNightSunrise)(
+            life.sunUp,
+            sun.sunUp,
+            fmtDuration(sun.at - Date.now() - this.state.serverOffset),
+          ),
         }),
       );
     }
@@ -2893,7 +2905,8 @@ export class ModulePanel {
 
   /** A Mars cargo lander (on the bare ground, or parked on a pad as one): it has no seats. */
   private cargoLander(m: MoonModuleInfo): boolean {
-    if (m.id === 'lander') return true;
+    // (one on the bare ground: a crew's only from the dev hooks)
+    if (m.id === 'lander') return this.at?.kind !== MARS_CREW_LANDER_KIND;
     const at = onPad({ x: m.x, y: m.y });
     return ((this.state.baseShown as MyMarsBase | null | undefined)?.parkedCargo ?? []).some((q) => q.x === at.x && q.y === at.y);
   }

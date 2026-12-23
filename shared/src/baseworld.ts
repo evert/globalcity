@@ -147,6 +147,8 @@ const perDay = (perSol: number): number => (perSol * 24) / SOL_H;
 
 /** What a cargo rocket to Mars takes of each supply, kg. */
 const MARS_SUPPLY_CAP = { landerMax: 10_000, packStep: 1_000 };
+/** Seats in a Mars crew lander. */
+const MARS_CREW_SEATS = 8;
 /** ... and of each of the workshop's materials, tonnes: as much as it lifts. */
 const MARS_MATERIAL_CAP = { landerMax: 30, packStep: 1 };
 /** What a Mars storage tank holds of each (kg). */
@@ -160,7 +162,7 @@ export const MARS_BASE: BaseWorld = {
   modules: ['lander', 'habitat', 'lab', 'hydroponics', 'icemine', 'fuelplant', 'battery', 'tank', 'store', 'workshop', 'pad', 'solar', 'canister'],
   defs: {
     // (the Mars landers are bigger: a 3x3 lander on a 5x5 pad, standing at (1, 1) on it as the Moon's)
-    lander: { w: 3, h: 3 },
+    lander: { w: 3, h: 3, blurb: copy.marsBase.landerSeats(MARS_CREW_SEATS) },
     pad: { w: 5, h: 5 },
     // (the ice mine digs with no crew, day and night while it has power)
     icemine: { w: 5, h: 5, tonnes: 8, kw: 10, workers: 0, nightOn: true },
@@ -194,7 +196,7 @@ export const MARS_BASE: BaseWorld = {
   // home fits in two); a first useful base, ~34 t, two rockets, ~$13.5M: Dec 20)
   payloadT: 30,
   // (Dec 22, the user: a crew rocket seats 8, brings 14 days of supplies for them (a week first) and 10 t of cargo)
-  crewSeats: 8,
+  crewSeats: MARS_CREW_SEATS,
   crewPayloadT: 10,
   crewSupplyDays: 14,
   launchPrice: 4_000_000,

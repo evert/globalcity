@@ -87,6 +87,7 @@ export const marsBase = {
     onlyModules: 'Only the base’s modules can be built on Mars',
   },
   // the base in the Mars panel
+  landerSeats: (seats: number) => `Seats ${seats} crew for the trip home`,
   panel: {
     // the Mars panel's title once the city has a base
     title: 'Mars base',
