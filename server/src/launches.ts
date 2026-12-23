@@ -25,6 +25,9 @@ import {
   isMissionKind,
   missionLower,
   missionWaitsFor,
+  MISSION_KINDS,
+  marsBaseOpen,
+  MOONBASE_MILESTONE,
   needsResearch,
   discoveryOf,
   isPlanetKind,
@@ -302,6 +305,20 @@ export class Launches {
     this.hooks.changedFor(id);
   }
 
+  /** Has mayor `id`'s city started its Mars base: one there, or a rocket for one sent? */
+  marsStarted(id: string): boolean {
+    return (
+      !!this.mars?.base.has(id) ||
+      MISSION_KINDS.some((k) => MISSIONS[k].moonBase && this.hasDone(id, k)) ||
+      this.flights.some((f) => f.ownerId === id && MISSIONS[f.kind].moonBase)
+    );
+  }
+  /** Can p's city build a base on Mars: a base site claimed there, and the Moon base milestone (missions.ts
+   *  marsBaseOpen)? Its rockets go by it, and the rover test yard's base levels. */
+  canBuildMars(p: PlayerRecord): boolean {
+    return !!this.mars?.claimedSite(p.id) && marsBaseOpen(unlockedOf(p), this.marsStarted(p.id));
+  }
+
   /** Why p can't launch mission `kind` now, or null when they can. `at`: as cantFly's; `cargo`: a Mars cargo rocket's
    *  manifest (without one, its row's state: can one go at all). */
   cantLaunch(p: PlayerRecord, kind: LaunchKind, at?: number, cargo?: Manifest, crew?: number): string | null {
@@ -310,6 +327,7 @@ export class Launches {
     if (common) return common;
     const m = MISSIONS[kind];
     // (a milestone first: what earns it; missionLock)
+    if (m.moonBase && !marsBaseOpen(unlockedOf(p), this.marsStarted(p.id))) return MOONBASE_MILESTONE.unlock;
     if (m.lockedBy) {
       if (!unlockedOf(p).includes(m.lockedBy.id) && !this.hasDone(p.id, kind)) return m.lockedBy.unlock;
     } else if (m.needs && !this.hasDone(p.id, m.needs) && !this.hasDone(p.id, kind)) return copy.launchEvents.cantLaunch.firstFly(missionLower(m.needs));

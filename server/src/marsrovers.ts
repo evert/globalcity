@@ -267,9 +267,10 @@ export class MarsRovers {
     sites(): void;
     /** goals of mayor `id`'s city were done (as seen from the Earth): its rewards */
     goals(id: string): void;
-    /** has mayor `id`'s city a rover test yard? */
+    /** can mayor `id`'s city build on its base site (launches.ts canBuildMars), and has it a rover test yard? */
+    canBuild(id: string): boolean;
     yard(id: string): boolean;
-    /** mayor `id`'s city claimed its first base site: it can build on Mars (the Base Building rockets, the yard's levels) */
+    /** mayor `id`'s city can build on Mars from now (the Base Building rockets, the yard's levels) */
     building(id: string): void;
   } = {
     toast: () => {},
@@ -280,6 +281,7 @@ export class MarsRovers {
     flight: () => null,
     sites: () => {},
     goals: () => {},
+    canBuild: () => true,
     yard: () => false,
     building: () => {},
   };
@@ -1097,15 +1099,32 @@ export class MarsRovers {
     return true;
   }
 
-  /** News for mayor `id`: their city's first base site is claimed, so it can build on Mars; with a rover test yard, its
-   *  base levels are open, and a click opens it. */
+  /** News for mayor `id`: their city's first base site is claimed. Once it can build there (its Moon base first, Dec 22),
+   *  that too; with a rover test yard, its base levels are open, and a click opens it. */
   private tellBuilding(id: string, at: { world: 'mars'; x: number; y: number }): void {
+    const N = copy.marsRover.news,
+      open = this.hooks.canBuild(id),
+      yard = open && this.hooks.yard(id);
+    this.hooks.toast({
+      playerId: id,
+      kind: 'success',
+      msg: yard ? N.claimedYard : open ? N.claimedOpen : N.claimed,
+      at,
+      ...(yard ? { open: 'baseLevels' as const } : {}),
+    });
+    if (open) this.hooks.building(id);
+  }
+  /** Mayor `id`'s city has its Moon base now: with a site claimed and no Mars base started, it can build there from now,
+   *  with news. */
+  moonBaseDone(id: string, started: boolean): void {
+    const s = this.claimedSite(id);
+    if (!s || started) return;
     const yard = this.hooks.yard(id);
     this.hooks.toast({
       playerId: id,
       kind: 'success',
-      msg: yard ? copy.marsRover.news.claimedYard : copy.marsRover.news.claimed,
-      at,
+      msg: yard ? copy.marsRover.news.openYard : copy.marsRover.news.open,
+      at: { world: 'mars', x: s.x, y: s.y },
       ...(yard ? { open: 'baseLevels' as const } : {}),
     });
     this.hooks.building(id);

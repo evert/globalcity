@@ -56,9 +56,13 @@ export const marsRover = {
     surveyDone: 'Your Mars rover has finished its survey.',
     surveyTitle: 'Survey complete',
     // the city's first base site drilled is its claimed one
-    // (it opens base building: the Base Building rockets, and with a yard its base levels)
-    claimed: 'Your Mars base site is claimed. Base building is open.',
+    claimed: 'Your Mars base site is claimed.',
+    // (with the Moon base it opens base building: the Base Building rockets, and with a yard its base levels)
+    claimedOpen: 'Your Mars base site is claimed. Base building is open.',
     claimedYard: 'Your Mars base site is claimed. Base building is open, with new Rover Test Yard levels.',
+    // (the Moon base done after the claim)
+    open: 'Base building on Mars is open.',
+    openYard: 'Base building on Mars is open, with new Rover Test Yard levels.',
     sClaimed: (city: string) => `${city} has claimed a base site on Mars.`,
   },
   // the rover's panel, beside Mars' map

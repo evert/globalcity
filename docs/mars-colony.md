@@ -39,7 +39,7 @@ Decided by the user Dec 20 2026:
 9. **Robot-assisted building** uses the rover's VM, light delay, battery and wear, plus new instructions: GRAB, DROP,
    CABLE. After the first cargo touches down, every machine also gets SMASH (break the rock ahead) and FILL (fill the
    sand ahead). The rover test yard has levels for them (hidden from players without a city on /rovers), locked till
-   the city can build on Mars: its base site claimed, as the Base Building rockets (Dec 22). The claim's news says so.
+   the city can build on Mars (16, Dec 22), told by the news of whichever comes last.
 10. **Cleared rocks and sand are everyone's.** Every city's map and machines see a cleared tile as clear. Machines
     can clear anywhere they can drive, even outside their plot, within a cap per city and in all.
 11. **Fuel pace.** A modest first base fills a crew's fuel home in about a day. Every site fills at the same speed:
@@ -55,6 +55,14 @@ Decided by the user Dec 20 2026:
     tanks; at 3 days of a supply left, a lander of 4 flies home on the tanks' fuel, then the next if still short;
     anyone without fuel to leave is lost when a supply runs out. Once crew are on Mars there is no light delay: the
     mayor builds and packs up by click, as on the Moon, and machine programs arrive at once.
+
+Decided by the user Dec 22 2026:
+
+16. **The Moon base first.** A city builds on Mars once it has the Moon base milestone and a claimed base site, in
+    either order (`Launches.canBuildMars`): both Base Building rockets, the cargo rocket, the crew rocket (on top of its
+    Mars base lock) and the test yard's base levels. Till then their rows read "🔒 Moon base". The probe, the rover and
+    its survey need no Moon base, and a claim stays the city's. A city that sent a rocket for its base before then goes
+    on without one (`marsStarted`).
 
 Taken as recommended, not asked (Dec 20): the crew lander brings 30 days of air, water and food for those aboard, and
 a greenhouse grows more food; a "Send 4 home" button flies a lander home on the tanks; the lab and the greenhouse take 1

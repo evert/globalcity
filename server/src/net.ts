@@ -2022,6 +2022,7 @@ export class Net {
           failChance: l.failChance(p.id),
           nextScience: Object.fromEntries(MISSION_KINDS.filter((k) => MISSIONS[k].repeatable).map((k) => [k, l.nextScience(p.id, k)])),
           fireLevel: p.fireLevel ?? 0,
+          ...(l.marsStarted(p.id) ? { marsStarted: true as const } : {}),
         }
       : null;
     return { t: 'myMoonBase', base, cantLaunch, cantRescue, space, now: Date.now() };
@@ -2312,10 +2313,9 @@ export class Net {
     else if (msg.t === 'roverBoard' || msg.t === 'roverRanks') this.onYardBoard(client, p, msg);
     else this.onYardKeep(client, p, msg);
   }
-  /** Can p's city build a base on Mars: its base site claimed, as the Base Building rockets go (launches.ts)? The yard's
-   *  base levels open with it. */
+  /** Can p's city build a base on Mars (launches.ts)? The yard's base levels open with it. */
   private canBuildMars(p: PlayerRecord): boolean {
-    return !!this.mars?.claimedSite(p.id);
+    return !!this.moonBases?.launches?.canBuildMars(p);
   }
   private yardInfo(p: PlayerRecord): YardInfo {
     return yardOf(p, this.canBuildMars(p));

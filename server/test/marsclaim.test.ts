@@ -67,7 +67,7 @@ describe('the claimed Mars base site', () => {
     expect(r.sites()).toEqual([{ ownerId: 'a', cityName: 'Annville', color: '#00ff00', x: rep.site!.x, y: rep.site!.y, w: 5, h: 5 }]);
     expect(sites.length).toBeGreaterThan(0);
     // its mayor and everyone else hear of it
-    expect(news).toContainEqual({ playerId: 'a', msg: copy.marsRover.news.claimed });
+    expect(news).toContainEqual({ playerId: 'a', msg: copy.marsRover.news.claimedOpen });
     expect(news.some((n) => n.playerId === '*' && n.msg === copy.marsRover.news.sClaimed('Annville'))).toBe(true);
     // what the base will be built on: the site, its latitude, ice and sun
     const q = r.siteOf('a', t)!;
@@ -82,7 +82,7 @@ describe('the claimed Mars base site', () => {
     r.hooks.yard = () => true;
     r.hooks.building = (id) => opened.push(id);
     const told = (): unknown[] =>
-      news.filter((n) => n.playerId === 'a' && (n.msg === copy.marsRover.news.claimed || n.msg === copy.marsRover.news.claimedYard));
+      news.filter((n) => n.playerId === 'a' && (n.msg === copy.marsRover.news.claimedOpen || n.msg === copy.marsRover.news.claimedYard));
     expect(r.claimedSite('a')).toBeNull();
     let t = survey(r, a, 1000, 2000, T0);
     expect(r.claimedSite('a')).not.toBeNull();
@@ -110,7 +110,7 @@ describe('the claimed Mars base site', () => {
     const plot = marsPlotKey(r.sites()[0]).split(',').map(Number);
     t = survey(r, b, plot[0] * 64 + 40, plot[1] * 64 + 30, t);
     expect(r.claimedSite('b')).toBeNull();
-    const told = (): number => news.filter((n) => n.playerId === 'b' && n.msg === copy.marsRover.news.claimed).length;
+    const told = (): number => news.filter((n) => n.playerId === 'b' && n.msg === copy.marsRover.news.claimedOpen).length;
     expect(told()).toBe(0);
     r.cityEnded('a', t);
     expect(r.claim(b, r.mine(b, t)!.reports[0].id, t)).toBeNull();
