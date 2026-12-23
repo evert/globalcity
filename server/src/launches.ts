@@ -159,8 +159,7 @@ export class Launches {
           store.adopt(f.flights.filter((x) => isLaunchKind(x.kind)));
           this.save();
         }
-        for (const [id, ks] of Object.entries(f.done ?? {}))
-          this.done.set(id, new Set(ks.map((k) => OLD_KINDS[k] ?? k).filter(isMissionKind)));
+        for (const [id, ks] of Object.entries(f.done ?? {})) this.done.set(id, new Set(ks.map((k) => OLD_KINDS[k] ?? k).filter(isMissionKind)));
         for (const [id, n] of Object.entries(f.madeIt ?? {})) this.madeIt.set(id, n);
         for (const [id, n] of Object.entries(f.flown ?? {})) this.flown.set(id, n);
         this.rolledAt = f.rolledAt ?? 0;

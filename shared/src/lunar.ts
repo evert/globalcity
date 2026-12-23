@@ -463,7 +463,8 @@ export function manifestFromUnits(m: Manifest, unitKg = OLD_SUPPLY_UNIT_KG): Man
 }
 /** What a lander packed with `m` and `crew` aboard weighs, tonnes. */
 export const manifestTonnes = (m: Manifest, crew = 0, world?: CargoWorld): number =>
-  Math.round((world ? ALL_CARGO_IDS : CARGO_IDS).reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id, world), crew * (world?.seatT ?? CREW_TONNES)) * 100) / 100;
+  Math.round((world ? ALL_CARGO_IDS : CARGO_IDS).reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id, world), crew * (world?.seatT ?? CREW_TONNES)) * 100) /
+  100;
 export const manifestCount = (m: Manifest, world?: CargoWorld): number => (world ? ALL_CARGO_IDS : CARGO_IDS).reduce((n, id) => n + (m[id] ?? 0), 0);
 export function addManifest(a: Manifest, b: Manifest, sign = 1): Manifest {
   const out: Manifest = { ...a };

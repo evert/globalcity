@@ -100,7 +100,10 @@ export class GoodsMarket implements NetWorld {
   }
 
   private save(): void {
-    atomicWrite(this.file, JSON.stringify({ offers: this.offers, shipments: this.shipments, steel: this.stocked.includes('steel'), stocked: [...new Set(this.stocked)] }));
+    atomicWrite(
+      this.file,
+      JSON.stringify({ offers: this.offers, shipments: this.shipments, steel: this.stocked.includes('steel'), stocked: [...new Set(this.stocked)] }),
+    );
   }
   reset(): void {
     this.offers = [];

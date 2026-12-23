@@ -387,7 +387,15 @@ describe('goods on a lander', () => {
     const world = { buildings: { list: () => [{ kind: 'spaceport', x: 2, y: 2 }] }, get: () => PWRBIT } as unknown as World;
     const players = { players: new Map([[p.id, p]]), science: techById('he3')!.cost, dirty: false } as unknown as Players;
     const pads = [20, 10].map((d) => ({ kind: 'moon_pad', x: 3 * CHUNK + d, y: 3 * CHUNK + 10 }));
-    const moon = { buildings: { list: () => pads, resized: () => [], at: () => undefined, add: () => {}, remove: () => {} }, get: () => 0, set: () => {}, W: 1024, H: 512, CX: 16, CY: 8 } as unknown as World;
+    const moon = {
+      buildings: { list: () => pads, resized: () => [], at: () => undefined, add: () => {}, remove: () => {} },
+      get: () => 0,
+      set: () => {},
+      W: 1024,
+      H: 512,
+      CX: 16,
+      CY: 8,
+    } as unknown as World;
     const mb = new MoonBases(file, { world, players }, { world: moon });
     mb.launches = { hasDone: () => true, landed: () => false } as unknown as Launches;
     tickFlights(mb);

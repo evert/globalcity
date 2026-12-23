@@ -34,7 +34,13 @@ const LANDER_IMAGE: Record<LanderKind, string> = { cargo: MARS_LANDER_KIND, crew
 const DUST = { w: 56, h: 16, gx: 28, gy: 13 };
 /** In each lander's sprite (art px from its top-left): its engines' bells, and the ground under its middle. */
 const ENGINE: Record<LanderKind, { bells: { x: number; y: number }[]; ground: { x: number; y: number } }> = {
-  cargo: { bells: [{ x: 17, y: 39 }, { x: 27, y: 39 }], ground: { x: 23, y: 42 } },
+  cargo: {
+    bells: [
+      { x: 17, y: 39 },
+      { x: 27, y: 39 },
+    ],
+    ground: { x: 23, y: 42 },
+  },
   crew: { bells: [{ x: 23, y: 33 }], ground: { x: 24, y: 43 } },
 };
 /** How high a lander is as it comes into view (art px); its dust flies from this low on. */
@@ -440,7 +446,8 @@ export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img,
   if (!im) return;
   const u = v.tile / 16,
     up = liftOf(l.down);
-  const dusty = up < DUST_PX ? () => dust(g, v, img, kind, x, y, up > 24 ? 0 : up > 10 ? 1 : up > 3 ? 2 : 3, Math.min(1, (DUST_PX - up) / 10, up / 3)) : undefined;
+  const dusty =
+    up < DUST_PX ? () => dust(g, v, img, kind, x, y, up > 24 ? 0 : up > 10 ? 1 : up > 3 ? 2 : 3, Math.min(1, (DUST_PX - up) / 10, up / 3)) : undefined;
   // (it comes into view, not out of nothing; lifting off, it goes out of it)
   drawAloft(g, im, Math.round(v.dx(x)), Math.round(v.dy(y + LANDER)) - Math.round(im.naturalHeight * u), u, up, Math.min(1, l.down / 0.05), dusty);
 }

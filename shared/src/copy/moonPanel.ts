@@ -3,15 +3,24 @@ import { n } from './format.ts';
 export const moonPanel = {
   launchPanel: {
     close: 'Close',
-    missions: '🚀 Missions',
-    custom: '🔬 Custom missions',
-    active: '🛰️ Active',
-    scienceOnly: 'For science only',
-    deepSpaceProbe: 'Deep Space Probe',
-    target: 'Target',
-    noBodiesFound: 'Nothing found yet',
+    launch: 'Launch',
+    active: 'Active',
+    // the destinations
+    places: { orbit: 'Earth orbit', moon: 'Moon', mars: 'Mars', venus: 'Venus', deep: 'Deep space' },
+    // Mars: a rocket to my base, or a mission there
+    yourBase: 'Your base',
+    missions: 'Missions',
+    starterLoad: (i: number) => `Starter load ${i}`,
+    astronauts: 'Astronauts',
+    modulesAndRovers: 'Modules and rovers',
+    // a rocket's steel, and what the city has of it (or of a good to pack)
+    steel: (amount: string) => `${amount} steel`,
+    inStock: (amount: string) => `${amount} in stock`,
+    // the way there, and the chance the launch fails
+    flight: (time: string) => `${time} flight`,
+    fails: (pct: number) => `${pct}% failure risk`,
     missionNotifications: 'Mission notifications',
-    spaceport: '🚀 Spaceport',
+    spaceport: 'Spaceport',
     askingMissionControl: 'Asking mission control…',
     nothingUnderWay: 'Nothing under way',
     landerCarriesAndSeatsCrew: (payloadPerLaunch: string, landerSeats: number, landsIn: string, landerScience: string) =>

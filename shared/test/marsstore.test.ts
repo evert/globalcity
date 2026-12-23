@@ -1,18 +1,7 @@
 // A store for solids on Mars (Dec 22): a module the cargo rocket brings, with room for food (baseworld.ts storeHolds);
 // the Moon has none.
 import { describe, expect, it } from 'vitest';
-import {
-  MARS_BASE,
-  MODULE_IDS,
-  MOON_BASE,
-  checkManifest,
-  defOf,
-  lifeCaps,
-  manifestTonnes,
-  newModuleOn,
-  type LifeModule,
-  type ModuleId,
-} from '../src/index.ts';
+import { MARS_BASE, MODULE_IDS, MOON_BASE, checkManifest, defOf, lifeCaps, manifestTonnes, newModuleOn, type LifeModule, type ModuleId } from '../src/index.ts';
 
 const on = (id: ModuleId, world = MARS_BASE): LifeModule => newModuleOn(id, world);
 
@@ -32,7 +21,9 @@ describe('the Mars store', () => {
     // (the Moon: not a module there, and no room if one were)
     expect(MOON_BASE.modules).not.toContain('store');
     expect(MODULE_IDS).not.toContain('store');
-    expect(lifeCaps([on('habitat', MOON_BASE), on('store', MOON_BASE)], false, MOON_BASE).food).toBe(lifeCaps([on('habitat', MOON_BASE)], false, MOON_BASE).food);
+    expect(lifeCaps([on('habitat', MOON_BASE), on('store', MOON_BASE)], false, MOON_BASE).food).toBe(
+      lifeCaps([on('habitat', MOON_BASE)], false, MOON_BASE).food,
+    );
   });
 
   it('is cargo on a Mars rocket, with a weight; needs no power or crew', () => {

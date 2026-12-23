@@ -981,9 +981,7 @@ describe('the Mars rover mission', () => {
       inside.freePads = () => ['0,0'];
       expect(l.launch(p, 'marscrew', down, undefined, MARS_BASE.crewSeats + 1)).toBe(copy.marsBase.cant.seats(MARS_BASE.crewSeats));
       const heavy = { solar: Math.floor((MARS_BASE.payloadT - 8 * MARS_BASE.seatT) / manifestTonnes({ solar: 1 }, 0, MARS_BASE)) + 1 };
-      expect(l.launch(p, 'marscrew', down, heavy, 8)).toBe(
-        copy.moonBuildings.checkManifest.tooHeavy(MARS_BASE.payloadT, manifestTonnes(heavy, 8, MARS_BASE)),
-      );
+      expect(l.launch(p, 'marscrew', down, heavy, 8)).toBe(copy.moonBuildings.checkManifest.tooHeavy(MARS_BASE.payloadT, manifestTonnes(heavy, 8, MARS_BASE)));
       const funds = p.funds;
       expect(l.launch(p, 'marscrew', down, { solar: 2 }, 8)).toBeNull();
       expect(funds - p.funds).toBe(MISSIONS.marscrew.price);

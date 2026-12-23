@@ -438,8 +438,7 @@ export const isMissionKind = (v: unknown): v is MissionKind => typeof v === 'str
 
 /** A rocket's size: small to Earth orbit, medium to other worlds, heavy for the bases' landers (the Moon's, a rescue's,
  *  Mars's). Its steel goes by it (steel.ts ROCKET_STEEL_T). */
-export const rocketSize = (k: MissionKind): RocketSize =>
-  k === 'lander' || MISSIONS[k].moonBase ? 'heavy' : MISSIONS[k].earthOrbit ? 'small' : 'medium';
+export const rocketSize = (k: MissionKind): RocketSize => (k === 'lander' || MISSIONS[k].moonBase ? 'heavy' : MISSIONS[k].earthOrbit ? 'small' : 'medium');
 /** The steel mission k's rocket takes, tonnes. */
 export const launchSteelT = (k: MissionKind): number => ROCKET_STEEL_T[rocketSize(k)];
 /** May a launch of mission k fail on its climb? The bases' rockets never do. */

@@ -38,7 +38,6 @@ import {
   MARS_LAUNCH_COST,
   MARS_CREW_LANDER_KIND,
   crewSupplies,
-  manifestCount,
   MARS_STEPS,
   MINE,
   PLANS_MAX,
