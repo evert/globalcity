@@ -93,7 +93,8 @@ export type ToolId =
   | 'moon_solar'
   | 'moon_battery'
   | 'moon_fuelplant'
-  | 'moon_store';
+  | 'moon_store'
+  | 'moon_workshop';
 
 export interface ToolDef {
   id: ToolId;
@@ -983,9 +984,10 @@ function moduleBuildings(): Record<string, CustomDef> {
     // (Mars's own: art/prototype/mars/modules)
     battery: 2,
     fuelplant: 2,
+    workshop: 2,
   };
   // moving while they run: frames in the -work strip (art/prototype/moon/moonbase.py WORK_FRAMES)
-  const work: Partial<Record<ModuleId, number>> = { he3mine: 8 };
+  const work: Partial<Record<ModuleId, number>> = { he3mine: 8, workshop: 8 };
   const out: Record<string, CustomDef> = {};
   for (const m of Object.values(MODULES))
     out[`moon_${m.id}`] = {

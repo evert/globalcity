@@ -34,7 +34,13 @@ const LANDER_IMAGE: Record<LanderKind, string> = { cargo: MARS_LANDER_KIND, crew
 const DUST = { w: 56, h: 16, gx: 28, gy: 13 };
 /** In each lander's sprite (art px from its top-left): its engines' bells, and the ground under its middle. */
 const ENGINE: Record<LanderKind, { bells: { x: number; y: number }[]; ground: { x: number; y: number } }> = {
-  cargo: { bells: [{ x: 17, y: 39 }, { x: 27, y: 39 }], ground: { x: 23, y: 42 } },
+  cargo: {
+    bells: [
+      { x: 17, y: 39 },
+      { x: 27, y: 39 },
+    ],
+    ground: { x: 23, y: 42 },
+  },
   crew: { bells: [{ x: 23, y: 33 }], ground: { x: 24, y: 43 } },
 };
 /** How high a lander is as it comes into view (art px); its dust flies from this low on. */
@@ -440,7 +446,8 @@ export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img,
   if (!im) return;
   const u = v.tile / 16,
     up = liftOf(l.down);
-  const dusty = up < DUST_PX ? () => dust(g, v, img, kind, x, y, up > 24 ? 0 : up > 10 ? 1 : up > 3 ? 2 : 3, Math.min(1, (DUST_PX - up) / 10, up / 3)) : undefined;
+  const dusty =
+    up < DUST_PX ? () => dust(g, v, img, kind, x, y, up > 24 ? 0 : up > 10 ? 1 : up > 3 ? 2 : 3, Math.min(1, (DUST_PX - up) / 10, up / 3)) : undefined;
   // (it comes into view, not out of nothing; lifting off, it goes out of it)
   drawAloft(g, im, Math.round(v.dx(x)), Math.round(v.dy(y + LANDER)) - Math.round(im.naturalHeight * u), u, up, Math.min(1, l.down / 0.05), dusty);
 }
@@ -624,7 +631,7 @@ function corners(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number
 export const aheadTile = (x: number, y: number, dir: Dir): { x: number; y: number } => ({ x: x + DX[dir], y: y + DY[dir] });
 
 /** A thumbnail of a machine, the cable or a supply a cargo rocket carries, for its manifest (moonui.ts; a module's
- *  own: moonui.ts thumb): 32 x 32 art px, the rover sprite's first frame, a coil of cable, a crate. */
+ *  own: moonui.ts thumb): 32 x 32 art px, the rover sprite's first frame, a coil of cable, steel, glass, a crate. */
 export function cargoThumb(id: string): HTMLCanvasElement {
   const [c, g] = canvas(32, 32);
   c.className = 'mb-thumb';
@@ -648,6 +655,24 @@ export function cargoThumb(id: string): HTMLCanvasElement {
     px(g, YELLOW, 8, 16, 16, 2);
     px(g, GREY, 6, 9, 2, 16);
     px(g, GREY, 24, 9, 2, 16);
+  } else if (id === 'steel') {
+    // two coils, side on
+    for (const x of [2, 16]) {
+      px(g, SHADOW, x + 2, 24, 14, 3);
+      px(g, '#96a0b0', x + 2, 10, 10, 14);
+      px(g, '#96a0b0', x, 12, 14, 10);
+      px(g, '#dee4ec', x + 2, 10, 10, 2);
+      px(g, '#6c7484', x + 4, 14, 6, 6);
+      px(g, '#1c1c1c', x + 5, 15, 4, 4);
+    }
+  } else if (id === 'glass') {
+    // panes in a timber rack
+    px(g, SHADOW, 6, 24, 24, 3);
+    px(g, '#78bec4', 5, 8, 22, 14);
+    px(g, '#cef0f0', 5, 8, 22, 2);
+    for (const x of [8, 18]) for (let i = 0; i < 4; i++) px(g, '#cef0f0', x + i * 2, 18 - i * 2, 2, 2);
+    for (const x of [3, 15, 27]) px(g, '#966c46', x, 6, 2, 18);
+    px(g, '#966c46', 3, 22, 26, 2);
   } else fit(own().crate, 0, 0, 16, 16);
   return c;
 }

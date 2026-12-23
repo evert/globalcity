@@ -492,9 +492,9 @@ export function madeStats(p: PlayerRecord): void {
   }
   p.stats.made = Object.keys(made).length ? made : undefined;
 }
-/** Why p's city has too little steel for a launch, or null. */
-export const steelShort = (p: PlayerRecord): string | null =>
-  (p.goods?.steel ?? 0) < config.launchSteel - 1e-6 ? copy.market.launchNeedsSteel(GOODS.steel.fmt(config.launchSteel)) : null;
+/** Why p's city has too little steel for a launch with `packed` tonnes of it aboard, or null. */
+export const steelShort = (p: PlayerRecord, packed = 0): string | null =>
+  (p.goods?.steel ?? 0) < config.launchSteel + packed - 1e-6 ? copy.market.launchNeedsSteel(GOODS.steel.fmt(config.launchSteel + packed)) : null;
 /** A rocket's steel, out of p's stock. */
 export function useSteel(p: PlayerRecord): void {
   p.goods = addGood(p.goods, 'steel', -config.launchSteel);

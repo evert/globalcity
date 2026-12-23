@@ -46,10 +46,18 @@ import {
   shownHe3,
   type SupplyId,
   type GoodId,
+  type MaterialId,
   type PlayerStats,
   type MyMoonBase,
   type LifeStocks,
   CABLE,
+  MATERIAL_IDS,
+  SHOP_CABLE,
+  SHOP_MAX,
+  SHOP_TONNES_H,
+  shopMakes,
+  shopTonnes,
+  type ShopId,
   PAYLOAD_PER_LAUNCH,
   PHASE_NAMES,
   MISSIONS,
@@ -196,6 +204,8 @@ export function cargoLabel(id: string): string {
   return isGoodId(id) ? GOODS[id].name : id;
 }
 const tonnes = (t: number): string => `${Number.isInteger(t) ? t : t.toFixed(1)} t`;
+/** `n` of good `id` (its own unit) in tonnes. */
+const goodTonnes = (id: GoodId, n: number): number => (GOODS[id].unit === 't' ? n : n / 1000);
 /** a module's picture, small: its toolbar icon (a supply canister: its sprite; on Mars, Mars's art) */
 function thumb(id: ModuleId, kind = moduleKind(id), world = 'moon'): HTMLElement {
   // (Mars's own lander and pad)
@@ -209,6 +219,10 @@ function thumb(id: ModuleId, kind = moduleKind(id), world = 'moon'): HTMLElement
   return c;
 }
 
+/** The goods a workshop works with. */
+const MATERIALS: ReadonlySet<GoodId> = new Set(MATERIAL_IDS);
+/** Tonnes, the number only: one decimal when it isn't whole. */
+const numT = (t: number): string => String(+t.toFixed(1));
 /** A Mars cargo item's picture, small. */
 const marsThumb = (id: CargoId): HTMLElement =>
   isModuleId(id) ? thumb(id, id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleKind(id)) : cargoThumb(id);
@@ -954,7 +968,7 @@ export class LaunchPanel {
           { less: n > 0, more: t <= left + 1e-9 && n + step <= max },
           (k) => set(id, k),
           step,
-          good ? (kg) => String(kg / 1000) : undefined,
+          isGoodId(id) ? (k) => String(goodTonnes(id, k)) : undefined,
         ),
       );
     };
@@ -972,12 +986,12 @@ export class LaunchPanel {
         .filter(isModuleId)
         .map((id) => {
           const d = defOf(id, W),
-            kw = id === 'solar' ? 0 : d.kw;
+            kw = id === 'solar' ? 0 : moduleKw(id, moduleMinWorkers(id, W), W);
           return row(id, [M.size(d.w, d.h), kw ? M.kw(kw) : ''].filter(Boolean).join(' · '));
         }),
       row('cable', ''),
       el('div', { class: 'mb-sect' }, el('h3', { text: M.supplies })),
-      ...W.goods.map((id) => row(id, '')),
+      ...W.goods.map((id) => row(id, MATERIALS.has(id) ? copy.market.inStock(GOODS[id].fmt(cityStock(this.state.stats, id))) : '')),
     ];
   }
   /** A Base Building rocket's fixed load (missionKit): what it carries, its weight, and the payload. */
@@ -1002,7 +1016,7 @@ export class LaunchPanel {
             cargoLabel(id),
             '',
             tonnes(manifestTonnes({ [id]: n }, 0, W)),
-            el('span', { class: 'mb-count', text: `× ${isGoodId(id) ? n / 1000 : n}` }),
+            el('span', { class: 'mb-count', text: `× ${isGoodId(id) ? goodTonnes(id, n) : n}` }),
           );
         }),
     ];
@@ -1081,6 +1095,11 @@ export class LaunchPanel {
     // if it has any)
     if (cargo && !why) why = checkManifest(this.marsPack, 0, () => false, MARS_BASE);
     if (crew && !why && manifestCount(this.marsCrewPack, MARS_CREW_CARGO)) why = checkManifest(this.marsCrewPack, 0, () => false, MARS_CREW_CARGO);
+    // (the materials aboard, the steel with the rocket's own)
+    const pack = cargo ? this.marsPack : crew ? this.marsCrewPack : {},
+      steel = LAUNCH_STEEL_T + (pack.steel ?? 0);
+    if (!why && pack.steel && cityStock(this.state.stats, 'steel') < steel) why = copy.market.launchNeedsSteel(GOODS.steel.fmt(steel));
+    if (!why && (pack.glass ?? 0) > cityStock(this.state.stats, 'glass')) why = copy.market.notInStock;
     const mine = this.underWay(k);
     const toFly = !(mine && m.satellite) && !this.finished(k);
     const out: HTMLElement[] = toFly ? this.waitLine() : [];
@@ -1098,14 +1117,14 @@ export class LaunchPanel {
         this.panels.close(this.root);
       }
     };
-    out.push(...(toFly ? [this.steelLine()] : []), el('div', { class: 'mb-row' }, go));
+    out.push(...(toFly ? [this.steelLine(pack.steel)] : []), el('div', { class: 'mb-row' }, go));
     return out;
   }
-  /** The steel a launch takes, and what the city has. */
-  private steelLine(): HTMLElement {
+  /** The steel a launch takes (`packed`: aboard too), and what the city has. */
+  private steelLine(packed = 0): HTMLElement {
     return el('p', {
       class: 'muted small',
-      text: copy.market.launchSteel(GOODS.steel.fmt(LAUNCH_STEEL_T), GOODS.steel.fmt(this.state.stats?.made?.steel?.t ?? 0)),
+      text: copy.market.launchSteel(GOODS.steel.fmt(LAUNCH_STEEL_T + packed), GOODS.steel.fmt(this.state.stats?.made?.steel?.t ?? 0)),
     });
   }
 
@@ -2208,6 +2227,7 @@ export class ModulePanel {
       ...this.tank(m, life),
       ...this.canister(m, life),
       ...this.workers(m, life),
+      ...this.workshop(m),
       ...this.power(m, life),
       ...this.stores(m, life),
       ...this.rover(m, life),
@@ -2336,6 +2356,67 @@ export class ModulePanel {
         ...baseWorldHere(this.state).tankHolds.map(btn),
       ),
       ...(sw ? [el('p', { class: `mb-free${sw.vents ? ' none' : ''}`, text: `${sw.vents ? '⚠' : '💨'} ${sw.text}` })] : []),
+    ];
+  }
+
+  /** A workshop: the base's steel and glass (against what the queue still needs), the queue, and what it makes. */
+  private workshop(m: MoonModuleInfo): HTMLElement[] {
+    const b = this.state.baseShown;
+    if (m.id !== 'workshop' || !b) return [];
+    const T = copy.moonPanel.workshop,
+      W = baseWorldHere(this.state),
+      queue = b.shop ?? [];
+    const name = (id: ShopId): string => (id === 'cable' ? T.cable(SHOP_CABLE) : cargoLabel(id));
+    const has = (k: MaterialId): number => b.goods?.[k] ?? 0;
+    const cost = (id: ShopId): string =>
+      MATERIAL_IDS.filter((k) => W.recipes[id]?.[k])
+        .map((k) => `${GOODS[k].name} ${tonnes(W.recipes[id]![k])}`)
+        .join(' · ');
+    const row = (id: ShopId, about: HTMLElement, ctl: HTMLElement, weight = ''): HTMLElement =>
+      el(
+        'div',
+        { class: 'mb-pack' },
+        marsThumb(id),
+        el('span', { class: 'mb-what' }, el('span', { class: 'mb-name', text: name(id) }), about),
+        el('span', { class: 'mb-t', text: weight }),
+        ctl,
+      );
+    const material = (k: MaterialId): HTMLElement => {
+      const need = queue.reduce((t, i) => t + (i.done === undefined ? W.recipes[i.id]![k] : 0), 0),
+        short = has(k) < need - 1e-9;
+      return el(
+        'div',
+        { class: 'mb-fuel' },
+        el('span', { text: GOODS[k].name }),
+        el('span', { class: short ? 'short' : '', text: need ? `${numT(has(k))} / ${tonnes(need)}` : tonnes(+has(k).toFixed(1)) }),
+      );
+    };
+    const queued = queue.map(({ id, done }, i) => {
+      const pct = ((done ?? 0) / shopTonnes(id, W)) * 100;
+      const x = el('button', { class: 'btn small', type: 'button', 'aria-label': T.remove(name(id)), title: T.remove(name(id)) }, '×');
+      x.onclick = () => this.actions.moonShop(id, i);
+      return row(
+        id,
+        done === undefined
+          ? el('span', { class: 'mb-about', text: cost(id) })
+          : el('span', { class: 'mb-bar' }, el('span', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
+        x,
+        done === undefined ? '' : T.made(Math.floor(pct)),
+      );
+    });
+    const makes = shopMakes(W).map((id) => {
+      const add = el('button', { class: 'btn small', type: 'button', 'aria-label': T.add(name(id)), title: T.add(name(id)) }, '+');
+      add.disabled = queue.length >= SHOP_MAX;
+      add.onclick = () => this.actions.moonShop(id);
+      return row(id, el('span', { class: 'mb-about', text: cost(id) }), add, fmtDuration((shopTonnes(id, W) / SHOP_TONNES_H) * 3_600_000));
+    });
+    return [
+      sect(T.materials),
+      ...MATERIAL_IDS.map(material),
+      sect(T.queue, T.ofMost(queue.length, SHOP_MAX)),
+      ...(queued.length ? queued : [el('p', { class: 'muted', text: T.empty })]),
+      sect(T.make),
+      ...makes,
     ];
   }
 

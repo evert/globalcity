@@ -162,6 +162,6 @@ export const DOSE_MAX = 1000;
 /** The modules whose crew are outside (DOSE_OUT): these have the storm switch (work on, or shelter in a habitat). */
 export const STORM_OUTSIDE = ['icemine', 'he3mine', 'garage'] as const;
 /** The work modules whose crew are inside (DOSE_IN), with no switch. */
-export const STORM_INSIDE = ['lab', 'hydroponics', 'fuelcell'] as const;
+export const STORM_INSIDE = ['lab', 'hydroponics', 'fuelcell', 'workshop'] as const;
 /** By default an outside module works on through a storm (false: its crew shelter). */
 export const STORM_WORK_DEFAULT = true;

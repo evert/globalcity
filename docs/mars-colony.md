@@ -1,7 +1,8 @@
 # Mars base and colony
 
-Status: stage 3 (the base) is live since Dec 22 2026. Stages 4 and 5 (the workshop, the domes) are the long-term plan the
-user set Dec 22; their numbers are proposals. We build them one step at a time (Build order, below).
+Status: stage 3 (the base) is live since Dec 22 2026. The workshop, step 1 of stage 4, is built (Dec 22, not live
+yet). The rest of stages 4 and 5 is the long-term plan the user set Dec 22; its numbers are proposals. We build them
+one step at a time (Build order, below).
 
 ## The plan
 
@@ -34,8 +35,8 @@ Decided by the user Dec 20 2026:
 
 6. **One rover survey, then the base.** No more survey rovers once the survey is complete. A rover lost before its
    survey was complete can still be replaced. The finished survey rover joins the base with its first cargo.
-7. **The cargo rocket** (`marscargo`) is the next launch from Earth. The mayor packs a 30 t manifest (20 t till Dec 22). In orbit, the
-   mayor picks where it lands, with the light delay.
+7. **The cargo rocket** (`marscargo`) is the next launch from Earth. The mayor packs a 30 t manifest (20 t till Dec
+   22). In orbit, the mayor picks where it lands, with the light delay.
 8. **The crew rocket** (`marscrew`) is shown from the start. It stays locked until the tanks hold the fuel to fly
    everyone home.
 9. **Robot-assisted building** uses the rover's VM, light delay, battery and wear, plus new instructions: GRAB, DROP,
@@ -74,6 +75,8 @@ Decided by the user Dec 22 2026, the long-term plan:
 22. **Population milestones** unlock the first dome, the bigger domes and new plots.
 23. **A dome is a bigger habitat** the mayor organizes with buildings inside.
 24. **Every dome needs resources to keep its people alive, brought by train**, as in the colony prototype.
+25. **Two materials, steel and glass**, both made by the city's industry (docs/goods-market.md).
+26. **The workshop makes the modules there are today, and power cable.** Only rovers are import-only for now.
 
 Taken as recommended, not asked (Dec 20): the crew lander brings 30 days of air, water and food for those aboard, and
 a greenhouse grows more food; a "Send 4 home" button flies a lander home on the tanks; the lab and the greenhouse take 1
@@ -101,16 +104,16 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
    (none free: refused, as on the Moon).
 4. Touchdown: machines roll off; modules stay packed as crates round the lander (the base's cargo); cable and
    supplies go to the stock and stores. The first touchdown opens SMASH and FILL, and the parked survey rover joins.
-5. Before crew, the Moon's toolbar places **blueprints** (Dec 21): pick a module with a crate on the plot, click a spot
-   (the click's rules; machines may stand there). Each crate backs one blueprint (a crate used or scrapped takes its
-   blueprint with it); Pick up takes one away; at most 24 a base; only their own mayor sees them. The panel's chips
-   pick which machine to program. (Dec 21: the only machine is the rover, with the arm; the robots were merged into
-   it, and "robot" below is a base rover.) A robot carrying a crate that DROPs facing any tile of a blueprint for it builds the
-   module there (its footprint clear, the robot not on it), using the blueprint up; the blueprint lights up while a
-   robot faces it holding its crate. DROP with no blueprint ahead sets the crate down, packed, on the tile ahead; facing
-   a blueprint for another module it stops. Robots GRAB a module back into a crate, lay CABLE, and GRAB an empty cargo
-   lander: scrapped into a storage tank crate, freeing its pad (the Moon's scrap). Machines charge on or next to a live
-   grid.
+5. Before crew, the Moon's toolbar places **blueprints** (Dec 21): pick a module with a crate on the plot, click a
+   spot (the click's rules; machines may stand there). Each crate backs one blueprint (a crate used or scrapped takes
+   its blueprint with it); Pick up takes one away; at most 24 a base; only their own mayor sees them. The panel's
+   chips pick which machine to program. (Dec 21: the only machine is the rover, with the arm; the robots were merged
+   into it, and "robot" below is a base rover.) A robot carrying a crate that DROPs facing any tile of a blueprint for
+   it builds the module there (its footprint clear, the robot not on it), using the blueprint up; the blueprint lights
+   up while a robot faces it holding its crate. DROP with no blueprint ahead sets the crate down, packed, on the tile
+   ahead; facing a blueprint for another module it stops. Robots GRAB a module back into a crate, lay CABLE, and GRAB
+   an empty cargo lander: scrapped into a storage tank crate, freeing its pad (the Moon's scrap). Machines charge on
+   or next to a live grid.
 6. With no crew the base runs on (no standby): solar arrays and batteries power their grids, the ice mine digs water,
    the fuel plant makes methane and oxygen into the storage tanks (each set to hold water, oxygen or methane in its
    module panel). The Moon's base panel, module panels and HUD show it all.
@@ -120,9 +123,9 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 7. The first time the tanks hold everyone's fuel home (on Mars, on the way, aboard) and a powered habitat has room,
    the city wins the **Mars base milestone** (shared/src/marsmilestone.ts), kept for good. It unlocks the crew rocket
    (its Launch-panel row reads "🔒 Mars base" till then, its tooltip the fuel and room held and needed) and **Mars
-   mission control** in the Earth city: 6x4, $30,000, one per city; while powered its city's industry pays 5% more
-   tax (a budget line of its own). After that the crew rocket goes when the fuel and room are there. The mayor picks 1 to 4 seats, launches, and lands it on a pad the same way. The crew bring 30
-   days of supplies.
+   mission control** in the Earth city: 6x4, $30,000, one per city; while powered its city's industry pays 5% more tax
+   (a budget line of its own). After that the crew rocket goes when the fuel and room are there. The mayor picks 1 to
+   4 seats, launches, and lands it on a pad the same way. The crew bring 30 days of supplies.
 8. With crew on Mars: no light delay, and the Moon's toolbar: modules from the cargo set up by click (on a blueprint of
    it just there: used up), Pick up, power
    lines, Scrap and Fly home in the module panel. Down to 3 days of any supply, a lander of up to 4 flies home on the
@@ -166,14 +169,54 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 
 ## Stage 4: the workshop
 
-Everything from here on is a proposal, except what Decided lists.
+### The workshop (built)
 
-### The workshop
+A module only Mars has (`shared/src/workshop.ts`, on the shared base engine: `BaseWorld.recipes`). It comes from Earth
+as a crate, like the others.
 
-- A new base module. It comes from Earth as a crate, like the others. It needs power and crew.
-- The mayor queues a building. The workshop takes its materials from the base's store and makes a crate, placed as crates
-  are now. Something short shows as a number (`Glass 12 / 40 t`), as in the shipyard's queue.
-- A dome is too big for a crate: the workshop makes its parts and it is put up on its spot, filling in as they arrive.
+- One queue a base. The mayor adds modules and cable to it in the workshop's module panel, each shown with its steel,
+  glass and time.
+- An item takes its materials from the base's store as it starts. The first in the queue waits while they aren't all
+  there; what the queue still needs shows as a number (`Glass 3 / 8 t`, red when short).
+- It works only with both its workers and power. Nothing is lost while it stands still. With nothing to work on it
+  draws no power.
+- A finished module is set down by it as a crate, placed as crates are now. Cable goes to the base's stock.
+- An item taken out of the queue gives its materials back.
+- Two workshops work on the one queue, twice as fast.
+- Steel and glass come out of the city's stock when a cargo or crew rocket is packed, by the whole tonne. Packed steel
+  comes on top of the 50 t the launch takes. They stay on Mars when a crew flies home.
+- Finished modules can still be imported, at the same price.
+
+Defaults to confirm (Dec 22):
+
+| What        | Default                                                                            |
+| ----------- | ---------------------------------------------------------------------------------- |
+| Workshop    | 4x4, 12 t, $3M, 30 kW, 2 workers, both needed; shut down first when power is short |
+| Pace        | 2 t an hour                                                                        |
+| Queue       | 8 items                                                                            |
+| Cable       | 20 tiles an item; none queued past 600 tiles at the base                           |
+| One a base  | the lab: one in the queue counts                                                   |
+| Solar storm | its crew are indoors                                                               |
+
+What each takes, tonnes (defaults to confirm). The steel and glass weigh what the item weighs:
+
+| Item                  | Steel | Glass | Time   |
+| --------------------- | ----- | ----- | ------ |
+| Habitat               | 9     | 1     | 5 h    |
+| Lab                   | 7     | 1     | 4 h    |
+| Hydroponics           | 2     | 4     | 3 h    |
+| Ice mine              | 8     | 0     | 4 h    |
+| Fuel plant            | 6     | 0     | 3 h    |
+| Battery               | 3     | 0     | 1.5 h  |
+| Storage tank          | 1.5   | 0     | 45 min |
+| Dry store             | 2     | 0     | 1 h    |
+| Landing pad           | 3     | 0     | 1.5 h  |
+| Solar array           | 0.5   | 1     | 45 min |
+| Workshop              | 11    | 1     | 6 h    |
+| Power cable, 20 tiles | 1     | 0     | 30 min |
+
+Everything below is a proposal, except what Decided lists. A dome is too big for a crate: the workshop makes its parts
+and it is put up on its spot, filling in as they arrive.
 
 ### Why build one before there are local materials
 
@@ -181,30 +224,29 @@ Materials weigh about what the finished module weighs, so importing them saves n
 through:
 
 1. Buildings that can't be imported: domes first of all.
-2. Price: materials cost far less than finished modules. The rocket costs the same.
+2. Price: the city's industry makes the materials, so they cost nothing to pack. The rocket costs the same.
 3. Later, materials that need no rocket.
 
 ### Materials
 
 Two, steel and glass (the user, Dec 22):
 
-| Material | Used for                 | At first       | Later, on Mars                                | Later, from elsewhere |
-| -------- | ------------------------ | -------------- | --------------------------------------------- | --------------------- |
+| Material | Used for                  | At first       | Later, on Mars                                | Later, from elsewhere |
+| -------- | ------------------------- | -------------- | --------------------------------------------- | --------------------- |
 | Steel    | every module, dome frames | the city's own | Smelter: iron-rich soil, hydrogen, much power | Asteroids             |
-| Glass    | domes, greenhouses, solar | from Earth     | Glassworks: sand, power                       |                       |
+| Glass    | domes, greenhouses, solar | the city's own | Glassworks: sand, power                       |                       |
 
-Steel is a good already (goods-market.md), but can't go into space yet (`baseMax` 0). Glass is a new good.
-
-**What importing feels like.** With the prototype's glass figures and 30 t a rocket, the glass alone is 2 rockets for a
-7x7 dome (40 t), 4 for an 11x11 (100 t), 8 for a 15x15 (220 t) and 13 for a 19x19 (380 t). Each rocket costs $4M and 50 t
-of steel, flies for days, and at most 3 are on their way at once. The first dome can be done on imports; the big ones
-push the mayor to local glass and steel.
+**What importing feels like.** With the prototype's glass figures and 30 t a rocket, the glass alone is 2 rockets for
+a 7x7 dome (40 t), 4 for an 11x11 (100 t), 8 for a 15x15 (220 t) and 13 for a 19x19 (380 t). Each rocket costs $4M and
+50 t of steel, flies for days, and at most 3 are on their way at once. The first dome can be done on imports; the big
+ones push the mayor to local glass and steel.
 
 ### Local sources
 
-A **soil mine** digs sand and iron-rich soil for the glassworks and the smelter. Each source replaces one import, so each
-one is felt. Smelting takes far more power than living does: power sets the pace. When both materials are made on Mars,
-the workshop can make another workshop, and the base is **self-sustaining**: the milestone at the end of this stage.
+A **soil mine** digs sand and iron-rich soil for the glassworks and the smelter. Each source replaces one import, so
+each one is felt. Smelting takes far more power than living does: power sets the pace. When both materials are made on
+Mars, the workshop can make another workshop, and the base is **self-sustaining**: the milestone at the end of this
+stage.
 
 ### Other locations
 
@@ -233,22 +275,22 @@ the colony ship (docs/shipyard.md, branch shipyard: 20 colonists a ring).
 Zones on Mars are buildings with a purpose (the user, Dec 22). The mayor picks what a dome needs and places it. The
 buildings agreed Dec 19, by purpose:
 
-| Purpose | Buildings    |
-| ------- | ------------ |
-| Living  | quarters     |
-| Food    | greenhouse   |
-| Trade   | shops        |
-| Health  | clinic, gym  |
-| Leisure | park         |
+| Purpose | Buildings   |
+| ------- | ----------- |
+| Living  | quarters    |
+| Food    | greenhouse  |
+| Trade   | shops       |
+| Health  | clinic, gym |
+| Leisure | park        |
 
-Machines stay outside: only what people need goes under the glass. Homes and jobs come from the buildings, as in the prototype (branch mars-colony-proto, its README has
-every figure).
+Machines stay outside: only what people need goes under the glass. Homes and jobs come from the buildings, as in the
+prototype (branch mars-colony-proto, its README has every figure).
 
 ### Trains
 
 - Each dome has its own stores of oxygen, water and food, and its people use them up.
-- Robot trains bring them on track from the ice mine, the oxygen source, the greenhouses and the landing pads to the dome's
-  port. The prototype sent water and oxygen by pipe and goods by rail; here trains carry it all.
+- Robot trains bring them on track from the ice mine, the oxygen source, the greenhouses and the landing pads to the
+  dome's port. The prototype sent water and oxygen by pipe and goods by rail; here trains carry it all.
 - The workshop's materials and dome parts go by train too.
 - A dome cut off from its trains lives on its stores until they run out.
 
@@ -261,7 +303,7 @@ show on Mars' night side.
 
 One step at a time, each playable by itself:
 
-1. **Workshop**: the module, the materials as goods in the Mars cargo list, recipes for today's modules.
+1. **Workshop** (built Dec 22): the module, the materials as goods in the Mars cargo list, recipes for today's modules.
 2. **First dome**: the 16-people milestone, the 7x7 built by the workshop, editing inside, quarters and greenhouse.
 3. **Trains**: track, ports, a store in each dome. Goes live together with step 2.
 4. **Local glass, then steel**: soil mine, glassworks, smelter. The base is self-sustaining.
@@ -271,18 +313,12 @@ One step at a time, each playable by itself:
 
 ## Open questions
 
-For step 1:
-
-1. **Modules.** Can today's modules still be imported finished once the workshop stands? Proposal: yes, at today's price.
-
-For later:
-
-2. **Milestones and plots.** The people counts above, and is a new plot tied to the same milestones as the domes?
-3. **Tubes.** Do domes also link by tube for people, as in the prototype, or only by train?
-4. **Colonists.** Only by rocket and ship, or births too? Do they pay taxes into the Earth city's budget?
-5. **Running out.** Does a dome out of air lose people as in the prototype, or fly them home as the base does?
-6. **Limits.** Domes, people and trains a colony, with about a dozen colonies running for months.
-7. **Abandoned city.** What happens to its colony?
+1. **Milestones and plots.** The people counts above, and is a new plot tied to the same milestones as the domes?
+2. **Tubes.** Do domes also link by tube for people, as in the prototype, or only by train?
+3. **Colonists.** Only by rocket and ship, or births too? Do they pay taxes into the Earth city's budget?
+4. **Running out.** Does a dome out of air lose people as in the prototype, or fly them home as the base does?
+5. **Limits.** Domes, people and trains a colony, with about a dozen colonies running for months.
+6. **Abandoned city.** What happens to its colony?
 
 ## Ideas not picked
 

@@ -11,7 +11,8 @@
 // drawn in the space view, is flightplan.ts's.
 import { copy } from './copy/index.ts';
 import { LIFTOFF_MS, PAD_IGNITE_MS, climbAt, climbMs, liftoffMs } from './liftoff.ts';
-import { GOODS, SPACE_GOOD_IDS, SUPPLY_IDS, isGoodId, type GoodDef, type GoodId, type GoodsStock } from './goods.ts';
+import type { ShopItem } from './workshop.ts';
+import { GOODS, MATERIAL_IDS, SPACE_GOOD_IDS, SUPPLY_IDS, isGoodId, type GoodDef, type GoodId, type GoodsStock } from './goods.ts';
 import type { FlightInfo } from './missions.ts';
 import type { DustLook } from './lunardust.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
@@ -60,7 +61,8 @@ export type ModuleId =
   // (Mars only: baseworld.ts MARS_BASE)
   | 'battery'
   | 'fuelplant'
-  | 'store';
+  | 'store'
+  | 'workshop';
 export interface ModuleDef {
   id: ModuleId;
   name: string;
@@ -333,9 +335,23 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     packable: true,
     blurb: copy.moonBuildings.modules.store.blurb(STORE_KG.food),
   }),
+  // (makes modules out of steel and glass: workshop.ts; its draw is per worker, 30 kW with its shift of 2)
+  workshop: mod({
+    id: 'workshop',
+    name: copy.moonBuildings.modules.workshop.name,
+    w: 4,
+    h: 4,
+    tonnes: 12,
+    unique: false,
+    packable: true,
+    kw: 15,
+    workers: 2,
+    minWorkers: 2,
+    blurb: copy.moonBuildings.modules.workshop.blurb,
+  }),
 };
 /** Modules only Mars has (baseworld.ts): left out of the Moon's lists. */
-export const MARS_ONLY_MODULES: readonly ModuleId[] = ['battery', 'fuelplant', 'store'];
+export const MARS_ONLY_MODULES: readonly ModuleId[] = ['battery', 'fuelplant', 'store', 'workshop'];
 /** The Moon's modules (Mars has its own list: baseworld.ts MARS_BASE.modules). */
 export const MODULE_IDS = (Object.keys(MODULES) as ModuleId[]).filter((id) => !MARS_ONLY_MODULES.includes(id));
 /** Every world's. */
@@ -357,7 +373,7 @@ export type CargoId = ModuleId | GoodId | 'cable' | MachineId;
 /** The Moon's (baseworld.ts cargoIdsOf: a world's). */
 export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SPACE_GOOD_IDS, 'cable'];
 /** Every world's. */
-export const ALL_CARGO_IDS: readonly CargoId[] = [...ALL_MODULE_IDS, ...SPACE_GOOD_IDS, 'cable', 'rover'];
+export const ALL_CARGO_IDS: readonly CargoId[] = [...ALL_MODULE_IDS, ...SPACE_GOOD_IDS, ...MATERIAL_IDS, 'cable', 'rover'];
 const isMachine = (id: string): id is MachineId => id === 'rover';
 /** What a world's cargo rules need of it (baseworld.ts). */
 type CargoWorld = Pick<BaseWorld, 'defs' | 'modules' | 'goods' | 'goodCaps' | 'machines' | 'payloadT' | 'launchPrice' | 'prices'>;
@@ -492,7 +508,9 @@ export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => b
       return copy.moonBuildings.checkManifest.cantBePacked(k);
     if (!Number.isInteger(v) || (v as number) < 0) return copy.moonBuildings.checkManifest.badCount;
     if (isGoodId(k) && (v as number) > goodOn(k, world).landerMax)
-      return copy.moonBuildings.checkManifest.landerCarriesAtMostKg(goodOn(k, world).landerMax, GOODS[k].name.toLowerCase());
+      return GOODS[k].unit === 't'
+        ? copy.moonBuildings.checkManifest.landerCarriesAtMost(GOODS[k].fmt(goodOn(k, world).landerMax), GOODS[k].name.toLowerCase())
+        : copy.moonBuildings.checkManifest.landerCarriesAtMostKg(goodOn(k, world).landerMax, GOODS[k].name.toLowerCase());
     if ((v as number) > cargoMax(k as CargoId, world)) return copy.moonBuildings.checkManifest.badCount;
   }
   if (!Number.isInteger(crew) || crew < 0 || crew > LANDER_SEATS) return copy.moonBuildings.checkManifest.landerSeats(LANDER_SEATS);
@@ -956,7 +974,8 @@ export interface MoonModuleInfo {
    *  no power at all where it stands (nothing that makes power is linked to it: lay a cable), a hydroponics bay
    *  standing still for want of water */
   /** full: a fuel plant whose methane stores are full (Mars) */
-  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark' | 'dry' | 'storm' | 'full';
+  /** idle: a workshop with nothing to make, or not the materials for it */
+  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark' | 'dry' | 'storm' | 'full' | 'idle';
   /** a landing pad's lander: parked on it, or on its way to it; a lander module: parked there (always) */
   lander?: 'parked' | 'coming';
   /** crew given work there */
@@ -1072,6 +1091,8 @@ export interface MyMoonBase extends MoonBaseInfo {
   goods?: GoodsStock;
   /** all it holds of each good, its mines' and what is on its way there with it, kg (at most GOODS baseMax) */
   goodsHeld?: GoodsStock;
+  /** its workshops' queue, the first being made (workshop.ts); absent: empty */
+  shop?: ShopItem[];
   /** life there, once its first lander has landed */
   life: MoonLife | null;
 }

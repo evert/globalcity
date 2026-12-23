@@ -77,6 +77,8 @@ import {
   manifestFromUnits,
   OLD_MARS_SUPPLY_UNIT_KG,
   SUPPLY_IDS,
+  MATERIAL_IDS,
+  goodOn,
   onPad,
   parse,
   planAt,
@@ -583,6 +585,16 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (machines + (manifest.rover ?? 0) > MACHINES_MAX) return C.machines(MACHINES_MAX);
     const price = manifestPrice(manifest, world);
     if (p.funds < price) return copy.launchEvents.cantLaunch.thisLaunchCosts(price);
+    // (the workshop's materials, out of the city's stock, as far as the base has room; the steel with the rocket's own:
+    // players.ts steelShort)
+    for (const id of MATERIAL_IDS) {
+      const t = manifest[id] ?? 0;
+      if (!t) continue;
+      if (id !== 'steel' && t > (p.goods?.[id] ?? 0) + 1e-9) return copy.market.notInStock;
+      const def = goodOn(id, world),
+        room = (def.baseMax ?? Infinity) - (b ? this.goodsHeld(b, id) : 0);
+      if (t > room + 1e-9) return copy.moonEvents.launch.goodsRoom(def.fmt(Math.max(0, room)), def.name.toLowerCase());
+    }
     return null;
   }
   /** p's rocket `fid` lifted off with `manifest` (and a crew rocket's crew) (launches.ts): their base starts with it. */
@@ -1712,6 +1724,8 @@ export class MarsBases extends BaseCore<MarsRec> {
     return {
       ...this.info(b, now),
       stock: { ...b.stock },
+      ...(b.goods && Object.keys(b.goods).length ? { goods: { ...b.goods } } : {}),
+      ...(b.shop ? { shop: b.shop.map((i) => ({ ...i })) } : {}),
       inFlight: [],
       homeward: [],
       uniques: [],
@@ -1947,9 +1961,9 @@ export class MarsBases extends BaseCore<MarsRec> {
     return b ? fromSite(b.site, x, y) : Infinity;
   }
   /** (tests) mayor id's base's stocks, cargo and crew */
-  stateOf(id: string): { stocks: MarsRec['stocks']; stock: Manifest; crew: number; landers: LanderRec[] } | null {
+  stateOf(id: string): ({ stocks: MarsRec['stocks']; stock: Manifest; crew: number; landers: LanderRec[] } & Pick<MarsRec, 'goods' | 'shop'>) | null {
     const b = this.baseOf(id);
-    return b ? { stocks: { ...b.stocks }, stock: { ...b.stock }, crew: b.crew, landers: b.landers.map((l) => ({ ...l })) } : null;
+    return b ? { stocks: { ...b.stocks }, stock: { ...b.stock }, crew: b.crew, landers: b.landers.map((l) => ({ ...l })), goods: b.goods, shop: b.shop } : null;
   }
 }
 const BASE_R_DEV = 10;

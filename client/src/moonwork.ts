@@ -29,6 +29,7 @@ import {
   CANISTER_KG,
   splitKeeps,
   RICH_BONUS,
+  SHOP_TONNES_H,
   TRACKED_TRIP,
   roverDriven,
   roverTiles,
@@ -86,6 +87,8 @@ export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>, m
       return { icon: '☀', text: copy.moonModules.moduleStatus.sheltering, level: 'idle' };
     case 'full':
       return { icon: '✅', text: copy.moonModules.moduleStatus.tanksFull, level: 'idle' };
+    case 'idle':
+      return { icon: '⏸', text: copy.moonModules.moduleStatus.idle, level: 'idle' };
     case 'off':
       return m.on && !m.night && !life.sunUp
         ? { icon: '🌑', text: mars ? copy.moonModules.moduleStatus.offForNight : copy.moonModules.moduleStatus.offForLunarNight, level: 'idle' }
@@ -111,6 +114,8 @@ export function workOutput(id: ModuleId, w: number, modules: readonly MoonModule
       return { total: labScience(w, modules), each: copy.moonModules.workOutput.hourEach(LAB_SCIENCE_PER_RESEARCHER) };
     case 'fuelcell':
       return { total: copy.moonModules.workOutput.runsPlant, each: '' };
+    case 'workshop':
+      return { total: copy.moonModules.workOutput.tonnesHour(SHOP_TONNES_H), each: '' };
     case 'garage':
       return { total: copy.moonModules.workOutput.drivesRover, each: '' };
     default:

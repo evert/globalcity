@@ -24,6 +24,8 @@ import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
   cleanManifest,
   MARS_BASE,
+  MOON_BASE,
+  isShopId,
   MARS_CREW_CARGO,
   levelById,
   isWorldId,
@@ -1328,8 +1330,9 @@ export class Net {
       case 'moonSwitch':
       case 'moonSendHome':
       case 'moonScrap':
+      case 'moonShop':
         // (a Mars base's, by the same engine: basecore.ts)
-        if ((msg.t === 'moonSwitch' || msg.t === 'moonSendHome' || msg.t === 'moonScrap') && msg.world === 'mars') {
+        if ((msg.t === 'moonSwitch' || msg.t === 'moonSendHome' || msg.t === 'moonScrap' || msg.t === 'moonShop') && msg.world === 'mars') {
           if (this.mars) this.onBaseMessage(client, p, this.mars.base, msg);
         } else if (this.moonBases) this.onMoonMessage(client, p, this.moonBases, msg);
         break;
@@ -2119,6 +2122,9 @@ export class Net {
     } else if (msg.t === 'moonScrap') {
       const why = mb.scrapLander(p, msg.x, msg.y);
       this.toast(client, why ?? copy.replies.moonMessage.landerScrapped, why ? 'error' : 'success');
+    } else if (msg.t === 'moonShop') {
+      const why = mb.setShop(p, msg.id, msg.drop);
+      if (why) this.toast(client, why, 'error');
     }
   }
 
@@ -2776,6 +2782,12 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return typeof m.id === 'string' ? { t: 'marketCancel', id: m.id } : null;
     case 'marketBuy':
       return typeof m.id === 'string' && isNum(m.kg) ? { t: 'marketBuy', id: m.id, kg: m.kg } : null;
+    case 'moonShop': {
+      const world = m.world === 'mars' ? MARS_BASE : MOON_BASE;
+      return isShopId(m.id, world)
+        ? { t: 'moonShop', id: m.id, ...(isInt(m.drop) ? { drop: m.drop } : {}), ...(m.world === 'mars' ? { world: 'mars' as const } : {}) }
+        : null;
+    }
     case 'moonScrap':
       return isInt(m.x) && isInt(m.y) ? { t: 'moonScrap', x: m.x, y: m.y, ...(m.world === 'mars' ? { world: 'mars' as const } : {}) } : null;
     case 'myVenus':

@@ -73,6 +73,10 @@ export const moonBuildings = {
       name: 'Dry store',
       blurb: (kg: number) => `Holds ${n(kg)} kg of food`,
     },
+    workshop: {
+      name: 'Workshop',
+      blurb: 'Makes modules from steel and glass',
+    },
   },
   supplies: {
     water: {
@@ -114,6 +118,7 @@ export const moonBuildings = {
     cantBePacked: (k: string) => `${k} can't be packed`,
     badCount: 'Bad count',
     landerCarriesAtMostKg: (sup: number, supName: string) => `A lander carries at most ${sup} kg of ${supName}`,
+    landerCarriesAtMost: (amount: string, good: string) => `A lander carries at most ${amount} of ${good}`,
     landerSeats: (landerSeats: number) => `A lander seats ${landerSeats}`,
     tooHeavy: (payloadPerLaunch: number, tonnes: number) => `Too heavy. A lander carries ${payloadPerLaunch} t, this is ${tonnes} t`,
     baseOnlyGetsOne: (idName: string) => `The base only gets one ${idName}`,

@@ -45,9 +45,11 @@ import {
   missionKit,
   MARS_BASE,
   MARS_CREW_CARGO,
+  MARKET_GOOD_IDS,
+  addGood,
 } from '@globalcity/shared';
 import { settings } from './settings.ts';
-import { atCity, refreshMilestoneStats, spend, steelShort, unlockedOf, useSteel, type Players, type PlayerRecord } from './players.ts';
+import { atCity, refreshMilestoneStats, madeStats, spend, steelShort, unlockedOf, useSteel, type Players, type PlayerRecord } from './players.ts';
 import { mapLink, type MoonBaseHooks } from './moonbases.ts';
 import { atomicWrite } from './persist.ts';
 import { SpaceFlights, flightNews, type FlightRec } from './spaceflights.ts';
@@ -321,7 +323,7 @@ export class Launches {
       if (this.flying(p.id, kind)) return copy.venusMissions.cantDrop.onItsWay;
     } else if (kind === 'marscargo' || m.kit !== undefined) {
       const load = missionKit(kind) ?? cargo ?? { rover: 1 };
-      return this.mars ? (this.mars.base.cantCargo(p, load) ?? steelShort(p)) : copy.launchEvents.cantLaunch.noSuchMission;
+      return this.mars ? (this.mars.base.cantCargo(p, load) ?? steelShort(p, load.steel)) : copy.launchEvents.cantLaunch.noSuchMission;
     } else if (kind === 'marscrew') {
       // (locked till the tanks hold everyone's fuel home and a powered habitat has room: marsbase.ts cantCrew)
       // (and what it carries besides: MARS_CREW_CARGO, its price on top)
@@ -338,7 +340,7 @@ export class Launches {
     } else if (this.hasDone(p.id, kind) && !m.repeatable) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
     if (this.flying(p.id, kind)) return copy.launchEvents.cantLaunch.yourCitysUnderWay(missionLower(kind));
     if (p.funds < m.price) return copy.launchEvents.cantLaunch.thisLaunchCosts(m.price);
-    return steelShort(p);
+    return steelShort(p, cargo?.steel);
   }
 
   /** Launch mission `kind` for p: paid for, its failure rolled now. Returns why not, or null. `cargo`: a Mars cargo
@@ -359,6 +361,9 @@ export class Launches {
       flies === 'marscargo' ? manifestPrice(cargo!, MARS_BASE) : kind === 'marscrew' ? manifestPrice(cargo ?? {}, MARS_CREW_CARGO) : m.price,
     );
     useSteel(p);
+    // (and the goods aboard out of its stock)
+    for (const id of MARKET_GOOD_IDS) if (cargo?.[id]) p.goods = addGood(p.goods, id, -cargo[id]);
+    madeStats(p);
     this.players.dirty = true;
     const pace = (ms: number): number => Math.round(ms / Math.max(1e-6, config.missionSpeed));
     // (it counts down on the pad first: the flight is from its ignition, no sooner over than its rocket is seen to leave

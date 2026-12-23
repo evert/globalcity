@@ -101,7 +101,16 @@ import {
   copy,
   type NewsAt,
   type ToastOpen,
-  SPACE_GOOD_IDS,
+  GOOD_IDS,
+  CABLE,
+  SHOP_CABLE,
+  SHOP_MAX,
+  isShopId,
+  shopBusy,
+  shopTake,
+  shopWork,
+  type ShopId,
+  type ShopItem,
   addGood,
   isSupplyId,
   type GoodId,
@@ -148,9 +157,11 @@ export interface CoreRec {
   crew: number;
   /** its stocks, kg, as of lifeAt (a step on lunarlife's grid) */
   stocks: LifeStocks;
-  /** goods from the Earth in its store (goods.ts), kg: they stay till its mayor sends them on. What its mines dig is
+  /** goods from the Earth in its store (goods.ts), each in its unit: they stay till its mayor sends them on. What its mines dig is
    *  in `stocks` */
   goods?: GoodsStock;
+  /** its workshops' queue (workshop.ts; at most SHOP_MAX), the first being made; absent: empty */
+  shop?: ShopItem[];
   lifeAt: number;
   /** landers parked there */
   landers: LanderRec[];
@@ -440,6 +451,7 @@ export abstract class BaseCore<B extends CoreRec> {
       });
       return near.length ? { mines: near } : {};
     };
+    const idle = !shopBusy(b.shop, b.goods, this.world);
     const modules: LifeModule[] = placed.map((p, i) => ({
       ...newModuleOn(p.id, this.world),
       ...b.switches[p.key],
@@ -447,6 +459,7 @@ export abstract class BaseCore<B extends CoreRec> {
       ...(p.contents ? { contents: p.contents } : {}),
       ...(rich(p) ? { rich: true } : {}),
       ...(p.id === 'solar' ? mines(p) : {}),
+      ...(p.id === 'workshop' && idle ? { idle } : {}),
     }));
     // (the storm switch is there only with the city's solar watch probe in place: without, they work through a storm;
     // a setting from before is kept, for when it comes)
@@ -531,7 +544,7 @@ export abstract class BaseCore<B extends CoreRec> {
    *  its store, kept apart. Returns the rest of `manifest`. */
   protected unload(b: B, manifest: Manifest, now: number): Manifest {
     const rest = { ...manifest };
-    for (const id of SPACE_GOOD_IDS) {
+    for (const id of GOOD_IDS) {
       const kg = rest[id] ?? 0;
       delete rest[id];
       if (!kg) continue;
@@ -644,9 +657,57 @@ export abstract class BaseCore<B extends CoreRec> {
     return this.placed(b).filter((p) => p.id === 'habitat').length + (b.stock.habitat ?? 0) + this.out(b).reduce((n, m) => n + (m.manifest?.habitat ?? 0), 0);
   }
 
-  /** A module `id` placed, waiting on the Moon, or on its way (for the ones a base gets one of: MODULES unique). */
+  /** A module `id` placed, waiting on the Moon, on its way, or in the workshops' queue (for the ones a base gets one of: MODULES unique). */
   protected hasModule(b: B, id: ModuleId): boolean {
-    return this.placed(b).some((p) => p.id === id) || (b.stock[id] ?? 0) > 0 || this.out(b).some((m) => (m.manifest?.[id] ?? 0) > 0);
+    return (
+      this.placed(b).some((p) => p.id === id) ||
+      (b.stock[id] ?? 0) > 0 ||
+      this.out(b).some((m) => (m.manifest?.[id] ?? 0) > 0) ||
+      !!b.shop?.some((i) => i.id === id)
+    );
+  }
+
+  /** p puts an `id` at the end of their base's workshops' queue, or (`drop`) takes its item `drop` out: what was taken
+   *  for it goes back. Returns why not, or null. */
+  setShop(p: PlayerRecord, id: ShopId, drop?: number, now = this.now()): string | null {
+    const b = this.baseOf(p.id);
+    if (!b || !isShopId(id, this.world)) return `no ${id} made here`; // (only a hand-made request: not player copy)
+    this.live(b, now);
+    const queue = b.shop ?? [];
+    if (drop !== undefined) {
+      const item = queue[drop];
+      if (item?.id !== id) return null; // (made meanwhile, or taken out)
+      if (item.done !== undefined) b.goods = shopTake(id, b.goods, this.world, 1);
+      b.shop = queue.filter((i) => i !== item);
+      if (!b.shop.length) delete b.shop;
+    } else {
+      const T = copy.moonPanel.workshop;
+      if (!this.placed(b).some((m) => m.id === 'workshop')) return T.none;
+      if (queue.length >= SHOP_MAX) return T.queueFull(SHOP_MAX);
+      if (id === 'cable') {
+        const cable = (b.stock.cable ?? 0) + (queue.filter((i) => i.id === 'cable').length + 1) * SHOP_CABLE;
+        if (cable > CABLE.maxTiles) return T.cableFull(CABLE.maxTiles);
+      } else if (this.def(id).unique && this.hasModule(b, id)) return copy.moonEvents.moonBases.baseOnlyGetsOne(this.def(id).name.toLowerCase());
+      b.shop = [...queue, { id }];
+    }
+    this.fitHoused(b, now); // (at work, it draws power: a habitat may get less)
+    if (this.changedNow(b, now)) this.hooks.changed();
+    this.save();
+    this.hooks.changedFor(p.id);
+    return null;
+  }
+  /** The base's workshops ran `hours`, all told: what they made, down by one of them (`stocked`). */
+  private shopRan(b: B, hours: number): void {
+    const r = shopWork(b.shop ?? [], b.goods, hours, this.world);
+    b.shop = r.queue;
+    if (!b.shop.length) delete b.shop;
+    b.goods = r.goods;
+    const shop = this.placed(b).find((m) => m.id === 'workshop');
+    for (const id of r.made) {
+      b.stock = addManifest(b.stock, { [id]: id === 'cable' ? SHOP_CABLE : 1 });
+      if (id !== 'cable') this.stocked(b, id, shop ?? this.stowAt(b, this.placed(b)));
+      log(`${this.name} base ${b.cityName}: its workshop made ${id}`);
+    }
   }
 
   /**
@@ -820,6 +881,7 @@ export abstract class BaseCore<B extends CoreRec> {
     // (crew who moved into a lander, the habitats short of power: their work stops)
     this.fitHoused(b);
     // (each researcher's hours: the lab's science grows with the crew working there)
+    if (r.shopHours) this.shopRan(b, r.shopHours);
     const sci = r.labHours * LAB_SCIENCE_PER_RESEARCHER * config.researchSpeed;
     if (sci > 0) b.science = (b.science ?? 0) + sci;
     if (sci > 0 && b.ownerId) this.hooks.science(b.ownerId, sci);
@@ -1523,7 +1585,11 @@ export abstract class BaseCore<B extends CoreRec> {
                     ? 'storm'
                     : f.full?.includes(i)
                       ? 'full'
-                      : 'off';
+                      : lb.modules[i].idle && lb.modules[i].on && lb.modules[i].workers
+                        ? 'idle'
+                        : lb.modules[i].idle && lb.modules[i].on
+                          ? 'unstaffed'
+                          : 'off';
     // (the power grids with something on them that makes or draws power: not a supply canister's, nor a pad's)
     const grids = (f.grids ?? []).filter((g) => g.lit || g.modules.some((i) => this.def(lb.modules[i].id).kw > 0));
     const pads = lb.modules.filter((m) => m.id === 'pad').length;

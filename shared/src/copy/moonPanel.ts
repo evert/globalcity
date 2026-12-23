@@ -298,6 +298,21 @@ export const moonPanel = {
     holds: 'Holds',
     basesStocks: 'the base’s stocks, all stores',
   },
+  workshop: {
+    materials: 'Materials',
+    queue: 'Queue',
+    ofMost: (count: number, most: number) => `${count} / ${most}`,
+    empty: 'Empty',
+    made: (pct: number) => `${pct}%`,
+    remove: (name: string) => `Remove ${name}`,
+    make: 'Make',
+    add: (name: string) => `Add ${name}`,
+    cable: (tiles: number) => `Power cable, ${tiles} tiles`,
+    // refusals
+    none: 'Your base has no workshop',
+    queueFull: (most: number) => `The queue holds ${most}`,
+    cableFull: (tiles: number) => `Your base holds ${tiles} tiles of power cable at most`,
+  },
   canister: {
     bases: (canisterNameName: string) => 'The base’s ' + canisterNameName,
     allStoresAndCanisters: 'all stores and canisters',

@@ -141,6 +141,8 @@ export interface LifeModule {
   /** an outside module's (STORM_OUTSIDE) storm switch: its crew work on through a solar storm, or shelter in a habitat
    *  and it stands still; absent: STORM_WORK_DEFAULT */
   storm?: StormSwitch;
+  /** a workshop with nothing to work on (workshop.ts shopBusy): it stands still and draws nothing */
+  idle?: boolean;
 }
 export type StormSwitch = 'work' | 'shelter';
 export const isStormSwitch = (v: unknown): v is StormSwitch => v === 'work' || v === 'shelter';
@@ -237,7 +239,7 @@ export function stepDose(dose: number[], rates: readonly number[], h: number): v
 
 /** Who works first when not everyone given work can (a habitat lost its power): the most needed first. Taking work away
  *  goes the other way (moonbases.ts fitWorkers). */
-export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'icemine', 'hydroponics', 'lab', 'he3mine', 'garage'];
+export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'icemine', 'hydroponics', 'lab', 'he3mine', 'garage', 'workshop'];
 const staffRank = (id: ModuleId): number => {
   const k = STAFF_ORDER.indexOf(id);
   return k < 0 ? STAFF_ORDER.length : k;
@@ -490,7 +492,7 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | numbe
   const mods = base.modules;
   // (a habitat that's off draws nothing and houses no one; on, it runs by night too. A fuel cell plant is always on)
   // (in a storm, a module set to shelter stands still, as one off for the night)
-  const wants = mods.map((m) => m.id === 'fuelcell' || (m.on && (m.id === 'habitat' || sunUp || m.night) && !(storm && shelters(m, world))));
+  const wants = mods.map((m) => m.id === 'fuelcell' || (m.on && !m.idle && (m.id === 'habitat' || sunUp || m.night) && !(storm && shelters(m, world))));
   // (the crew walks to any grid)
   const staffed = mods.map((m, i) => defOf(m.id, world).workers === 0 || workers[i] > 0);
   const run = mods.map((_, i) => wants[i] && staffed[i]);
@@ -663,6 +665,8 @@ export interface LifeResult {
   labHours: number;
   /** hours a rover garage ran with its driver: its rover drove (rover.ts; one rover a base, however many garages) */
   roverHours: number;
+  /** hours the workshops ran, all told (two at once: twice as many); absent: none */
+  shopHours?: number;
   /** the first step on which some of the crew lived in the landers (the habitats couldn't house them), or null */
   lander: number | null;
   /** the first step on which hydroponics bays stood still for want of water, or null */
@@ -776,6 +780,7 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
     t = gridFloor(from),
     labHours = 0,
     roverHours = 0,
+    shopHours = 0,
     lander: number | null = null,
     dry: number | null = null;
   const end = gridFloor(to);
@@ -798,6 +803,7 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
     ranOut,
     labHours,
     roverHours,
+    ...(shopHours ? { shopHours } : {}),
     lander,
     dry,
     dust: modules.map((m) => m.dust ?? 0),
@@ -814,6 +820,7 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
     s = r.s;
     labHours += r.labs * STEP_H;
     roverHours += r.rover * STEP_H;
+    for (const i of r.running) if (modules[i].id === 'workshop') shopHours += STEP_H;
     if (!dustless && arrays.length) {
       const thrown = mined ? arrays.map((i) => (modules[i].mines ?? []).reduce((sum, m) => sum + (r.running.includes(m.mine) ? m.dust : 0), 0)) : undefined;
       cleaning = moveDust(dust, STEP_H, r.idle, cleaning, thrown);
