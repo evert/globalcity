@@ -71,7 +71,7 @@ export const moonBuildings = {
     },
     store: {
       name: 'Dry store',
-      blurb: (kg: number) => `Holds ${n(kg)} kg of food`,
+      blurb: (kg: number, tonnes: number) => `Holds ${n(kg)} kg of food, or ${tonnes} t of steel or glass`,
     },
     workshop: {
       name: 'Workshop',

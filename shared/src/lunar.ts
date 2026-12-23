@@ -341,7 +341,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     tonnes: 2,
     unique: false,
     packable: true,
-    blurb: copy.moonBuildings.modules.store.blurb(STORE_KG.food),
+    blurb: copy.moonBuildings.modules.store.blurb(STORE_KG.food, STORE_KG.steel),
   }),
   // (makes modules out of steel and glass: workshop.ts; its draw is per worker, 30 kW with its shift of 2)
   workshop: mod({
