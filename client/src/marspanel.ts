@@ -66,7 +66,7 @@ import { gameYard } from './roverhost.ts';
 import { ProgramShelf } from './roverprograms.ts';
 import { opIcon, opName, regLabel, regTip, whyText, withSandboxIcon } from './roveryard.ts';
 import type { AppState } from './state.ts';
-import { bar, button, elc as el } from './dom.ts';
+import { bar, button, codeField, elc as el } from './dom.ts';
 
 const T = copy.marsRover.panel,
   Y = copy.roverYard.panel;
@@ -266,7 +266,7 @@ export class MarsPanel {
       },
       closable: () => true,
     });
-    this.text.spellcheck = false;
+    codeField(this.text);
     this.text.oninput = () => this.readText(false);
     this.text.onblur = () => this.readText(false);
     try {

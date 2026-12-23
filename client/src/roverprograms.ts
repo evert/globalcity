@@ -131,6 +131,7 @@ export class ProgramShelf {
       box.value = p.name;
       box.maxLength = 32;
       box.spellcheck = false;
+      box.setAttribute('autocomplete', 'off');
       box.setAttribute('aria-label', T.rename);
       const go = (): void => {
         this.renaming = '';

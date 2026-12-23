@@ -64,7 +64,7 @@ import { insertLine, moved, nudged, removeLine, spanOf } from './roveredit.ts';
 import type { YardHost } from './roverhost.ts';
 import { ProgramShelf, type ShelfHost } from './roverprograms.ts';
 import { ROW, drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
-import { button, elc as el } from './dom.ts';
+import { button, codeField, elc as el } from './dom.ts';
 
 const T = copy.roverYard.panel;
 /** How long a program sent takes to reach the rover (ms): Mars' light time, made short. */
@@ -333,8 +333,7 @@ export class RoverYardPanel {
     this.main = el('div', 'ry-main', left, el('div', 'ry-right', prog));
     this.root = page ? el('div', 'panel ry-page hidden', head, this.overBox, this.main) : el('div', 'panel card hidden', close, head, this.overBox, this.main);
     this.root.id = 'roverYard';
-    this.text.spellcheck = false;
-    this.text.setAttribute('autocapitalize', 'characters');
+    codeField(this.text);
     this.text.addEventListener('input', () => this.readText(false));
     this.view.addEventListener('click', (e) => this.clickMap(e));
     this.view.addEventListener('pointerdown', (e) => this.paintDown(e));
