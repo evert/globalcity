@@ -146,15 +146,15 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 - A lander with goods aboard can't be scrapped, nor fly home with no one, so it keeps its pad. Crates round it don't
   count.
 - **Supply crates** (Dec 22, the user: "in an emergency deploy crates"). A crew lander that leaves with goods aboard (an
-  evacuation, grounded crew, the mayor's Fly home with crew; empty landers first) leaves them there: in the stores as far
-  as they fit, the rest in crates on the open ground nearest its pad (`BaseCore.liftOff`, `stowCrates`). They are the
+  evacuation, grounded crew, the mayor's Fly home with crew; empty landers first) leaves them there: in the stores as
+  far as they fit, the rest in crates on the open ground nearest its pad (`BaseCore.liftOff`, `stowCrates`). They are the
   Moon's supply canisters, bigger, with kinds for steel and glass: water 1.25 t, oxygen 2 t, food 750 kg, steel or
   glass 5 t (`BaseWorld.crateKg`), at most 8 of a good (`CRATES_EACH`), the last with all the rest. Used up before the
   stores, never refilled, gone when empty. With no open ground the goods still count as the base's.
 - The oxygen in the stores and in crates counts as fuel home, as canisters always did; not what is on a lander, but for
   the one leaving. Fuel is taken before the crates are put down.
-- **No good is ever lost** (Dec 22, the user: "block it"). A store, tank, habitat, ice mine or supply crate can't be taken
-  up or switched while the base's other stores have no room for what it holds (`lunarlife.ts` `noRoomWithout`): it is
+- **No good is ever lost** (Dec 22, the user: "block it"). A store, tank, habitat, ice mine or supply crate can't be
+  taken up or switched while the base's other stores have no room for what it holds (`lunarlife.ts` `noRoomWithout`): it is
   refused with nothing changed, its panel's buttons are disabled, and a rover's GRAB stops (`blocked`). There is no
   venting on Mars: the way out is another store, or using it up. A battery's charge isn't a good.
 - The HUD shows oxygen in two parts: to breathe, and for the flight home (1,750 kg a crew member, held back first:
