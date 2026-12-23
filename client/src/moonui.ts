@@ -141,7 +141,7 @@ import type { Panels } from './panels.ts';
 import { PushBell } from './pushbell.ts';
 import type { PushPlayer } from './push.ts';
 import type { ToolIcons } from './icons.ts';
-import { hasMoonToolIcon, moonToolName, paintArtIcon, paintMoonToolIcon } from './moontools.ts';
+import { ICON_GROUND, hasMoonToolIcon, moonToolName, paintArtIcon, paintMoonToolIcon } from './moontools.ts';
 import { goToWorld, worldLink } from './address.ts';
 import { venusAsks } from './venuspanel.ts';
 import {
@@ -3006,7 +3006,7 @@ export class MoonToolbar {
   private readonly buttons = new Map<ToolId, HTMLButtonElement>();
   /** each tool's icon, and the world they were painted for (Mars's modules: Mars's art) */
   private readonly toolIcons = new Map<ToolId, HTMLCanvasElement>();
-  private paintedFor = 'moon';
+  private paintedFor = '';
 
   constructor(
     private readonly state: AppState,
@@ -3036,8 +3036,7 @@ export class MoonToolbar {
     ] as ToolId[]) {
       const icon = el('canvas', { class: 'icon' });
       const mod = moduleOfKind(TOOLS[id].custom ?? '');
-      this.toolIcons.set(id, icon);
-      this.paint(id, 'moon');
+      this.toolIcons.set(id, icon); // (painted for the world shown: refresh)
       const title = mod
         ? `${cargoName(mod)}: ${MODULES[mod].blurb}`
         : id === 'wire'
@@ -3074,7 +3073,7 @@ export class MoonToolbar {
     const art = artOf(kind, world);
     const mod = moduleOfKind(kind);
     if (world === 'mars' && (art !== kind || kind.startsWith('mars_') || (mod && !MODULE_IDS.includes(mod))))
-      return paintArtIcon(icon, art !== kind ? art : (CUSTOM_BUILDINGS[kind]?.image.match(/([^/]+)\.png$/)?.[1] ?? kind));
+      return paintArtIcon(icon, art !== kind ? art : (CUSTOM_BUILDINGS[kind]?.image.match(/([^/]+)\.png$/)?.[1] ?? kind), undefined, ICON_GROUND);
     const own = moduleOfKind(kind) ?? id;
     if (hasMoonToolIcon(own)) paintMoonToolIcon(icon, own);
     else this.iconSheet.paint(icon, id, 32, { maxAspect: 1 });
