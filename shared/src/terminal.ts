@@ -73,13 +73,18 @@ export function terminalKindAt(x0: number, y0: number, open: (x: number, y: numb
 export const cityHolds = (good: GoodId, built: Record<string, number> | undefined): number =>
   (built?.terminal ?? 0) > 0 ? GOODS[good].terminalMax : GOODS[good].cityMax;
 /** Its yard's pictures: how high its containers stand for what it holds, 0 (hardly any) to STACK_LEVELS - 1; and again
- *  with steel coils beside them, from COILS_FROM_T. */
+ *  with steel coils beside them, from COILS_FROM_T; and all those again with racks of glass, from PANES_FROM_T. */
 export const STACK_LEVELS = 5,
-  STACK_FRAMES = 2 * STACK_LEVELS;
-const COILS_FROM_T = 100;
+  STACK_FRAMES = 4 * STACK_LEVELS;
+const COILS_FROM_T = 100,
+  PANES_FROM_T = 50;
 export function stacksOf(goods: GoodsStock | undefined): number {
   const full = Math.max(0, ...MARKET_GOOD_IDS.map((g) => (goods?.[g] ?? 0) / GOODS[g].terminalMax));
-  return Math.min(STACK_LEVELS - 1, Math.ceil(full * (STACK_LEVELS - 1))) + ((goods?.steel ?? 0) >= COILS_FROM_T ? STACK_LEVELS : 0);
+  return (
+    Math.min(STACK_LEVELS - 1, Math.ceil(full * (STACK_LEVELS - 1))) +
+    ((goods?.steel ?? 0) >= COILS_FROM_T ? STACK_LEVELS : 0) +
+    ((goods?.glass ?? 0) >= PANES_FROM_T ? 2 * STACK_LEVELS : 0)
+  );
 }
 /** Goods change between a train and a ship here in this long; and a train or ship stands this long as it loads before
  *  its journey and unloads after. */

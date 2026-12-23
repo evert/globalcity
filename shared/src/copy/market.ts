@@ -1,7 +1,7 @@
 // The goods market: opened from my seaport or Grand Central.
 export const market = {
   title: 'Market',
-  goods: { he3: 'Helium 3', steel: 'Steel' },
+  goods: { he3: 'Helium 3', steel: 'Steel', glass: 'Glass' },
   tabs: { market: 'Market', network: 'Network', transit: 'In transit' },
   inStock: (amount: string) => `In stock: ${amount}`,
   // the offers

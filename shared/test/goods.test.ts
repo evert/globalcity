@@ -18,7 +18,7 @@ describe('the goods', () => {
   it('have the base’s supplies among them: water, oxygen and food free on the Earth, hydrogen made there', () => {
     expect(SUPPLY_IDS).toEqual(['water', 'oxygen', 'food', 'hydrogen']);
     expect(SUPPLY_IDS.filter((id) => GOODS[id].free)).toEqual(['water', 'oxygen', 'food']);
-    expect(MARKET_GOOD_IDS).toEqual(['he3', 'steel', 'hydrogen']);
+    expect(MARKET_GOOD_IDS).toEqual(['he3', 'steel', 'glass', 'hydrogen']);
     expect(SPACE_GOOD_IDS, 'the supplies first, as packed').toEqual(['water', 'oxygen', 'food', 'hydrogen', 'he3']);
     expect([isMarketGood('water'), isMarketGood('hydrogen'), isSupplyId('he3'), isSupplyId('food')]).toEqual([false, true, false, true]);
     // every supply is one of a base's stocks
