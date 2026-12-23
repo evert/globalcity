@@ -3,7 +3,9 @@
 //   probe ─┬─ weather satellite
 //          ├─ communications satellite
 //          ├─ Mars probe
-//          ├─ Venus probe ── Venus landers (venuslander.ts): a ship with five of them
+//          ├─ Mars rover (marsrover.ts) ── the Mars base's cargo and crew rockets
+//          ├─ Venus probe
+//          ├─ Venus landers (venuslander.ts): a ship with five of them
 //          ├─ solar watch probe (sunwatch.ts): kept secret till its city has found the Sun
 //          ├─ a research probe to every other body of the solar system its mayor has found (RESEARCH_BODIES)
 //          └─ crewed orbit ── Moon base landers (lunar.ts, moonbases.ts)
@@ -14,8 +16,8 @@
 // home and splash down at sea. A city has at most one satellite of each kind. The Mars and Venus probes count as one:
 // they stay at their planets and work there, out of the hazards' reach; the Mars probe discovers Mars for its city when
 // it gets there. Crewed orbit and the two probes fly again for less science each time (missionScience); a city's new
-// probe takes over from its old one at the planet. A mayor isn't told of a planet's missions till they have found it, nor of the Venus landers till
-// their probe is there (missionsShown).
+// probe takes over from its old one at the planet. A mayor isn't told of a planet's missions till they have found it
+// (missionsShown); its rover or landers don't wait for a probe there (Dec 22, the user).
 import type { GoodsStock } from './goods.ts';
 import type { VenusDropInfo } from './venusdrop.ts';
 import { copy } from './copy/index.ts';
@@ -261,7 +263,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     emoji: '🔴',
     where: copy.missions.missions.marsrover.where,
     does: copy.missions.missions.marsrover.does,
-    needs: 'mars', // (no row till the city's probe is there: launches.ts knows)
+    needs: 'probe', // (not the Mars probe: Dec 22)
     tech: 'marsrovers',
     science: 0, // (its goals are its reward: docs/mars-rover.md)
     price: 3_000_000,
@@ -393,7 +395,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     emoji: '🟡',
     where: copy.missions.missions.venus.where,
     does: copy.missions.missions.venus.does,
-    needs: 'venusprobe', // (no row till it is there: launches.ts knows)
+    needs: 'probe', // (not the Venus probe: Dec 22)
     tech: 'heatproof',
     science: 0, // (what it teaches its city is its reward: venus.ts)
     price: 4_000_000,
@@ -572,7 +574,7 @@ export function missionLock(
   return null;
 }
 /** The missions a mayor is shown, in order: those the server tells them of (it leaves out those to a planet they
- *  haven't found, and the Venus landers till their probe is there: launches.ts knows); before it has told, none to a
+ *  haven't found: launches.ts knows); before it has told, none to a
  *  planet. */
 export const missionsShown = (space: SpaceProgram | null): MissionKind[] =>
   MISSION_KINDS.filter((k) => (space ? k in space.cant : !isPlanetKind(k) && k !== 'sunprobe'));

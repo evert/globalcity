@@ -50,7 +50,7 @@ describe('a locked mission in the Launch panel', () => {
     const cant = Object.fromEntries(others.map((k) => [k, null])) as SpaceProgram['cant'];
     expect(missionsShown(null), 'not told yet').toEqual(others);
     expect(missionsShown({ ...p, cant })).toEqual(others);
-    expect(missionsShown({ ...p, cant: { ...cant, venusprobe: null } }), 'Venus found: its probe only').toEqual(
+    expect(missionsShown({ ...p, cant: { ...cant, venusprobe: null } }), 'only those told of').toEqual(
       MISSION_KINDS.filter((k) => (!isPlanetKind(k) && k !== 'sunprobe') || k === 'venusprobe'),
     );
     expect(missionsShown({ ...p, cant: { ...cant, sunprobe: null } }), 'the Sun found').toContain('sunprobe');
@@ -58,11 +58,12 @@ describe('a locked mission in the Launch panel', () => {
     for (const k of ['mars', 'venusprobe', 'ioprobe'] as const) expect(missionLock(k, p), k).toBeNull();
   });
 
-  it('the Venus lander hangs from the Venus probe, right under it', () => {
-    expect(MISSIONS.venus.needs).toBe('venusprobe');
+  it('the Venus landers and the Mars rover wait for no probe at their planet (Dec 22)', () => {
+    expect([MISSIONS.venus.needs, MISSIONS.marsrover.needs]).toEqual(['probe', 'probe']);
+    expect(missionLock('marsrover', program(['probe']))).toBeNull();
     expect(MISSION_KINDS.indexOf('venus')).toBe(MISSION_KINDS.indexOf('venusprobe') + 1);
-    expect(missionLock('venus', program(['probe', 'venusprobe']))).toBeNull();
-    expect(missionLock('venus', program(['probe', 'venusprobe'], { venus: 'Heat-proof electronics' }))).toEqual({
+    expect(missionLock('venus', program(['probe']))).toBeNull();
+    expect(missionLock('venus', program(['probe'], { venus: 'Heat-proof electronics' }))).toEqual({
       text: '🔒 Research',
       why: 'Needs Heat-proof electronics research',
     });

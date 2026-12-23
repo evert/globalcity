@@ -247,20 +247,15 @@ export class Launches {
       this.flights.some((f) => f.ownerId === p.id && isPlanetKind(f.kind) && planetOf(f.kind) === planet)
     );
   }
-  /** Is p shown mission `kind`, and may launch it? Those to a planet only once they have found it; the Venus landers once
-   *  their own probe has got there (or they have a ship out), while the venusLanders setting is on; with it off, only as
+  /** Is p shown mission `kind`, and may launch it? Those to a planet only once they have found it; the Venus landers
+   *  only while the venusLanders setting is on too; with it off, only as
    *  something to look forward to, locked for as long as it waits for its research. */
   knows(p: PlayerRecord, kind: MissionKind): boolean {
-    if (kind === 'venus')
-      return (
-        (settings.venusLanders || !!this.waitsFor('venus')) &&
-        (this.hasDone(p.id, 'venusprobe') || this.flights.some((f) => f.ownerId === p.id && f.kind === 'venus'))
-      );
+    if (kind === 'venus') return (settings.venusLanders || !!this.waitsFor('venus')) && (this.found(p, 'venus') || this.hasDone(p.id, 'venusprobe'));
     // (the solar watch probe: a secret till the Sun is found in space, or one has flown)
     if (kind === 'sunprobe')
       return !!p.bodiesSeen?.includes('sun') || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || this.hasDone(p.id, kind);
-    if (kind === 'marsrover')
-      return this.hasDone(p.id, 'mars') || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || !!this.mars?.hasRover(p.id);
+    if (kind === 'marsrover') return this.found(p, 'mars') || this.hasDone(p.id, 'mars') || !!this.mars?.hasRover(p.id);
     // (the Base Building rockets: once the city's rover has claimed a base site, its survey complete or not (Dec 22),
     // each till it has lifted off, the second after the first)
     if (MISSIONS[kind].kit !== undefined)
@@ -484,7 +479,6 @@ export class Launches {
       this.own(f, copy.launchEvents.arrived.yourProbeAtMars, copy.launchEvents.arrived.yourProbeReachedMarsAnd(m.emoji, sci));
       if (!this.hooks.discover?.(id, 'mars')) this.all(f, copy.launchEvents.arrived.sProbeReachedMars(m.emoji, this.cityOf(id)));
     } else if (f.kind === 'venusprobe') {
-      // (and with it the landers open)
       const sci = this.succeeded(id, 'venusprobe');
       this.own(f, copy.launchEvents.arrived.yourProbeAtVenus, copy.launchEvents.arrived.yourProbeReachedVenusAnd(m.emoji, sci));
       this.all(f, copy.launchEvents.arrived.sProbeReachedVenus(m.emoji, this.cityOf(id)));

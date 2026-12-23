@@ -10,8 +10,8 @@ A city's spaceport flies a chain of missions. Each one unlocks the next, and the
 ```
 probe ─┬─ weather satellite
        ├─ communications satellite
-       ├─ Mars probe (no row until its mayor has found Mars)
-       ├─ Venus probe (no row until its mayor has found Venus) ── Venus landers (no row until the probe is there)
+       ├─ Mars probe, Mars rover (no rows until its mayor has found Mars)
+       ├─ Venus probe, Venus landers (no rows until its mayor has found Venus)
        ├─ custom missions (Deep space probes researched, Mars and Venus probes there): the Deep Space Probe, to a body found
        └─ crewed orbit ── Moon base landers
 ```
@@ -43,17 +43,17 @@ Decided Dec 10 2026, and changed Dec 13:
 
 Times are at the real pace; the server flies them `MISSION_SPEED` (10) times faster, as it does the landers.
 
-| Mission                  | Needs                                        |    Price | Science | Flight                                   | What it brings                                                                           |
-| ------------------------ | -------------------------------------------- | -------: | ------: | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Probe                    | —                                            | $240,000 |  60,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
-| Weather satellite        | probe, Weather satellites research           | $400,000 |  90,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
-| Communications satellite | probe, Communications satellites research    | $640,000 |       0 | 5 h 28 min to geostationary orbit, stays | 5% more tax income (`COMMS_INCOME_BONUS`)                                                |
-| Crewed orbit             | probe                                        | $800,000 | 150,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for 20% less science                                  |
-| Moon base lander         | crewed orbit                                 |    $2.4M |       0 | as moon-survival.md                      | The base's cargo and crew; the city's first landing adds 150,000                         |
-| Mars probe               | probe (Mars found)                           |    $2.0M | 200,000 | 30 days from 157M km (Dec 15), stays     | No row until Mars is found (Dec 16); sends pictures back                                 |
-| Venus probe              | probe (Venus found)                          |    $2.0M | 200,000 | 20 days from 120M km (Dec 16), stays     | No row until Venus is found; sends pictures back; opens the landers                      |
-| Venus landers            | Venus probe, Heat-proof electronics (Dec 16) |    $4.0M |    none | 20 days from 120M km (Dec 15), stays     | A ship with five landers; the next once they are gone: docs/venus.md                     |
-| Deep Space Probe         | Mars and Venus probes there, Deep space probes (Dec 21), the body found |  $2M/$1M | 200,000/50,000 | up to 16 days (Neptune) | Custom missions tab: the planets / the moons; science only. Below |
+| Mission                  | Needs                                                                   |    Price |        Science | Flight                                   | What it brings                                                                           |
+| ------------------------ | ----------------------------------------------------------------------- | -------: | -------------: | ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Probe                    | —                                                                       | $240,000 |         60,000 | 10 min up, 3 days in orbit, burns up     | Unlocks the next three                                                                   |
+| Weather satellite        | probe, Weather satellites research                                      | $400,000 |         90,000 | 15 min to polar orbit, stays             | Clouds on the globe; floods, tornadoes, tropical storms and blizzards do half the damage |
+| Communications satellite | probe, Communications satellites research                               | $640,000 |              0 | 5 h 28 min to geostationary orbit, stays | 5% more tax income (`COMMS_INCOME_BONUS`)                                                |
+| Crewed orbit             | probe                                                                   | $800,000 |        150,000 | 10 min up, a day of orbits, splashdown   | Unlocks the Moon base; flies again for 20% less science                                  |
+| Moon base lander         | crewed orbit                                                            |    $2.4M |              0 | as moon-survival.md                      | The base's cargo and crew; the city's first landing adds 150,000                         |
+| Mars probe               | probe (Mars found)                                                      |    $2.0M |        200,000 | 30 days from 157M km (Dec 15), stays     | No row until Mars is found (Dec 16); sends pictures back                                 |
+| Venus probe              | probe (Venus found)                                                     |    $2.0M |        200,000 | 20 days from 120M km (Dec 16), stays     | No row until Venus is found; sends pictures back                                         |
+| Venus landers            | probe, Heat-proof electronics (Venus found)                             |    $4.0M |           none | 20 days from 120M km (Dec 15), stays     | A ship with five landers; the next once they are gone: docs/venus.md                     |
+| Deep Space Probe         | Mars and Venus probes there, Deep space probes (Dec 21), the body found |  $2M/$1M | 200,000/50,000 | up to 16 days (Neptune)                  | Custom missions tab: the planets / the moons; science only. Below                        |
 
 **Rules**
 

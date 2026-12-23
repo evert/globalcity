@@ -17,8 +17,8 @@ to a planet stay out of sight"; Dec 16):
 1. **Venus probe** (`venusprobe`), once the mayor has found Venus in space (a double-click on it). As the Mars probe: $2M,
    200,000 science, one a city, one way; it stays in orbit round Venus. Finding Venus says nothing of it: the row is
    just there.
-2. **Venus landers** (`venus`), once the city's own probe has got there: a ship with five landers. Its row appears under
-   the probe's, one step further in, with the city's four requests, and waits for the world's Heat-proof electronics
+2. **Venus landers** (`venus`), once the mayor has found Venus, with or without a probe there (Dec 22; before, the city's
+   own probe had to get there first): a ship with five landers. Its row is under the probe's, with the city's four requests, and waits for the world's Heat-proof electronics
    research. $4M each, 1 to 4 days there, as Venus comes and goes.
 
 **Heat-proof electronics (Dec 16)**, the world's research after Fusion power (docs/rockets.md), opens the landers: the
@@ -26,7 +26,7 @@ heat is what kills them. In April 2016 NASA Glenn in Cleveland ran silicon carbi
 conditions. Till it is done the lander's row is there but locked, "Needs Heat-proof electronics research", also for a city
 that has flown one before; the probe needs none. Space stays a secret: everyone who sees the space techs sees this one,
 but its texts and its news never mention Venus, and its "Unlocks: Venus landers" line is only there for a mayor who has
-the landers' row (`techUnlocksFor`): Venus found, the probe there.
+the landers' row (`techUnlocksFor`): Venus found.
 
 With `venusLanders` off the row is there all the same, locked, till the research is done (Dec 17): something to look
 forward to. It has the name, the words and the price ($4M) of the mission to come, a ship with five landers.

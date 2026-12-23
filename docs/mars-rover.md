@@ -311,8 +311,8 @@ The user hasn't answered the Phase 2 questions yet. It is built with these:
   needed to find the shallowest tile. Everything else (BCK, LOOK, WAIT, labels and jumps, If and While, SET ADD SUB INC DEC, and the
   registers X Y L D P) comes only from yard levels solved: more levels, shorter work. The panel shows the keys still
   locked, dimmed, with the level that unlocks each.
-- **The mission**: `marsrover` at the spaceport, $3,000,000, once the city's Mars probe is there and the world has the
-  Mars rovers research. About 3 days on the way (`flightMsAt`, as the Mars probe). It waits in orbit round Mars till its
+- **The mission**: `marsrover` at the spaceport, $3,000,000, once the mayor has found Mars and the world has the
+  Mars rovers research; no Mars probe needed (Dec 22). About 3 days on the way (`flightMsAt`, as the Mars probe). It waits in orbit round Mars till its
   mayor picks where it lands on the Mars map: a clear tile, not by the poles, and not a dead end (below). Mars' flat
   map opens for its city then.
 - **No hibernation** (Dec 18, the user): a flat battery at night keeps costing wear; polar night stays fatal. A bad

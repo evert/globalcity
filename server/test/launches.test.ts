@@ -495,7 +495,7 @@ describe('launches', () => {
     }
   });
 
-  it('sends a probe to Venus once its mayor has found it, and landers only once the probe is there', () => {
+  it('sends a probe and landers to Venus once its mayor has found it, the landers with no probe there', () => {
     const { l, p, toasts, science, dice } = setup();
     fly(l, p, 'probe', T0);
     const told = (): string[] => (['venusprobe', 'venus'] as const).filter((k) => l.knows(p, k));
@@ -509,27 +509,21 @@ describe('launches', () => {
     refused('venusprobe');
     refused('venus');
     p.bodiesSeen = ['venus'];
-    expect(told(), 'found').toEqual(['venusprobe']);
-    refused('venus');
-    // a probe that fails on its climb opens nothing
+    expect(told(), 'found').toEqual(['venusprobe', 'venus']);
+    expect(l.cantLaunch(p, 'venus'), 'no probe there').toBeNull();
+    // a probe that fails on its climb is gone
     dice.v = 0;
     expect(l.launch(p, 'venusprobe', T0 + DAY)).toBeNull();
     l.tick(T0 + 2 * DAY);
     dice.v = 0.99;
     expect(l.list().some((f) => f.kind === 'venusprobe')).toBe(false);
-    expect(told()).toEqual(['venusprobe']);
-    // one that makes it does, when it gets there
     const t = T0 + 3 * DAY,
       n = science.length;
     expect(l.launch(p, 'venusprobe', t)).toBeNull();
     const f = l.list().find((x) => x.kind === 'venusprobe')!;
     expect(f.arriveAt - f.launchAt, 'as far as for a lander').toBe(pace(flightMsAt('venus', t)));
     expect(f.leaveAt, 'one way').toBeNull();
-    l.tick(f.arriveAt - 1);
-    expect(told()).toEqual(['venusprobe']);
     l.tick(f.arriveAt);
-    expect(told(), 'the lander too').toEqual(['venusprobe', 'venus']);
-    expect(l.cantLaunch(p, 'venus')).toBeNull();
     expect(l.working(p.id, 'venusprobe')).toBe(true);
     expect(l.cantLaunch(p, 'venusprobe'), 'flies again (Dec 18)').toBeNull();
     expect([MISSIONS.venusprobe.price, MISSIONS.venusprobe.science], 'as the Mars probe').toEqual([MISSIONS.mars.price, MISSIONS.mars.science]);
@@ -593,12 +587,13 @@ describe('launches', () => {
     expect(toasts.slice(n), 'others hear of the probe').toContain(copy.launchEvents.arrived.sProbeReachedMars(MISSIONS.mars.emoji, p.cityName));
   });
 
-  it('opens the Venus landers with the first Venus probe, and a second changes nothing there', () => {
+  it('opens the Venus landers with Venus found, and probes there change nothing', () => {
     const { l, p, players } = setup();
     players.science = techById('heatproof')!.cost;
     p.bodiesSeen = ['venus'];
+    expect(l.cantLaunch(p, 'venus'), 'the first probe still comes before').toBe(copy.launchEvents.cantLaunch.firstFly(missionLower('probe')));
     fly(l, p, 'probe', T0);
-    expect(l.knows(p, 'venus')).toBe(false);
+    expect(l.cantLaunch(p, 'venus')).toBeNull();
     const t1 = fly(l, p, 'venusprobe', T0 + DAY);
     expect(l.knows(p, 'venus')).toBe(true);
     expect(l.cantLaunch(p, 'venus')).toBeNull();
@@ -626,15 +621,14 @@ describe('launches', () => {
     expect(l.launch(p, 'venus', at)).toBeNull();
   });
 
-  it('shows the landers, locked, to a city whose probe is there, switched off too, till their research is done', () => {
+  it('shows the landers, locked, to a city that has found Venus, switched off too, till their research is done', () => {
     settings.venusLanders = false;
     try {
       const { l, p, players } = setup();
       players.science = techById('heatproof')!.cost - 1;
       fly(l, p, 'probe', T0);
+      expect(l.knows(p, 'venus'), 'Venus not found').toBe(false);
       p.bodiesSeen = ['venus'];
-      expect(l.knows(p, 'venus'), 'no probe there yet').toBe(false);
-      fly(l, p, 'venusprobe', T0 + DAY);
       const at = T0 + 40 * DAY,
         funds = p.funds;
       expect(l.knows(p, 'venus')).toBe(true);
@@ -889,7 +883,7 @@ describe('launches', () => {
 });
 
 describe('the Mars rover mission', () => {
-  it('flies once the city has its Mars probe there and the research, waits in orbit, and lands from there', async () => {
+  it('flies once the city has found Mars and has the research, with no probe there, waits in orbit, and lands from there', async () => {
     const { MarsRovers } = await import('../src/marsrovers.ts');
     const { l, p, players } = setup();
     const { World } = await import('../src/world.ts');
@@ -900,10 +894,9 @@ describe('the Mars rover mission', () => {
     mars.hooks.flight = (id) => l.marsRoverFlight(id);
     mars.hooks.landed = (id) => l.marsRoverLanded(id);
     mars.hooks.landing = (id) => l.marsRoverLanding(id);
-    p.discovered = [discoveryOf('mars')!.id];
     fly(l, p, 'probe', T0);
-    expect(l.knows(p, 'marsrover'), 'not before the probe is there').toBe(false);
-    fly(l, p, 'mars', T0 + DAY);
+    expect(l.knows(p, 'marsrover'), 'Mars not found').toBe(false);
+    p.discovered = [discoveryOf('mars')!.id];
     expect(l.knows(p, 'marsrover')).toBe(true);
     players.science = techById('heatproof')!.cost;
     expect(l.cantLaunch(p, 'marsrover')).toBe(needsResearchFor('marsrovers'));

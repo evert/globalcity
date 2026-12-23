@@ -158,7 +158,7 @@ describe('missions', () => {
     expect(a.hasToast(/Milestone/, k)).toBe(false);
   });
 
-  it('tells of the Venus probe once Venus is found, and of the landers once the probe is there, unasked', async () => {
+  it('tells of the Venus probe and the landers once Venus is found, unasked', async () => {
     const b = await TestClient.connect('Homebody');
     const shown = async (): Promise<string[]> => missionsShown((await mine(a)).space!).filter((k) => k.startsWith('venus'));
     const refused = async (kind: 'venusprobe' | 'venus'): Promise<void> => {
@@ -170,18 +170,17 @@ describe('missions', () => {
       waitFor(() => a.log.slice(from).find((x): x is Mine => x.t === 'myMoonBase' && k in x.space!.cant), `${k}, unasked`, 15_000);
     expect(await shown()).toEqual([]);
     await refused('venusprobe');
-    let l = a.log.length;
+    await refused('venus');
+    const l = a.log.length;
     a.sendRaw({ t: 'bodiesSeen', ids: ['venus'] });
     expect((await unasked(l, 'venusprobe')).space!.cant).toMatchObject({ venusprobe: null });
-    expect(await shown()).toEqual(['venusprobe']);
-    await refused('venus');
-    l = a.log.length;
+    expect(await shown()).toEqual(['venusprobe', 'venus']);
     const n = a.toasts.length,
       nb = b.toasts.length;
     a.sendRaw({ t: 'launch', kind: 'venusprobe' });
     await a.toastAfter(n, /Liftoff! Your probe is on its way to Venus/);
     await a.toastAfter(n, /Your probe reached Venus/, 15_000);
-    // the landers are there at once, locked till their research is done, switched off or on; none flies
+    // the landers are there already, locked till their research is done, switched off or on; none flies
     const locked = (await unasked(l, 'venus')).space!;
     expect(locked.cant.venus).toBe('Needs Heat-proof electronics research');
     expect(locked.research.venus).toBe('Heat-proof electronics');
