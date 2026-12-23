@@ -508,6 +508,14 @@ export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => b
   return null;
 }
 
+/** What a rescue from the Earth may carry to another city's base: supplies, or nothing. Returns why not, or null. */
+export function checkRescueCargo(m: unknown): string | null {
+  if (!m || typeof m !== 'object') return null;
+  const other = Object.entries(m).find(([k, v]) => v && !(SUPPLY_IDS as readonly string[]).includes(k));
+  if (other) return copy.rescue.suppliesOnly;
+  return Object.values(m).some((v) => v) ? checkManifest(m, 0) : null;
+}
+
 /** What a base's first lander must carry besides checkManifest's rules: the crew that runs the base. Returns why
  *  not, or null. */
 export function checkFirstLander(_m: Manifest, crew: number): string | null {
@@ -529,7 +537,7 @@ export const TRACKED_TRIP = 0.9;
 export const MISSION_SPEED = 10;
 
 /** Where a flight is: out to the Moon, or (flightHomeAt) home from it; 'landed' ends both. */
-export type FlightPhase = 'climb' | 'earth-orbit' | 'coast' | 'lunar-orbit' | 'descent' | 'landed' | 'ascent' | 'coast-home' | 'entry';
+export type FlightPhase = 'climb' | 'earth-orbit' | 'coast' | 'lunar-orbit' | 'descent' | 'landed' | 'ascent' | 'coast-home' | 'entry' | 'hop';
 export const PHASE_NAMES: Record<FlightPhase, string> = {
   climb: copy.moonBuildings.phaseNames.climb,
   'earth-orbit': copy.moonBuildings.phaseNames.earthOrbit,
@@ -540,6 +548,7 @@ export const PHASE_NAMES: Record<FlightPhase, string> = {
   ascent: copy.moonBuildings.phaseNames.ascent,
   'coast-home': copy.moonBuildings.phaseNames.coastHome,
   entry: copy.moonBuildings.phaseNames.entry,
+  hop: copy.moonBuildings.phaseNames.hop,
 };
 
 const GM_EARTH = 398600.4,
@@ -715,7 +724,7 @@ function heldInOrbit(h: number): number {
   if (h < FLIGHT_H.descent) return h;
   return h - (Math.floor((h - FLIGHT_H.descent) / LUNAR_ORBIT_H) + 1) * LUNAR_ORBIT_H;
 }
-type Flight = Pick<FlightInfo, 'launchAt' | 'arriveAt'> & { cx?: number | null; home?: boolean };
+type Flight = Pick<FlightInfo, 'launchAt' | 'arriveAt'> & { cx?: number | null; home?: boolean; hop?: FlightInfo['hop'] };
 /** Flight hours (at the real pace) of a mission at `now` (one with no plot yet held in lunar orbit; one flying home:
  *  hours since its liftoff from the Moon). */
 export const missionHours = (m: Flight, now: number): number => {
@@ -792,8 +801,28 @@ export const arrivesAt = (m: Pick<FlightInfo, 'launchAt' | 'arriveAt'>): number 
 /** Is this lander waiting in lunar orbit for its mayor to pick a plot? */
 export const awaitingSite = (m: Flight, now: number): boolean => m.cx === null && now >= arrivesAt(m);
 
+// ---- a hop to another base ----
+/** From liftoff to touchdown at another base on the Moon, at the real pace (an hour at MISSION_SPEED). */
+export const HOP_MS = 10 * H;
+/** How far through its hop a lander is at `now`: 0 at liftoff, 1 down. */
+export const hopShare = (m: Pick<FlightInfo, 'launchAt' | 'arriveAt'>, now: number): number =>
+  Math.max(0, Math.min(1, (now - m.launchAt) / Math.max(1, m.arriveAt - m.launchAt)));
+/** The top of a hop between spots `apart` radians round the Moon from each other, km up. */
+export const hopTopKm = (apart: number): number => Math.max(5, Math.min(100, apart * MOON_R_KM * 0.2));
+/** A hop's speed: along the ground at the top, slowest at its ends. */
+const HOP_KM_S = 1.6;
+
 /** A mission's flight state at `now`, its time scaled to the real pace (one with no plot yet held in lunar orbit). */
 export function missionFlight(m: Flight, now: number): FlightState {
+  if (m.hop) {
+    const s = hopShare(m, now);
+    return {
+      phase: s >= 1 ? 'landed' : s < 0.1 ? 'ascent' : s < 0.9 ? 'hop' : 'descent',
+      km: MOON_DIST_KM,
+      kmS: HOP_KM_S * Math.sin(Math.PI * s),
+      progress: 1,
+    };
+  }
   const h = missionHours(m, now);
   if (m.home) return flightHomeAt(h * H);
   const f = flightAt(h * H);
@@ -808,14 +837,23 @@ export const onPad = (pad: { x: number; y: number }): { x: number; y: number } =
 export const LANDING_SHOWN = 0.35;
 /** Where lander `f` comes down on the Moon (its top-left tile), from when the map shows it and when it touches down (ms
  *  epoch, the server's); null for one flying home, or with no place to land yet. */
-export function landerDown(f: Pick<FlightInfo, 'kind' | 'home' | 'launchAt' | 'arriveAt' | 'land'>): { x: number; y: number; from: number; at: number } | null {
+export function landerDown(
+  f: Pick<FlightInfo, 'kind' | 'home' | 'launchAt' | 'arriveAt' | 'land' | 'hop'>,
+): { x: number; y: number; from: number; at: number } | null {
   if (f.kind !== 'lander' || f.home || !f.land) return null;
+  if (f.hop) return { ...f.land, from: f.arriveAt - hopShown(f), at: f.arriveAt };
   const descent = ((f.arriveAt - f.launchAt) * (FLIGHT_H.land - FLIGHT_H.descent)) / FLIGHT_H.land;
   return { ...f.land, from: f.arriveAt - descent * LANDING_SHOWN, at: f.arriveAt };
 }
-/** Where lander `f`, flying home, lifted off from the Moon (its top-left tile), and when, and till when the map shows it
- *  climb (as long as it shows one come down); null for one flying out, or whose spot isn't known. */
-export function landerUp(f: Pick<FlightInfo, 'kind' | 'home' | 'launchAt' | 'arriveAt' | 'land'>): { x: number; y: number; from: number; at: number } | null {
+/** How long the Moon's map shows a hop's start, and its end: as long as it shows a lander from the Earth come down. */
+const hopShown = (f: Pick<FlightInfo, 'launchAt' | 'arriveAt'>): number =>
+  (((((f.arriveAt - f.launchAt) * FLIGHT_MS) / HOP_MS) * (FLIGHT_H.land - FLIGHT_H.descent)) / FLIGHT_H.land) * LANDING_SHOWN;
+/** Where lander `f`, flying home or to another base, lifted off from the Moon (its top-left tile), and when, and till when
+ *  the map shows it climb (as long as it shows one come down); null for one flying out, or whose spot isn't known. */
+export function landerUp(
+  f: Pick<FlightInfo, 'kind' | 'home' | 'launchAt' | 'arriveAt' | 'land' | 'hop'>,
+): { x: number; y: number; from: number; at: number } | null {
+  if (f.kind === 'lander' && f.hop) return { ...f.hop, from: f.launchAt, at: f.launchAt + hopShown(f) };
   if (f.kind !== 'lander' || !f.home || !f.land) return null;
   const ascent = ((f.arriveAt - f.launchAt) * (FLIGHT_H.land - FLIGHT_H.descent)) / HOME_H;
   return { ...f.land, from: f.launchAt, at: f.launchAt + ascent * LANDING_SHOWN };
@@ -835,10 +873,8 @@ export interface LanderNow {
 export function landersNow(flights: readonly FlightInfo[], now: number): LanderNow[] {
   return flights.flatMap((f) => {
     const u = landerUp(f);
-    if (u)
-      return now >= u.from && now < u.at
-        ? [{ id: f.id, x: u.x, y: u.y, down: 1 - (now - u.from) / (u.at - u.from), age: now - u.from, up: true as const }]
-        : [];
+    if (u && now >= u.from && now < u.at)
+      return [{ id: f.id, x: u.x, y: u.y, down: 1 - (now - u.from) / (u.at - u.from), age: now - u.from, up: true as const }];
     const d = landerDown(f);
     return d && now >= d.from ? [{ id: f.id, x: d.x, y: d.y, down: Math.min(1, (now - d.from) / Math.max(1, d.at - d.from)), age: now - d.at }] : [];
   });
@@ -867,6 +903,8 @@ export interface MoonBaseInfo {
   crew: number;
   /** its crew is waiting for rescue: what ran out, and when they're lost (ms epoch) */
   stranded: { resource: Resource; until: number } | null;
+  /** (while stranded) landing pads no lander stands on or is on its way to */
+  padsFree?: number;
   /** crew it has lost, all told (a memorial stands there) */
   lost: number;
   /** (the Moon stats; absent from older servers) modules standing there, its parked landers and supply canisters

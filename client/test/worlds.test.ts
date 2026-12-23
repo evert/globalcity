@@ -270,9 +270,9 @@ describe('what the world on the screen has', () => {
   it('my base, once it is known, and its map once my lander is there', () => {
     const s = at('moon');
     expect([s.homeUnheard, s.canLookAt(), s.baseHere]).toEqual([true, false, null]);
-    s.setMyMoonBase(base(null), null, null, Date.now());
+    s.setMyMoonBase(base(null), null, null, null, Date.now());
     expect([s.homeUnheard, s.canLookAt()]).toEqual([false, false]);
-    s.setMyMoonBase(base(3), null, null, Date.now());
+    s.setMyMoonBase(base(3), null, null, null, Date.now());
     expect([s.canLookAt(), s.baseHere?.cx]).toEqual([true, 3]);
     s.lookAt('earth', []);
     expect([s.canLookAt(), s.canLookAt('moon'), s.baseHere]).toEqual([true, true, null]);
@@ -300,9 +300,9 @@ describe('what the world on the screen has', () => {
     const s = at('earth');
     s.setWorlds(['earth', 'moon', 'mars', 'venus']);
     expect(s.openWorlds()).toEqual(['earth']);
-    s.setMyMoonBase(base(null), null, null, now);
+    s.setMyMoonBase(base(null), null, null, null, now);
     expect(s.openWorlds(), 'a lander waiting in orbit is no base yet').toEqual(['earth']);
-    s.setMyMoonBase(base(3), null, null, now);
+    s.setMyMoonBase(base(3), null, null, null, now);
     expect(s.openWorlds()).toEqual(['earth', 'moon']);
     s.setMyVenus({ asks: [], past: 0, ship: null, records: [], working: false, open: true });
     expect(s.openWorlds()).toEqual(['earth', 'moon', 'venus']);

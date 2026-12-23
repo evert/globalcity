@@ -3029,6 +3029,7 @@ export class UI {
         const at = (b.ownerId === this.state.me?.id && baseCentre(this.state.myMoonBase ?? null)) || basePlotCentre(b);
         this.actions.flyToTile(at.x, at.y, Math.max(this.renderer.cam.zoom, 2));
       },
+      (b) => this.launchPanel.openRescue(b.id),
     );
     this.moon = { bar, base, stats };
     this.market = new MarketPanel({

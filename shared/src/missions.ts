@@ -678,8 +678,12 @@ export interface FlightInfo {
   // ---- a Moon base lander's ----
   /** flying home from its base, to splash down at sea at arriveAt (lunar.ts flightHomeAt) */
   home?: boolean;
-  /** its base's launch number, 1 for the first */
+  /** its base's launch number, 1 for the first (absent: a rescue's, that counts for no base) */
   n?: number;
+  /** another city's (ownerId's), on its way to a base whose crew was stranded when it left: `cx`, `cy` are that base's */
+  rescue?: boolean;
+  /** (a rescue) flown from its city's own base, not from the Earth: where it lifted off (its top-left tile) */
+  hop?: { x: number; y: number };
   /** flying home: the goods aboard (absent: none) */
   goods?: GoodsStock;
   /** it has no pad to land on: it comes down on the bare ground beside its base, and may crash (BARE_CRASH_ODDS) */

@@ -6,7 +6,11 @@ import { FLIGHT_BURN_H, FLIGHT_H, climbEnd, groundLegs, missionTimeAt, type Flig
 export function climbOf(f: FlightInfo): { leg: GroundLeg; end: number } | null {
   const leg = groundLegs(f).find((l) => l.way === 'up');
   if (!leg) return null;
-  const end = f.kind !== 'lander' ? climbEnd(f) : missionTimeAt(f, f.home ? FLIGHT_H.land - FLIGHT_H.descent : FLIGHT_BURN_H.ascent);
+  const end = f.hop
+    ? (f.launchAt + f.arriveAt) / 2
+    : f.kind !== 'lander'
+      ? climbEnd(f)
+      : missionTimeAt(f, f.home ? FLIGHT_H.land - FLIGHT_H.descent : FLIGHT_BURN_H.ascent);
   return end > leg.to ? { leg, end } : null;
 }
 /** The distance at `now`, from `near` as it leaves the flat map to `far` in orbit; null before and after. */

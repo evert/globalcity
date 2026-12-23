@@ -37,7 +37,8 @@ Decided Dec 11 2026.
    landers leave full and the rest wait.
 10. **The ones left wait 48 hours** on emergency reserves. A rescue lander landing in time saves them; if none does,
     they're lost.
-11. **Anyone can rescue:** any city with a spaceport can launch a lander to another city's base.
+11. **Anyone can rescue:** any city with a spaceport can launch a lander to another city's stranded base, with supplies
+    or empty (Dec 22).
 12. **A lost crew leaves the base in standby.** A memorial plaque goes up and the city takes a hit (news, a short
     happiness drop), but the modules stay and a new crew can be flown in.
 13. **An abandoned city's crew comes home** automatically, with no lander needed, and the base becomes a monument as
@@ -65,7 +66,8 @@ Decided later on Dec 11:
 21. **Warnings:** in the game (news, a badge on the Moon button) and by web push (browser, and the Android app).
 22. **The Moon base milestone** is won by keeping a base working for a whole day/night cycle (29.5 days): crewed all
     the way, with no evacuation and no emergency. The old core-module rule goes.
-23. **Parked landers can hop to any base on the Moon:** to a free pad, or bare for a rescue (with decision 18's risk).
+23. **Parked landers can hop to another city's base on the Moon** while its crew is stranded (Dec 22; before, to any base):
+    to a free pad, or bare (with decision 18's risk). It doesn't come back.
 
 ## Resources
 
@@ -502,10 +504,14 @@ move the pad. The rules are in `shared/src/lunardust.ts`.
 - An **extra lander** can be packed as cargo (Dec 17): 20 t, so one a launch. Once landed it waits in the cargo and is
   placed on a free landing pad, nowhere else (`parkLanderRules`). From then on it's a parked lander like any other: 4
   seats home, flown home or scrapped. A stranded crew boards it at once. It can't be packed up again.
-- **Rescue:** anyone's lander may land at a base whose crew is waiting for rescue, on a free pad, or bare if there is
-  none: a bare landing crashes 1 time in 4 (lander and money lost).
-- **Hops:** a parked lander can fly to any other base on the Moon, to a free pad (or bare, for a rescue). A hop takes
-  about an hour (to tune). Proposed: the lander then belongs to the base it landed at, as its lifeboat.
+- **Rescue** (built Dec 22): only while a base's crew is stranded, and only if the lander gets there in time. It lands on
+  a free pad, or bare if there is none: a bare landing crashes 1 time in 4 (lander and money lost).
+  - **From the Earth:** any city that can launch landers sends one for the usual price, empty or with supplies (nothing
+    else). 8 h.
+  - **A hop:** a lander parked at the helper's own base flies over, empty, for free. About an hour (`HOP_MS`).
+  - The lander is the stranded base's from touchdown: it flies up to 4 crew home to the Earth, or stays as a lifeboat if
+    its supplies got the base running. The helper never gets it back. Everyone reads who rescued whom; no other reward.
+  - The Moon only for now, not between Mars bases.
 
 **A stranded crew's base is frozen:** nothing runs and nothing is used while they wait. Every step it checks whether
 the base could run again (a lander brought what ran out, the sun rose on a base out of power); if so, it's back to
@@ -773,7 +779,7 @@ bases in today's format (every base saved since has `launches`), or none, change
    first in trouble, else the first), as nothing is done to one; every other module keeps a row of its own.
    Dec 16: its landing pads share one too ("Landing pad × 4", "2 free · 1 lander parked · 1 coming in"). A click opens
    a pad with a lander parked, the next one each time, else one coming in, else the first.
-4. Rescue by other cities, hops; news and the milestone. _(bare landings at your own base done early, Dec 12)_
+4. Rescue by other cities, hops _(done Dec 22)_; news and the milestone. _(bare landings at your own base done early, Dec 12)_
 5. Web push warnings.
 6. The fuel cell plant's art (3×2). _(done Dec 14: `fuelcell()` in art/prototype/moon/moonbase.py)_
 7. The Moon reset (refunds), then deploy. _(the reset done Dec 14: "The Moon reset", above)_

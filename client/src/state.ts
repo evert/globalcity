@@ -214,6 +214,8 @@ export class AppState extends Emitter<StateEvents> {
   /** my city's own base (null: none yet; undefined: not heard), and why I can't launch now (null: I can) */
   myMoonBase: MyMoonBase | null | undefined = undefined;
   cantLaunch: string | null = null;
+  /** why I can't launch a rescue to another city's Moon base now (null: I can) */
+  cantRescue: string | null = null;
   /** my city's missions: done, and why each can't launch now (null till heard) */
   space: SpaceProgram | null = null;
   /** every flight under way, the Moon base landers' too, and every satellite at work (missions.ts) */
@@ -433,6 +435,17 @@ export class AppState extends Emitter<StateEvents> {
     return this.here.def.home !== 'city' || (this.stats?.built?.observatory ?? 0) > 0;
   }
   /** My city has a base standing on the Moon (my base once heard, else the public list). */
+  /** The other cities' Moon bases whose crew waits for rescue, the one with the least time left first. */
+  strandedBases(): (MoonBaseInfo & { stranded: NonNullable<MoonBaseInfo['stranded']> })[] {
+    const now = Date.now() + this.serverOffset;
+    return this.moonBases
+      .flatMap((b) => (b.stranded && b.stranded.until > now && b.cx !== null && b.ownerId && b.ownerId !== this.me?.id ? [{ ...b, stranded: b.stranded }] : []))
+      .sort((a, b) => a.stranded.until - b.stranded.until);
+  }
+  /** How many landers are on their way to base `b`. */
+  landersTo(b: MoonBaseInfo): number {
+    return this.flights.filter((f) => f.kind === 'lander' && !f.home && f.cx === b.cx && f.cy === b.cy).length;
+  }
   hasMoonBase(): boolean {
     if (this.myMoonBase) return this.myMoonBase.cx !== null;
     const id = this.me?.id;
@@ -471,9 +484,10 @@ export class AppState extends Emitter<StateEvents> {
     const p = id ? this.pads.get(id) : undefined;
     return p ? Math.max(0, p.readyAt - (Date.now() + this.serverOffset)) : 0;
   }
-  setMyMoonBase(base: MyMoonBase | null, cantLaunch: string | null, space: SpaceProgram | null, now: number): void {
+  setMyMoonBase(base: MyMoonBase | null, cantLaunch: string | null, cantRescue: string | null, space: SpaceProgram | null, now: number): void {
     this.myMoonBase = base;
     this.cantLaunch = cantLaunch;
+    this.cantRescue = cantRescue;
     this.space = space;
     this.clock.heard(now);
     this.emit('moon', undefined);

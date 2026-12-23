@@ -28,6 +28,8 @@ import {
   brightestNear,
   describeSpectrum,
   raDecOf,
+  hopShare,
+  hopTopKm,
   missionFlight,
   missionHours,
   missionTimeAt,
@@ -868,7 +870,7 @@ export class GlobeView {
     const now = Date.now() + fs!.offset;
     if (f.kind === 'lander') {
       const p = missionFlight(f, now).phase;
-      return p === 'lunar-orbit' || p === 'descent' || p === 'ascent' ? 'moon' : p === 'earth-orbit' || p === 'entry' ? 'earth' : null;
+      return p === 'lunar-orbit' || p === 'descent' || p === 'ascent' || p === 'hop' ? 'moon' : p === 'earth-orbit' || p === 'entry' ? 'earth' : null;
     }
     const body = this.craftPlace(f, now, fs!.offset)?.body;
     return body && isWorldId(body) ? body : null; // (a probe round Jupiter: no page of its own)
@@ -1948,6 +1950,22 @@ export class GlobeView {
     return applyFrame(this.frameOf('moon', sunAt(at - offset)), unitOf(tileToLonLat((m.cx + 0.5) * CHUNK, (m.cy + 0.5) * CHUNK, w, h)), true);
   }
   private landerPlans = new Map<string, LunarPlan>();
+  /** Lander `m`, hopping from its base on the Moon to another: how far through it is at `serverNow`, where it is at any
+   *  share of the way (km from the sun, the Moon where it is now), and the pole of its way round the Moon. */
+  private hopNow(m: FlightInfo, serverNow: number, offset: number): { s: number; moon: number[]; pole: number[]; at: (s: number) => number[] } | null {
+    const moon = this.sys.get('moon')?.pos;
+    if (!moon || !m.hop || !m.land) return null;
+    const { w, h } = this.mapSize('moon'),
+      F = this.frameOf('moon', sunAt(serverNow - offset));
+    const on = (t: { x: number; y: number }): number[] => applyFrame(F, unitOf(tileToLonLat(t.x + 1, t.y + 1, w, h)), true);
+    const a = on(m.hop),
+      b = on(m.land);
+    let pole = cross(a, b);
+    pole = len(pole) > 1e-9 ? unitVec(pole) : this.earthPole();
+    const apart = Math.atan2(len(cross(a, b)), dot(a, b)),
+      top = hopTopKm(apart);
+    return { s: hopShare(m, serverNow), moon, pole, at: (s) => add(moon, turn(a, pole, apart * s), MOON_R_KM + top * 4 * s * (1 - s)) };
+  }
 
   /** Flight `key` (its id) now: where it is (km from the sun), the world it is nearer, and the pole of its way round
    *  it; on a cruise, `out`: the way the camera looks at it from; to a planet, `up`: what the camera should have up;
@@ -1962,6 +1980,8 @@ export class GlobeView {
     const moon = this.sys.get('moon')?.pos;
     if (f.kind === 'lander') {
       if (missionFlight(f, serverNow).phase === 'landed') return null;
+      const hop = f.hop && this.hopNow(f, serverNow, fs!.offset);
+      if (hop) return { pos: hop.at(hop.s), near: hop.moon, pole: hop.pole };
       const fl = this.landerGeometry(f, serverNow, fs!.offset);
       if (!fl || !moon) return null;
       const pos = fl.W(fl.here);
@@ -2028,7 +2048,7 @@ export class GlobeView {
     const m = ms?.list.find((x) => x.id === key);
     // (a lander's, none on the way home: its instruments know the flight out; and a crew's ship to Mars)
     if (m?.kind === 'marscrew') return this.shipInside(m, Date.now() + ms!.offset, ms!.offset);
-    if (!m || m.kind !== 'lander' || m.home) return null;
+    if (!m || m.kind !== 'lander' || m.home || m.hop) return null;
     const serverNow = Date.now() + ms!.offset;
     const f = missionFlight(m, serverNow);
     if (f.phase === 'landed') return null;
@@ -2329,6 +2349,7 @@ export class GlobeView {
     const earth = this.sys.get('earth');
     // (the one we sit in: its path ahead shows, not itself)
     const inside = this.inCockpit && this.focus.kind === 'flight' && this.focus.key === key;
+    if (m.hop) return this.drawHop(g, dpr, m, serverNow, offset);
     const fl = this.landerGeometry(m, serverNow, offset);
     if (!fl) return null;
     const { plan, h, W, here, moonNow } = fl;
@@ -2381,6 +2402,24 @@ export class GlobeView {
       climbs ? climbSmoke(serverNow - m.launchAt, missionTimeAt(m, FLIGHT_BURN_H.ascent) - m.launchAt) : undefined,
     );
     return { x: lp.x, y: lp.y, r: 6 * k, at };
+  }
+
+  /** A lander hopping from its base on the Moon to another: the lander alone, on its dashed arc. */
+  private drawHop(g: CanvasRenderingContext2D, dpr: number, m: FlightInfo, serverNow: number, offset: number): Hit | null {
+    const hop = this.hopNow(m, serverNow, offset);
+    if (!hop) return null;
+    const N = 48,
+      arc = (from: number, to: number): number[][] => Array.from({ length: N + 1 }, (_, i) => hop.at(from + ((to - from) * i) / N));
+    const place = (p: readonly number[]) => this.place(p);
+    this.dashed(g, dpr, place, arc(0, hop.s), 'rgba(255,200,120,0.22)');
+    this.dashed(g, dpr, place, arc(hop.s, 1), 'rgba(255,200,120,0.65)');
+    const at = hop.at(hop.s),
+      lp = this.place(at);
+    if (!lp) return this.arrowTo(g, dpr, at, '#ffe2a8');
+    const img = this.landerImg;
+    if (img.complete && img.naturalWidth) drawLanderFar(g, img, lp.x * dpr, lp.y * dpr, dpr, 1, performance.now());
+    this.solid(lp.x * dpr, lp.y * dpr, lp.x * dpr, lp.y * dpr, 14 * dpr, m.id);
+    return { x: lp.x, y: lp.y, r: 14, at };
   }
 
   /** A lander out of sight at `at`: an arrow on the screen's edge, pointing the way to it (it clicks like the lander: its
@@ -3746,7 +3785,7 @@ export class GlobeView {
       title(copy.space.card.sLander(m.cityName, (m.n ?? 1) > 1 ? ` ${m.n}` : '', m.home), m.home ? '#cfe6ff' : '#ffe2a8');
       line(`${PHASE_NAMES[f.phase]} · ${share(m.launchAt, end)}`);
       line(`${f.kmS.toFixed(2)} km/s (${Math.round(f.kmS * 3600).toLocaleString('en-US')} km/h)`);
-      if (earth) line(copy.space.card.upFromEarth(km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))));
+      if (earth && !m.hop) line(copy.space.card.upFromEarth(km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))));
       if (moon) line(copy.space.card.moon(km(Math.max(0, len(sub(l.at, moon)) - MOON_R_KM))));
       if (m.home) {
         if (m.crew) line(copy.space.card.crewAboard(m.crew));
