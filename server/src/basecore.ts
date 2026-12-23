@@ -84,6 +84,7 @@ import {
   type LifeResult,
   type LifeStocks,
   type Manifest,
+  type MarsPlan,
   type ModuleDef,
   type ModuleId,
   type MoonBaseInfo,
@@ -113,15 +114,12 @@ import {
   GOOD_IDS,
   MATERIAL_IDS,
   SUPPLY_IDS,
-  CABLE,
-  SHOP_CABLE,
-  SHOP_MAX,
   isShopId,
   shopBusy,
+  shopMade,
+  shopPlans,
   shopTake,
   shopWork,
-  type ShopId,
-  type ShopItem,
   addGood,
   isSupplyId,
   type GoodId,
@@ -176,8 +174,11 @@ export interface CoreRec {
   /** goods from the Earth in its store (goods.ts), each in its unit: they stay till its mayor sends them on. What its mines dig is
    *  in `stocks` */
   goods?: GoodsStock;
-  /** its workshops' queue (workshop.ts; at most SHOP_MAX), the first being made; absent: empty */
-  shop?: ShopItem[];
+  /** its blueprints (marsbase.ts MarsPlan), in the order placed: modules for its rovers to build (at most PLANS_MAX),
+   *  and its workshop's outlines */
+  plans?: MarsPlan[];
+  /** the modules its workshop built (their keys): taken up, they give back what they were made of */
+  made?: string[];
   lifeAt: number;
   /** landers parked there */
   landers: LanderRec[];
@@ -389,6 +390,10 @@ export abstract class BaseCore<B extends CoreRec> {
   protected stocked(_b: B, _id: ModuleId, _at: Rect): void {}
   /** A module `id` of the base's cargo was set up (Mars: a crate of it gone). */
   protected unstocked(_b: B, _id: ModuleId): void {}
+  /** The workshop's outline `k` is made: set up there, no longer an outline. False: something is in its way. */
+  protected raise(_b: B, _k: MarsPlan, _now: number): boolean {
+    return false;
+  }
   /** Module `mod` was placed by p (the Moon base milestone). */
   protected built(_b: B, _p: PlayerRecord): void {}
   /** Something there moves with no crew (the Moon: its rover drives out). */
@@ -473,7 +478,7 @@ export abstract class BaseCore<B extends CoreRec> {
       });
       return near.length ? { mines: near } : {};
     };
-    const idle = !shopBusy(b.shop, b.goods, this.world);
+    const idle = !shopBusy(shopPlans(b.plans), b.goods, this.world);
     const modules: LifeModule[] = placed.map((p, i) => ({
       ...newModuleOn(p.id, this.world),
       ...b.switches[p.key],
@@ -725,44 +730,22 @@ export abstract class BaseCore<B extends CoreRec> {
     return this.placed(b).filter((p) => p.id === 'habitat').length + (b.stock.habitat ?? 0) + this.out(b).reduce((n, m) => n + (m.manifest?.habitat ?? 0), 0);
   }
 
-  /** A module `id` placed, waiting on the Moon, on its way, or in the workshops' queue (for the ones a base gets one of: MODULES unique). */
+  /** A module `id` placed, waiting on the Moon, on its way, or outlined for the workshop (for the ones a base gets one of: MODULES unique). */
   protected hasModule(b: B, id: ModuleId): boolean {
     return (
       this.placed(b).some((p) => p.id === id) ||
       (b.stock[id] ?? 0) > 0 ||
       this.out(b).some((m) => (m.manifest?.[id] ?? 0) > 0) ||
-      !!b.shop?.some((i) => i.id === id)
+      shopPlans(b.plans).some((i) => i.id === id)
     );
   }
 
-  /** p puts an `id` at the end of their base's workshops' queue, or (`drop`) takes its item `drop` out: what was taken
-   *  for it goes back. Returns why not, or null. */
-  setShop(p: PlayerRecord, id: ShopId, drop?: number, now = this.now()): string | null {
-    const b = this.baseOf(p.id);
-    if (!b || !isShopId(id, this.world)) return `no ${id} made here`; // (only a hand-made request: not player copy)
-    this.live(b, now);
-    const queue = b.shop ?? [];
-    if (drop !== undefined) {
-      const item = queue[drop];
-      if (item?.id !== id) return null; // (made meanwhile, or taken out)
-      if (item.done !== undefined) b.goods = shopTake(id, b.goods, this.world, 1);
-      b.shop = queue.filter((i) => i !== item);
-      if (!b.shop.length) delete b.shop;
-    } else {
-      const T = copy.moonPanel.workshop;
-      if (!this.placed(b).some((m) => m.id === 'workshop')) return T.none;
-      if (queue.length >= SHOP_MAX) return T.queueFull(SHOP_MAX);
-      if (id === 'cable') {
-        const cable = (b.stock.cable ?? 0) + (queue.filter((i) => i.id === 'cable').length + 1) * SHOP_CABLE;
-        if (cable > CABLE.maxTiles) return T.cableFull(CABLE.maxTiles);
-      } else if (this.def(id).unique && this.hasModule(b, id)) return copy.moonEvents.moonBases.baseOnlyGetsOne(this.def(id).name.toLowerCase());
-      b.shop = [...queue, { id }];
-    }
-    this.fitHoused(b, now); // (at work, it draws power: a habitat may get less)
-    if (this.changedNow(b, now)) this.hooks.changed();
-    this.save();
-    this.hooks.changedFor(p.id);
-    return null;
+  /** The module at `k` was built by the base's workshop (`made`), or wasn't. */
+  private setMade(b: B, k: string, made: boolean): void {
+    const rest = (b.made ?? []).filter((q) => q !== k);
+    if (made) rest.push(k);
+    if (rest.length) b.made = rest;
+    else delete b.made;
   }
   /** The base's goods are `goods` now: what is gone came out of the stores, and off the landers what those were short
    *  of; then the landers fill the stores. */
@@ -772,18 +755,23 @@ export abstract class BaseCore<B extends CoreRec> {
     b.goods = goods;
     this.settle(b, MATERIAL_IDS);
   }
-  /** The base's workshops ran `hours`, all told: what they made, down by one of them (`stocked`). */
+  /** The base's workshops ran `hours`, all told: what they made stands where it was outlined. */
   private shopRan(b: B, hours: number): void {
-    const r = shopWork(b.shop ?? [], b.goods, hours, this.world);
-    b.shop = r.queue;
-    if (!b.shop.length) delete b.shop;
-    this.used(b, r.goods);
-    const shop = this.placed(b).find((m) => m.id === 'workshop');
-    for (const id of r.made) {
-      b.stock = addManifest(b.stock, { [id]: id === 'cable' ? SHOP_CABLE : 1 });
-      if (id !== 'cable') this.stocked(b, id, shop ?? this.stowAt(b, this.placed(b)));
-      log(`${this.name} base ${b.cityName}: its workshop made ${id}`);
+    // (cable in the stock goes down first)
+    for (const k of shopPlans(b.plans)) {
+      if (!(b.stock.cable ?? 0)) break;
+      if (k.id === 'cable' && k.done === undefined && this.raise(b, k, b.lifeAt)) b.stock = addManifest(b.stock, { cable: 1 }, -1);
     }
+    const r = shopWork(shopPlans(b.plans), b.goods, hours, this.world);
+    const left = r.queue.values();
+    b.plans = b.plans?.map((k) => (k.shop ? left.next().value! : k));
+    this.used(b, r.goods);
+    this.raiseMade(b, b.lifeAt);
+  }
+  /** The outlines made and not yet standing, set up (one with something in its way waits). */
+  protected raiseMade(b: B, now: number): void {
+    for (const k of shopPlans(b.plans))
+      if (shopMade(k, this.world) && this.raise(b, k, now) && k.id !== 'cable') log(`${this.name} base ${b.cityName}: its workshop built ${k.id}`);
   }
 
   /**
@@ -961,13 +949,13 @@ export abstract class BaseCore<B extends CoreRec> {
     // (crew who moved into a lander, the habitats short of power: their work stops)
     this.fitHoused(b);
     // (each researcher's hours: the lab's science grows with the crew working there)
-    if (r.shopHours) this.shopRan(b, r.shopHours);
     const sci = r.labHours * LAB_SCIENCE_PER_RESEARCHER * config.researchSpeed;
     if (sci > 0) b.science = (b.science ?? 0) + sci;
     if (sci > 0 && b.ownerId) this.hooks.science(b.ownerId, sci);
     this.lifeEnds(b, r, from, before);
     if (r.ranOut) this.runOut(b, r.ranOut, r.at);
     this.groundedHome(b, now);
+    if (r.shopHours) this.shopRan(b, r.shopHours);
     if (this.changedNow(b, now)) this.hooks.changed();
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
@@ -1583,18 +1571,24 @@ export abstract class BaseCore<B extends CoreRec> {
           : contents
             ? canisterVent(b.stocks, withAboard(lifeCaps(lb.modules, true, this.world), lb.aboard), contents)
             : this.wouldVent(b, holds as TankHolds | StoreHolds, lb);
+      // (the workshop's own: what it was made of comes back; in a rover's arm (`keep` false) it is packed as any other)
+      const made = keep && !!at && !!b.made?.includes(key(at.x, at.y));
       const r = applyBuildRules(world, this.builder(b), 'bulldozer', x, y, this.rules);
       if (r.ok && (mod || cable)) {
         if (cable) b.stock = addManifest(b.stock, { cable: 1 });
         if (mod && at) {
           // (a canister isn't cargo, and a control centre is disabled (lunar.ts): they're gone)
-          if (mod !== 'canister' && mod !== 'control' && keep) {
+          if (made && isShopId(mod, this.world)) {
+            b.goods = shopTake(mod, b.goods, this.world, 1);
+            this.settle(b);
+          } else if (mod !== 'canister' && mod !== 'control' && keep) {
             b.stock = addManifest(b.stock, { [mod]: 1 });
             this.stocked(b, mod, at);
           }
           // (its dust goes with it)
-          if (mod === 'solar') b.stockDust = (b.stockDust ?? 0) + (b.switches[key(at.x, at.y)]?.dust ?? 0);
+          if (mod === 'solar' && !made) b.stockDust = (b.stockDust ?? 0) + (b.switches[key(at.x, at.y)]?.dust ?? 0);
           delete b.switches[key(at.x, at.y)];
+          this.setMade(b, key(at.x, at.y), false);
           this.seat(b);
         }
         if (holds && vent) this.vent(b, holds, vent);
@@ -1622,8 +1616,8 @@ export abstract class BaseCore<B extends CoreRec> {
   }
 
   /** Module `mod` set up with its tool at (x, y), from the base's cargo (`p`: its mayor, by click), or (`p` null) from a
-   *  machine's arm. */
-  protected setUp(b: B, p: PlayerRecord | null, mod: ModuleId, tool: ToolId, x: number, y: number, now: number): BuildResult {
+   *  machine's arm, or (`made`) built there by the workshop. */
+  protected setUp(b: B, p: PlayerRecord | null, mod: ModuleId, tool: ToolId, x: number, y: number, now: number, made = false): BuildResult {
     const world = this.surface!.world;
     if (mod === 'icemine' && this.iceLocked(b)) return { ok: false, msg: ICE_LOCK, kind: 'info' };
     if (this.def(mod).unique && this.placed(b).some((q) => q.id === mod))
@@ -1631,7 +1625,8 @@ export abstract class BaseCore<B extends CoreRec> {
     const r = applyBuildRules(world, this.builder(b), tool, x, y, this.rules);
     if (!r.ok) return r;
     const at = world.buildings.at(x, y);
-    if (mod === 'solar' && at && b.stockDust) {
+    if (at) this.setMade(b, key(at.x, at.y), made);
+    if (mod === 'solar' && at && b.stockDust && !made) {
       // (its share of the dust on those in the stock)
       const dust = Math.min(DUST_MAX, b.stockDust / (b.stock.solar ?? 1));
       this.setDust(b, key(at.x, at.y), dust);

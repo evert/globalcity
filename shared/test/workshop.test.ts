@@ -8,7 +8,6 @@ import {
   MATERIAL_IDS,
   MODULE_IDS,
   MOON_BASE,
-  SHOP_CABLE,
   SHOP_TONNES_H,
   checkManifest,
   cleanManifest,
@@ -19,7 +18,10 @@ import {
   moduleKw,
   moduleMinWorkers,
   shopBusy,
+  shopMade,
+  shopLeft,
   shopMakes,
+  shopRows,
   shopTonnes,
   shopWork,
   type ShopItem,
@@ -30,7 +32,7 @@ const work = (queue: ShopItem[], goods: Record<string, number>, hours: number) =
 
 describe('the workshop’s recipes', () => {
   it('weigh what they make: every module a rocket brings but the lander, and cable', () => {
-    for (const id of shopMakes(W)) expect(shopTonnes(id, W), id).toBeCloseTo(id === 'cable' ? SHOP_CABLE * CABLE.tonnesPerTile : defOf(id, W).tonnes, 9);
+    for (const id of shopMakes(W)) expect(shopTonnes(id, W), id).toBeCloseTo(id === 'cable' ? CABLE.tonnesPerTile : defOf(id, W).tonnes, 9);
     const modules = W.modules.filter((id) => defOf(id, W).packable && id !== 'lander');
     expect(shopMakes(W)).toEqual([...modules, 'cable']);
     expect(isShopId('rover', W)).toBe(false);
@@ -70,33 +72,52 @@ describe('glass', () => {
 });
 
 describe('the queue', () => {
+  const made = (q: ShopItem[]) => q.filter((i) => shopMade(i, W)).map((i) => i.id);
   it('takes an item’s materials as it starts, and makes SHOP_TONNES_H an hour', () => {
     const r = work([{ id: 'habitat' }, { id: 'solar' }], { steel: 10, glass: 1 }, 1);
-    expect(r).toEqual({ queue: [{ id: 'habitat', done: SHOP_TONNES_H }, { id: 'solar' }], goods: { steel: 1 }, made: [] });
-    // half an hour for the cable
-    expect(work([{ id: 'cable' }], { steel: 1 }, 0.5)).toEqual({ queue: [], goods: {}, made: ['cable'] });
-    expect(work([{ id: 'cable' }], { steel: 1 }, 0.4).made).toEqual([]);
+    expect(r).toEqual({ queue: [{ id: 'habitat', done: SHOP_TONNES_H }, { id: 'solar' }], goods: { steel: 1 } });
+    // twenty tiles of cable: half an hour, a tonne of steel
+    const line: ShopItem[] = Array.from({ length: 20 }, () => ({ id: 'cable' }));
+    const c = work(line, { steel: 1 }, 0.5);
+    expect(made(c.queue)).toHaveLength(20);
+    expect(c.goods).toEqual({});
+    expect(made(work(line, { steel: 1 }, 0.4).queue)).toHaveLength(16);
   });
   it('goes on to the next, and stops at one whose materials aren’t all there', () => {
     const r = work([{ id: 'solar' }, { id: 'solar' }, { id: 'store' }], { steel: 9, glass: 1.5 }, 100);
-    expect(r.made).toEqual(['solar']);
-    expect(r.queue).toEqual([{ id: 'solar' }, { id: 'store' }]);
+    expect(made(r.queue)).toEqual(['solar']);
+    expect(r.queue.slice(1)).toEqual([{ id: 'solar' }, { id: 'store' }]);
     expect(r.goods).toEqual({ steel: 8.5, glass: 0.5 });
     expect(shopBusy(r.queue, r.goods, W)).toBe(false);
     expect(shopBusy([{ id: 'solar', done: 0 }], {}, W), 'started: its materials are in it').toBe(true);
-    expect(shopBusy(undefined, { steel: 9 }, W)).toBe(false);
+    expect(shopBusy([], { steel: 9 }, W)).toBe(false);
+  });
+  it('goes past one made that can’t stand yet, without taking for it again', () => {
+    const r = work([{ id: 'store', done: 2 }, { id: 'store' }], { steel: 2 }, 0.5);
+    expect(r).toEqual({
+      queue: [
+        { id: 'store', done: 2 },
+        { id: 'store', done: 1 },
+      ],
+      goods: {},
+    });
+    expect(shopBusy([{ id: 'store', done: 2 }], { steel: 9 }, W)).toBe(false);
   });
   it('loses nothing over many small steps', () => {
     let q: ShopItem[] = [{ id: 'tank' }, { id: 'solar' }, { id: 'lab' }],
       goods: Record<string, number> = { steel: 9, glass: 2 };
-    const made: string[] = [];
     for (let i = 0; i < 6 * 5.5; i++) {
       const r = work(q, goods, 1 / 6);
       q = r.queue;
       goods = r.goods;
-      made.push(...r.made);
     }
-    expect(made).toEqual(['tank', 'solar', 'lab']);
+    expect(made(q)).toEqual(['tank', 'solar', 'lab']);
     expect(Object.values(goods).reduce((a, b) => a + b, 0)).toBeCloseTo(0, 9);
+  });
+  it('is short of what it can’t start; a line of cable is one row', () => {
+    expect(shopLeft([{ id: 'habitat', done: 1 }, { id: 'lab' }], { steel: 5, glass: 2 }, W)).toEqual({ steel: -2, glass: 1 });
+    const c = (x: number, y: number) => ({ id: 'cable' as const, x, y, shop: true as const });
+    const rows = shopRows([c(1, 1), c(2, 1), c(2, 2), { id: 'solar', x: 5, y: 5 }, { id: 'tank', x: 8, y: 8, shop: true }, c(9, 1), c(12, 1)]);
+    expect(rows.map((r) => r.length)).toEqual([3, 1, 1, 1]);
   });
 });

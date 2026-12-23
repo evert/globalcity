@@ -11,7 +11,6 @@
 // drawn in the space view, is flightplan.ts's.
 import { copy } from './copy/index.ts';
 import { LIFTOFF_MS, PAD_IGNITE_MS, climbAt, climbMs, liftoffMs } from './liftoff.ts';
-import type { ShopItem } from './workshop.ts';
 import { GOODS, MATERIAL_IDS, SPACE_GOOD_IDS, SUPPLY_IDS, isGoodId, type GoodDef, type GoodId, type GoodsStock } from './goods.ts';
 import type { FlightInfo } from './missions.ts';
 import type { DustLook } from './lunardust.ts';
@@ -1104,8 +1103,6 @@ export interface MyMoonBase extends MoonBaseInfo {
   goods?: GoodsStock;
   /** all it holds of each good, its mines' and what is on its way there with it, kg (at most GOODS baseMax) */
   goodsHeld?: GoodsStock;
-  /** its workshops' queue, the first being made (workshop.ts); absent: empty */
-  shop?: ShopItem[];
   /** life there, once its first lander has landed */
   life: MoonLife | null;
 }

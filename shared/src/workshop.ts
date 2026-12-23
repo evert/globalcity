@@ -1,22 +1,19 @@
-// A base's workshop (docs/mars-colony.md, stage 4): it makes modules and power cable out of steel and glass (baseworld.ts
-// recipes), one at a time from the base's one queue: a module set down by it as a crate, cable to the base's stock. An item takes its materials as it starts; one whose
-// materials aren't all there waits at the head of the queue. Pure: the server keeps the queue (basecore.ts), and
-// lunarlife.ts says how long the workshops ran.
+// A base's workshop (docs/mars-colony.md, stage 4): it builds modules and power cable on the spot out of steel and glass
+// (baseworld.ts recipes), one at a time, in the order their outlines were placed (marsbase.ts MarsPlan `shop`). An
+// outline takes its materials as it starts; one whose materials aren't all there holds up those after it. Pure: the
+// server keeps the outlines (basecore.ts), and lunarlife.ts says how long the workshops ran.
 import type { BaseWorld } from './baseworld.ts';
-import { MATERIAL_IDS, addGood, type GoodsStock } from './goods.ts';
+import { MATERIAL_IDS, addGood, type GoodsStock, type MaterialId } from './goods.ts';
 import type { ModuleId } from './lunar.ts';
 
 /** Tonnes a workshop makes an hour. */
 export const SHOP_TONNES_H = 2;
-/** The most items in a base's queue. */
-export const SHOP_MAX = 8;
+/** Tiles of power cable a base may have outlined (its modules: marsbase.ts PLANS_MAX). */
+export const SHOP_CABLE_MAX = 100;
 
-/** Tiles of power cable an item of it is. */
-export const SHOP_CABLE = 20;
-
-/** What a workshop makes: a module, or SHOP_CABLE tiles of power cable. */
+/** What a workshop makes: a module, or a tile of power cable. */
 export type ShopId = ModuleId | 'cable';
-/** An item in the queue. `done`: started, its materials taken: the tonnes of it made. */
+/** Something for it to make. `done`: started, its materials taken: the tonnes of it made. */
 export interface ShopItem {
   id: ShopId;
   done?: number;
@@ -33,40 +30,51 @@ export const shopHas = (id: ShopId, goods: GoodsStock | undefined, world: ShopWo
   const need = world.recipes[id];
   return !!need && MATERIAL_IDS.every((k) => (goods?.[k] ?? 0) >= need[k] - 1e-9);
 };
-/** Has the workshop something to work on: the head of the queue started, or its materials there? */
-export const shopBusy = (queue: readonly ShopItem[] | undefined, goods: GoodsStock | undefined, world: ShopWorld): boolean =>
-  !!queue?.length && (queue[0].done !== undefined || shopHas(queue[0].id, goods, world));
+/** Is it made, all but set up (something stands in its way)? */
+export const shopMade = (i: ShopItem, world: ShopWorld): boolean => i.done !== undefined && i.done >= shopTonnes(i.id, world) - 1e-6;
+/** Has the workshop something to work on: the first in the queue not made started, or its materials there? */
+export const shopBusy = (queue: readonly ShopItem[], goods: GoodsStock | undefined, world: ShopWorld): boolean => {
+  const next = queue.find((i) => !shopMade(i, world));
+  return !!next && (next.done !== undefined || shopHas(next.id, goods, world));
+};
 
 /** `goods` with an `id`'s materials taken (`sign` -1) or given back (1). */
 export const shopTake = (id: ShopId, goods: GoodsStock | undefined, world: ShopWorld, sign: 1 | -1): GoodsStock =>
   MATERIAL_IDS.reduce<GoodsStock>((g, k) => addGood(g, k, sign * (world.recipes[id]?.[k] ?? 0)), { ...goods });
 
-/** The queue after `hours` of workshops at work (two at once: twice as many): what is left of it, the materials left,
- *  and the modules made. */
-export function shopWork(
-  queue: readonly ShopItem[],
+/** What of `goods` the queue leaves, once all of it is started; less than none: it is short of that much. */
+export const shopLeft = (queue: readonly ShopItem[], goods: GoodsStock | undefined, world: ShopWorld): Record<MaterialId, number> => {
+  const need = (k: MaterialId): number => queue.reduce((t, i) => t + (i.done === undefined ? (world.recipes[i.id]?.[k] ?? 0) : 0), 0);
+  return Object.fromEntries(MATERIAL_IDS.map((k) => [k, Math.round(((goods?.[k] ?? 0) - need(k)) * 1e6) / 1e6])) as Record<MaterialId, number>;
+};
+
+/** The queue after `hours` of workshops at work (two at once: twice as many), what is made still in it (shopMade), and
+ *  the materials left. */
+export function shopWork<T extends ShopItem>(
+  queue: readonly T[],
   goods: GoodsStock | undefined,
   hours: number,
   world: ShopWorld,
-): { queue: ShopItem[]; goods: GoodsStock; made: ShopId[] } {
-  const q = queue.map((i) => ({ ...i })),
-    made: ShopId[] = [];
+): { queue: T[]; goods: GoodsStock } {
+  const q = queue.map((i) => ({ ...i }));
   let g: GoodsStock = { ...goods },
     left = hours * SHOP_TONNES_H;
-  while (left > 1e-9 && shopBusy(q, g, world)) {
-    const item = q[0];
+  for (const item of q) {
+    if (shopMade(item, world)) continue;
+    if (left <= 1e-9) break;
     if (item.done === undefined) {
+      if (!shopHas(item.id, g, world)) break;
       g = shopTake(item.id, g, world, -1);
       item.done = 0;
     }
-    const need = shopTonnes(item.id, world) - item.done;
+    const all = shopTonnes(item.id, world),
+      need = all - item.done;
     if (left < need - 1e-6) {
       item.done = Math.round((item.done + left) * 1e9) / 1e9; // (ten-minute steps add up to whole tonnes)
       break;
     }
     left -= need;
-    made.push(item.id);
-    q.shift();
+    item.done = all;
   }
-  return { queue: q, goods: g, made };
+  return { queue: q, goods: g };
 }

@@ -18,7 +18,8 @@ import {
   type Dir,
   type MarsBaseInfo,
   type MarsWreck,
-  type ModuleId,
+  type ShopId,
+  wrapX,
 } from '@globalcity/shared';
 import { drawAloft, flame, liftOf, partsOf } from './landings.ts';
 import type { RoverView } from './rovers.ts';
@@ -263,18 +264,21 @@ export interface BaseGhosts {
 /** A blueprint of mine to draw: its module, as the sprite `image`, its footprint's top-left; lit while a rover of mine
  *  holding a crate of it faces it. */
 export interface PlanGhost {
-  id: ModuleId;
+  id: ShopId;
   image: string;
   x: number;
   y: number;
   lit: boolean;
+  /** the workshop's: how much of it is made, 0..1 */
+  done?: number;
 }
 
 /** The blueprint colour: a pale blue line. */
 const PLAN = '#a8d0ff';
 /** A blueprint on the footprint from device px (x0, y0), w x h, `s` device px an art px: the module's sprite (`im`,
  *  standing on the footprint's bottom edge), faint; a dashed line round it. Lit (a rover faces it holding a crate for
- *  it): the sprite plainer, the line solid white. The Mars map's and the Rover Test Yard's. */
+ *  it): the sprite plainer, the line solid white. `done` (0..1): that much of it stands, from the ground up, the edge
+ *  it has got to in the line's colour. The Mars map's and the Rover Test Yard's. */
 export function drawPlan(
   g: CanvasRenderingContext2D,
   im: CanvasImageSource | null,
@@ -284,6 +288,7 @@ export function drawPlan(
   h: number,
   s: number,
   lit: boolean,
+  done = 0,
 ): void {
   if (im) {
     const iw = (im as { width: number }).width,
@@ -292,6 +297,17 @@ export function drawPlan(
     g.imageSmoothingEnabled = false;
     g.drawImage(im, x0, y0 + h - Math.round(ih * s), Math.round(iw * s), Math.round(ih * s));
     g.globalAlpha = 1;
+    const rows = Math.round(ih * done),
+      dh = Math.round(rows * s);
+    if (rows > 0) {
+      g.drawImage(im, 0, ih - rows, iw, rows, x0, y0 + h - dh, Math.round(iw * s), dh);
+      if (rows < ih) {
+        g.fillStyle = PLAN;
+        g.globalAlpha = 0.6;
+        g.fillRect(x0, y0 + h - dh, Math.round(w), Math.max(1, Math.round(s)));
+        g.globalAlpha = 1;
+      }
+    }
   }
   const t = Math.max(1, Math.round(s)),
     d = 2 * t;
@@ -311,6 +327,29 @@ export function drawPlan(
     run(x0, y0 + h - t, w, true);
     run(x0, y0, h, false);
     run(x0 + w - t, y0, h, false);
+  }
+}
+
+/** A tile of power cable to be laid: a dashed line through its middle, the way its line goes. */
+function drawCablePlan(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number, plans: readonly PlanGhost[], q: PlanGhost, s: number): void {
+  const at = (dx: number, dy: number): boolean => plans.some((p) => p.id === 'cable' && wrapX(p.x) === wrapX(q.x + dx) && p.y === q.y + dy);
+  const down = at(0, -1) || at(0, 1),
+    across = at(-1, 0) || at(1, 0) || !down;
+  const x0 = Math.round(v.dx(x)),
+    y0 = Math.round(v.dy(y)),
+    n = Math.round(v.dx(x + 1)) - x0,
+    t = Math.max(1, Math.round(s)),
+    mid = Math.floor((n - t) / 2);
+  for (const [c, o] of [
+    [SHADOW, t],
+    [PLAN, 0],
+  ] as const) {
+    g.fillStyle = c;
+    for (let k = t; k < n; k += 4 * t) {
+      const len = Math.min(2 * t, n - k);
+      if (across) g.fillRect(x0 + k, y0 + mid + o, len, t);
+      if (down) g.fillRect(x0 + mid + o, y0 + k, t, len);
+    }
   }
 }
 
@@ -368,12 +407,17 @@ export function drawMarsBases(
   }
   // my own: my blueprints (their sprites only close up), where my lander is to land
   for (const q of plans) {
+    if (q.id === 'cable') {
+      const x = near(q.x, v);
+      if (inView(x, q.y, 1, 1, v)) drawCablePlan(g, v, x, q.y, plans, q, Math.max(u, 0.5));
+      continue;
+    }
     const d = defOf(q.id, MARS_BASE),
       x = near(q.x, v);
     if (!inView(x, q.y, d.w, d.h, v)) continue;
     const x0 = Math.round(v.dx(x)),
       y0 = Math.round(v.dy(q.y));
-    drawPlan(g, close ? img(q.image) : null, x0, y0, Math.round(v.dx(x + d.w)) - x0, Math.round(v.dy(q.y + d.h)) - y0, Math.max(u, 0.5), q.lit);
+    drawPlan(g, close ? img(q.image) : null, x0, y0, Math.round(v.dx(x + d.w)) - x0, Math.round(v.dy(q.y + d.h)) - y0, Math.max(u, 0.5), q.lit, q.done);
   }
   // (not once my lander is on its way down there: it is drawn itself)
   const down = (l: { x: number; y: number }): boolean =>

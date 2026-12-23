@@ -65,6 +65,7 @@ import {
   copy,
   MARS_W,
   type MarsBaseInfo,
+  shopTonnes,
 } from '@globalcity/shared';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
 import {
@@ -3012,7 +3013,8 @@ export class Renderer extends Emitter<RendererEvents> {
     const ahead = this.state.marsRovers.flatMap((r) => (r.ownerId === me && r.carry ? [{ id: r.carry, x: r.x + DX[r.dir], y: r.y + DY[r.dir] }] : []));
     return plans.map((q) => ({
       id: q.id,
-      image: artOf(MARS_BASE.kinds[q.id] ?? moduleKind(q.id), 'mars'),
+      image: q.id === 'cable' ? '' : artOf(MARS_BASE.kinds[q.id] ?? moduleKind(q.id), 'mars'),
+      ...(q.shop ? { done: (q.done ?? 0) / shopTonnes(q.id, MARS_BASE) } : {}),
       x: q.x,
       y: q.y,
       lit: ahead.some((a) => a.id === q.id && planAt([q], a.x, a.y)),

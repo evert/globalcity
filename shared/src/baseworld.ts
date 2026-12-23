@@ -7,6 +7,7 @@ import { lunarSurface, marsSubsolarPoint, sunElevation } from './sun.ts';
 import { copy } from './copy/index.ts';
 import {
   BARE_CRASH_ODDS,
+  CABLE,
   LANDER_SEATS,
   LAUNCH_COST,
   MODULE_IDS,
@@ -231,8 +232,8 @@ export const MARS_BASE: BaseWorld = {
     workshop: { steel: 11, glass: 1 },
     pad: { steel: 3, glass: 0 },
     solar: { steel: 0.5, glass: 1 },
-    // (SHOP_CABLE tiles of it)
-    cable: { steel: 1, glass: 0 },
+    // (a tile of it)
+    cable: { steel: CABLE.tonnesPerTile, glass: 0 },
   },
   machines: ['rover'],
   kits: [

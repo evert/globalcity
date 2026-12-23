@@ -16,7 +16,6 @@ import type { SplashInfo } from './splash.ts';
 import type { LanderSpan, MyVenus, VenusCityInfo, VenusLanderInfo, VenusRecord } from './venuslander.ts';
 import type { He3Stats } from './helium3.ts';
 import type { GoodId, GoodsStock, MadeStats } from './goods.ts';
-import type { ShopId } from './workshop.ts';
 import type { PassengerLine } from './passenger.ts';
 import type { MarketInfo, Shipment } from './trade.ts';
 import type { YardBoard, YardInfo } from './roveryard.ts';
@@ -474,9 +473,6 @@ export type ClientMsg =
       /** a Mars base's (else the Moon's) */
       world?: 'mars';
     }
-  /** my base's workshops' queue (workshop.ts): one more `id` at its end, or its item `drop` (counted from 0), an `id`,
-   *  taken out */
-  | { t: 'moonShop'; id: ShopId; drop?: number; world?: 'mars' }
   /** send one of my base's parked landers home (freeing its pad), with `crew` of the crew aboard (0..LANDER_SEATS):
    *  the one on the pad, or the lander module, whose top-left tile is (x, y); without them, any. `goods`: how much it
    *  takes; absent: all that was mined there, and none of what came from the Earth */

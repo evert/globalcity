@@ -301,17 +301,11 @@ export const moonPanel = {
   workshop: {
     materials: 'Materials',
     queue: 'Queue',
-    ofMost: (count: number, most: number) => `${count} / ${most}`,
     empty: 'Empty',
-    made: (pct: number) => `${pct}%`,
+    left: (time: string) => `${time} left`,
     remove: (name: string) => `Remove ${name}`,
-    make: 'Make',
-    add: (name: string) => `Add ${name}`,
-    cable: (tiles: number) => `Power cable, ${tiles} tiles`,
-    // refusals
-    none: 'Your base has no workshop',
-    queueFull: (most: number) => `The queue holds ${most}`,
-    cableFull: (tiles: number) => `Your base holds ${tiles} tiles of power cable at most`,
+    show: (name: string) => `Show ${name}`,
+    cable: (tiles: number) => `Power cable, ${tiles} ${tiles === 1 ? 'tile' : 'tiles'}`,
   },
   canister: {
     bases: (canisterNameName: string) => 'The base’s ' + canisterNameName,
@@ -424,6 +418,10 @@ export const moonPanel = {
     returnsCargo: 'returns to cargo',
     landed: (count: number) => `${count} landed`,
     tilesLeft: (count: number) => `${count} tiles left`,
+    // (Mars)
+    inStock: (count: number) => `${count} in stock`,
+    building: (count: number) => `${count} building`,
+    aTile: (cost: string) => `${cost} / tile`,
     landedTilesLeft: (modName: string, mod: null | string, count: number) => `${modName}: ${mod ? `${count} landed` : `${count} tiles left`}`,
   },
   land: {

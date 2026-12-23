@@ -2645,6 +2645,42 @@ a.btn {
   gap: 4px 10px;
   padding: 4px 0;
 }
+/* a workshop's queue: each row flies the map to its outline */
+#modulePanel .mb-queued {
+  grid-template-columns: 1fr auto auto;
+}
+#modulePanel .mb-goto {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#modulePanel .mb-goto .mb-bar,
+#modulePanel .mb-goto .mb-fill {
+  display: block;
+}
+#modulePanel .mb-goto:hover .mb-name {
+  text-decoration: underline;
+}
+#moonToolbar .mb-count:empty {
+  display: none;
+}
+/* what the workshop takes: "Steel 9 t · Glass 1 t" */
+.mb-mat:not(:first-child)::before,
+.mb-being::before {
+  content: ' · ';
+  color: var(--muted);
+}
+.mb-mat.short {
+  color: var(--bad);
+}
 /* a Base Building rocket's fixed load: its count where a stepper would be */
 #launchPanel .mb-pack > .mb-count {
   min-width: 5ch;

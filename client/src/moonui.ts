@@ -52,10 +52,12 @@ import {
   type LifeStocks,
   CABLE,
   MATERIAL_IDS,
-  SHOP_CABLE,
-  SHOP_MAX,
   SHOP_TONNES_H,
-  shopMakes,
+  planRect,
+  shopLeft,
+  shopMade,
+  shopPlans,
+  shopRows,
   shopTonnes,
   type ShopId,
   PAYLOAD_PER_LAUNCH,
@@ -215,6 +217,14 @@ export function cargoLabel(id: string): string {
 const tonnes = (t: number): string => `${Number.isInteger(t) ? t : t.toFixed(1)} t`;
 /** `n` of good `id` (its own unit) in tonnes. */
 const goodTonnes = (id: GoodId, n: number): number => (GOODS[id].unit === 't' ? n : n / 1000);
+/** Tonnes of the workshop's materials: a tile of cable is 0.05 of one. */
+const shopT = (t: number): string => String(+t.toFixed(2));
+/** What a workshop takes for `n` of `id`, "Steel 9 t · Glass 1 t": red what `left` is short of. */
+const shopCost = (id: ShopId, world: BaseWorld, left: Record<MaterialId, number>, n = 1): HTMLElement[] =>
+  MATERIAL_IDS.filter((k) => world.recipes[id]?.[k]).map((k) => {
+    const t = world.recipes[id]![k] * n;
+    return el('span', { class: `mb-mat${left[k] < t - 1e-6 ? ' short' : ''}`, text: `${GOODS[k].name} ${shopT(t)} t` });
+  });
 /** a module's picture, small: its toolbar icon (a supply canister: its sprite; on Mars, Mars's art) */
 function thumb(id: ModuleId, kind = moduleKind(id), world = 'moon'): HTMLElement {
   // (Mars's own lander and pad)
@@ -230,8 +240,6 @@ function thumb(id: ModuleId, kind = moduleKind(id), world = 'moon'): HTMLElement
 
 /** The goods a workshop works with. */
 const MATERIALS: ReadonlySet<GoodId> = new Set(MATERIAL_IDS);
-/** Tonnes, the number only: one decimal when it isn't whole. */
-const numT = (t: number): string => String(+t.toFixed(1));
 /** A Mars cargo item's picture, small. */
 const marsThumb = (id: CargoId): HTMLElement =>
   isModuleId(id) ? thumb(id, id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleKind(id)) : cargoThumb(id);
@@ -2382,65 +2390,63 @@ export class ModulePanel {
     ];
   }
 
-  /** A workshop: the base's steel and glass (against what the queue still needs), the queue, and what it makes. */
+  /** A workshop: the base's steel and glass (against what the queue still needs), and the queue: the outlines on the
+   *  map, in order. */
   private workshop(m: MoonModuleInfo): HTMLElement[] {
     const b = this.state.baseShown;
     if (m.id !== 'workshop' || !b) return [];
     const T = copy.moonPanel.workshop,
       W = baseWorldHere(this.state),
-      queue = b.shop ?? [];
-    const name = (id: ShopId): string => (id === 'cable' ? T.cable(SHOP_CABLE) : cargoLabel(id));
-    const has = (k: MaterialId): number => b.goods?.[k] ?? 0;
-    const cost = (id: ShopId): string =>
-      MATERIAL_IDS.filter((k) => W.recipes[id]?.[k])
-        .map((k) => `${GOODS[k].name} ${tonnes(W.recipes[id]![k])}`)
-        .join(' · ');
-    const row = (id: ShopId, about: HTMLElement, ctl: HTMLElement, weight = ''): HTMLElement =>
-      el(
-        'div',
-        { class: 'mb-pack' },
-        marsThumb(id),
-        el('span', { class: 'mb-what' }, el('span', { class: 'mb-name', text: name(id) }), about),
-        el('span', { class: 'mb-t', text: weight }),
-        ctl,
-      );
+      plans = b === this.state.myBase ? this.state.myBase.plans : undefined,
+      queue = shopPlans(plans),
+      after = shopLeft(queue, b.goods, W);
     const material = (k: MaterialId): HTMLElement => {
-      const need = queue.reduce((t, i) => t + (i.done === undefined ? W.recipes[i.id]![k] : 0), 0),
-        short = has(k) < need - 1e-9;
+      const has = b.goods?.[k] ?? 0,
+        need = has - after[k];
       return el(
         'div',
         { class: 'mb-fuel' },
         el('span', { text: GOODS[k].name }),
-        el('span', { class: short ? 'short' : '', text: need ? `${numT(has(k))} / ${tonnes(need)}` : tonnes(+has(k).toFixed(1)) }),
+        el('span', { class: after[k] < 0 ? 'short' : '', text: need ? `${shopT(has)} / ${shopT(need)} t` : `${shopT(has)} t` }),
       );
     };
-    const queued = queue.map(({ id, done }, i) => {
-      const pct = ((done ?? 0) / shopTonnes(id, W)) * 100;
-      const x = el('button', { class: 'btn small', type: 'button', 'aria-label': T.remove(name(id)), title: T.remove(name(id)) }, '×');
-      x.onclick = () => this.actions.moonShop(id, i);
-      return row(
-        id,
-        done === undefined
-          ? el('span', { class: 'mb-about', text: cost(id) })
-          : el('span', { class: 'mb-bar' }, el('span', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
+    const shops = b.life?.modules.filter((q) => q.id === 'workshop' && q.state === 'running').length ?? 0;
+    // (what each finds left by those before it)
+    let left = shopLeft([], b.goods, W),
+      first = true;
+    const rows = shopRows(plans).map((tiles) => {
+      const { id, done } = tiles[0],
+        r = planRect(tiles[tiles.length >> 1]),
+        name = id === 'cable' ? T.cable(tiles.length) : cargoLabel(id);
+      const x = el('button', { class: 'btn small', type: 'button', 'aria-label': T.remove(name), title: T.remove(name) }, '×');
+      x.onclick = () => tiles.forEach((t) => this.actions.build('bulldozer', t.x, t.y));
+      const about = el('span', { class: 'mb-about' }, ...shopCost(id, W, left, tiles.length));
+      left = shopLeft(tiles, left, W);
+      const now = first && done !== undefined;
+      if (done === undefined || !shopMade(tiles[0], W)) first = false;
+      const pct = done === undefined ? 0 : (done / shopTonnes(id, W)) * 100;
+      const todo = shopTonnes(id, W) * tiles.length - (done ?? 0);
+      const go = el(
+        'button',
+        { class: 'mb-goto', type: 'button', title: T.show(name) },
+        marsThumb(id),
+        el(
+          'span',
+          { class: 'mb-what' },
+          el('span', { class: 'mb-name', text: name }),
+          done === undefined || id === 'cable' ? about : el('span', { class: 'mb-bar' }, el('span', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
+        ),
+      );
+      go.onclick = () => this.actions.showTile(r.x + r.w / 2, r.y + r.h / 2);
+      return el(
+        'div',
+        { class: 'mb-pack mb-queued' },
+        go,
+        el('span', { class: 'mb-t', text: now && shops && todo > 1e-6 ? T.left(fmtDuration((todo / (SHOP_TONNES_H * shops)) * 3_600_000)) : '' }),
         x,
-        done === undefined ? '' : T.made(Math.floor(pct)),
       );
     });
-    const makes = shopMakes(W).map((id) => {
-      const add = el('button', { class: 'btn small', type: 'button', 'aria-label': T.add(name(id)), title: T.add(name(id)) }, '+');
-      add.disabled = queue.length >= SHOP_MAX;
-      add.onclick = () => this.actions.moonShop(id);
-      return row(id, el('span', { class: 'mb-about', text: cost(id) }), add, fmtDuration((shopTonnes(id, W) / SHOP_TONNES_H) * 3_600_000));
-    });
-    return [
-      sect(T.materials),
-      ...MATERIAL_IDS.map(material),
-      sect(T.queue, T.ofMost(queue.length, SHOP_MAX)),
-      ...(queued.length ? queued : [el('p', { class: 'muted', text: T.empty })]),
-      sect(T.make),
-      ...makes,
-    ];
+    return [sect(T.materials), ...MATERIAL_IDS.map(material), sect(T.queue), ...(rows.length ? rows : [el('p', { class: 'muted', text: T.empty })])];
   }
 
   /** A supply canister: how the base's stock stands, that it empties first and then goes, and what taking it up
@@ -3095,8 +3101,26 @@ export class MoonToolbar {
     const left = new Map<ModuleId, number>();
     for (const [k, n] of Object.entries(b.stock)) if (isModuleId(k) && n) left.set(k, n);
     for (const m of b.machines) if (!m.lost && m.carry && isModuleId(m.carry)) left.set(m.carry, (left.get(m.carry) ?? 0) + 1);
-    for (const q of b.plans ?? []) left.set(q.id, (left.get(q.id) ?? 0) - 1);
+    for (const q of b.plans ?? []) if (!q.shop && q.id !== 'cable') left.set(q.id, (left.get(q.id) ?? 0) - 1);
     return left;
+  }
+  /** What my base's workshop builds where I click, with none of it in stock (on Mars, a workshop there): its outlines,
+   *  and what the materials have left for more. Null: no workshop. */
+  private shop(): { left: Record<MaterialId, number>; count: (id: ShopId) => number; can: (id: ShopId) => boolean } | null {
+    const b = this.state.here.world === 'mars' ? this.state.myBase : null;
+    const placed = b?.life?.modules ?? [];
+    if (!b || !placed.some((m) => m.id === 'workshop')) return null;
+    const queue = shopPlans(b.plans);
+    const count = (id: ShopId): number => queue.filter((q) => q.id === id).length;
+    return {
+      left: shopLeft(queue, b.goods, MARS_BASE),
+      count,
+      can: (id) => {
+        if (!MARS_BASE.recipes[id]) return false;
+        if (id === 'cable') return b.crew > 0;
+        return !defOf(id, MARS_BASE).unique || !(count(id) || placed.some((m) => m.id === id));
+      },
+    };
   }
 
   refresh(): void {
@@ -3113,21 +3137,35 @@ export class MoonToolbar {
     const plans = this.blueprints();
     const have = (mod: ModuleId): number => (plans ? Math.max(0, plans.get(mod) ?? 0) : (b.stock[mod] ?? 0));
     const sel = moduleOfKind(TOOLS[this.state.tool]?.custom ?? '');
-    if ((sel && !have(sel)) || (this.state.tool === 'wire' && (plans || !(b.stock.cable ?? 0)))) {
+    const shop = this.shop();
+    if ((sel && !have(sel) && !shop?.can(sel)) || (this.state.tool === 'wire' && (plans || !(b.stock.cable ?? 0)) && !shop?.can('cable'))) {
       this.state.setTool('query'); // (refreshes again)
       return;
     }
     const world = this.state.here.world === 'mars' ? MARS_BASE : null;
     for (const [id, btn] of this.buttons) {
       btn.classList.toggle('selected', this.state.tool === id);
-      if (id === 'bulldozer') btn.querySelector('.cost')!.textContent = plans ? '' : copy.moonPanel.moonToolbar.returnsCargo;
+      if (id === 'bulldozer') btn.querySelector('.cost')!.textContent = plans || shop ? '' : copy.moonPanel.moonToolbar.returnsCargo;
       const mod = moduleOfKind(TOOLS[id].custom ?? '');
       if (!mod && id !== 'wire') continue;
       // (blueprints: no power lines, no landers)
       const n = plans && (!mod || mod === 'lander') ? 0 : ((mod ? have(mod) : b.stock.cable) ?? 0);
       // (each world's own lander and pad tools)
       const other = mod && (mod === 'lander' || mod === 'pad') && id.startsWith('mars_') !== !!world;
-      btn.classList.toggle('hidden', n <= 0 || !!other);
+      const make = mod ?? 'cable',
+        makes = n <= 0 && !!shop?.can(make);
+      btn.classList.toggle('hidden', (n <= 0 && !makes) || !!other);
+      if (world) {
+        const T = copy.moonPanel.moonToolbar,
+          being = shop?.count(make) ?? 0;
+        const cost = btn.querySelector('.cost')!;
+        const what = makes ? shopCost(make, world, shop!.left) : [el('span', { text: mod ? T.inStock(n) : T.tilesLeft(n) })];
+        if (makes && !mod) what[0].textContent = T.aTile(what[0].textContent!);
+        cost.replaceChildren(...what, ...(being ? [el('span', { class: 'mb-being', text: T.building(being) })] : []));
+        btn.querySelector('.mb-count')!.textContent = makes ? '' : String(n);
+        btn.setAttribute('aria-label', `${mod ? cargoName(mod) : CABLE.name}: ${[...cost.children].map((q) => q.textContent).join(', ')}`);
+        continue;
+      }
       btn.querySelector('.cost')!.textContent = mod ? copy.moonPanel.moonToolbar.landed(n) : copy.moonPanel.moonToolbar.tilesLeft(n);
       btn.querySelector('.mb-count')!.textContent = String(n);
       btn.setAttribute('aria-label', copy.moonPanel.moonToolbar.landedTilesLeft(mod ? cargoName(mod) : CABLE.name, mod, n));
