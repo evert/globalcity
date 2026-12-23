@@ -186,14 +186,14 @@ through:
 
 ### Materials
 
-| Material    | Used for                             | At first        | Later, on Mars                                | Later, from elsewhere |
-| ----------- | ------------------------------------ | --------------- | --------------------------------------------- | --------------------- |
-| Steel       | frames, tanks, track, pads           | the city's own  | Smelter: iron-rich soil, hydrogen, much power | Asteroids             |
-| Glass       | domes, greenhouses                   | from Earth      | Glassworks: sand, power                       |                       |
-| Plastic     | seals, pipes, insulation             | from Earth      | Plastics plant: CO2, water, power             | Asteroids (carbon)    |
-| Electronics | a little in every module, by the kg  | from Earth      | Chip factory: the last and hardest            |                       |
+Two, steel and glass (the user, Dec 22):
 
-Steel is a good already (goods-market.md), but can't go into space yet (`baseMax` 0). The others are new goods.
+| Material | Used for                 | At first       | Later, on Mars                                | Later, from elsewhere |
+| -------- | ------------------------ | -------------- | --------------------------------------------- | --------------------- |
+| Steel    | every module, dome frames | the city's own | Smelter: iron-rich soil, hydrogen, much power | Asteroids             |
+| Glass    | domes, greenhouses, solar | from Earth     | Glassworks: sand, power                       |                       |
+
+Steel is a good already (goods-market.md), but can't go into space yet (`baseMax` 0). Glass is a new good.
 
 **What importing feels like.** With the prototype's glass figures and 30 t a rocket, the glass alone is 2 rockets for a
 7x7 dome (40 t), 4 for an 11x11 (100 t), 8 for a 15x15 (220 t) and 13 for a 19x19 (380 t). Each rocket costs $4M and 50 t
@@ -203,12 +203,12 @@ push the mayor to local glass and steel.
 ### Local sources
 
 A **soil mine** digs sand and iron-rich soil for the glassworks and the smelter. Each source replaces one import, so each
-one is felt. Smelting takes far more power than living does: power sets the pace. When every material is made on Mars,
+one is felt. Smelting takes far more power than living does: power sets the pace. When both materials are made on Mars,
 the workshop can make another workshop, and the base is **self-sustaining**: the milestone at the end of this stage.
 
 ### Other locations
 
-Asteroids: metal-rich ones for steel, carbon-rich ones for water and carbon. The robot swarm prototype (branch
+Asteroids: metal-rich ones for steel, others for water. The robot swarm prototype (branch
 asteroid-robots) is a possible way to mine them; it hasn't been played yet. Phobos and Callisto came up in the shipyard
 prototype. What each place gives should be something Mars is short of, or it is only another steel source.
 
@@ -264,27 +264,25 @@ One step at a time, each playable by itself:
 1. **Workshop**: the module, the materials as goods in the Mars cargo list, recipes for today's modules.
 2. **First dome**: the 16-people milestone, the 7x7 built by the workshop, editing inside, quarters and greenhouse.
 3. **Trains**: track, ports, a store in each dome. Goes live together with step 2.
-4. **Local glass, then steel**: soil mine, glassworks, smelter.
+4. **Local glass, then steel**: soil mine, glassworks, smelter. The base is self-sustaining.
 5. **Growth**: 11x11 and up, new plots, the other buildings inside.
 6. **Colony ship**: docs/shipyard.md.
-7. **Plastic and electronics**: self-sustaining.
-8. **Asteroids**, or another source.
+7. **Asteroids**, or another source.
 
 ## Open questions
 
 For step 1:
 
 1. **Modules.** Can today's modules still be imported finished once the workshop stands? Proposal: yes, at today's price.
-2. **Electronics.** An import for good, or a chip factory at the end? Proposal: the chip factory.
 
 For later:
 
-3. **Milestones and plots.** The people counts above, and is a new plot tied to the same milestones as the domes?
-4. **Tubes.** Do domes also link by tube for people, as in the prototype, or only by train?
-5. **Colonists.** Only by rocket and ship, or births too? Do they pay taxes into the Earth city's budget?
-6. **Running out.** Does a dome out of air lose people as in the prototype, or fly them home as the base does?
-7. **Limits.** Domes, people and trains a colony, with about a dozen colonies running for months.
-8. **Abandoned city.** What happens to its colony?
+2. **Milestones and plots.** The people counts above, and is a new plot tied to the same milestones as the domes?
+3. **Tubes.** Do domes also link by tube for people, as in the prototype, or only by train?
+4. **Colonists.** Only by rocket and ship, or births too? Do they pay taxes into the Earth city's budget?
+5. **Running out.** Does a dome out of air lose people as in the prototype, or fly them home as the base does?
+6. **Limits.** Domes, people and trains a colony, with about a dozen colonies running for months.
+7. **Abandoned city.** What happens to its colony?
 
 ## Ideas not picked
 
