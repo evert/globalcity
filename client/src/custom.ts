@@ -5,6 +5,7 @@ import { CUSTOM_BUILDINGS, workImage, type CustomBuilding } from '@globalcity/sh
 import { versioned } from './assets.ts';
 import { CREW_WALK, SOLAR_CLEANER } from './cleaner.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
+import { LOADER_IMAGE } from './marsloader.ts';
 import { CREW_IMAGE } from './crews.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
 import { DEPOSIT_IMAGES, ICE_IMAGE, ROVER_IMAGE } from './rovers.ts';
@@ -81,6 +82,7 @@ export class CustomLayer {
       MARS_ROVER.image,
       LANDING_IMAGE,
       SHIELD_IMAGE,
+      LOADER_IMAGE,
       CREW_IMAGE,
       ...Object.values(MARS_ART),
       ...Object.values(MARS_DUSTY_SOLAR),

@@ -66,6 +66,8 @@ import {
   MARS_W,
   type MarsBaseInfo,
   shopTonnes,
+  AHEAD,
+  groundAt,
 } from '@globalcity/shared';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
 import {
@@ -137,6 +139,7 @@ import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
 import { drawMarsBases, drawMarsLit, drawMarsPlots, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
+import { LOADER_IMAGE, MarsLoader } from './marsloader.ts';
 import { CREW_IMAGE, CREW_MIN_TILE, CrewLayer, drawParked } from './crews.ts';
 import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
@@ -2965,6 +2968,7 @@ export class Renderer extends Emitter<RendererEvents> {
   marsGhosts: BaseGhosts | null = null;
   /** the bases as last drawn: their cleared tiles given to the rocks once they change */
   private marsBasesSeen: readonly MarsBaseInfo[] | null = null;
+  private readonly loader = new MarsLoader();
   private marsBaseTimer: ReturnType<typeof setTimeout> | null = null;
   /** The tiles cleared on Mars given to the rocks, as the bases' message changes: by a base's machines, or by a survey
    *  rover before there is any base (Dec 21). */
@@ -2981,7 +2985,7 @@ export class Renderer extends Emitter<RendererEvents> {
   private drawMarsBases(g: CanvasRenderingContext2D): void {
     const bases = this.state.marsBases;
     if (this.isTileMode()) drawMarsPlots(g, this.roverView(), bases, this.state.me?.id ?? null, this.dpr, this.overlayInset);
-    const ms = drawMarsBases(
+    let ms = drawMarsBases(
       g,
       this.roverView(),
       this.isTileMode(),
@@ -2992,6 +2996,21 @@ export class Renderer extends Emitter<RendererEvents> {
       this.state.me?.id,
       this.marsPlans(),
     );
+    // (my workshop's loader, on its way to what it builds)
+    const mine = this.state.myBase ?? null;
+    if (this.isTileMode() && this.animated)
+      ms = Math.min(
+        ms,
+        this.loader.draw(
+          g,
+          this.roverView(),
+          Date.now(),
+          mine,
+          bases,
+          (x, y) => !!this.customs.at(x, y) || !!planAt(mine?.plans, x, y) || groundAt(this.marsHeights, x, y) !== AHEAD.clear,
+          this.customs.ready(LOADER_IMAGE),
+        ),
+      );
     if (ms <= 0) this.invalidate();
     else if (ms < Infinity && this.animated && !this.marsBaseTimer)
       this.marsBaseTimer = setTimeout(() => {

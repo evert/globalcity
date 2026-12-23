@@ -321,6 +321,34 @@ def workshop(f=None):
     return im, [{**lit, lamp: BEAC}, lit]
 
 
+# The workshop's small loader, one tile, upright as the rovers are: from the side facing east (west: mirrored), from
+# behind (north) and from the front (south); the rows a steel plate on its forks covers. Shadow: s.
+LOADER = (16, 13)
+SIDE = ('...LLLL.........', '...LKKL.D.......', '...LKKL.D.......', 'OOOLKKLOD.......', 'OOOOOOOOD.......', 'ODDOOOODD.......',
+        'DDDDDDDDDDDDDDD.', 'KMMK.KMMKssssss.', '.KKsssKKsssss...')
+SIDE_PLATE = {4: (9, 'WWWWWW'), 5: (9, 'LLLLLL')}
+BACK = ('....LLLLL.......', '....LKKKL.......', '....LLLLL.......', '...OOOOOOO......', '..KOOOOOOOK.....', '..KODDDDDOK.....',
+        '..KDDDDDDDKs....', '..KK.....KKs....', '....ssssssss....')
+BACK_PLATE = {-1: (2, 'WWWWWWWWW')}
+FRONT = ('....LLLLL.......', '....LKKKL.......', '....LKKKL.......', '...OOOOOOO......', '..KOOOOOOOK.....', '..KDDDDDDDK.....',
+         '..KKD...DKKs....', '....D...Dss.....', '....D...Dss.....')
+FRONT_PLATE = {6: (2, 'WWWWWWWWW'), 7: (2, 'LLLLLLLLL')}
+
+
+def loader(d, loaded):
+    """The loader facing `d` (0 north, 1 east, 2 south, 3 west), empty or with a plate."""
+    rows, plate = ((BACK, BACK_PLATE), (SIDE, SIDE_PLATE), (FRONT, FRONT_PLATE), (SIDE, SIDE_PLATE))[d]
+    im = Image.new('RGBA', LOADER, (0, 0, 0, 0))
+    of = {'W': WHITE, 'L': LIGHT, 'M': MID, 'D': DARK, 'K': BLACK, 'O': ORANGE}
+    put = lambda x, y, c: im.putpixel((x, y + 2), (0, 0, 0, 77) if c == 's' else of[c] + (255,))
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c != '.': put(x, y, c)
+    for y, (x0, row) in (plate.items() if loaded else ()):
+        for x, c in enumerate(row): put(x0 + x, y, c)
+    return im.transpose(Image.FLIP_LEFT_RIGHT) if d == 3 else im
+
+
 def crate():
     """A packed cargo crate, 1x1: a white box (the lid light, the lit west side white, the south side mid) ribbed
     along its south side, two orange straps over the lid and down the sides, a dark label plate on the west."""
@@ -352,3 +380,7 @@ if __name__ == '__main__':
             work.append(dust(fim, slug, foot=foot, tops=t, keep=fn.keep))
         out = save_mars(dust(im, slug, foot=foot, tops=found, keep=getattr(fn, 'keep', ())), slug, w, h, night, work)
         print('mars_' + slug, out.size, len(night or ()), 'night frames')
+    strip = Image.new('RGBA', (LOADER[0] * 8, LOADER[1]), (0, 0, 0, 0))
+    for d in range(4):
+        for k in (0, 1): strip.paste(loader(d, k == 1), ((d * 2 + k) * LOADER[0], 0))
+    for at in (HERE, BUILDINGS): strip.save(os.path.join(at, 'mars_loader.png'))
