@@ -34,6 +34,8 @@ declare module 'vitest' {
     /** one server per worker (VITEST_POOL_ID 1..n), see global-setup.ts */
     servers: { port: number; log: string; dataDir: string }[];
     tickMs: number;
+    /** where the tests' temporary folders go */
+    tmp: string;
   }
 }
 

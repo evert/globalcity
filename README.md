@@ -73,8 +73,8 @@ end to end: Vitest boots one real server per worker (4 by default, `TEST_WORKERS
 `TEST_PORT`), and every test file starts with `resetServer()`, which puts its server back to a fresh boot
 on an empty save (`devReset`) with the settings that file needs (`devConfig`). They play on a small
 fixture world (1024 x 512 tiles) built in code in `server/test/support/fixture.ts`, and ask for its named
-sites (`site('coast')`, `at('inland')`), so they need no generated world. Server logs end up in
-`$TMPDIR/globalcity-tests.*`. The world generator tests (`tools/test/`) check the generated Earth itself
+sites (`site('coast')`, `at('inland')`), so they need no generated world. Server logs and
+temporary files end up in `$TMPDIR/globalcity-tests.*`, kept only when a test fails. The world generator tests (`tools/test/`) check the generated Earth itself
 (real geography, file sizes, hazards, places); they are skipped when there is none. CI
 (`.github/workflows/ci.yml`) checks formatting, lints, typechecks, builds the client and runs the tests;
 a separate job generates the world and runs the world generator tests only when the generator, its inputs
