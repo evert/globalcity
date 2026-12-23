@@ -239,7 +239,10 @@ export function crewRates(modules: readonly Pick<LifeModule, 'id'>[], jobs: read
 /** Crew member `i`'s share of the usual dose at the base in the storm on at `ms`: 1 give or take DOSE_SPREAD, the same
  *  all through that storm (told by its end: its strength can change partway). */
 export function crewLuck(base: Pick<LifeBase, 'storms' | 'lat' | 'lon'>, ms: number, i: number): number {
-  const end = (base.storms ?? []).reduce((last, [a, b]) => (a <= ms && ms < b ? Math.max(last, b) : last), 0);
+  const storms = base.storms ?? [];
+  let end = storms.reduce((last, [a, b]) => (a <= ms && ms < b ? Math.max(last, b) : last), 0);
+  // (made stronger partway, it is two: on to the last one's end)
+  for (let next; (next = storms.find(([a, b]) => a === end && b > a));) end = next[1];
   if (!end) return 1;
   // (well mixed: the last step of murmur3)
   let h = hashOf(`${end}:${base.lat}:${base.lon}:${i}`);
