@@ -262,19 +262,22 @@ def cowbarn():
 
 
 def silo():
-    """Four steel bins with a dark hatch, as the oil tanks of the industrial zones, the tall ones behind."""
+    """Two steel bins with a dark hatch, as the oil tanks of the industrial zones, the tall one behind."""
     im = ground(32, 32, 35)
+
+    def ring(c, z):
+        return {W: LG, LG: GR, GR: DK, DK: K}[c] if z % 4 == 3 else c
     m = Model()
-    for cx, cy, r, hh in ((6.5, 15.5, 3.8, 9), (18.5, 15.5, 3.8, 9), (6.5, 28.5, 2.8, 6), (18.5, 28.5, 2.8, 6)):
+    for cx, cy, r, hh in ((6.5, 19, 4.7, 11), (17.5, 26.5, 3.7, 6)):
         for x in range(32):
             for y in range(32):
                 dx, dy = x - cx, y - cy
                 if dx * dx + dy * dy > r * r + 0.3:
                     continue
                 t = dx + dy  # round: from the lit north-west to the dark south-east, straight up the side
-                side = W if t < -2.4 else LG if t < 0.6 else GR if t < 3 else DK
+                side = W if t < -0.75 * r else LG if t < 0.2 * r else GR if t < 0.95 * r else DK
                 for z in range(hh):
-                    m.v[(x, y, z)] = ((LG, GR if z == hh - 3 else side, GR if z == hh - 3 else side), False)
+                    m.v[(x, y, z)] = ((LG, ring(side, z), ring(side, z)), False)
                 m.v[(x, y, hh)] = ((W if t < 0 else LG, W, GR), True)
                 if dx * dx + dy * dy <= (r - 2) ** 2 + 0.3:
                     m.v[(x, y, hh + 1)] = ((DK, LG, GR), False)

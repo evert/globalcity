@@ -29,3 +29,10 @@ Buildings also have `-snow.png` and, where something is lit, `-night.png` (as `n
   used in walls). In the growing season on boreal or snowy land use the oceanic greens, or crops turn white.
 - **Winter:** the `-snow` pictures, with the boreal swap.
 - **Half zoom:** crops are drawn in 2x2 blocks, because half zoom keeps one pixel of every two and which one varies.
+
+## 32 px trial (`hires/`)
+
+One summer scene redrawn at 32 px a tile, for when the farm is played; the art above stays as the map's.
+`python3 art/prototype/farm/hires/scene32.py` writes the pictures there. `land32.py`: ground, woods, shore, road, track,
+pasture, fields. `things32.py`: buildings, vehicles, cows. `city32.py`: how the city's 16 px art is fitted beside it.
+Nothing of it is in `client/public/assets` yet.
