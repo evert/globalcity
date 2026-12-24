@@ -9,7 +9,6 @@ import {
   DX,
   LANDER_UP_MS,
   DY,
-  MARS_BASE,
   MARS_CREW_LANDER_KIND,
   MARS_LANDER_KIND,
   MARS_W,

@@ -329,7 +329,7 @@ export class Game {
       kind: 'success',
       big: true,
       msg: copy.marsBase.steps.news(SUSTAINED_MILESTONE.name),
-      ...(this.mars?.base.newsAt(p.id) ?? {}),
+      ...this.mars?.base.newsAt(p.id),
     });
     this.net.cityChanged(p);
   }
