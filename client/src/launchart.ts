@@ -101,4 +101,6 @@ export const craftPic = (k: MissionKind): HTMLCanvasElement =>
         ? sprite('venus-ship', [0, 0, 19, 19], 38, 38, 2)
         : k === 'crewed'
           ? sprite('homeward', [0, 0, 37, 37], 38, 38)
-          : sprite('satellite', [0, SATELLITE[k] ?? 0, 19, 19], 38, 38, 2);
+          : k === 'asteroid'
+            ? sprite('lander-flight', [168, 0, 42, 42], 42, 42) // (the rocket itself, all the way)
+            : sprite('satellite', [0, SATELLITE[k] ?? 0, 19, 19], 38, 38, 2);

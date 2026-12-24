@@ -1,5 +1,5 @@
 // The monster (server/src/monster.ts): it goes for the worst pollution, wrecks what it walks over,
-// goes home and is gone, and never comes by itself; at the border it follows the tornado's rule (tornadoborder.test.ts). On a made-up city of 4 x 4 plots.
+// goes home and is gone, and comes by itself rarely, with the setting on; at the border it follows the tornado's rule (tornadoborder.test.ts). On a made-up city of 4 x 4 plots.
 import { describe, it, expect, afterEach } from 'vitest';
 import {
   BULLBIT,
@@ -21,6 +21,7 @@ import {
 import { Disasters } from '../src/disasters.ts';
 import { MONSTER_MAX_STEPS } from '../src/monster.ts';
 import { config, resetConfig } from '../src/config.ts';
+import { settings } from '../src/settings.ts';
 
 const N = 6, // the city is the middle 4 x 4 plots of 6 x 6
   W = N * CHUNK,
@@ -72,7 +73,10 @@ function visit(c: ReturnType<typeof city>): { x: number; y: number }[] {
   return at;
 }
 
-afterEach(() => resetConfig());
+afterEach(() => {
+  resetConfig();
+  settings.monsters = false;
+});
 
 describe('a monster', () => {
   it('walks to the pollution, wrecks its way and goes home, all in its city', () => {
@@ -107,16 +111,24 @@ describe('a monster', () => {
     expect(visit(city({ coal: false })).length).toBeGreaterThan(1);
   });
 
-  it('never comes by itself, however bad the smog and whatever the land', () => {
+  it('comes by itself only with the monsters setting on, and more rarely than the others', () => {
     config.disasterEveryMs = 1; // (a disaster every step)
-    const came = new Set<number>();
-    for (let k = 0; k < 300; k++) {
-      const c = city({ water: true, hazards: 255 });
-      c.d.step([c.p as never], Date.now(), true);
-      for (const a of c.d.active()) came.add(a.kind);
-    }
-    expect(came.has(Disaster.Tornado), 'the others do').toBe(true);
-    expect(came.has(Disaster.Monster)).toBe(false);
+    const strikes = (runs: number): Map<number, number> => {
+      const came = new Map<number, number>();
+      for (let k = 0; k < runs; k++) {
+        const c = city({ water: true, hazards: 255 });
+        c.d.step([c.p as never], Date.now(), true);
+        for (const a of c.d.active()) came.set(a.kind, (came.get(a.kind) ?? 0) + 1);
+      }
+      return came;
+    };
+    const off = strikes(300);
+    expect(off.get(Disaster.Tornado), 'the others do').toBeGreaterThan(0);
+    expect(off.has(Disaster.Monster)).toBe(false);
+    settings.monsters = true;
+    const on = strikes(600);
+    expect(on.get(Disaster.Monster)).toBeGreaterThan(0);
+    expect(on.get(Disaster.Monster)!).toBeLessThan(on.get(Disaster.Tornado)!);
   });
 });
 

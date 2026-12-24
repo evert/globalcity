@@ -1,5 +1,6 @@
 import type { ActiveDisaster } from './disasters.ts';
 import type { HeliLeg } from './fireheli.ts';
+import type { AsteroidInfo } from './asteroid.ts';
 import type { FlareInfo } from './flares.ts';
 import type { CrewLeg } from './depot.ts';
 import type { WorldId } from './worlds.ts';
@@ -643,6 +644,8 @@ export type ServerMsg =
       cities?: { id: string; cityName: string; mayor: string; population: number }[];
     }
   | { t: 'disasters'; list: ActiveDisaster[] } // natural disasters on the go (on welcome, and whenever they change)
+  /** the asteroid on its way, or just over, and those that went by on their way out (asteroid.ts): on hello, and when they change */
+  | { t: 'asteroid'; asteroid: AsteroidInfo | null; leaving?: AsteroidInfo[]; now: number }
   | { t: 'flares'; list: FlareInfo[]; now: number } // solar flares that have flashed and still show (flares.ts): on hello, and when one flashes or is over
   /** the repair depots' crews' legs as they start (`all`: every one's, on starting to watch; depot.ts); `now` the server clock */
   | { t: 'crews'; legs: CrewLeg[]; now: number; all?: boolean }

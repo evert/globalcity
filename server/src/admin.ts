@@ -20,9 +20,11 @@
 // its dose times `by` from now on.
 // A sinkhole in a city: POST /admin/sinkhole {name | id (prefix) | city}: opens there now; its mayor has to be online.
 // A monster in a city: POST /admin/monster {name | id (prefix) | city}: loose there now (monster.ts); its mayor has to be
-// online. The only way one comes on a live server.
+// online. By themselves they come with the monsters setting on.
 // Only from the machine itself (loopback, and never through the Cloudflare tunnel, which also connects
 // from loopback but adds cf-* headers) and with the token in <data dir>/admin-token (created at boot, 0600).
+// An asteroid: POST /admin/asteroid {name | id (prefix) | city, minutes?, need?}: one on its way to that city, there in
+// `minutes` (2 days), pushed away by `need` rockets (by how many cities can send one). The only way one comes (asteroids.ts).
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -52,6 +54,8 @@ export type FlareResult =
 
 /** the storm made stronger: where, times what, and when it is */
 export type StormResult = { ok: true; world: string; by: number; start: number; end: number } | { ok: false; error: string };
+/** the asteroid sent: where to, when it is there, the rockets it takes */
+export type AsteroidResult = { ok: true; city: string; x: number; y: number; hitsAt: string; need: number } | { ok: false; error: string };
 
 /** the sinkhole opened: in whose city, and where */
 export type SinkholeResult = { ok: true; id: string; name: string; cityName: string; x: number; y: number } | { ok: false; error: string };
@@ -79,6 +83,7 @@ export class Admin {
     private readonly onFlare: (aim: 'earth' | 'mars' | 'none' | number, half?: number) => FlareResult = () => ({ ok: false, error: 'flares not available' }),
     private readonly onBuild: (tool: string, x: number, y: number) => AdminBuildResult = () => ({ ok: false, error: 'builds not available' }),
     private readonly onStorm: (world: 'earth' | 'mars', by: number) => StormResult = () => ({ ok: false, error: 'storms not available' }),
+    private readonly onAsteroid: (who: Who, ms?: number, need?: number) => AsteroidResult = () => ({ ok: false, error: 'asteroids not available' }),
     private readonly onSinkhole: (who: Who) => SinkholeResult = () => ({ ok: false, error: 'sinkholes not available' }),
     private readonly onMonster: (who: Who) => MonsterResult = () => ({ ok: false, error: 'monsters not available' }),
   ) {
@@ -436,6 +441,41 @@ export class Admin {
         }
         const r = this.onStorm(j.world, j.by);
         if (r.ok) log(`admin: the storm at ${r.world} is ${r.by} times as strong`);
+        reply(r.ok ? 200 : 400, r);
+      });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/admin/asteroid') {
+      let body = '';
+      req.on('data', (c) => {
+        body += c;
+        if (body.length > 4096) req.destroy();
+      });
+      req.on('end', () => {
+        let j: { id?: unknown; name?: unknown; city?: unknown; minutes?: unknown; need?: unknown } | null;
+        try {
+          j = JSON.parse(body);
+        } catch {
+          reply(400, { error: 'invalid JSON' });
+          return;
+        }
+        const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined);
+        const who: Who = { id: str(j?.id), name: str(j?.name), city: str(j?.city) };
+        if (!who.id && !who.name && !who.city) {
+          reply(400, { error: 'name, id or city required' });
+          return;
+        }
+        const { minutes, need } = j!;
+        if (minutes !== undefined && !(typeof minutes === 'number' && minutes >= 1 && minutes <= 30 * 1440)) {
+          reply(400, { error: 'minutes must be a number from 1 to 43,200 (30 days)' });
+          return;
+        }
+        if (need !== undefined && !(Number.isInteger(need) && (need as number) >= 1 && (need as number) <= 50)) {
+          reply(400, { error: 'need must be a whole number from 1 to 50' });
+          return;
+        }
+        const r = this.onAsteroid(who, minutes === undefined ? undefined : minutes * 60_000, need as number | undefined);
+        if (r.ok) log(`admin: an asteroid on its way to ${r.city}, there ${r.hitsAt}`);
         reply(r.ok ? 200 : 400, r);
       });
       return true;

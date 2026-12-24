@@ -2,6 +2,7 @@
 // Pure tile logic behind small interfaces, so the server applies it to the world and the client can run the
 // same rules on its copy of the map to show a build straight away (a prediction the server then confirms).
 
+import { IMPACT } from './asteroid.ts';
 import { copy } from './copy/index.ts';
 import { isResearched, techFor, techTitle, SCIENCE_MILESTONE } from './science.ts';
 import {
@@ -613,6 +614,12 @@ export function applyBuildRules(
     if (p.countCustom('groundstation') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasGroundStation);
   }
 
+  // The asteroid monument: a city has it once an asteroid its rocket hit has missed the Earth (asteroid.ts), one.
+  if (toolId === 'asteroidstone' && !opts.ignoreMilestones) {
+    if (!p.unlocked().includes('asteroidstone')) return fail(copy.buildRules.applyBuildRules.unknownTool);
+    if (p.countCustom('asteroidstone') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasAsteroidMonument);
+  }
+
   // The rover test yard: one per city (it needs the research and Mars found: below).
   if (toolId === 'roveryard' && !opts.ignoreMilestones && p.countCustom('roveryard') >= 1)
     return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasRoverYard);
@@ -705,6 +712,7 @@ export function applyBuildRules(
     case 'missioncontrol':
     case 'helibase':
     case 'groundstation':
+    case 'asteroidstone':
     case 'roveryard':
     case 'depot':
     case 'tidal':
@@ -727,6 +735,7 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
     // a building's rail row: the track belongs to the building and is kept when the building goes
     return fail(copy.buildRules.bulldoze.trackRunsThroughBuilding(CUSTOM_BUILDINGS[inside.kind]?.name), 'info');
   }
+  if (inside?.kind === 'crater' && !IMPACT.craterClears) return fail(copy.buildRules.bulldoze.cantBulldozeThat, 'info');
   if (isBuildingTile(v)) {
     const z = findZoneCenter(world, x, y);
     if (!z) {

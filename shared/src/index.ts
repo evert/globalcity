@@ -22,6 +22,7 @@ export * from './looks.ts';
 export * from './worlds.ts';
 export * from './disasters.ts';
 export * from './sinkhole.ts';
+export * from './asteroid.ts';
 export * from './build.ts';
 export * from './climate.ts';
 export * from './weatherpower.ts';

@@ -215,7 +215,7 @@ export class WorldStatsCounter {
       }
     }
     const disasters = new Array(DISASTER_KINDS).fill(0);
-    for (const e of this.sim.disasters.history(now - 86_400_000)) disasters[e.kind]++;
+    for (const e of this.sim.disasters.history(now - 86_400_000)) disasters[e.kind] = (disasters[e.kind] ?? 0) + 1;
     const src = this.players.climate.sources ?? { power: 0, industry: 0, traffic: 0, land: 0 };
     return {
       year: this.players.time.year,

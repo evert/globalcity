@@ -140,6 +140,8 @@ export interface PlayerRecord {
   fusionPower?: boolean;
   /** its solar watch probe got to its place (sunwatch.ts): it unlocks the ground station, for the city's life */
   sunWatch?: boolean;
+  /** a rocket of its hit an asteroid that then missed the Earth (asteroids.ts): the monument, for the city's life */
+  asteroidHit?: boolean;
   /** when its first Mars rover lifted off (the Moon's clock, launches.ts; one that failed on its climb too) */
   roverLiftoffAt?: number;
   /** ...and YARD_AFTER_LAUNCH_MS after that, the rover milestone (discover.ts ROVER_LAUNCH_MILESTONE), which unlocks
@@ -475,6 +477,7 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...(venusDone(p.fireLevel ?? 0) ? [VENUS_MILESTONE.id] : []),
       ...(fireHelicopters(p.fireLevel ?? 0) ? ['helibase'] : []),
       ...(p.sunWatch ? ['groundstation'] : []),
+      ...(p.asteroidHit ? ['asteroidstone'] : []),
     ]),
   ];
 }
@@ -901,6 +904,7 @@ export class Players {
     delete p.fuelled;
     delete p.fusionPower;
     delete p.sunWatch;
+    delete p.asteroidHit;
     delete p.roverLiftoffAt; // (its space program goes with the city: launches.ts cityEnded)
     delete p.roverLaunched;
     delete p.marsDone; // (its Mars records go with the city: marsrovers.ts cityEnded)

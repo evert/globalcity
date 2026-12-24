@@ -48,14 +48,14 @@ describe('a locked mission in the Launch panel', () => {
     expect(missionLock('mars', program([]))).toEqual({ text: '🔒 Probe', why: 'First fly the probe' });
   });
 
-  it('what flies to a planet, and the solar watch probe, has no row until the server tells of it', () => {
+  it('what flies to a planet, the solar watch probe and the asteroid, has no row until the server tells of it', () => {
     const p = program(['probe']);
-    const others = MISSION_KINDS.filter((k) => !isPlanetKind(k) && k !== 'sunprobe');
+    const others = MISSION_KINDS.filter((k) => !isPlanetKind(k) && k !== 'sunprobe' && k !== 'asteroid');
     const cant = Object.fromEntries(others.map((k) => [k, null])) as SpaceProgram['cant'];
     expect(missionsShown(null), 'not told yet').toEqual(others);
     expect(missionsShown({ ...p, cant })).toEqual(others);
     expect(missionsShown({ ...p, cant: { ...cant, venusprobe: null } }), 'only those told of').toEqual(
-      MISSION_KINDS.filter((k) => (!isPlanetKind(k) && k !== 'sunprobe') || k === 'venusprobe'),
+      MISSION_KINDS.filter((k) => (!isPlanetKind(k) && k !== 'sunprobe' && k !== 'asteroid') || k === 'venusprobe'),
     );
     expect(missionsShown({ ...p, cant: { ...cant, sunprobe: null } }), 'the Sun found').toContain('sunprobe');
     expect(missionsShown({ ...p, cant: { ...cant, ioprobe: null } }), 'Io found').toEqual([...others, 'ioprobe']);

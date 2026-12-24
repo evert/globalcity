@@ -28,6 +28,7 @@ import {
   type NewsAt,
   type ToastOpen,
   SUPPLY_IDS,
+  TICK_MS,
   manifestFromUnits,
   homeward,
   hops,
@@ -66,6 +67,8 @@ export interface FlightRec {
   back?: FlightPlace;
   /** a communications satellite's place in the geostationary ring (longitude, degrees: geoSlot) */
   slot?: number;
+  /** the asteroid it was sent to (asteroids.ts AsteroidInfo id) */
+  rock?: number;
   /** crew aboard (absent: none, or as many as its mission flies: MISSIONS crew) */
   crew?: number;
   // ---- a Moon base lander's (moonbases.ts) ----
@@ -240,6 +243,8 @@ export class SpaceFlights {
     return this.lost.filter((b) => now < b.at + BURST_MS);
   }
   private lost: BurstInfo[] = [];
+  /** the flights that get to an asteroid before the next tick, each with its timer */
+  private readonly due = new Set<string>();
 
   /** A flight joins the others (one from a spaceport: launch). */
   add(f: FlightRec): void {
@@ -330,6 +335,14 @@ export class SpaceFlights {
         changed = true;
         s.near?.(f, now);
       }
+      // (to an asteroid: to the moment, not at the next tick, by when the two are far apart again)
+      if (f.rock !== undefined && !f.arrived && f.arriveAt > now && f.arriveAt - now < TICK_MS * 1.5 && !this.due.has(f.id)) {
+        this.due.add(f.id);
+        setTimeout(() => {
+          this.due.delete(f.id);
+          if (this.has(f)) this.tick(f.arriveAt);
+        }, f.arriveAt - now).unref();
+      }
       if (!f.arrived && now >= f.arriveAt) {
         if (s.arrived?.(f, now) === false) continue;
         changed = true;
@@ -374,6 +387,7 @@ export class SpaceFlights {
       to: d.land ? { on: 'moon', at: d.land } : f.to,
       ...(f.back ? { back: f.back } : {}),
       ...(f.slot !== undefined ? { slot: f.slot } : {}),
+      ...(f.rock !== undefined ? { rock: f.rock } : {}),
       ...(d.venus ? { venus: d.venus } : {}),
       ...(d.marsLand ? { marsLand: d.marsLand } : {}),
       ...(f.kind === 'lander'

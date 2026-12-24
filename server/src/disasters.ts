@@ -2,7 +2,7 @@
 // most one strikes every 10 minutes in the whole world (about one every 15 on average), always in a city whose mayor is online (for
 // 10 minutes or more: DISASTER_JOIN_GRACE_MS, sim.ts) and that hasn't been struck in the last 4 hours (DISASTER_CITY_GAP_MS), and everyone playing is
 // told; a disaster only ever touches the plots of the city it strikes, but for a tornado and a monster, which can cross into
-// the next (mayStrike). A monster never comes by itself, only by an admin's command (admin.ts). Damage is Micropolis-style: buildings hit become rubble (or catch fire),
+// the next (mayStrike). A monster comes by itself far more rarely than the rest (MONSTER_P). Damage is Micropolis-style: buildings hit become rubble (or catch fire),
 // floods cover low land next to water and then recede, a tornado tears a path across town. A nuclear plant melts down
 // (meltdown) when an earthquake or tornado brings it down, and very rarely by itself (MELTDOWN_RANDOM_MS); it is
 // fire-proof (sim.ts ignite).
@@ -14,6 +14,7 @@ import {
   RUBBLE,
   FLOOD,
   DIRT,
+  isCustomTile,
   isDirt,
   Disaster,
   DISASTERS,
@@ -55,6 +56,9 @@ import {
   fixSinkhole,
   isSinkhole,
   sinkholeSites,
+  CUSTOMCENTRE,
+  CUSTOMFILL,
+  IMPACT,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import type { Players, PlayerRecord } from './players.ts';
@@ -83,6 +87,8 @@ const TORNADO_STEPS = 36,
   TORNADO_SPEED = 1.6,
   TORNADO_HIT_P = 0.7;
 const QUAKE_SHAKE_MS = 12_000;
+/** The share of the random strikes that are a monster instead (the monsters setting). */
+const MONSTER_P = 1 / 30;
 /** What a monster treads on burns, now and then, instead of falling to rubble. */
 const MONSTER_FIRE_P = 0.08;
 /** A blizzard brings lines down this far round its middle (tiles, the least and how much more it can be): wider than
@@ -256,7 +262,8 @@ export class Disasters {
       }
       if (candidates.length) {
         const c = candidates[pickWeighted(candidates.map((x) => x.weight))];
-        this.start(c.p, c.kinds[pickWeighted(c.weights)], now);
+        const monster = settings.monsters && rand() < MONSTER_P && this.start(c.p, Disaster.Monster, now);
+        if (!monster) this.start(c.p, c.kinds[pickWeighted(c.weights)], now);
       }
     }
     // now and then a nuclear plant melts down by itself (MELTDOWN_RANDOM_MS: rare; half as often with a powered university), in
@@ -387,6 +394,8 @@ export class Disasters {
       }
       case Disaster.Meltdown:
         return false; // not started like the others: a nuclear plant burns (meltdown, meltdownIn)
+      case Disaster.Asteroid:
+        return false; // (nor this: asteroids.ts)
     }
     run.x ||= at % this.world.W;
     run.y ||= Math.floor(at / this.world.W);
@@ -475,6 +484,90 @@ export class Disasters {
       at: where,
       big: true,
     });
+  }
+
+  /** Where in city p an asteroid would come down: something built, with room for its crater round it if there is any. */
+  impactSpot(p: PlayerRecord): { x: number; y: number } | null {
+    const W = this.world.W,
+      built = this.cityTiles(p).filter((i) => {
+        const v = this.world.tiles[i];
+        return (v & BULLBIT) !== 0 && !isWater(v) && !isOverWater(v) && !isTree(v) && !isDirt(v);
+      });
+    if (!built.length) return null;
+    const at = (i: number) => ({ x: i % W, y: Math.floor(i / W) });
+    for (let k = 0; k < 300; k++) {
+      const c = at(built[randInt(built.length)]);
+      if (this.craterFits(p, c.x, c.y)) return c;
+    }
+    return at(built[randInt(built.length)]);
+  }
+  private craterFits(p: PlayerRecord, x: number, y: number): boolean {
+    const n = IMPACT.crater,
+      x0 = x - Math.floor(n / 2),
+      y0 = y - Math.floor(n / 2);
+    for (let yy = y0; yy < y0 + n; yy++)
+      for (let xx = x0; xx < x0 + n; xx++) {
+        if (!this.inCity(p, xx, yy)) return false;
+        const v = this.world.get(xx, yy);
+        if (isWater(v) || isOverWater(v) || isOffshoreTile(v)) return false;
+      }
+    return true;
+  }
+
+  /** An asteroid comes down on (x, y) (asteroids.ts): all is gone in the middle, less and less further out, some of it on
+   *  fire, and a crater is left for good; in the city there alone, unless IMPACT.crossesCities. False when it is nobody's land. */
+  impact(x0: number, y0: number, now: number): boolean {
+    const w = this.world,
+      p = this.ownerAt(x0, y0);
+    if (!p || p.monument) return false;
+    const R = IMPACT.reach;
+    for (let y = y0 - R; y <= y0 + R; y++)
+      for (let x = x0 - R; x <= x0 + R; x++) {
+        const d = Math.hypot(x - x0, y - y0);
+        if (d > R || rand() > (d <= IMPACT.core ? 1 : (R - d) / (R - IMPACT.core))) continue;
+        const o = this.ownerAt(x, y);
+        if (!o || o.monument || (o !== p && !IMPACT.crossesCities)) continue;
+        if (d <= IMPACT.core || rand() < 0.7 || !this.hooks.ignite(x, y)) this.smash(o, x, y, true);
+      }
+    const n = IMPACT.crater,
+      cx = x0 - Math.floor(n / 2),
+      cy = y0 - Math.floor(n / 2);
+    // (its own crater, half saved or whole, from before a crash: made anew)
+    const own = w.buildings.at(x0, y0);
+    if (own?.kind === 'crater' && own.x === cx && own.y === cy) w.buildings.remove(own);
+    for (let y = cy; y < cy + n; y++) for (let x = cx; x < cx + n; x++) if (isCustomTile(w.get(x, y)) && !w.buildings.at(x, y)) w.set(x, y, DIRT);
+    let clear = this.craterFits(p, x0, y0);
+    for (let y = cy; y < cy + n && clear; y++) for (let x = cx; x < cx + n && clear; x++) clear = !isBuildingTile(w.get(x, y));
+    if (clear) {
+      // (no BULLBIT nor BURNBIT: no fire, flood or other disaster takes it away either)
+      for (let y = cy; y < cy + n; y++)
+        for (let x = cx; x < cx + n; x++) {
+          w.unbury(x, y);
+          w.set(x, y, x === cx + 1 && y === cy + 1 ? CUSTOMCENTRE | ZONEBIT : CUSTOMFILL);
+        }
+      w.buildings.add('crater', cx, cy);
+    }
+    this.runs.push({ id: this.nextId++, kind: Disaster.Asteroid, p, x: x0, y: y0, until: now + QUAKE_SHAKE_MS, steps: 0, been: new Set() });
+    this.version++;
+    p.lastDisaster = this.lastStrike = now;
+    this.remember(Disaster.Asteroid, now);
+    this.players.dirty = true;
+    const info = DISASTERS[Disaster.Asteroid],
+      at = { x: x0, y: y0 };
+    this.toasts.push({ playerId: p.id, kind: 'error', msg: copy.disasterEvents.start.yourCity(info.emoji, info.verb, p.cityName, false), at, big: true });
+    this.toasts.push({
+      playerId: '*',
+      except: p.id,
+      kind: 'info',
+      msg: copy.disasterEvents.start.sCity(info.emoji, info.verb, p.cityName, p.name),
+      at,
+      big: true,
+    });
+    return true;
+  }
+  private ownerAt(x: number, y: number): PlayerRecord | undefined {
+    if (x < 0 || y < 0 || x >= this.world.W || y >= this.world.H) return undefined;
+    return this.players.players.get(this.players.claims.get(chunkKey(Math.floor(x / CHUNK), Math.floor(y / CHUNK))) ?? '');
   }
 
   /** A nuclear plant of city p fails by itself (MELTDOWN_RANDOM_MS; test servers start it at will): it falls to rubble

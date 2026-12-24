@@ -8,6 +8,8 @@ import {
   MOON_BASE,
   type FlareWorld,
   stormHeard,
+  PAD_COUNTDOWN_MS,
+  asteroidTrip,
   climbEnd,
   arrivesAt,
   awaitingSite,
@@ -479,6 +481,7 @@ export class LaunchPanel {
           this.timer = null;
         } else if (
           this.waiting !== this.rocketWait() ||
+          (this.state.asteroid && !this.state.asteroid.end) || // (its flight gets shorter)
           this.state.myMoonBase?.inFlight.length ||
           this.state.myMoonBase?.homeward.length ||
           this.myFlights().length ||
@@ -1155,22 +1158,28 @@ export class LaunchPanel {
     const k = place.flies(0),
       mine = this.underWay(k);
     if (this.finished(k) || (mine && MISSIONS[k].satellite) || (k === 'marsrover' && this.roverMark())) return [];
+    // (to the asteroid: shorter the closer it is, by the clock, whatever the missions' pace; the server says the last)
+    const rock = k === 'asteroid' ? this.state.asteroid : null,
+      trip = rock && asteroidTrip(rock, Date.now() + this.state.asteroidOffset + PAD_COUNTDOWN_MS);
     return this.launchFoot({
       place,
       kind: k,
-      why: this.state.space ? (this.state.space.cant[k] ?? null) : copy.moonPanel.launchPanel.askingMissionControl,
-      ms: flightMsAt(k, this.now()),
+      why: this.state.space
+        ? (this.state.space.cant[k] ?? (rock && trip === null ? copy.asteroid.cant.late : null))
+        : copy.moonPanel.launchPanel.askingMissionControl,
+      // (without the seconds but for the last minutes)
+      ms: trip ? (trip < 5 * 60_000 ? trip : Math.round(trip / 60_000) * 60_000) * MISSION_SPEED : rock ? null : flightMsAt(k, this.now()),
       launch: () => k !== 'lander' && this.actions.launchMission(k),
     });
   }
   /** Every launch's foot: its payload (`load`, `clear`: empty it), what stops it, its rocket, price, steel and hydrogen, the way
-   *  there (`ms`, at the real pace) and the odds, and Launch. `bare`: the chance it crashes for want of a free pad, which
+   *  there (`ms`, at the real pace; null: none, too late) and the odds, and Launch. `bare`: the chance it crashes for want of a free pad, which
    *  Launch asks about first (0: none); `starter`: a starter load, which has no odds to tell. */
   private launchFoot(f: {
     place: LaunchPlace;
     kind: MissionKind;
     why: string | null;
-    ms: number;
+    ms: number | null;
     load?: Pack;
     clear?: () => void;
     bare?: number;
@@ -1217,7 +1226,7 @@ export class LaunchPanel {
     if (stop) out.push(el('p', { class: 'mb-why', text: `⚠ ${stop}` }));
     if (f.bare) out.push(padRisk(f.bare));
     const facts = [
-      B.flight(fmtDuration(f.ms / MISSION_SPEED)),
+      ...(f.ms === null ? [] : [B.flight(fmtDuration(f.ms / MISSION_SPEED))]),
       ...(placeMayFail(f.place) && !f.starter ? [B.fails(Math.round((this.state.space?.failChance ?? 0) * 100))] : []),
     ];
     const to = `${f.place.id} ${this.rescueId ?? ''}`,
@@ -1270,18 +1279,22 @@ export class LaunchPanel {
     if (stage === 'up') {
       head = toMars
         ? copy.moonPanel.flightCard.onWayMars
-        : f.kind === 'sunprobe' && now >= climbEnd(f)
-          ? copy.moonPanel.flightCard.onWaySun
-          : isPlanetKind(f.kind)
-            ? copy.moonPanel.flightCard.onWayVenus
-            : copy.moonPanel.flightCard.climbingOrbit;
+        : f.kind === 'asteroid' && now >= climbEnd(f)
+          ? copy.asteroid.flight.onWay
+          : f.kind === 'sunprobe' && now >= climbEnd(f)
+            ? copy.moonPanel.flightCard.onWaySun
+            : isPlanetKind(f.kind)
+              ? copy.moonPanel.flightCard.onWayVenus
+              : copy.moonPanel.flightCard.climbingOrbit;
       line = toMars
         ? copy.moonPanel.flightCard.reachesMarsIn(fmtDuration(f.arriveAt - now))
         : f.kind === 'venus' || f.kind === 'venusprobe'
           ? copy.moonPanel.flightCard.reachesVenusIn(fmtDuration(f.arriveAt - now))
-          : f.kind === 'sunprobe'
-            ? copy.moonPanel.flightCard.reachesPlaceIn(fmtDuration(f.arriveAt - now))
-            : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
+          : f.kind === 'asteroid'
+            ? copy.asteroid.flight.hitsIn(fmtDuration(f.arriveAt - now))
+            : f.kind === 'sunprobe'
+              ? copy.moonPanel.flightCard.reachesPlaceIn(fmtDuration(f.arriveAt - now))
+              : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
     } else if (stage === 'there' && m.satellite) {
       // (at work for good: no bar)
       from = to = f.arriveAt;

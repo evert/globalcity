@@ -326,7 +326,9 @@ const RES_DECLINE_P = RES_CHECK_MONTHS / (12 * RES_DECLINE_YEARS);
 const POWER_FILL_CAP = 200_000;
 /** A count of 0 for every milestone building (so a destroyed one reads 0, not missing). */
 const zeroBuilt = (): Record<string, number> =>
-  Object.fromEntries([...MILESTONE_ORDER, 'grandcentral', 'observatory', 'tidal', 'spaceport', 'moonrockmuseum', 'missioncontrol'].map((b) => [b, 0]));
+  Object.fromEntries(
+    [...MILESTONE_ORDER, 'grandcentral', 'observatory', 'tidal', 'spaceport', 'moonrockmuseum', 'missioncontrol', 'asteroidstone'].map((b) => [b, 0]),
+  );
 /** Zones powered by one plant, by its centre tile id. */
 /** test servers: every mayor counts as online (seen every step), so no city freezes and disasters strike anywhere */
 const ALL_ONLINE = process.env.ALL_ONLINE === '1';

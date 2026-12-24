@@ -61,6 +61,18 @@ let devFlare: Record<string, unknown> | null = (() => {
   return ask;
 })();
 
+/** Dev only (?asteroid=minutes, with &need=rockets): one on its way to my city, there in so long (a DEV_HOOKS server). */
+let devAsteroid: Record<string, unknown> | null = (() => {
+  if (!import.meta.env.DEV) return null;
+  const q = new URLSearchParams(location.search),
+    minutes = Number(q.get('asteroid')),
+    need = Number(q.get('need'));
+  if (!(minutes > 0)) return null;
+  for (const k of ['asteroid', 'need']) q.delete(k);
+  history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`);
+  return { t: 'devAsteroid', minutes, ...(need > 0 ? { need } : {}) };
+})();
+
 /** Dev only (?demoLanders): a few made-up landers along the way to the Moon in space, to see how they look without
  *  launching any (one just launched, in its parking orbit, on its way out, nearing the Moon, round it), and crews on
  *  their way home (in the burn out of the Moon's orbit, coasting, nearing the Earth). */
@@ -238,6 +250,7 @@ async function boot(): Promise<void> {
         cargo: renderer.tradeLayer.shipsAt(),
       }),
       flares: () => ({ list: state.flares, offset: state.flaresOffset }),
+      asteroid: () => ({ a: state.asteroid, leaving: state.asteroidsLeaving, offset: state.asteroidOffset }),
       sunWatch: () => watchesSun(state),
       followed: (key) => journey.followed(key),
       // (my lander in Mars orbit: its panel, on Mars' map)
@@ -601,6 +614,13 @@ async function boot(): Promise<void> {
   state.on('flares', () => {
     if (devFlare && net.send(devFlare as unknown as Parameters<typeof net.send>[0])) devFlare = null;
     renderer.setFlares(state.flares, state.flaresOffset);
+    globe.invalidate();
+  });
+  state.on('stats', () => {
+    if (devAsteroid && state.hasCity && net.send(devAsteroid as unknown as Parameters<typeof net.send>[0])) devAsteroid = null;
+  });
+  state.on('asteroid', () => {
+    renderer.setAsteroid(state.asteroid, state.asteroidOffset);
     globe.invalidate();
   });
   state.on('mars', () => {

@@ -107,7 +107,7 @@ import {
   chunkOf,
   lonLatToTile,
 } from '@globalcity/shared';
-import { DISASTERS, DISASTER_KINDS, isDisaster, Disaster, type WorldStats } from '@globalcity/shared';
+import { DISASTERS, DISASTER_KINDS, isDisaster, Disaster, asteroidHits, type WorldStats } from '@globalcity/shared';
 import {
   DISCOVERIES,
   ROVER_LAUNCH_MILESTONE,
@@ -1732,6 +1732,12 @@ export class UI {
       this.refreshAlerts();
     });
     this.state.on('flares', () => this.refreshAlerts());
+    this.state.on('asteroid', () => {
+      this.refreshAlerts();
+      // (the last minutes by the second)
+      clearInterval(this.asteroidTick);
+      if (this.state.asteroid && !this.state.asteroid.end) this.asteroidTick = setInterval(() => this.refreshAlerts(), 1000);
+    });
     // a Moon base's supplies and a solar storm's countdown run down by the clock, not by messages
     setInterval(() => {
       if (this.state.myMoonBase || this.state.flares.length) this.refreshAlerts();
@@ -2118,7 +2124,27 @@ export class UI {
         base: (w) => ((this.state.here.world === 'mars') === (w === 'mars') ? this.moon.base.toggle() : goToWorld(w, true)),
       }),
     );
+    out.unshift(...this.asteroidAlert());
     this.alerts.set(out);
+  }
+
+  private asteroidTick: ReturnType<typeof setInterval> | undefined;
+  /** The asteroid on its way (asteroid.ts): when it hits, and how many rockets have hit it. */
+  private asteroidAlert(): Alert[] {
+    const a = this.state.asteroid,
+      left = a ? a.hitsAt - Date.now() - this.state.asteroidOffset : 0;
+    if (!a || a.end || left <= 0) return [];
+    // (minutes and more: without the seconds)
+    const when = fmtDuration(left < 5 * 60_000 ? left : Math.floor(left / 60_000) * 60_000);
+    return [
+      {
+        id: 'asteroid',
+        icon: '☄️',
+        text: copy.asteroid.alert(a.city, when, asteroidHits(a), a.need),
+        level: a.ownerId === this.state.me?.id ? 'bad' : 'warn',
+        act: { label: copy.asteroid.show, run: () => this.goToEarthTile(a.x, a.y, 1) },
+      },
+    ];
   }
 
   private refreshStats(): void {
@@ -2274,6 +2300,16 @@ export class UI {
         btn.title = built
           ? copy.toolbar.tools.missionControlBuilt
           : copy.toolbar.tools.missionControlHelp(priceLabel(id), Math.round(MISSION_IND_TAX_BOOST * 100));
+        continue;
+      }
+      if (id === 'asteroidstone') {
+        // a city's whose rocket helped push an asteroid away (asteroid.ts); hidden until then
+        const built = (st?.built?.asteroidstone ?? 0) >= 1;
+        btn.classList.toggle('hidden', !(st?.unlocked?.includes(id) ?? false));
+        btn.classList.toggle('built', built);
+        const cost = btn.querySelector('.cost');
+        if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
+        btn.title = `${TOOLS[id].name} — ${priceLabel(id)}.`;
         continue;
       }
       if (id === 'helibase' || id === 'groundstation' || id === 'depot') {
@@ -4614,7 +4650,7 @@ export class UI {
     q.replaceChildren(
       el('div', { class: 'qname', text: info.name }),
       el('div', { class: 'qrow', text: copy.query.query.tile(info.x, info.y, info.tile) }),
-      ...(here.grid
+      ...(here.grid && info.name !== CUSTOM_BUILDINGS.crater.name && info.name !== CUSTOM_BUILDINGS.asteroidstone.name
         ? [el('div', { class: `qrow ${info.powered ? 'good' : 'bad'}`, text: info.powered ? copy.query.query.powered : copy.query.query.unpowered })]
         : []),
       el('div', { class: 'qrow', text: this.ownerLine(info) }),

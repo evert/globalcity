@@ -14,6 +14,8 @@ import type { OverlayMode } from './overlays.ts';
 import type { BodyTextures, SpaceGL } from './spacegl.ts';
 import type { WeatherLayer } from './weather.ts';
 import { perfEnd, perfNow } from './perf.ts';
+import { lowGraphics } from './lowgfx.ts';
+import { bakeRock } from './rockmap.ts';
 import type { AuroraLayer } from './aurora.ts';
 
 /** A game world's map texture is never wider than this (4096 is 128 region images on the Earth). */
@@ -436,6 +438,7 @@ export class SpaceMaps {
     for (const w of this.worlds.values()) w.lost();
     for (const b of this.bodies.values()) b.lost();
     this.views.clear();
+    this.rockTex = null;
   }
 
   snowChanged(): void {
@@ -512,6 +515,29 @@ export class SpaceMaps {
   worldDetail(id: WorldId, rect: readonly number[], devicePxPerTile: number): BodyTextures['detail'] {
     return this.world(id).detail(rect, devicePxPerTile);
   }
+
+  /** An asteroid's shape (rockmap.ts), the one all have: worked out once first asked for, a few ms at a time (null: not
+   *  yet). */
+  rock(): WebGLTexture | null {
+    if (this.rockTex || this.rockMaking) return this.rockTex;
+    this.rockMaking = true;
+    const work = bakeRock(lowGraphics() ? 512 : 1024);
+    const go = (): void => {
+      for (const t = performance.now(); performance.now() - t < STEPS_MS;) {
+        const r = work.next();
+        if (!r.done) continue;
+        this.rockTex = this.gl.numbers(r.value);
+        this.rockMaking = false;
+        this.redraw();
+        return;
+      }
+      setTimeout(go);
+    };
+    setTimeout(go);
+    return null;
+  }
+  private rockTex: WebGLTexture | null = null;
+  private rockMaking = false;
 
   /** A body's own map for a ball `radius` device px across (null: none, or not yet). */
   bodyTexture(id: BodyId, radius: number, now: number): BodyTextures | undefined {

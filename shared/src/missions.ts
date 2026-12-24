@@ -46,6 +46,7 @@ export type MissionKind =
   | 'venusprobe'
   | 'venus'
   | 'sunprobe'
+  | 'asteroid'
   | 'crewed'
   | 'lander'
   | ResearchProbe;
@@ -387,6 +388,29 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 0,
     stormLoss: 0,
   },
+  // (at an asteroid on its way to the Earth: asteroid.ts; told of only while there is one. `flightMs` is that of
+  // one sent as it is found; each flies half the time left till it hits: asteroid.ts asteroidTrip)
+  asteroid: {
+    kind: 'asteroid',
+    name: copy.missions.missions.asteroid.name,
+    emoji: '☄️',
+    where: copy.missions.missions.asteroid.where,
+    does: copy.missions.missions.asteroid.does,
+    needs: 'probe',
+    tech: null,
+    science: 100_000,
+    price: 1_500_000,
+    legs: ['climb'],
+    flightMs: 10 * DAY,
+    stayMs: null,
+    homeMs: 0,
+    crew: 0,
+    satellite: false,
+    repeatable: true,
+    earthOrbit: false,
+    altKm: 0,
+    stormLoss: 0,
+  },
   crewed: {
     kind: 'crewed',
     name: copy.missions.missions.crewed.name,
@@ -522,7 +546,7 @@ export function missionLock(
  *  haven't found: launches.ts knows); before it has told, none to a
  *  planet. */
 export const missionsShown = (space: SpaceProgram | null): MissionKind[] =>
-  MISSION_KINDS.filter((k) => (space ? k in space.cant : !isPlanetKind(k) && k !== 'sunprobe'));
+  MISSION_KINDS.filter((k) => (space ? k in space.cant : !isPlanetKind(k) && k !== 'sunprobe' && k !== 'asteroid'));
 /** What technology `t` unlocks, for the Research panel of a mayor with this program; null when that is a mission to a
  *  planet they aren't told of (missionsShown). */
 export function techUnlocksFor(t: TechDef, space: SpaceProgram | null): string | null {
@@ -622,6 +646,8 @@ export interface FlightInfo {
   back?: FlightPlace;
   /** the communications satellite's place in the geostationary ring (longitude, degrees; geoSlot), picked at launch */
   slot?: number;
+  /** the asteroid it was sent to (asteroid.ts) */
+  rock?: number;
   // ---- a Moon base lander's ----
   /** its base's launch number, 1 for the first (absent: a rescue's, that counts for no base) */
   n?: number;

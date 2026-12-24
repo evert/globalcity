@@ -152,6 +152,7 @@ import {
   type AdminBuildResult,
   type TellResult,
   type Who,
+  type AsteroidResult,
 } from './admin.ts';
 import type { Notify } from './notify.ts';
 import { addToInbox, trimInbox } from './inbox.ts';
@@ -426,6 +427,7 @@ export class Net {
       },
       (tool, x, y) => this.adminBuild(tool, x, y),
       (world, by) => this.game.strengthenStorm(world, by),
+      (who, ms, need) => this.adminAsteroid(who, ms, need),
       (who) => this.adminSinkhole(who),
       (who) => this.adminMonster(who),
     );
@@ -546,6 +548,18 @@ export class Net {
         ? all.filter((p) => same(p.name, who.name!))
         : all.filter((p) => !p.monument && !!p.cityName && same(p.cityName, who.city!));
     return matches.length === 1 ? matches[0] : `expected exactly one player, found ${matches.length}`;
+  }
+
+  /** Admin: an asteroid on its way to a city, there in `ms`, stopped by `need` rockets (none given: the usual). */
+  private adminAsteroid(who: Who, ms?: number, need?: number): AsteroidResult {
+    const p = this.adminPlayer(who);
+    if (typeof p === 'string') return { ok: false, error: p };
+    if (p.monument || !p.chunks.length) return { ok: false, error: `${p.name} has no city` };
+    const { asteroids } = this.game;
+    if (asteroids.coming(Date.now())) return { ok: false, error: `one is on its way to ${asteroids.now!.city} already` };
+    if (!asteroids.find(p, Date.now(), ms, need)) return { ok: false, error: `nothing is built in ${p.cityName}` };
+    const a = asteroids.now!;
+    return { ok: true, city: a.city, x: a.x, y: a.y, hitsAt: new Date(a.hitsAt).toISOString(), need: a.need };
   }
 
   /** Admin cash grant (from the admin API): one player by id prefix (6+ chars) or exact mayor name. */
@@ -671,8 +685,7 @@ export class Net {
     const name = DISASTERS[kind as Disaster].name;
     let ok = false;
     // a meltdown: a nuclear plant of the city fails (in a random city: one with a plant)
-    const strike = (c: PlayerRecord): boolean =>
-      kind === Disaster.Meltdown ? this.sim.disasters.meltdownIn(c) : this.sim.disasters.start(c, kind as Disaster, Date.now());
+    const strike = (c: PlayerRecord): boolean => this.strike(c, kind as Disaster);
     if (target) ok = strike(target);
     else {
       // a random city, preferring those where this disaster happens on Earth (any city if none can get it); a
@@ -1251,11 +1264,20 @@ export class Net {
         this.sim.devTraffic(m.x, m.y, m.amount);
       return true;
     }
+    if (m.t === 'devAsteroid') {
+      // {t:'devAsteroid', minutes?, need?}: an asteroid on its way to this player's city, there in `minutes` (default: the
+      // server's ASTEROID_WARN_MS), stopped by `need` rockets; answered {t:'devAsteroid', ok, asteroid}
+      const ms = isNum(m.minutes) && m.minutes > 0 ? m.minutes * 60_000 : undefined;
+      const need = isInt(m.need) && m.need > 0 ? m.need : undefined;
+      const ok = this.game.asteroids.find(client.player, Date.now(), ms, need);
+      this.sendRaw(client, { t: 'devAsteroid', ok, asteroid: this.game.asteroids.now });
+      return true;
+    }
     if (m.t === 'devDisaster') {
       // start a disaster of kind m.kind in the sender's city now, wherever it is (no hazard check, no hourly limit)
       const p = client.player;
       if (p && isInt(m.kind) && isDisaster(m.kind)) {
-        const ok = m.kind === Disaster.Meltdown ? this.sim.disasters.meltdownIn(p) : this.sim.disasters.start(p, m.kind as Disaster, Date.now());
+        const ok = this.strike(p, m.kind as Disaster);
         if (ok) this.toWatchers('earth', { t: 'disasters', list: this.sim.disasters.active() });
         for (const t of this.sim.disasters.takeToasts()) this.deliverToast(t);
         this.toast(client, `devDisaster ${DISASTERS[m.kind as Disaster].name}: ${ok ? 'started' : 'nothing to hit'}`, 'info');
@@ -1672,6 +1694,7 @@ export class Net {
     this.sendMap(client, map);
     if (map.id !== 'moon' && this.moonBases) this.send(client, this.moonBasesMsg());
     this.send(client, this.flaresMsg());
+    if (this.game.asteroids.now || this.game.asteroids.leaving.length) this.send(client, this.asteroidMsg());
     if (this.admin.version) this.send(client, { t: 'version', version: this.admin.version });
     if (p) this.welcomeMayor(client, p, map);
     const ann = this.admin.active();
@@ -2085,6 +2108,31 @@ export class Net {
         }
       : null;
     return { t: 'myMoonBase', base, cantLaunch, cantRescue, space, now: Date.now() };
+  }
+  private asteroidMsg(): ServerMsg {
+    const { now: asteroid, leaving } = this.game.asteroids;
+    return { t: 'asteroid', asteroid, ...(leaving.length ? { leaving: [...leaving] } : {}), now: Date.now() };
+  }
+  /** One was found, a rocket hit it, or it is over: everyone hears, and their Launch panels (it comes and goes there). */
+  asteroidChanged(): void {
+    this.toAll(this.asteroidMsg());
+    for (const id of new Set([...this.clients].flatMap((c) => (c.player ? [c.player.id] : [])))) this.moonBaseChangedFor(id);
+  }
+  /** It comes down on (x, y): seen at once. */
+  impact(x: number, y: number, now: number): boolean {
+    const ok = this.sim.disasters.impact(x, y, now);
+    if (ok) this.disastersNow();
+    return ok;
+  }
+  /** The disasters on the go and their news, now rather than with the next tick. */
+  private disastersNow(): void {
+    this.toWatchers('earth', { t: 'disasters', list: this.sim.disasters.active() });
+    for (const t of this.sim.disasters.takeToasts()) this.deliverToast(t);
+  }
+  /** Disaster `kind` strikes city p now, by hand (devDisaster, the test dialog). */
+  private strike(p: PlayerRecord, kind: Disaster): boolean {
+    if (kind === Disaster.Asteroid) return this.game.asteroids.find(p, Date.now());
+    return kind === Disaster.Meltdown ? this.sim.disasters.meltdownIn(p) : this.sim.disasters.start(p, kind, Date.now());
   }
   private flaresMsg(): ServerMsg {
     return { t: 'flares', list: this.game.flares.list(), now: Date.now() };
@@ -2975,5 +3023,6 @@ const LAUNCH_NEWS: Partial<Record<MissionKind, string>> = {
   venusprobe: copy.replies.launchNews.venusprobe,
   venus: copy.replies.launchNews.venus,
   sunprobe: copy.replies.launchNews.sunprobe,
+  asteroid: copy.replies.launchNews.asteroid,
 };
 const launchNews = (k: MissionKind): string => LAUNCH_NEWS[k] ?? (isPlanetKind(k) ? copy.replies.launchNews.researchProbe(bodyInText(planetOf(k))) : '');

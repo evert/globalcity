@@ -123,6 +123,9 @@ export const buildings = {
     groundstation: {
       name: 'Ground station',
     },
+    asteroidstone: {
+      name: 'Asteroid monument',
+    },
     roveryard: {
       name: 'Rover Test Yard',
       tradeoff: 'Practice for your Mars rover. One per city.',
@@ -269,6 +272,12 @@ export const buildings = {
     roadsWithBikeLanes: 'Roads with bike lanes',
   },
   customBuildings: {
+    crater: {
+      name: 'Crater',
+    },
+    asteroidstone: {
+      name: 'Asteroid monument',
+    },
     university: {
       name: 'University',
     },
