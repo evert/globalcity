@@ -181,6 +181,7 @@ import {
   type RoomId,
 } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
+import { config } from './config.ts';
 import type { PlayerRecord } from './players.ts';
 import type { World } from './world.ts';
 import { log, warn } from './util.ts';
@@ -1627,6 +1628,20 @@ export class MarsBases extends BaseCore<MarsRec> {
     return false;
   }
 
+  private readonly fastAt = new Map<MarsRec, number>();
+  /** SHOP_SPEED: what base `b`'s workshops make on top of the usual, since the last tick (not by the life's ten minutes:
+   *  a test sees it go up). */
+  private shopFast(b: MarsRec, now: number): void {
+    const ms = Math.min(60_000, now - (this.fastAt.get(b) ?? now));
+    this.fastAt.set(b, now);
+    if (ms <= 0 || !shopPlans(b.plans).length) return;
+    const n = this.life(b, now)?.modules.filter((m) => m.id === 'workshop' && m.state === 'running').length ?? 0;
+    if (!n) return;
+    this.shopRan(b, (n * (config.shopSpeed - 1) * ms) / 3_600_000);
+    this.dirty = true;
+    this.marsHooks.mine(b.ownerId ?? '');
+  }
+
   tick(now = this.now()): void {
     let map = false;
     for (const b of this.bases.values()) {
@@ -1651,6 +1666,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       // the base's life (basecore.ts): power, the ice mine and fuel plant, the crew; then the crew's way out
       const was = b.lifeAt;
       this.live(b, now);
+      if (config.shopSpeed > 1) this.shopFast(b, now);
       this.evac(b, now);
       this.checkMilestone(b, now);
       this.checkPeople(b, now);
@@ -2285,6 +2301,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       home: b.home.map((h) => ({ n: h.n, at: h.at })),
       crewComing: this.crewOf(b).coming,
       ...(b.plans?.length ? { plans: b.plans.map((q) => ({ ...q })) } : {}),
+      ...(config.shopSpeed !== 1 ? { shopSpeed: config.shopSpeed } : {}),
       delay: this.delay(b, now),
       ...this.domeLife(b, now),
     };

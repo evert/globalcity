@@ -189,6 +189,8 @@ export interface MyMarsBase extends Omit<MyMoonBase, keyof MarsBaseInfo>, MarsBa
   delay: number;
   /** its blueprints, waiting to be built (its own mayor's only: no one else sees them) */
   plans?: MarsPlan[];
+  /** a test server's workshops build this many times faster (SHOP_SPEED) */
+  shopSpeed?: number;
 }
 /** A machine in my base's list: what to pick it by. */
 export interface MachineSummary {

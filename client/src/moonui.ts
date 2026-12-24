@@ -2260,7 +2260,13 @@ export class ModulePanel {
     const T = copy.moonPanel.workshop,
       O = T.outline,
       shops = b.life?.modules.filter((q) => q.id === 'workshop') ?? [];
-    const now = outlineNow(plan, b.plans!, b.goods, { all: shops.length, running: shops.filter((q) => q.state === 'running').length }, MARS_BASE);
+    const now = outlineNow(
+      plan,
+      b.plans!,
+      b.goods,
+      { all: shops.length, running: shops.filter((q) => q.state === 'running').length * (b.shopSpeed ?? 1) },
+      MARS_BASE,
+    );
     if (this.drawn?.id !== plan.id) {
       this.drawn?.el.remove();
       this.drawn = { id: plan.id, el: marsThumb(plan.id) };
@@ -2582,7 +2588,7 @@ export class ModulePanel {
       );
     };
     const all = b.life?.modules.filter((q) => q.id === 'workshop') ?? [],
-      shops = { all: all.length, running: all.filter((q) => q.state === 'running').length };
+      shops = { all: all.length, running: all.filter((q) => q.state === 'running').length * (this.state.myBase?.shopSpeed ?? 1) };
     // (what each finds left by those before it)
     let left = shopLeft([], b.goods, W);
     const rows = shopRows(plans).map((tiles) => {

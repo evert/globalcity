@@ -770,7 +770,7 @@ export abstract class BaseCore<B extends CoreRec> {
     this.settle(b, MATERIAL_IDS);
   }
   /** The base's workshops ran `hours`, all told: what they made stands where it was outlined. */
-  private shopRan(b: B, hours: number): void {
+  protected shopRan(b: B, hours: number): void {
     // (cable in the stock goes down first)
     for (const k of shopPlans(b.plans)) {
       if (!(b.stock.cable ?? 0)) break;

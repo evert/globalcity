@@ -27,6 +27,7 @@ import {
   type Manifest,
   type ModuleId,
 } from '@globalcity/shared';
+import { config } from '../src/config.ts';
 import { MarsRovers } from '../src/marsrovers.ts';
 import { rocketShort, type PlayerRecord } from '../src/players.ts';
 import { World } from '../src/world.ts';
@@ -127,6 +128,23 @@ describe('the Mars workshop', () => {
     expect(w.shop().state).toBe('idle');
     expect(w.put('battery', 52, 20).ok).toBe(true);
     expect(w.shop().state, 'on to the next').toBe('running');
+  });
+
+  it('builds SHOP_SPEED times faster on a test server, bit by bit', () => {
+    const w = setup({ steel: 9, glass: 1 });
+    w.staff(2);
+    expect(w.put('habitat', 40, 20).ok).toBe(true);
+    const was = config.shopSpeed;
+    config.shopSpeed = 61;
+    try {
+      const t = w.now();
+      w.base.tick(t);
+      for (let s = 1; s <= 60; s++) w.base.tick(t + s * 1000);
+      expect(w.plans()[0].done).toBeCloseTo(2, 6);
+      expect(w.base.mine(w.p, t)!.shopSpeed).toBe(61);
+    } finally {
+      config.shopSpeed = was;
+    }
   });
 
   it('stands still without its crew, without power and without materials; nothing is lost', () => {
