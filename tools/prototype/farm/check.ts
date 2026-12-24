@@ -80,6 +80,7 @@ function play(name: string, place: FarmPlace, setUp: (f: Farm) => void): void {
     name.padEnd(28),
     `$${Math.round(mean(made) / 1000)}k/yr`.padStart(10),
     `±${Math.round(sd / 1000)}k`.padStart(7),
+    `(mean ±${Math.round(sd / Math.sqrt(made.length) / 1000)}k)`.padStart(12),
     `worst ${Math.round(Math.min(...made) / 1000)}k`.padStart(12),
     ' ',
     Object.entries(per)

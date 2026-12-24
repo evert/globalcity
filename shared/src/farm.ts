@@ -45,6 +45,9 @@ const SPROUTS = 0.04;
 const PACE = { road: 0.05, track: 0.08, bare: 0.3, crop: 0.4 };
 const WAY = { road: 0.7, track: 0.75, bare: 1, trees: 6, crop: 14, water: 120, built: 60 };
 
+/** tiles' harvest a tractor holds before it takes it to the barn or a silo, whichever is nearer */
+const LOAD = 8;
+
 /** What lies on a tile, as far as a farm cares (from the map: farmCover in farmtiles.ts). */
 export enum Cover {
   Open = 0,
@@ -84,9 +87,12 @@ export interface FarmField {
 export interface FarmTractor {
   /** where it is: a tile */
   at: number;
-  /** the tile it goes to and works, or -1; 'home': only going there */
+  /** the tile it goes to and works, or -1; 'haul': takes its load there, 'home': only going there */
   tile: number;
-  job: '' | 'sow' | 'cut' | 'home';
+  job: '' | 'sow' | 'cut' | 'haul' | 'home';
+  /** tiles' harvest aboard, and the field it works on */
+  load: number;
+  on: number;
   /** steps till it is done there */
   left: number;
   /** the tiles on its way it has still to cross, with the step of today it crosses each at */
@@ -178,7 +184,7 @@ export class FarmGround {
       this.wet[i] = all[(y + R) * w + x + R];
       for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (all[(y + R + dy) * w + x + R + dx]) this.shore[i] = Math.min(this.shore[i], Math.hypot(dx, dy));
       const n = noise(x0 + x, y0 + y, 12, 1) * 0.65 + noise(x0 + x, y0 + y, 5, 2) * 0.35;
-      this.sand[i] = clamp((n - 0.5) * 2.1 + 0.5 - 0.25 * Math.max(0, 1 - this.shore[i] / 5));
+      this.sand[i] = clamp((n - 0.5) * 1.7 + 0.47 - 0.25 * Math.max(0, 1 - this.shore[i] / 5));
       this.holds[i] = 200 - 110 * this.sand[i];
     }
   }
@@ -627,13 +633,28 @@ export class Farm {
   /** Where tractor n stands when there is nothing to do: by the house. */
   private parked(n: number): FarmTractor {
     const at = this.yard(n);
-    return { at, tile: -1, job: '', left: 0, way: [], trail: [[at % FARM_W, Math.floor(at / FARM_W), 0]] };
+    return { at, tile: -1, job: '', load: 0, on: 0, left: 0, way: [], trail: [[at % FARM_W, Math.floor(at / FARM_W), 0]] };
   }
   private yard(n: number): number {
     const h = this.s.buildings[0],
       { w, h: tall } = FARM_BUILDINGS.home,
       below = h.y + tall + Math.floor(n / w) < FARM_W;
     return (below ? h.y + tall + Math.floor(n / w) : h.y - 1 - Math.floor(n / w)) * FARM_W + h.x + (n % w);
+  }
+  /** Where tractor n takes its load: the house or a silo, whichever is nearer (the harvest itself is counted as it is cut). */
+  private barn(t: FarmTractor): number {
+    const x = t.at % FARM_W,
+      y = Math.floor(t.at / FARM_W);
+    let best = this.yard(this.s.tractors.indexOf(t)),
+      d = Math.abs((best % FARM_W) - x) + Math.abs(Math.floor(best / FARM_W) - y);
+    for (const b of this.s.buildings) {
+      if (b.kind !== 'silo') continue;
+      const below = (b.y + 2) * FARM_W + b.x,
+        i = b.y + 2 < FARM_W && this.has[below] && !this.ground.wet[below] && !this.built[below] ? below : b.y * FARM_W + b.x,
+        v = Math.abs(b.x - x) + Math.abs(Math.floor(i / FARM_W) - y);
+      if (v < d) [best, d] = [i, v];
+    }
+    return best;
   }
   private newTrail(t: FarmTractor): void {
     const past = t.trail.filter((p) => p[2] <= FARM_TICKS),
@@ -664,13 +685,14 @@ export class Farm {
       }
       this.finish(t);
     }
+    if (t.load >= LOAD) return this.go(t, this.barn(t), 'haul');
     if (s.snow > 5) return;
-    const here = this.t.field[t.at];
+    const here = this.t.field[t.at] || t.on;
     let best = -1,
       score = 1e9,
       job: FarmTractor['job'] = '';
     for (const i of this.todo) {
-      if (s.tractors.some((o) => o.tile === i && o.job !== 'home')) continue;
+      if (s.tractors.some((o) => o.tile === i && (o.job === 'sow' || o.job === 'cut'))) continue;
       const f = this.fieldAt(i),
         w = f && this.wants(f, i);
       if (!f || !w) continue;
@@ -771,14 +793,15 @@ export class Farm {
     if (!c) return 0;
     const ripe = t.grown[i] >= 1 ? 1 : clamp((t.grown[i] - 0.5) * 2) ** 1.4;
     const fed = t.fed[i] / Math.max(0.2, t.grown[i]);
-    return c.best * FARM_HA * ripe * t.health[i] * (0.3 + 0.7 * clamp(fed)) * (1 - 0.55 * Math.abs(this.ground.sand[i] - c.ground));
+    return c.best * FARM_HA * ripe * t.health[i] * (0.3 + 0.7 * clamp(fed)) * (1 - 0.5 * Math.abs(this.ground.sand[i] - c.ground));
   }
   private finish(tr: FarmTractor): void {
     const { s, t } = this,
       i = tr.tile,
       f = this.fieldAt(i);
     tr.tile = -1;
-    if (!f || tr.job === 'home' || this.wants(f, i) !== tr.job) return;
+    if (tr.job === 'home' || tr.job === 'haul') tr.load = 0;
+    if (!f || tr.job === 'home' || tr.job === 'haul' || this.wants(f, i) !== tr.job) return;
     const k = this.todo.indexOf(i);
     if (k >= 0) this.todo.splice(k, 1);
     this.changed.add(i);
@@ -791,6 +814,8 @@ export class Farm {
       t.health[i] = 1;
       return;
     }
+    tr.load++;
+    tr.on = f.id;
     const c = t.crop[i] - 1,
       tonnes = this.yieldOf(i);
     t.food[i] = Math.min(FOOD_MAX, t.food[i] + CROPS[c].leaves * Math.min(1, t.grown[i]));
