@@ -56,6 +56,7 @@ export * from './flightplan.ts';
 export * from './helium3.ts';
 export * from './goods.ts';
 export * from './workshop.ts';
+export * from './dome.ts';
 export * from './trade.ts';
 export * from './terminal.ts';
 export * from './passenger.ts';
