@@ -135,6 +135,7 @@ import {
   STATIONS_MAX,
   domeBeds,
   domeJobs,
+  roomsKw,
   roomFits,
   type DomeInfo,
 } from '@globalcity/shared';
@@ -260,10 +261,10 @@ function cableThumb(): HTMLElement {
 /** A Mars cargo item's picture, small: a module's own art, on Mars's ground (style.css; the toolbar's icons have the
  *  Moon's painted in). */
 function marsThumb(id: CargoId | ShopId): HTMLElement {
-  if (isRoomId(id)) return el('img', { class: 'mb-thumb', src: `/assets/buildings/${roomImage(id)}.png`, alt: '' });
-  if (id === 'track') {
+  if (isRoomId(id) || id === 'track') {
     const c = el('canvas', { class: 'mb-thumb', 'aria-hidden': 'true' });
-    paintTrackIcon(c);
+    if (id === 'track') paintTrackIcon(c);
+    else paintArtIcon(c, roomImage(id), undefined, undefined, true);
     return c;
   }
   if (!isModuleId(id)) return cargoThumb(id);
@@ -295,6 +296,9 @@ const cargoPic = (id: CargoId, W: BaseWorld): HTMLElement => (W.id === 'mars' ? 
 
 /** What a city keeps of good `id` on the Earth, as its stats say. */
 const cityStock = (stats: PlayerStats | null | undefined, id: GoodId): number => (id === 'he3' ? (stats?.he3?.kg ?? 0) : (stats?.made?.[id]?.t ?? 0));
+/** What the rooms of dome `m` draw, kW (none: no dome). */
+const domeRoomsKw = (state: AppState, m: MoonModuleInfo): number =>
+  isDomeId(m.id) ? roomsKw((state.myBase?.domes ?? []).find((d) => d.x === m.x && d.y === m.y)?.rooms ?? []) : 0;
 /** A dome's supply that lasts fewer days than this is shown in red. */
 const DOME_LOW_DAYS = 3;
 /** Power cable packs this many tiles at a time. */
@@ -1809,7 +1813,7 @@ export class BasePanel {
               : def.kw || def.workers
                 ? moduleStatus(m, life, this.state.here.world === 'mars')
                 : { icon: '', text: '', level: 'idle' };
-    const draw = def.kw && m.state === 'running' ? kw(moduleKw(m.id, Math.max(1, m.workers), baseWorldHere(this.state))) : '';
+    const draw = def.kw && m.state === 'running' ? kw(moduleKw(m.id, Math.max(1, m.workers), baseWorldHere(this.state)) + domeRoomsKw(this.state, m)) : '';
     // (what its workers make, for those that make something)
     const made = m.state === 'running' && m.workers && def.workers > 1 ? workOutput(m.id, m.workers, life.modules, m.rich).total : '';
     // (in a storm, its crew's doses)
@@ -2187,6 +2191,8 @@ export class ModulePanel {
     });
     state.on('tool', (t) => {
       if (!this.at && !roomOfTool(t)) this.state.setDomeOpen(null);
+      // (on a phone the panel is over the dome: out of the way of a room to place)
+      if (this.at && roomOfTool(t) && window.matchMedia('(max-width: 700px)').matches) this.panels.close(this.root, false);
     });
     // (never between a press and its click: the button would be gone)
     this.redraw = afterPress(this.root, () => this.render());
@@ -2447,11 +2453,12 @@ export class ModulePanel {
       ...(jobs ? [row(T.workers, T.of(d.workers, jobs))] : []),
       ...DOME_STOCKS.flatMap((k) => {
         const s = d.stocks[k],
-          low = s.days !== null && s.days < DOME_LOW_DAYS;
+          days = d.open ? s.days : null,
+          low = days !== null && days < DOME_LOW_DAYS;
         return [
-          sect(T.stock[k], s.days === null ? '' : T.days(s.days < 10 ? s.days.toFixed(1) : kg(s.days))),
+          sect(T.stock[k], days === null ? '' : T.days(days < 10 ? days.toFixed(1) : kg(days))),
           bar(s.kg, s.holds),
-          row(T.holds(kg(s.kg), kg(s.holds)), T.day(kg(s.made), kg(s.used)), low),
+          row(T.holds(kg(s.kg), kg(s.holds)), s.made || s.used ? T.day(kg(s.made), kg(s.used)) : '', low),
         ];
       }),
     ];
@@ -2820,7 +2827,7 @@ export class ModulePanel {
     const draw = el('p', {
       class: 'mb-line',
       text: copy.moonPanel.power.drawsWhenRunning(
-        kw(moduleKw(m.id, Math.max(1, moduleMinWorkers(m.id, baseWorldHere(this.state)), m.workers), baseWorldHere(this.state))),
+        kw(moduleKw(m.id, Math.max(1, moduleMinWorkers(m.id, baseWorldHere(this.state)), m.workers), baseWorldHere(this.state)) + domeRoomsKw(this.state, m)),
         m.state === 'running',
         each,
       ),
@@ -3175,7 +3182,7 @@ export class MoonToolbar {
     const art = artOf(kind, world);
     const mod = moduleOfKind(kind);
     const room = roomOfTool(id);
-    if (room) return paintArtIcon(icon, roomImage(room), undefined, ICON_GROUND);
+    if (room) return paintArtIcon(icon, roomImage(room), undefined, ICON_GROUND, true);
     if (id === 'rail') return paintTrackIcon(icon, ICON_GROUND);
     if (world === 'mars' && (art !== kind || kind.startsWith('mars_') || (mod && !MODULE_IDS.includes(mod))))
       return paintArtIcon(icon, art !== kind ? art : (CUSTOM_BUILDINGS[kind]?.image.match(/([^/]+)\.png$/)?.[1] ?? kind), undefined, ICON_GROUND);

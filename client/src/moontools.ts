@@ -63,16 +63,31 @@ export function paintMoonToolIcon(c: HTMLCanvasElement, name: MoonToolIcon, css 
 
 /** The regolith the toolbar's icons stand on (art/prototype/moon/toolicons.py). */
 export const ICON_GROUND = '#9b9892';
+/** What of a picture isn't clear. */
+function inkOf(img: HTMLImageElement): { x: number; y: number; w: number; h: number } {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const g = c.getContext('2d')!;
+  g.drawImage(img, 0, 0);
+  const { data } = g.getImageData(0, 0, c.width, c.height);
+  let [x0, y0, x1, y1] = [c.width, c.height, 0, 0];
+  for (let y = 0; y < c.height; y++)
+    for (let x = 0; x < c.width; x++)
+      if (data[(y * c.width + x) * 4 + 3] > 128) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x + 1), Math.max(y1, y + 1)];
+  return x1 > x0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: c.width, h: c.height };
+}
 /** A building's own picture (`image`: an images key under /assets/buildings, Mars's module art) as an icon, whole and
- *  centred in the box, pixels kept sharp. */
-export function paintArtIcon(c: HTMLCanvasElement, image: string, css = ART, ground?: string): void {
+ *  centred in the box, pixels kept sharp; `trim`: without the clear margin round it. */
+export function paintArtIcon(c: HTMLCanvasElement, image: string, css = ART, ground?: string, trim = false): void {
   const box = Math.round(css * iconDpr());
   c.width = c.height = box;
   const img = new Image();
   img.onload = () => {
-    const k = Math.min(box / img.naturalWidth, box / img.naturalHeight);
-    const w = Math.round(img.naturalWidth * k),
-      h = Math.round(img.naturalHeight * k);
+    const from = trim ? inkOf(img) : { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+    const k = Math.min(box / from.w, box / from.h);
+    const w = Math.round(from.w * k),
+      h = Math.round(from.h * k);
     const g = c.getContext('2d')!;
     g.clearRect(0, 0, box, box);
     if (ground) {
@@ -80,7 +95,7 @@ export function paintArtIcon(c: HTMLCanvasElement, image: string, css = ART, gro
       g.fillRect(0, 0, box, box);
     }
     g.imageSmoothingEnabled = false;
-    g.drawImage(img, Math.round((box - w) / 2), Math.round((box - h) / 2), w, h);
+    g.drawImage(img, from.x, from.y, from.w, from.h, Math.round((box - w) / 2), Math.round((box - h) / 2), w, h);
   };
   img.src = versioned(`/assets/buildings/${image}.png`);
 }
