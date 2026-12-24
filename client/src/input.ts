@@ -24,9 +24,9 @@ import { addShortcuts, onControl, type Shortcut } from './keys.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
 
-export const PAINT_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['road', 'bikelane', 'rail', 'wire', 'buried', 'bulldozer', 'park']);
+export const PAINT_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['road', 'bikelane', 'rail', 'wire', 'pipe', 'buried', 'bulldozer', 'park']);
 /** Line tools whose drags lock to one axis (hold Shift for freeform). */
-export const LINE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['road', 'bikelane', 'rail', 'wire', 'buried']);
+export const LINE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['road', 'bikelane', 'rail', 'wire', 'pipe', 'buried']);
 /** Zone tools: a drag draws a box of 3x3 cells (the grid anchored at the drag start) and lays its outline (AREA_TOOLS). */
 export const ZONE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['residential', 'commercial', 'industrial']);
 const ZONE = 3;

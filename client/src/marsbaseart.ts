@@ -335,8 +335,8 @@ export function drawPlan(
   }
 }
 
-/** The tiles of power cable and track to be laid: a dashed line through the middle of each, the way its line goes; two
- *  for track. All at once: there may be hundreds. */
+/** The tiles of power cable, track and pipe to be laid: a dashed line through the middle of each, the way its line goes; two
+ *  for track, a thick one for pipe. All at once: there may be hundreds. */
 function drawLinePlans(g: CanvasRenderingContext2D, v: RoverView, plans: readonly PlanGhost[], s: number): void {
   const lines = plans.filter((q) => isLineId(q.id));
   if (!lines.length) return;
@@ -355,7 +355,7 @@ function drawLinePlans(g: CanvasRenderingContext2D, v: RoverView, plans: readonl
       mid = Math.floor((n - t) / 2);
     for (let k = t; k < n; k += 4 * t) {
       const len = Math.min(2 * t, n - k);
-      for (const r of q.id === 'track' ? [-2 * t, 2 * t] : [0]) {
+      for (const r of q.id === 'track' ? [-2 * t, 2 * t] : q.id === 'pipe' ? [-t, 0, t] : [0]) {
         if (across) rects.push(x0 + k, y0 + mid + r, len, t);
         if (down) rects.push(x0 + mid + r, y0 + k, t, len);
       }

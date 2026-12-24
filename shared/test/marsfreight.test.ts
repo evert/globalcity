@@ -2,7 +2,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   AIR_PLANT,
+  LVRAIL,
+  LHPOWER,
+  PIPEBASE,
+  PIPEHRAILV,
+  LHRAIL,
+  CHUNK,
+  fillDomes,
+  trackNet,
   CAR_KG,
+  FOOD_FILL,
   FREIGHT_CARS,
   FREIGHT_GAP,
   FREIGHT_SPEED,
@@ -22,7 +31,6 @@ import {
   kept,
   mustLeave,
   newDomeLife,
-  noSpare,
   portTiles,
   stationTile,
   type DomeLife,
@@ -91,6 +99,19 @@ describe('the lines', () => {
   });
 });
 
+describe('track that crosses', () => {
+  const world = (tiles: Record<string, number>) => ({ W: 1024, H: 1024, get: (x: number, y: number) => tiles[`${x},${y}`] ?? 0 });
+  it('goes straight over a pipe, and past a gate with a pipe into it', () => {
+    const n = trackNet(world({ '5,4': LVRAIL, '5,5': PIPEHRAILV, '5,6': LVRAIL, '6,5': LHRAIL, '4,5': PIPEBASE + 10, '7,5': LHPOWER }), 0, 0);
+    expect(n.track(5, 4)).toBe(n.track(5, 6));
+    expect(n.track(6, 5)).not.toBe(n.track(5, 5));
+    expect(n.past!(5, 5, true)).toBe(true);
+    expect(n.past!(5, 5, false)).toBe(false);
+    expect(n.track(4, 5)).toBeUndefined();
+    expect(n.track(CHUNK, 5)).toBeUndefined();
+  });
+});
+
 describe('the train', () => {
   const cars = (l: ReturnType<typeof lines>[number], t: number) => {
     const at = freightAt(l, t)!;
@@ -128,34 +149,35 @@ describe('the train', () => {
 });
 
 describe('what it moves', () => {
-  const dome = (air: number, water: number, food: number, earth = 0): { dome: 'dome7'; life: DomeLife } => ({
-    dome: 'dome7',
+  const dome = (air: number, water: number, food: number, earth = 0): { id: 'dome7'; life: DomeLife } => ({
+    id: 'dome7',
     life: { ...newDomeLife(), stock: { air: kept(air), water: kept(water), food: kept(food, earth) } },
   });
-  const sum = (r: ReturnType<typeof haul>, k: 'air' | 'water' | 'food'): number => r.spare[k].kg + r.domes.reduce((n, d) => n + d.stock[k].kg, 0);
   it('fills the domes by a car a round, the emptier ones more, and loses nothing', () => {
-    const spare = { air: kept(9_000), water: kept(300), food: kept(9_000, 9_000) };
-    const from = [dome(5_000, 1_000, 0), dome(0, 0, 0)];
-    const r = haul(spare, from, 2, 0);
-    expect(r.domes.map((d) => d.stock.air.kg)).toEqual([5_000, CAR_KG.air * 2]);
-    expect(r.domes[1].stock.water.kg).toBeGreaterThan(r.domes[0].stock.water.kg - 1_000);
-    expect(r.spare.water.kg).toBeCloseTo(0, 9);
-    expect(r.domes[0].stock.food.earth).toBeCloseTo(CAR_KG.food, 9);
-    for (const k of ['air', 'water', 'food'] as const) expect(sum(r, k)).toBeCloseTo(spare[k].kg + from.reduce((n, d) => n + d.life.stock[k].kg, 0), 6);
+    const r = haul({ food: kept(9_000, 9_000) }, [dome(0, 0, 300), dome(0, 0, 0)], 2, 0);
+    const [a1, b1] = r.domes.map((d) => d.stock.food);
+    expect(b1.kg).toBeGreaterThan(a1.kg - 300);
+    expect(a1.kg + b1.kg).toBeCloseTo(300 + CAR_KG.food * 2, 6);
+    expect(a1.earth + b1.earth).toBeCloseTo(CAR_KG.food * 2, 6);
+    expect(r.spare.food.kg).toBeCloseTo(9_000 - CAR_KG.food * 2, 6);
   });
   it('brings no more than there is room for', () => {
-    const r = haul({ air: kept(9e6), water: kept(9e6), food: kept(9e6) }, [dome(0, 0, 0)], 1_000, 0);
-    expect(r.domes[0].stock).toMatchObject({ air: { kg: domeHolds('dome7', 'air') }, water: { kg: domeHolds('dome7', 'water') } });
+    const r = haul({ food: kept(9e6) }, [dome(0, 0, 0)], 1_000, 0);
+    expect(r.domes[0].stock.food.kg).toBeCloseTo(domeHolds('dome7', 'food') * FOOD_FILL, 6);
+  });
+  it('leaves its air and water alone', () => {
+    const r = haul({ food: kept(9e6) }, [dome(10, 20, 0)], 5, 0);
+    expect(r.domes[0].stock).toMatchObject({ air: { kg: 10 }, water: { kg: 20 } });
   });
   it('takes what a dome grew too much of back to the base, as far as it has room', () => {
-    const r = haul(noSpare(), [dome(5_000, 3_000, 950)], 1, 100);
+    const r = haul({ food: kept() }, [dome(5_000, 3_000, 950)], 1, 100);
     expect(r.spare.food.kg).toBeCloseTo(100, 9);
     expect(r.domes[0].stock.food.kg).toBeCloseTo(850, 9);
-    expect(haul(noSpare(), [dome(5_000, 3_000, 700)], 1, 100).spare.food.kg).toBe(0);
+    expect(haul({ food: kept() }, [dome(5_000, 3_000, 700)], 1, 100).spare.food.kg).toBe(0);
   });
   it('moves nothing between rounds', () => {
     const d = dome(1, 2, 3);
-    expect(haul({ air: kept(9), water: kept(9), food: kept(9) }, [d], 0, 9).domes).toEqual([d.life]);
+    expect(haul({ food: kept(9) }, [d], 0, 9).domes).toEqual([d.life]);
   });
 });
 
@@ -164,11 +186,11 @@ describe('the first dome, all of it', () => {
     { id: 'greenhouse', x: 1, y: 2 },
     { id: 'quarters', x: 2, y: 4 },
   ];
-  /** `days` of a base with one air plant, a dome and its train; the ice left by a fuel plant */
+  /** `days` of a base with one air plant, a dome, its pipe and its train; the ice left by a fuel plant */
   function run(days: number, people: number, earthFood: number, workers = 4) {
     const [line] = lines(grid(), [a]);
     let life = newDomeLife(),
-      base = noSpare(),
+      base = { air: kept(), water: kept(), food: kept() },
       oxygen = kept(8_000),
       opened = 0,
       lived = 0;
@@ -177,8 +199,11 @@ describe('the first dome, all of it', () => {
       const made = airMade(oxygen, 1, AIR_PLANT.holds - base.air.kg, 1 / 6);
       oxygen = addKept(made.oxygen, kept(5));
       base = { ...base, air: addKept(base.air, made.air), water: kept(Math.min(5_000, base.water.kg + 970 / 144)) };
-      const moved = haul(base, [{ dome: 'dome7', life }], freightRounds(line, m * 600_000, (m + 1) * 600_000), 1_000);
-      base = moved.spare;
+      const piped = [{ id: 'dome7' as const, life }];
+      base.air = fillDomes(base.air, 'air', piped);
+      base.water = fillDomes(base.water, 'water', piped);
+      const moved = haul(base, piped, freightRounds(line, m * 600_000, (m + 1) * 600_000), 1_000);
+      base.food = moved.spare.food;
       const here = life.open ? Math.min(people, lived + bedsOpen('dome7', moved.domes[0], rooms, lived, workers)) : 0;
       life = domeStep('dome7', moved.domes[0], rooms, here, here ? workers : 0, 1 / 6).life;
       lived = here - mustLeave('dome7', life, rooms, here, workers);

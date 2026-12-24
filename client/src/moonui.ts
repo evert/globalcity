@@ -127,6 +127,7 @@ import {
   isDomeId,
   isLineId,
   isRoomId,
+  lineOfTool,
   roomOfTool,
   roomTool,
   ROOM_IDS,
@@ -201,6 +202,7 @@ import {
   type ModuleRow,
   outlineNow,
 } from './moonwork.ts';
+import { MARS_PIPE, MARS_TRACK } from './marsfreight.ts';
 import { baseSupply } from './baseenergy.ts';
 import { el, kw } from './dom.ts';
 import { roverMark } from './marsprogram.ts';
@@ -225,7 +227,7 @@ export function cargoLabel(id: string): string {
   if (isModuleId(id)) return cargoName(id);
   if (id === 'rover') return copy.marsBase.items.rover;
   if (id === 'cable') return CABLE.name;
-  if (id === 'track') return copy.moonBuildings.track.name;
+  if (id === 'track' || id === 'pipe') return copy.moonBuildings[id].name;
   if (isRoomId(id)) return copy.moonBuildings.rooms[id].name;
   return isGoodId(id) ? GOODS[id].name : id;
 }
@@ -262,9 +264,9 @@ function cableThumb(): HTMLElement {
 /** A Mars cargo item's picture, small: a module's own art, on Mars's ground (style.css; the toolbar's icons have the
  *  Moon's painted in). */
 function marsThumb(id: CargoId | ShopId): HTMLElement {
-  if (isRoomId(id) || id === 'track') {
+  if (isRoomId(id) || id === 'track' || id === 'pipe') {
     const c = el('canvas', { class: 'mb-thumb', 'aria-hidden': 'true' });
-    if (id === 'track') paintTrackIcon(c);
+    if (id === 'track' || id === 'pipe') paintLineIcon(c, id);
     else paintArtIcon(c, roomImage(id), undefined, undefined, true);
     return c;
   }
@@ -277,7 +279,7 @@ function marsThumb(id: CargoId | ShopId): HTMLElement {
 }
 
 /** Track's picture: a straight tile of it, on Mars's ground if `ground`. */
-function paintTrackIcon(c: HTMLCanvasElement, ground?: string): void {
+function paintLineIcon(c: HTMLCanvasElement, id: 'track' | 'pipe', ground?: string): void {
   c.width = c.height = 32;
   const img = new Image();
   img.onload = () => {
@@ -289,7 +291,7 @@ function paintTrackIcon(c: HTMLCanvasElement, ground?: string): void {
     }
     g.drawImage(img, 10 * 16, 0, 16, 16, 0, 0, 32, 32);
   };
-  img.src = versioned('/assets/vehicles/marstrack.png');
+  img.src = versioned(`/assets/vehicles/${id === 'track' ? MARS_TRACK : MARS_PIPE}.png`);
 }
 
 /** A cargo item's picture, small, on world W. */
@@ -2275,7 +2277,7 @@ export class ModulePanel {
       this.pic.after(this.drawn.el);
     }
     this.pic.hidden = true;
-    this.title.textContent = plan.id === 'cable' ? T.cable(now.tiles.length) : plan.id === 'track' ? T.track(now.tiles.length) : cargoLabel(plan.id);
+    this.title.textContent = isLineId(plan.id) ? T[plan.id](now.tiles.length) : cargoLabel(plan.id);
     this.sub.textContent = isModuleId(plan.id) ? defOf(plan.id, MARS_BASE).blurb : '';
     const [icon, text, level] = {
       building: ['🔨', O.building, 'ok'],
@@ -2545,16 +2547,31 @@ export class ModulePanel {
     const bar = (have: number, holds: number): HTMLElement =>
       el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${holds > 0 ? Math.min(100, (have / holds) * 100).toFixed(1) : 0}%` }));
     if (!b) return [];
-    if (m.id === 'airplant' && b.air)
-      return [sect(T.stock.air), row(T.makes(kg(b.air.made)), T.holds(kg(b.air.kg), kg(b.air.holds))), bar(b.air.kg, b.air.holds)];
-    if (m.id === 'freight') return [row(T.train, T.stops((b.freight?.find((l) => l.stops[0].id === `${m.x},${m.y}`)?.stops.length ?? 1) - 1))];
+    if (m.id === 'airplant') {
+      const air = b.air?.find((q) => q.x === m.x && q.y === m.y);
+      if (!air) return [];
+      return [
+        sect(T.stock.air),
+        row(T.makes(kg(air.made)), T.holds(kg(air.kg), kg(air.holds))),
+        bar(air.kg, air.holds),
+        row(T.pipe, T.pipeTo(air.domes), !air.domes),
+      ];
+    }
+    if (m.id === 'freight') {
+      const domes = (b.freight?.find((l) => l.stops[0].id === `${m.x},${m.y}`)?.stops.length ?? 1) - 1;
+      return [row(T.train, T.stops(domes), !domes)];
+    }
     const d: DomeInfo | undefined = b.domeLife?.find((q) => q.x === m.x && q.y === m.y);
     if (!d) return [];
-    const jobs = domeJobs(d.rooms);
+    const jobs = domeJobs(d.rooms),
+      { pipe, air, water } = d.piped,
+      piped = air ? (water ? 'both' : 'air') : water ? 'water' : pipe ? 'empty' : 'none';
     return [
       ...(d.open ? [] : [el('p', { class: 'mb-line', text: T.filling })]),
       row(T.people, T.beds(d.people, domeBeds(d.rooms))),
       ...(jobs ? [row(T.workers, T.of(d.workers, jobs))] : []),
+      row(T.pipe, T.piped[piped], piped !== 'both'),
+      row(T.train, T.trains[d.train], d.train !== 'runs'),
       ...DOME_STOCKS.flatMap((k) => {
         const s = d.stocks[k],
           days = d.open ? s.days : null,
@@ -2595,7 +2612,7 @@ export class ModulePanel {
     const rows = shopRows(plans).map((tiles) => {
       const { id } = tiles[0],
         r = planRect(tiles[tiles.length >> 1]),
-        name = id === 'cable' ? T.cable(tiles.length) : id === 'track' ? T.track(tiles.length) : cargoLabel(id);
+        name = isLineId(id) ? T[id](tiles.length) : cargoLabel(id);
       const x = el('button', { class: 'btn small', type: 'button', 'aria-label': T.remove(name), title: T.remove(name) }, '×');
       x.onclick = () => tiles.forEach((t) => this.actions.build('bulldozer', t.x, t.y));
       const about = el('span', { class: 'mb-about' }, ...shopCost(id, W, left, tiles.length));
@@ -3206,7 +3223,7 @@ const workersText = (n: number, min = 1): string =>
   n === 0 ? '' : n === 1 ? copy.moonPanel.workersText.n1Worker : min > 1 ? copy.moonPanel.workersText.workers(min, n) : copy.moonPanel.workersText.n1Workers(n);
 
 /** What the workshop makes with tool `id`: a module, a room, power cable or track; null: none. */
-const shopToolId = (id: ToolId): ShopId | null => moduleOfKind(TOOLS[id].custom ?? '') ?? (id === 'wire' ? 'cable' : id === 'rail' ? 'track' : roomOfTool(id));
+const shopToolId = (id: ToolId): ShopId | null => moduleOfKind(TOOLS[id].custom ?? '') ?? lineOfTool(id) ?? roomOfTool(id);
 /** The tools of a dome being edited: its rooms', and looking and picking up. */
 const inDomeTool = (id: ToolId): boolean => id === 'query' || id === 'bulldozer' || !!roomOfTool(id);
 const toolName = (id: ToolId): string => {
@@ -3248,6 +3265,7 @@ export class MoonToolbar {
       'bulldozer',
       'wire',
       'rail',
+      'pipe',
       ...ROOM_IDS.map(roomTool),
       ...MODULE_IDS.filter((m) => m !== 'canister').map(moduleTool),
       ...MARS_BASE.modules.filter((m) => m !== 'canister' && !MODULE_IDS.includes(m)).map(moduleTool),
@@ -3298,7 +3316,7 @@ export class MoonToolbar {
     const mod = moduleOfKind(kind);
     const room = roomOfTool(id);
     if (room) return paintArtIcon(icon, roomImage(room), undefined, ICON_GROUND, true);
-    if (id === 'rail') return paintTrackIcon(icon, ICON_GROUND);
+    if (id === 'rail' || id === 'pipe') return paintLineIcon(icon, id === 'rail' ? 'track' : 'pipe', ICON_GROUND);
     if (world === 'mars' && (art !== kind || kind.startsWith('mars_') || (mod && !MODULE_IDS.includes(mod))))
       return paintArtIcon(icon, art !== kind ? art : (CUSTOM_BUILDINGS[kind]?.image.match(/([^/]+)\.png$/)?.[1] ?? kind), undefined, ICON_GROUND);
     const own = moduleOfKind(kind) ?? id;

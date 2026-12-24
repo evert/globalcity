@@ -292,6 +292,7 @@ export const moonPanel = {
     show: (name: string) => `Show ${name}`,
     cable: (tiles: number) => `Power cable, ${tiles} ${tiles === 1 ? 'tile' : 'tiles'}`,
     track: (tiles: number) => `Track, ${tiles} ${tiles === 1 ? 'tile' : 'tiles'}`,
+    pipe: (tiles: number) => `Pipe, ${tiles} ${tiles === 1 ? 'tile' : 'tiles'}`,
     // an outline's own panel (Query on it): where its building stands
     outline: {
       building: 'Being built',
@@ -308,7 +309,7 @@ export const moonPanel = {
       remove: 'Remove',
     },
   },
-  // a dome on Mars, its air plants and its freight train
+  // a dome on Mars, its air plants, pipes and freight train
   dome: {
     people: 'People',
     beds: (people: number, beds: number) => `${people} / ${beds} beds`,
@@ -322,6 +323,13 @@ export const moonPanel = {
     makes: (kg: string) => `${kg} kg a day`,
     train: 'Train',
     stops: (domes: number) => (domes ? `${domes} ${domes === 1 ? 'dome' : 'domes'}` : 'No track to a dome'),
+    pipe: 'Pipe',
+    // an air plant's pipe: how many domes it goes to
+    pipeTo: (domes: number) => (domes ? `${domes} ${domes === 1 ? 'dome' : 'domes'}` : 'No pipe to a dome'),
+    // what the pipes at a dome's gates bring it
+    piped: { none: 'No pipe at a gate', empty: 'No air plant or water on it', air: 'Air, no water', water: 'Water, no air', both: 'Air and water' },
+    // the train that comes to a dome
+    trains: { none: 'No track to a station', still: 'Its station isn’t running', runs: 'Food' },
   },
   canister: {
     bases: (canisterNameName: string) => 'The base’s ' + canisterNameName,

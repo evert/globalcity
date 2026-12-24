@@ -23,7 +23,7 @@ export const DAYS_CLOSED = 2,
 export const SUSTAINED_SOLS = 5;
 
 /** The air plant: at full power, kg of air a day; the oxygen in a kg of it, from the base's tanks (the rest is Mars' own
- *  nitrogen and argon); and the air it holds for the train, kg. */
+ *  nitrogen and argon); and the air it holds, kg. */
 export const AIR_PLANT = { airDay: 1_200, oxygen: 0.25, holds: 1_000 } as const;
 
 /** A stock, and how much of it came from the Earth. What Mars made is used first, so Earth's is touched only when that
@@ -85,7 +85,7 @@ export function domeFlows(
   };
 }
 
-/** How many days a dome's own stock lasts with no train (Infinity: it makes as much as it uses); air: till it is too
+/** How many days a dome's own stock lasts with no train or pipe (Infinity: it makes as much as it uses); air: till it is too
  *  thin to stay. */
 export function daysLeft(dome: DomeId, life: DomeLife, rooms: readonly DomeRoom[], people: number, workers: number): Record<DomeStock, number> {
   const flows = domeFlows(dome, rooms, people, workers, life.stock.air.kg);
@@ -123,7 +123,7 @@ export function mustLeave(dome: DomeId, life: DomeLife, rooms: readonly DomeRoom
   return people - stay;
 }
 
-/** The dome `hours` later (a life step), with no train; and what its people went short of. The people drink before the
+/** The dome `hours` later (a life step), with nothing brought; and what its people went short of. The people drink before the
  *  greenhouses do, and a greenhouse grows no more than there is room for. */
 export function domeStep(
   dome: DomeId,

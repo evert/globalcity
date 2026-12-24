@@ -67,6 +67,7 @@ import {
   isRubble,
   isSinkhole,
   isRoad,
+  isPipe,
   isRail,
   isWire,
   isHouse,
@@ -342,6 +343,12 @@ function terrainName(v: number, base: number): string {
   if (road >= LTRFBASE && road <= LASTROAD)
     return road >= HTRFBASE ? copy.queryServer.terrainName.roadHeavyTraffic(bike) : copy.queryServer.terrainName.roadLightTraffic(bike);
   if (isRoad(v)) return copy.queryServer.terrainName.road(bike);
+  if (isPipe(v))
+    return isWire(v)
+      ? copy.queryServer.terrainName.pipeWithPowerLine
+      : isRail(v)
+        ? copy.queryServer.terrainName.pipeWithRail
+        : copy.queryServer.terrainName.pipe;
   if (isUnderwaterWireId(id)) return copy.queryServer.terrainName.underwaterPowerLine;
   if (isWire(v)) return copy.queryServer.terrainName.powerLine;
   if (id === HRAIL || id === VRAIL) return copy.queryServer.terrainName.underwaterRail;

@@ -75,7 +75,7 @@ export const MARS_PEOPLE: readonly MarsPeopleStep[] = [
     name: P.dome.name,
     unlock: P.unlock(16),
     module: 'dome7',
-    also: ['airplant', 'freight', 'track'],
+    also: ['airplant', 'freight', 'track', 'pipe'],
     benefits: [P.dome.builds, P.dome.needs],
     lock: P.lock(16),
     unlocked: P.dome.unlocked,
@@ -84,7 +84,7 @@ export const MARS_PEOPLE: readonly MarsPeopleStep[] = [
 ];
 /** The steps a city that reached `people` has. */
 export const marsPeopleSteps = (people: number): readonly MarsPeopleStep[] => MARS_PEOPLE.filter((s) => s.people <= people);
-/** The step `id` (a module, or a tile of track) still waits for, in a city with these milestones (its unlocked list), or null. */
+/** The step `id` (a module, or a tile of track or pipe) still waits for, in a city with these milestones (its unlocked list), or null. */
 export const marsModuleLock = (id: string, unlocked: readonly string[]): MarsPeopleStep | null =>
   MARS_PEOPLE.find((s) => (s.module === id || (s.also as readonly string[] | undefined)?.includes(id)) && !unlocked.includes(s.id)) ?? null;
 /** A dome has lived SUSTAINED_SOLS on what Mars makes, with nothing from the Earth used (domelife.ts isSustained). Earned

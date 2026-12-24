@@ -69,19 +69,16 @@ import {
   AHEAD,
   groundAt,
   type DomeSeen,
-  LHPOWER,
-  LVPOWER,
-  RAILHPOWERV,
-  RAILVPOWERH,
   isDomeId,
   isLineId,
+  isPipe,
   isRail,
   isRoomId,
   roomOfTool,
   MARS_CREW_LANDER_KIND,
 } from '@globalcity/shared';
 import { DOME_KINDS, domeLayers, roomImage, type DomeLayer } from './marsdome.ts';
-import { MARS_TRACK, MARS_TRAIN, drawFreight, trackFrame } from './marsfreight.ts';
+import { MARS_PIPE, MARS_TRACK, MARS_TRAIN, drawFreight, pipeFrame, trackFrame, underLine } from './marsfreight.ts';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
 import {
   BURST_MS,
@@ -394,7 +391,7 @@ export interface DrawnPresence {
 
 /** Tools whose hover box skips the build rules (canPlace): the drag tools, the query and the bulldozer. (Not
  *  input.ts LINE_TOOLS, the drags that lock to one axis.) */
-const NO_PLACE_CHECK_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bulldozer', 'road', 'bikelane', 'rail', 'wire', 'buried']);
+const NO_PLACE_CHECK_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bulldozer', 'road', 'bikelane', 'rail', 'wire', 'pipe', 'buried']);
 
 /** The status chips on my Moon base's modules that aren't running (drawModuleState): a 9x9 pixel glyph on a coloured
  *  square, in the game's own palette. */
@@ -3084,12 +3081,18 @@ export class Renderer extends Emitter<RendererEvents> {
     const ms = drawFreight(g, img, lines, Date.now() + this.state.serverOffset, stopped, to, this.tilePx() * this.dpr);
     return this.animated ? ms : Infinity;
   }
-  /** Mars' own track for the rail tile `v`, drawn as `frameId`; null: none, or not loaded yet. */
-  private marsTrack(v: number, frameId: number): { img: HTMLImageElement; x: number; y: number } | null {
-    if (!isRail(v) || this.state.here.world !== 'mars') return null;
-    const at = trackFrame(frameId),
-      img = at && this.customs.ready(MARS_TRACK);
-    return img ? { img, ...at! } : null;
+  /** Mars' own track (drawn as `frameId`) and pipe on tile `v`; null: none, or not loaded yet. */
+  private marsLines(v: number, frameId: number): { img: HTMLImageElement; x: number; y: number }[] | null {
+    if (!(isRail(v) || isPipe(v)) || this.state.here.world !== 'mars') return null;
+    const out: { img: HTMLImageElement; x: number; y: number }[] = [];
+    for (const [at, name] of [
+      [isRail(v) ? trackFrame(frameId) : null, MARS_TRACK],
+      [pipeFrame(v), MARS_PIPE],
+    ] as const) {
+      const img = at && this.customs.ready(name);
+      if (img) out.push({ img, ...at });
+    }
+    return out.length ? out : null;
   }
 
   /** The Mars bases (marsbaseart.ts): under the machines; again while a lander comes down. */
@@ -3280,13 +3283,9 @@ export class Renderer extends Emitter<RendererEvents> {
     // the tile in its look; the plain sheet without a landscape. A custom building's tiles show the bare ground of
     // their biome: its image is drawn on top, and where the image is transparent (the Christmas tree's grounds) the
     // local sand, grass or snow shows through.
-    const track = this.marsTrack(v, frameId);
-    if (track) {
-      // (Mars' ground, the power line it crosses, then the track)
-      const id = v & LOMASK;
-      v = id === RAILHPOWERV ? LVPOWER : id === RAILVPOWERH ? LHPOWER : DIRT;
-      frameId = v;
-    }
+    const lines = this.marsLines(v, frameId);
+    // (Mars' ground, the power line they cross, then the track and the pipe)
+    if (lines) frameId = v = underLine(v);
     const custom = isCustomTile(v),
       kind = custom ? DIRT : frameId;
     const terrain = this.skins ? this.map.terrain.get(cc.key) : undefined;
@@ -3296,7 +3295,7 @@ export class Renderer extends Emitter<RendererEvents> {
     } else drawTile(cc.g, this.sheet, artKind(kind), tx, ty, r, r);
     // (a custom building's bolt is the custom layer's, which knows the ones that need no power: a Moon module's
     // see-through art would show this one)
-    if (track) cc.g.drawImage(track.img, track.x * 16, track.y * 16, 16, 16, tx, ty, r, r);
+    if (lines) for (const l of lines) cc.g.drawImage(l.img, l.x * 16, l.y * 16, 16, 16, tx, ty, r, r);
     if (!custom && this.shouldBolt(v, own)) drawTile(cc.g, this.sheet, LIGHTNINGBOLT, tx, ty, r, r);
   }
 
@@ -3312,7 +3311,7 @@ export class Renderer extends Emitter<RendererEvents> {
     o: number,
     stride: number,
   ): boolean {
-    if (this.marsTrack(v, frameId)) return false;
+    if (this.marsLines(v, frameId)) return false;
     const custom = isCustomTile(v),
       kind = artKind(custom ? DIRT : frameId);
     if (terrain) {

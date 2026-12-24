@@ -37,7 +37,7 @@ export const PLANS_MAX = 24;
 /** A blueprint: a module the mayor has placed as a ghost on the plot, at any time, for a rover to build. A rover
  *  carrying a crate of it that sets it down (DROP) facing any of its tiles builds it there, and the blueprint is used
  *  up. Machines drive over it; nothing else may stand on it. `shop`: an outline for the base's workshop to build there
- *  (or a tile of power cable or track, or a room on the floor of a dome), in their order; `done`: started, its materials taken: the tonnes of it made. */
+ *  (or a tile of power cable, track or pipe, or a room on the floor of a dome), in their order; `done`: started, its materials taken: the tonnes of it made. */
 export interface MarsPlan extends ShopItem {
   shop?: true;
   /** its footprint's top-left tile */
@@ -51,7 +51,7 @@ export function planRect(p: MarsPlan): { x: number; y: number; w: number; h: num
 }
 /** The outlines among blueprints, in the workshop's order. */
 export const shopPlans = <P extends MarsPlan>(plans: readonly P[] | undefined): P[] => plans?.filter((p) => p.shop) ?? [];
-/** ... as its panel lists them: a line of power cable or track, tiles drawn one after the other side by side, together. */
+/** ... as its panel lists them: a line of power cable, track or pipe, tiles drawn one after the other side by side, together. */
 export function shopRows(plans: readonly MarsPlan[] | undefined): MarsPlan[][] {
   const rows: MarsPlan[][] = [];
   for (const p of shopPlans(plans)) {
@@ -172,8 +172,8 @@ export interface MyCargo {
 export interface MyMarsBase extends Omit<MyMoonBase, keyof MarsBaseInfo>, MarsBaseInfo {
   /** its domes' life support */
   domeLife?: DomeInfo[];
-  /** its air plants' air for the train, kg, and what they hold; made a day now */
-  air?: { kg: number; holds: number; made: number };
+  /** its air plants (their top-left tile): their air, kg, and what each holds; made a day now; the domes a pipe takes it to */
+  air?: { x: number; y: number; kg: number; holds: number; made: number; domes: number }[];
   /** the clean-up (SMASH, FILL) open: the first cargo is down */
   clean: boolean;
   /** a rocket packed now would find no free landing pad at Mars, and may crash (MARS_BASE bareCrashOdds) */

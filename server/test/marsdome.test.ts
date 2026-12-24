@@ -15,6 +15,7 @@ import {
   defOf,
   domeHolds,
   groundAt,
+  isPipe,
   isRail,
   landable,
   landingGoals,
@@ -76,7 +77,7 @@ function setup({ crew = 16, habitats = 2, cargo = {} }: { crew?: number; habitat
   const mods = (id: string) => r.base.mine(p, t)!.life!.modules.filter((m) => m.id === id);
   mods('store').forEach((m, i) => r.base.setTank(p, m.x, m.y, i < 2 ? 'steel' : i < 5 ? 'glass' : 'food', t));
   mods('tank').forEach((m, i) => r.base.setTank(p, m.x, m.y, i < 2 ? 'water' : 'oxygen', t));
-  expect(r.base.devLand(p, { cable: 60, ...cargo }, crew, t)).toBe(true);
+  expect(r.base.devLand(p, { cable: 60, tank: 1, ...cargo }, crew, t)).toBe(true);
   const full = () => r.base.devStock('a', { kwh: 1e6, water: 10_000, oxygen: 40_000, food: 3_000 });
   full();
   r.base.tick((t += 60_000));
@@ -116,7 +117,10 @@ function setup({ crew = 16, habitats = 2, cargo = {} }: { crew?: number; habitat
     run(31);
     expect(built('dome7')).toHaveLength(1);
   };
-  /** ... with an air plant, a station and track from it */
+  /** ... with an air plant and a pipe from it past the water tanks, a station and track */
+  const pipe = () => {
+    for (let x = 7; x <= 9; x++) expect(click('pipe', x, 23)).toEqual({ ok: true, cost: 0 });
+  };
   const withTrain = () => {
     withDome();
     goods(40, 60);
@@ -124,6 +128,9 @@ function setup({ crew = 16, habitats = 2, cargo = {} }: { crew?: number; habitat
     expect(put('freight', 20, 21).ok).toBe(true);
     for (let x = 17; x <= 21; x++) expect(click('rail', x, 23).ok).toBe(true);
     for (let x = 17; x <= 20; x++) click('wire', x, 20);
+    expect(put('tank', 6, 24).ok).toBe(true);
+    r.base.setTank(p, plot.x + 6, plot.y + 24, 'water', t);
+    pipe();
     run(9);
     expect(built('airplant')).toHaveLength(1);
     expect(built('freight')).toHaveLength(1);
@@ -155,7 +162,7 @@ describe('the first dome', () => {
       ['freight', 40],
     ] as const)
       expect(w.click(moduleTool(tool), x, 30)).toMatchObject({ ok: false, msg: step.unlock });
-    expect(w.click('rail', 30, 40)).toMatchObject({ ok: false, msg: step.unlock });
+    for (const line of ['rail', 'pipe']) expect(w.click(line, 30, 40)).toMatchObject({ ok: false, msg: step.unlock });
     expect(w.base.devLand(w.p, {}, 8, w.now())).toBe(true);
     w.run(1);
     expect(w.rec().people).toBe(16);
@@ -198,11 +205,13 @@ describe('the first dome', () => {
     expect(w.rec().goods).toEqual({ steel: goods.steel! + 3, glass: goods.glass! + 5 });
   });
 
-  it('fills with air, water and food by train, and its people move in', () => {
+  it('fills with air and water by pipe and food by train, and its people move in', () => {
     const w = setup();
     w.withTrain();
     expect(w.click(QUARTERS, 13, 23).ok).toBe(true);
     expect(w.base.infos()[0].freight).toHaveLength(1);
+    expect(w.dome()).toMatchObject({ piped: { pipe: true, air: true, water: true }, train: 'runs' });
+    expect(w.base.mine(w.p, w.now())!.air).toMatchObject([{ x: w.plot.x + 6, y: w.plot.y + 20, domes: 1 }]);
     w.run(24);
     const d = w.dome()!;
     expect(d.stocks.air.kg).toBeGreaterThan(500);
@@ -213,6 +222,38 @@ describe('the first dome', () => {
     // (they live on the dome's own)
     expect(w.life().rates).toMatchObject({ food: 0 });
     expect(w.dome()!.stocks.food.used).toBeGreaterThan(5);
+  });
+
+  it('gets no air or water without a pipe, whatever its train; its air plant fills up and stops', () => {
+    const w = setup();
+    w.withTrain();
+    expect(w.click('bulldozer', 9, 23).ok, 'the pipe at its gate').toBe(true);
+    const had = w.dome()!.stocks;
+    w.run(24 * 2);
+    expect(w.dome()).toMatchObject({ piped: { pipe: false, air: false, water: false }, train: 'runs' });
+    expect(w.dome()!.stocks.air.kg).toBeLessThan(had.air.kg);
+    expect(w.dome()!.stocks.water.kg).toBeLessThanOrEqual(had.water.kg);
+    expect(w.dome()!.stocks.food.kg, 'its train still comes').toBeCloseTo(600, 6);
+    const [plant] = w.base.mine(w.p, w.now())!.air!;
+    expect(plant).toMatchObject({ holds: 1_000, made: 0, domes: 0 });
+    expect(plant.kg).toBeCloseTo(1_000, 3);
+    expect(w.life().modules.find((m) => m.id === 'airplant')!.state).toBe('full');
+  });
+
+  it('keeps the air plants’ air of a save from before pipes', () => {
+    const w = setup();
+    w.withTrain();
+    w.click('bulldozer', 9, 23);
+    w.run(1);
+    const rec = w.rec(),
+      k = Object.keys(rec.airs!)[0];
+    delete rec.airs;
+    rec.air = { kg: 700, earth: 100 };
+    w.reopen();
+    expect(w.base.mine(w.p, w.now())!.air).toMatchObject([{ kg: 700 }]);
+    w.run(1);
+    expect(w.rec().air).toBeUndefined();
+    expect(w.rec().airs![k].kg).toBeCloseTo(750, 6);
   });
 
   it('without power, or air, its people go back to the base, and no one is lost', () => {
@@ -267,7 +308,7 @@ describe('the first dome', () => {
     const w = setup({ crew: 8 });
     w.run(5);
     // (kept from the start: what of its stocks came from the Earth)
-    for (const k of ['domes', 'air', 'sustained']) expect(w.rec()).not.toHaveProperty(k);
+    for (const k of ['domes', 'air', 'airs', 'sustained']) expect(w.rec()).not.toHaveProperty(k);
     const was = { life: w.life() };
     delete (w.rec() as Partial<MarsRec>).earth;
     w.reopen();
@@ -290,6 +331,24 @@ describe('the first dome', () => {
     expect(w.rec().goods).toEqual({ steel: 30, glass: 40 });
     expect(w.built('dome7')).toEqual([]);
     expect(w.rec().domes).toEqual({});
+  });
+});
+
+describe('pipe', () => {
+  it('is made by the workshop, crosses track, and gives its steel back', () => {
+    const w = setup();
+    w.goods(20, 0);
+    w.staff(2);
+    for (let x = 28; x < 33; x++) expect(w.click('pipe', x, 32).ok).toBe(true);
+    w.run(1);
+    for (const y of [30, 31, 32, 33]) expect(w.click('rail', 30, y).ok).toBe(true);
+    w.run(1);
+    const at = w.world.get(w.plot.x + 30, w.plot.y + 32);
+    expect([isPipe(at), isRail(at)]).toEqual([true, true]);
+    const steel = w.rec().goods!.steel!;
+    expect(steel).toBeCloseTo(20 - 0.9, 9);
+    expect(w.click('bulldozer', 30, 32).ok, 'both of them').toBe(true);
+    expect(w.rec().goods!.steel).toBeCloseTo(steel + 0.2, 9);
   });
 });
 

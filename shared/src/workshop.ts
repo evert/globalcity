@@ -9,14 +9,14 @@ import type { ModuleId } from './lunar.ts';
 
 /** Tonnes a workshop makes an hour. */
 export const SHOP_TONNES_H = 2;
-/** Tiles of power cable, and of track, a base may have outlined (its modules: marsbase.ts PLANS_MAX). */
+/** Tiles of power cable, of track and of pipe a base may have outlined (its modules: marsbase.ts PLANS_MAX). */
 export const SHOP_CABLE_MAX = 100;
 
-/** What a workshop makes: a module, a room inside a dome, or a tile of power cable or track. */
+/** What a workshop makes: a module, a room inside a dome, or a tile of power cable, track or pipe. */
 export type ShopId = ModuleId | RoomId | LineId;
 /** Laid tile by tile. */
-export type LineId = 'cable' | 'track';
-export const isLineId = (id: ShopId): id is LineId => id === 'cable' || id === 'track';
+export type LineId = 'cable' | 'track' | 'pipe';
+export const isLineId = (id: ShopId): id is LineId => id === 'cable' || id === 'track' || id === 'pipe';
 /** Something for it to make. `done`: the tonnes of it made, of the materials that went in: its steel first, its glass
  *  last (Dec 24, the user). */
 export interface ShopItem {
@@ -27,7 +27,7 @@ type ShopWorld = Pick<BaseWorld, 'recipes'>;
 
 /** What `world`'s workshops make, in its toolbar's order. */
 export const shopMakes = (world: Pick<BaseWorld, 'recipes' | 'modules'>): ShopId[] =>
-  [...world.modules, ...ROOM_IDS, 'cable' as const, 'track' as const].filter((id) => world.recipes[id]);
+  [...world.modules, ...ROOM_IDS, 'cable' as const, 'track' as const, 'pipe' as const].filter((id) => world.recipes[id]);
 export const isShopId = (v: unknown, world: Pick<BaseWorld, 'recipes' | 'modules'>): v is ShopId => (shopMakes(world) as unknown[]).includes(v);
 /** What an `id` weighs: its materials, tonnes. */
 export const shopTonnes = (id: ShopId, world: ShopWorld): number => MATERIAL_IDS.reduce((t, k) => t + (world.recipes[id]?.[k] ?? 0), 0);

@@ -40,6 +40,7 @@ import {
   TIDAL_PEAK,
   TIDAL_TYPICAL_SHARE,
 } from './weatherpower.ts';
+import type { LineId } from './workshop.ts';
 import { VENUS_LANDERS } from './venus.ts';
 import { FUSION_BURN_KG_DAY, FUSION_MILESTONE, HELIUM3_MILESTONE } from './helium3.ts';
 
@@ -49,6 +50,7 @@ export type ToolId =
   | 'road'
   | 'rail'
   | 'wire'
+  | 'pipe'
   | 'buried'
   | 'park'
   | 'residential'
@@ -169,6 +171,8 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   },
   rail: { id: 'rail', name: copy.buildings.tools.rail.name, cost: 20, size: 1, hotkey: 't', icon: T.LHRAIL },
   wire: { id: 'wire', name: copy.buildings.tools.wire.name, cost: 5, size: 1, hotkey: 'i', icon: T.LHPOWER },
+  // (Mars bases only: marspipe.ts)
+  pipe: { id: 'pipe', name: copy.moonBuildings.pipe.name, cost: 0, size: 1, hotkey: '', icon: T.DIRT },
   // on bare ground only; anything can be built on it after (researched: science.ts)
   buried: { id: 'buried', name: copy.buildings.tools.buried.name, cost: 15, size: 1, hotkey: '', icon: T.BURIEDBASE + 10 },
   park: { id: 'park', name: copy.buildings.tools.park.name, cost: 10, size: 1, hotkey: 'p', icon: T.WOODS },
@@ -404,6 +408,9 @@ export const roomOfTool = (tool: ToolId): RoomId | null => {
   const id = tool.startsWith('mars_room_') ? tool.slice(10) : '';
   return isRoomId(id) ? id : null;
 };
+/** The tool a line is laid with (workshop.ts), and the line a tool lays; null: none. */
+export const LINE_TOOL: Record<LineId, 'wire' | 'rail' | 'pipe'> = { cable: 'wire', track: 'rail', pipe: 'pipe' };
+export const lineOfTool = (tool: ToolId): LineId | null => (tool === 'wire' ? 'cable' : tool === 'rail' ? 'track' : tool === 'pipe' ? 'pipe' : null);
 /** The tool of a Moon base module. */
 export const moduleTool = (id: ModuleId): ToolId => `moon_${id}`;
 

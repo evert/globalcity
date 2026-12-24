@@ -1,6 +1,7 @@
 // The domes of a Mars base together (docs/mars-colony.md, "Life support"): who lives in them, who works in their
 // greenhouses, and a life step of them all (domelife.ts has one dome's). Pure: the server keeps a BaseDome for each dome
 // on the plot (marsbase.ts).
+import type { PipedTo } from './marspipe.ts';
 import { cleanRooms, domeJobs, isDomeId, type DomeId, type DomeRoom } from './dome.ts';
 import {
   DOME_STOCKS,
@@ -33,7 +34,14 @@ export function cleanDome(v: unknown): BaseDome | null {
   if (!isDomeId(o.id)) return null;
   const n = (x: unknown): number => (Number.isInteger(x) && (x as number) > 0 ? (x as number) : 0);
   const rooms = cleanRooms(o.id, o.rooms);
-  return { id: o.id, rooms, life: cleanDomeLife(o.id, o.life), people: n(o.people), workers: Math.min(domeJobs(rooms), n(o.workers)), ...(o.short ? { short: true } : {}) };
+  return {
+    id: o.id,
+    rooms,
+    life: cleanDomeLife(o.id, o.life),
+    people: n(o.people),
+    workers: Math.min(domeJobs(rooms), n(o.workers)),
+    ...(o.short ? { short: true } : {}),
+  };
 }
 
 const sum = (domes: readonly BaseDome[], f: (d: BaseDome) => number): number => domes.reduce((t, d) => t + f(d), 0);
@@ -101,6 +109,10 @@ export interface DomeInfo {
   stocks: Record<DomeStock, DomeStockInfo>;
   /** hours it has lived on what Mars makes */
   alone: number;
+  /** what pipes bring it */
+  piped: PipedTo;
+  /** its train: none comes, its station stands still, or it runs */
+  train: 'none' | 'still' | 'runs';
 }
 /** What it has of a stock, kg, and holds; made and used a day; days left (null: it lasts). */
 export interface DomeStockInfo {
@@ -110,7 +122,7 @@ export interface DomeStockInfo {
   used: number;
   days: number | null;
 }
-export function domeInfo(d: BaseDome, x: number, y: number): DomeInfo {
+export function domeInfo(d: BaseDome, x: number, y: number, piped: PipedTo, train: DomeInfo['train']): DomeInfo {
   const flows = domeFlows(d.id, d.rooms, d.people, d.workers, d.life.stock.air.kg),
     days = daysLeft(d.id, d.life, d.rooms, d.people, d.workers);
   const stocks = Object.fromEntries(
@@ -119,5 +131,17 @@ export function domeInfo(d: BaseDome, x: number, y: number): DomeInfo {
       { kg: d.life.stock[k].kg, holds: domeHolds(d.id, k), made: flows[k].made, used: flows[k].used, days: Number.isFinite(days[k]) ? days[k] : null },
     ]),
   ) as Record<DomeStock, DomeStockInfo>;
-  return { x, y, id: d.id, rooms: d.rooms.map((r) => ({ ...r })), people: d.people, workers: d.workers, open: d.life.open, stocks, alone: d.life.alone };
+  return {
+    x,
+    y,
+    id: d.id,
+    rooms: d.rooms.map((r) => ({ ...r })),
+    people: d.people,
+    workers: d.workers,
+    open: d.life.open,
+    stocks,
+    alone: d.life.alone,
+    piped,
+    train,
+  };
 }

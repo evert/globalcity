@@ -87,7 +87,7 @@ export const moonBuildings = {
     },
     freight: {
       name: 'Freight station',
-      blurb: 'Its train takes air, water and food to domes',
+      blurb: 'Its train takes food to domes',
     },
   },
   // inside a dome on Mars
@@ -120,6 +120,9 @@ export const moonBuildings = {
   },
   track: {
     name: 'Track',
+  },
+  pipe: {
+    name: 'Pipe',
   },
   moonbaseMilestone: {
     name: 'Moon base',

@@ -42,6 +42,8 @@ export const marsBase = {
     cablePlans: (max: number) => `At most ${max} tiles of power cable to build`,
     trackPlans: (max: number) => `At most ${max} tiles of track to build`,
     track: (max: number) => `At most ${max} tiles of track`,
+    pipePlans: (max: number) => `At most ${max} tiles of pipe to build`,
+    pipe: (max: number) => `At most ${max} tiles of pipe`,
     // domes, freight stations: `name` as its tool has it
     most: (max: number, name: string) => `At most ${max} ${name.toLowerCase()}s`,
     // what only a workshop makes, with none at the base
@@ -179,7 +181,7 @@ export const marsBase = {
     dome: {
       name: 'Mars dome',
       builds: 'Unlocks domes',
-      needs: 'Unlocks the air plant, the freight station and track',
+      needs: 'Unlocks the air plant, pipes, the freight station and track',
       unlocked: 'Unlocked: built by the workshop',
       news: (k: number) => `🔴 ${n(k)} people live on Mars! You unlocked domes.`,
     },

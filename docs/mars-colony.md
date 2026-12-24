@@ -76,7 +76,8 @@ Decided by the user Dec 22 2026, the long-term plan:
 21. **Some buildings can only be built on Mars**, never imported. The first dome is one.
 22. **Population milestones** unlock the first dome, the bigger domes and new plots.
 23. **A dome is a bigger habitat** the mayor organizes with buildings inside.
-24. **Every dome needs resources to keep its people alive, brought by train**, as in the colony prototype.
+24. **Every dome needs resources to keep its people alive, brought by train**, as in the colony prototype. Later that day:
+    air and water by pipe, to one of the dome's four gates; the train brings food, and steel once Mars makes it.
 25. **Two materials, steel and glass**, both made by the city's industry (docs/goods-market.md).
 26. **The workshop makes the modules there are today, and power cable.** Only rovers are import-only for now.
 
@@ -362,7 +363,7 @@ record. Chosen over buildings inside a building's footprint:
 - One owner a tile stays true: pick up, clicks, wrecks, outlines and the map's updates need no new case.
 - Taking a dome down can't leave a room behind, and its rooms move with its record.
 - Bigger domes are another entry in `DOMES`; more kinds of rooms, entries in `ROOMS`.
-- Trains link to the dome's ports and fill its store, whatever is inside. `domeFlows` works out each dome's use by itself.
+- Pipes and trains link to the dome's gates and fill its store, whatever is inside. `domeFlows` works out each dome's use by itself.
 
 The life engine sees a dome as a module on the grid; its rooms add to its power, beds and workers. A room is outlined and built by the
 workshop as a module is, its outline naming its dome.
@@ -405,7 +406,7 @@ prototype (branch mars-colony-proto, its README has every figure).
 ### Life support: the dome's challenge
 
 Decided by the user (Dec 24): the challenge of a dome is making its life support sustainable, so building what makes its
-oxygen and the rest is part of the first dome. Domes connect only by train for now, no tubes. Surviving Mars is an
+oxygen and the rest is part of the first dome. Air and water reach it by pipe, food by train. Surviving Mars is an
 inspiration, not a model to copy. The rest of this section is a proposal.
 
 **The problem in our numbers.** One fuel plant makes 16 t of oxygen a sol and one ice mine digs 10 t of water; a person
@@ -421,15 +422,15 @@ mostly nitrogen and argon, not the tanks' pure oxygen, and it needs a lot of it.
 
 1. **Filling.** A finished dome is empty. It takes 5 t of air before anyone can live in it. Its gauge fills as air comes.
 2. **Leaking.** It loses 2% of its air a day (100 kg), people or not, so it is never finished with.
-3. **Its own stores.** Each dome keeps some air, water and food. The train tops them up; they are what it lives on when the
-   train or a plant stops.
+3. **Its own stores.** Each dome keeps some air, water and food. Pipes and the train top them up; they are what it lives on when
+   those or a plant stop.
 4. **The balance.** The dome's panel shows, for each need, made and used a day and how long the store lasts. Numbers only.
 5. **Falling short.** Low air, water or food: nobody new moves in, then people move to free beds elsewhere in the base,
    then the base's own rules (evacuation). No new way to die.
 6. **Sustained.** A dome that lives 5 sols on what Mars makes, with nothing from Earth used, earns a milestone. The next
    dome size needs it as well as the people.
 
-**The order for the first dome:** air plant, station and track; the dome; fill it with air; water and food in store;
+**The order for the first dome:** air plant and pipe, station and track; the dome; fill it with air; water and food in store;
 quarters; people.
 
 Later: dust storms that dim the sun for days, wear and spare parts.
@@ -439,7 +440,7 @@ Later: dust storms that dim the sun for days, wear and spare parts.
 - **Air** is one number, 5 t when full. A dome opens when it is full. Under 90% nobody new moves in; under 80% everyone
   goes, till it is full again. A person breathes 0.84 kg a day out of it.
 - **The air plant**: 3x3, 9 t of steel, 30 kW, no workers. At full power it makes 1,200 kg a day, a quarter of it oxygen
-  from the base's tanks, and holds 1 t for the train. Full, it stands still and draws nothing.
+  from the base's tanks, and holds 1 t, each its own. Full, it stands still and draws nothing.
 - **Water**: a dome holds 3 t. A person there uses **10 kg** a day (see below), a greenhouse 60 kg. People drink first.
 - **Food**: a dome holds 1 t. A greenhouse stops when there is no room.
 - **Falling short**: under 2 days of water or food nobody new moves in; under 1 day as many leave as leaves the rest a
@@ -452,6 +453,7 @@ Later: dust storms that dim the sun for days, wear and spare parts.
 #### Is it a real job? (Dec 24, worked out with the game's Mars sun, at 20 degrees north)
 
 One dome, a day. Power is for the dome, its rooms, the station and the air plant; batteries carry the night.
+(Worked out with the train bringing it all; a pipe adds 0.1 t of steel a tile.)
 
 |                                 | 24 people, a greenhouse | 48 people        | 96 people       |
 | ------------------------------- | ----------------------- | ---------------- | --------------- |
@@ -465,7 +467,7 @@ One dome, a day. Power is for the dome, its rooms, the station and the air plant
 | ... to fill it night and day    | 14 and 3 (30 t)         | 12 and 3 (27 t)  | 14 and 4 (33 t) |
 | **Rockets of 30 t**             | **4**                   | **4**            | **4**           |
 | All from the Earth, for 30 days | 10 t                    | 18 t             | 35 t            |
-| With no train, first to run out | water, 10 days          | water, 6 days    | water, 3 days   |
+| Cut off, first to run out       | water, 10 days          | water, 6 days    | water, 3 days   |
 
 - **Filling** takes 4 days with one plant at full power, 2 with two, about 10 by daylight alone.
 - **Reachable with 16 people**: it needs 6 of them (2 in the workshop, 4 in the greenhouse), 4 rockets of materials and
@@ -494,30 +496,42 @@ Where the first numbers failed, and what is proposed:
 - **The limit is evacuation**: 24 people need 42 t of oxygen and 12 t of methane, and three crew landers on pads. A base
   without them strands the rest, by the rules it had already.
 
+### Pipes
+
+Decided by the user (Dec 24): one shared pipe carries air and water, and ends at one of a dome's four gates. How
+(`shared/src/marspipe.ts`; to confirm):
+
+- **The mayor lays it by hand**, with its own tool, as track: 0.1 t of steel a tile, at most 200 tiles, made by the
+  workshop. It joins the pipe beside it, and crosses a straight power line or track at a right angle.
+- **What a piece of pipe carries**: the air of every air plant it touches, and, touching a tank for water or an ice mine,
+  water, out of the base's one shared stock. Those it touches anywhere on their edge; domes only at their gates.
+- **It flows all the time**, at each life step: air as the plants make and hold it, water up to what the dome holds, shared
+  by the room each dome has. No most a pipe can carry.
+- An air plant with no pipe fills up and stands still; a dome with none gets no air and no water. Their panels say so.
+- **On the map** a pipe is a tile kind for each shape (`tiles.ts` PIPEBASE + the sides it goes on at, as buried power
+  lines), and four for its crossings, which count as the power line or track they cross too. Drawn by
+  `art/prototype/mars/pipe.py`.
+
 ### Trains
 
-- Each dome has its own stores of air, water and food, and its people use them up.
-- Robot trains bring them on track to the dome's port. The prototype sent water and oxygen by pipe and goods by rail; here
-  trains carry it all.
-- The workshop's materials and dome parts go by train too. (Not in the rules yet: the workshop builds on the spot.)
+- Robot trains bring a dome its food, on track to one of its gates. Air and water come by pipe (above; Dec 24, the user).
+- Steel goes by train too, once Mars makes it. (Not in the rules yet: `FREIGHT_CARGO` is the list of what they carry.)
 - A dome cut off from its trains lives on its stores until they run out.
 
 How (`shared/src/marsfreight.ts`; to confirm):
 
 - **The mayor lays the track** by hand, as on the Earth: 0.1 t of steel a tile, at most 200 tiles. It links itself up.
-- **Trains run by themselves.** A freight station (3x2, 4 t of steel, 2 kW, its train with it, at most 2 a base) loads from
-  the base's stores and its air plants, so those need no track. Its train goes to every dome on its piece of track, the
+- **Trains run by themselves.** A freight station (3x2, 4 t of steel, 2 kW, its train with it, at most 2 a base) loads food
+  from the base's stores, which need no track. Its train goes to every dome on its piece of track, the
   nearest next, and back. One train a piece of track.
-- **Track ends at a dome's port**: the tile outside the middle of each side. The station's stop is the tile south of its
+- **Track ends at a dome's gate**: the tile outside the middle of each side. A gate takes track or a pipe. The station's stop is the tile south of its
   middle.
-- **What a round brings**: up to 500 kg of air, 500 of water and 250 of food, shared by the room each dome has. Food comes
-  up to 60% of a dome's store; what it grows over 80% goes back to the base.
+- **What a round brings**: up to 250 kg of food, shared by the room each dome has. It comes up to 60% of a dome's store; what it grows over 80% goes back to the base.
 - **Where a train is** follows from its line and the server's clock, as the Earth's passenger trains (`trainround.ts`, the
   same code), and what it brought from the rounds it has done. Its way along the track is theirs too (`trackline.ts`).
   In a branch shorter than the train it backs out past the points.
-- **Track joins the track beside it.** It crosses a power line at a right angle, as on the Earth. Power reaches a dome
-  anywhere on its edge; the ports are for trains only.
-- **Where a train loads** is one place in the code (`marsbase.ts` toLoad), should plants need track too.
+- **Track joins the track beside it.** It crosses a power line or a pipe at a right angle. Power reaches a dome
+  anywhere on its edge; the gates are for trains and pipes.
 
 ### In the Earth city
 
@@ -532,7 +546,7 @@ One step at a time, each playable by itself:
    Unlocked by 8 people on Mars. Live since Dec 24, before the first dome (the user's call).
 2. **First dome** (built Dec 24): the 16-people milestone, the 7x7 built by the workshop, quarters and greenhouse, and its life support:
    the air plant, filling, leaking, the dome's own stores.
-3. **Trains** (built Dec 24): track, stations, ports. Goes live together with step 2, as a dome gets everything by train.
+3. **Pipes and trains** (built Dec 24): pipes for air and water, track and stations for food. Goes live together with step 2.
 4. **Local glass, then steel**: soil mine, glassworks, smelter. The base is self-sustaining.
 5. **Growth**: 11x11 and up, new plots, the other buildings inside.
 6. **Colony ship**: docs/shipyard.md.

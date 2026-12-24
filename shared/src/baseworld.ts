@@ -160,7 +160,24 @@ const MARS_TANK_KG = { water: 5_000, oxygen: 8_000, methane: 2_000 } as const;
  *  at any site (Dec 20). Every number a default to confirm. */
 export const MARS_BASE: BaseWorld = {
   id: 'mars',
-  modules: ['lander', 'habitat', 'lab', 'hydroponics', 'icemine', 'fuelplant', 'battery', 'tank', 'store', 'workshop', 'dome7', 'airplant', 'freight', 'pad', 'solar', 'canister'],
+  modules: [
+    'lander',
+    'habitat',
+    'lab',
+    'hydroponics',
+    'icemine',
+    'fuelplant',
+    'battery',
+    'tank',
+    'store',
+    'workshop',
+    'dome7',
+    'airplant',
+    'freight',
+    'pad',
+    'solar',
+    'canister',
+  ],
   defs: {
     // (the Mars landers are bigger: a 3x3 lander on a 5x5 pad, standing at (1, 1) on it as the Moon's)
     lander: { w: 3, h: 3, blurb: copy.marsBase.landerSeats(MARS_CREW_SEATS) },
@@ -227,6 +244,7 @@ export const MARS_BASE: BaseWorld = {
     // (a tile of each)
     cable: { steel: CABLE.tonnesPerTile, glass: 0 },
     track: { steel: 0.1, glass: 0 },
+    pipe: { steel: 0.1, glass: 0 },
     // (rooms, inside a dome: dome.ts)
     quarters: { steel: 3, glass: 1 },
     greenhouse: { steel: 3, glass: 5 },

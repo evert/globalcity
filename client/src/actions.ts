@@ -98,7 +98,7 @@ export class Actions {
     // (with none of it in stock: an outline for the workshop, the same)
     // (and Pick up on a dome takes a room in it, or none at all)
     const id = tool === 'wire' ? 'cable' : moduleOfKind(TOOLS[tool].custom ?? '');
-    const outline = tool === 'rail' || !!roomOfTool(tool) || (id && !base?.stock[id]);
+    const outline = tool === 'rail' || tool === 'pipe' || !!roomOfTool(tool) || (id && !base?.stock[id]);
     const dome = (): boolean => isDomeId(moduleOfKind(this.renderer.customs.at(x, y)?.kind ?? ''));
     if (base && (!base.crew || outline || (tool === 'bulldozer' && (planAt(base.plans, x, y) || this.wreckAt(x, y) || dome())))) return true;
     this.predictor.predict(seq, tool, x, y, opts);

@@ -401,7 +401,7 @@ export abstract class BaseCore<B extends CoreRec> {
   /** A module `id` of the base's cargo was set up (Mars: a crate of it gone). */
   protected unstocked(_b: B, _id: ModuleId): void {}
   /** How module `id` with nothing to do, and no one needed in it, shows (Mars: an air plant). */
-  protected idleAs(_b: B, _id: ModuleId): 'unstaffed' | 'full' | 'dry' {
+  protected idleAs(_b: B, _id: ModuleId, _key: string): 'unstaffed' | 'full' | 'dry' {
     return 'unstaffed';
   }
   /** The workshop's outline `k` is made: set up there, no longer an outline. False: something is in its way. */
@@ -1833,7 +1833,7 @@ export abstract class BaseCore<B extends CoreRec> {
                       : lb.modules[i].idle && lb.modules[i].on && lb.modules[i].workers
                         ? 'idle'
                         : lb.modules[i].idle && lb.modules[i].on
-                          ? this.idleAs(b, lb.modules[i].id)
+                          ? this.idleAs(b, lb.modules[i].id, lb.keys[i])
                           : 'off';
     // (the power grids with something on them that makes or draws power: not a supply canister's, nor a pad's)
     const grids = (f.grids ?? []).filter((g) => g.lit || g.modules.some((i) => this.def(lb.modules[i].id).kw > 0));

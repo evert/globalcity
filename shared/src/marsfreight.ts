@@ -1,11 +1,13 @@
 // Mars' freight trains (docs/mars-colony.md, "Trains"): the mayor lays track; a train runs by itself from a freight
-// station round the domes linked to it and back. The station loads from the base's stores and its air plants. Where a train
+// station round the domes linked to it and back. The station loads food from the base's stores (air and
+// water come by pipe: marspipe.ts). Where a train
 // is follows from its line and the server's clock (trainround.ts), and what it brought from the rounds it did: nothing
 // is simulated. Its ways along the track are the Earth trains' (trackline.ts). Every number a default to confirm.
-import { DOMES, type DomeId } from './dome.ts';
-import { DOME_STOCKS, addKept, domeHolds, kept, takeKept, type DomeLife, type DomeStock, type Kept } from './domelife.ts';
+import type { DomeId } from './dome.ts';
+import { addKept, domeHolds, takeKept, type DomeLife, type DomeStock, type Kept } from './domelife.ts';
+import { fillDomes, portTiles, shareOut } from './marspipe.ts';
 import { CHUNK } from './constants.ts';
-import { LOMASK, RAILHPOWERV, RAILVPOWERH, isRail } from './tiles.ts';
+import { LOMASK, PIPEHRAILV, PIPEVRAILH, RAILHPOWERV, RAILVPOWERH, isRail } from './tiles.ts';
 import { MODULES } from './lunar.ts';
 import { alongLine, lineLength } from './trade.ts';
 import { trackLines, type RailNet } from './trackline.ts';
@@ -14,10 +16,13 @@ import { makeRound, roundAt, roundsDone, type Leg, type Round, type TrainNow } f
 /** The most track and stations a base may have. */
 export const TRACK_MAX = 200,
   STATIONS_MAX = 2;
-/** What a round brings of each, kg, all its domes together: a car of each behind the engine. */
-export const CAR_KG: Record<DomeStock, number> = { air: 500, water: 500, food: 250 };
+/** What a train carries: a car of each behind the engine. */
+export const FREIGHT_CARGO = ['food'] as const satisfies readonly DomeStock[];
+export type FreightCargo = (typeof FREIGHT_CARGO)[number];
+/** What a round brings of each, kg, all its domes together. */
+export const CAR_KG: Record<FreightCargo, number> = { food: 250 };
 /** The engine and its cars, this far apart (tiles, middle to middle); tiles a second; how long it stands at a stop. */
-export const FREIGHT_CARS = 1 + DOME_STOCKS.length,
+export const FREIGHT_CARS = 1 + FREIGHT_CARGO.length,
   FREIGHT_GAP = 0.9,
   FREIGHT_SPEED = 1,
   FREIGHT_STOP_MS = 10_000;
@@ -41,30 +46,23 @@ export interface FreightLine {
   track: number[][];
 }
 
-/** The tiles outside a dome's four ports, where track ends: north, east, south, west. */
-export function portTiles(dome: DomeId, x: number, y: number): { x: number; y: number }[] {
-  const { size } = DOMES[dome],
-    c = (size - 1) / 2;
-  return [
-    { x: x + c, y: y - 1 },
-    { x: x + size, y: y + c },
-    { x: x + c, y: y + size },
-    { x: x - 1, y: y + c },
-  ];
-}
 /** The track tile a station loads at: under the middle of its dock, on its south side. */
 export const stationTile = (x: number, y: number): { x: number; y: number } => ({ x: x + Math.floor(MODULES.freight.w / 2), y: y + MODULES.freight.h });
 
-/** The track on the CHUNK x CHUNK plot at (x0, y0): track beside track is joined, but where it crosses a power line, there
+export interface FreightNet extends RailNet {
+  /** does the track on a dome's gate tile only cross the pipe into it? (`ew`: a gate to the east or west) */
+  past?(x: number, y: number, ew: boolean): boolean;
+}
+/** The track on the CHUNK x CHUNK plot at (x0, y0): track beside track is joined, but where it crosses a power line or a pipe, there
  *  only straight on. */
-export function trackNet(world: { W: number; H: number; get(x: number, y: number): number | undefined }, x0: number, y0: number): RailNet {
+export function trackNet(world: { W: number; H: number; get(x: number, y: number): number | undefined }, x0: number, y0: number): FreightNet {
   const at = (x: number, y: number): number => (y - y0) * CHUNK + x - x0;
   const on = (x: number, y: number): boolean => x >= x0 && y >= y0 && x < x0 + CHUNK && y < y0 + CHUNK;
   const rail = (x: number, y: number): boolean => on(x, y) && isRail(world.get(x, y) ?? 0);
   // (whether a tile's track goes that way: a crossing's only one way)
   const goes = (x: number, y: number, ew: boolean): boolean => {
     const id = (world.get(x, y) ?? 0) & LOMASK;
-    return id === RAILHPOWERV ? ew : id === RAILVPOWERH ? !ew : true;
+    return id === RAILHPOWERV || id === PIPEVRAILH ? ew : id === RAILVPOWERH || id === PIPEHRAILV ? !ew : true;
   };
   const joined = (x: number, y: number, nx: number, ny: number): boolean => rail(x, y) && rail(nx, ny) && goes(x, y, y === ny) && goes(nx, ny, y === ny);
   const pieces = new Map<number, number>();
@@ -86,13 +84,15 @@ export function trackNet(world: { W: number; H: number; get(x: number, y: number
           queue.push([nx, ny]);
         }
     }
-  return { W: world.W, H: world.H, track: (x, y) => (on(x, y) ? pieces.get(at(x, y)) : undefined), joined };
+  // (at a gate a pipe goes into, the track across it goes past)
+  const past = (x: number, y: number, ew: boolean): boolean => on(x, y) && ((world.get(x, y) ?? 0) & LOMASK) === (ew ? PIPEHRAILV : PIPEVRAILH);
+  return { W: world.W, H: world.H, track: (x, y) => (on(x, y) ? pieces.get(at(x, y)) : undefined), joined, past };
 }
 
 /** The lines of a base: one from each station whose piece of track has none yet, to the domes on it, each the nearest
  *  after the one before, at its nearest port. */
 export function freightLines(
-  net: RailNet,
+  net: FreightNet,
   stations: readonly { id: string; x: number; y: number }[],
   domes: readonly { id: string; dome: DomeId; x: number; y: number }[],
 ): FreightLine[] {
@@ -104,7 +104,9 @@ export function freightLines(
     if (piece === undefined || served.has(piece)) continue;
     const stops: FreightStop[] = [{ id: s.id, ...at }],
       track: number[][] = [];
-    let left = domes.flatMap((d) => portTiles(d.dome, d.x, d.y).flatMap((p) => (net.track(p.x, p.y) === piece ? [{ id: d.id, ...p }] : [])));
+    let left = domes.flatMap((d) =>
+      portTiles(d.dome, d.x, d.y).flatMap((p, i) => (net.track(p.x, p.y) === piece && !net.past?.(p.x, p.y, i % 2 === 1) ? [{ id: d.id, ...p }] : [])),
+    );
     while (left.length) {
       const ways = trackLines(net, stops[stops.length - 1], left);
       let best = -1,
@@ -221,37 +223,24 @@ export const freightRoundMs = (l: FreightLine): number => roundOf(l).ms;
 /** The rounds it ended after `from`, up to `to`: each brought up to CAR_KG of each. */
 export const freightRounds = (l: FreightLine, from: number, to: number): number => roundsDone(roundOf(l), from, to);
 
-/** `kg` shared out over `rooms`, as much of each as of the others. */
-function shareOut(kg: number, rooms: readonly number[]): number[] {
-  const all = rooms.reduce((n, r) => n + r, 0);
-  return rooms.map((r) => (all > 0 ? r * Math.min(1, kg / all) : 0));
-}
-/** What `rounds` of a line's train move: from the base's `spare` (what it can do without, its air plants' air) to the domes'
- *  stores, and the food they grew too much of back, up to `foodRoom` kg. */
+/** What `rounds` of a line's train move: from the base's `spare` (what it can do without) to the domes' stores, and the
+ *  food they grew too much of back, up to `foodRoom` kg. */
 export function haul(
-  spare: Record<DomeStock, Kept>,
-  domes: readonly { dome: DomeId; life: DomeLife }[],
+  spare: Record<FreightCargo, Kept>,
+  domes: readonly { id: DomeId; life: DomeLife }[],
   rounds: number,
   foodRoom: number,
-): { spare: Record<DomeStock, Kept>; domes: DomeLife[] } {
+): { spare: Record<FreightCargo, Kept>; domes: DomeLife[] } {
   const base = { ...spare },
-    lives = domes.map(({ life }) => ({ ...life, stock: { ...life.stock } }));
-  if (rounds <= 0) return { spare: base, domes: lives };
-  for (const k of DOME_STOCKS) {
-    const room = domes.map(({ dome, life }) => Math.max(0, domeHolds(dome, k) * (k === 'food' ? FOOD_FILL : 1) - life.stock[k].kg));
-    shareOut(Math.min(CAR_KG[k] * rounds, base[k].kg), room).forEach((kg, i) => {
-      const { left, got } = takeKept(base[k], kg);
-      base[k] = left;
-      lives[i].stock[k] = addKept(lives[i].stock[k], got);
-    });
-  }
-  const spareFood = domes.map(({ dome, life }) => Math.max(0, life.stock.food.kg - domeHolds(dome, 'food') * FOOD_SPARE));
+    to = domes.map(({ id, life }) => ({ id, life }));
+  if (rounds <= 0) return { spare: base, domes: to.map((d) => d.life) };
+  for (const k of FREIGHT_CARGO) base[k] = fillDomes(base[k], k, to, CAR_KG[k] * rounds, FOOD_FILL);
+  const spareFood = domes.map(({ id, life }) => Math.max(0, life.stock.food.kg - domeHolds(id, 'food') * FOOD_SPARE));
   shareOut(Math.min(CAR_KG.food * rounds, Math.max(0, foodRoom)), spareFood).forEach((kg, i) => {
-    const { left, got } = takeKept(lives[i].stock.food, kg);
-    lives[i].stock.food = left;
+    const { life } = to[i],
+      { left, got } = takeKept(life.stock.food, kg);
+    to[i].life = { ...life, stock: { ...life.stock, food: left } };
     base.food = addKept(base.food, got);
   });
-  return { spare: base, domes: lives };
+  return { spare: base, domes: to.map((d) => d.life) };
 }
-/** Nothing to spare. */
-export const noSpare = (): Record<DomeStock, Kept> => ({ air: kept(), water: kept(), food: kept() });
