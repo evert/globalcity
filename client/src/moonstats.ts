@@ -1,7 +1,7 @@
 // The Moon stats (the dock's on the Moon, where the Earth has the World stats): every base on the Moon
 // and what they have done together, from the bases' public list (the 'moonBases' message; asked for afresh while it
 // shows). Laid out as the World panel's stats (statsui.ts): figure tiles, then the bases as its list rows.
-import { awaitingSite, CHUNK, fmtHe3, hasTech, LANDER_SEATS, MODULES, RESOURCE_NAMES, type MoonBaseInfo, copy } from '@globalcity/shared';
+import { awaitingSite, CHUNK, fmtHe3, hasTech, LANDER_SEATS, MODULES, RESOURCE_NAMES, type MoonBaseInfo, copy, homeward } from '@globalcity/shared';
 import type { AppState } from './state.ts';
 import type { Panels } from './panels.ts';
 import { fmtDuration } from './moonui.ts';
@@ -71,8 +71,8 @@ export class MoonStats {
     const landed = all.filter((b) => b.cx !== null);
     const coming = all.length - landed.length;
     const landers = this.state.flights.filter((f) => f.kind === 'lander');
-    const out = landers.filter((m) => !m.home),
-      home = landers.filter((m) => m.home);
+    const out = landers.filter((m) => !homeward(m)),
+      home = landers.filter((m) => homeward(m));
     const crewOut = out.reduce((t, m) => t + m.crew, 0),
       crewHome = home.reduce((t, m) => t + m.crew, 0);
     const crew = sum(landed, (b) => b.crew);
@@ -254,7 +254,7 @@ export class MoonStats {
         level: 'bad',
       };
     if (b.cx === null) {
-      const m = this.state.flights.find((x) => x.kind === 'lander' && !x.home && x.ownerId === b.ownerId && x.cx === null);
+      const m = this.state.flights.find((x) => x.kind === 'lander' && !homeward(x) && x.ownerId === b.ownerId && x.cx === null);
       return m && awaitingSite(m, now)
         ? { text: copy.moonStats.status.inLunarOrbit, title: title(copy.moonStats.status.itsFirstLanderOrbitingMoon), level: 'idle' }
         : { text: copy.moonStats.status.onWay, title: title(copy.moonStats.status.itsFirstLanderOnIts), level: 'idle' };

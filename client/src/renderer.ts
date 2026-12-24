@@ -66,6 +66,7 @@ import {
   MARS_W,
   type MarsBaseInfo,
   MARS_CREW_LANDER_KIND,
+  spotOn,
 } from '@globalcity/shared';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
 import {
@@ -3017,7 +3018,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** The bases on Mars, without the lander lifting off that is followed out to space (drawTracked has it). */
   private marsBasesDrawn(): readonly MarsBaseInfo[] {
     const t = this.track,
-      up = this.trackedFar && t!.look === 'marsup' ? this.flights().list.find((f) => f.id === t!.id)?.marsUp : undefined;
+      up = this.trackedFar && t!.look === 'marsup' ? spotOn(this.flights().list.find((f) => f.id === t!.id)?.from, 'mars') : undefined;
     if (!up) return this.state.marsBases;
     return this.state.marsBases.map((b) => (b.leaving ? { ...b, leaving: b.leaving.filter((q) => q.x !== up.x || q.y !== up.y) } : b));
   }

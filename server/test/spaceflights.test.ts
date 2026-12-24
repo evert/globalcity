@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FLIGHT_MS, HOME_MS, PWRBIT, SPACEPORT_COOLDOWN_MS, TECHS, missionFlight } from '@globalcity/shared';
+import { FLIGHT_MS, HOME_MS, PWRBIT, SPACEPORT_COOLDOWN_MS, TECHS, missionFlight, homeward, HOP_MS } from '@globalcity/shared';
 import { MoonBases } from '../src/moonbases.ts';
 import { Launches } from '../src/launches.ts';
 import { SpaceFlights } from '../src/spaceflights.ts';
@@ -95,20 +95,26 @@ describe('the one store of flights', () => {
     oldSave(dir);
     const { flights, l, mb, p1, p2 } = boot(dir);
     const list = flights.list();
-    expect(list.map((f) => `${f.kind}${f.home ? ' home' : ''}:${f.cityName}`).sort()).toEqual([
+    expect(list.map((f) => `${f.kind}${homeward(f) ? ' home' : ''}:${f.cityName}`).sort()).toEqual([
       'crewed:Otherton',
       'lander home:Testville',
       'lander:Otherton',
       'lander:Testville',
       'weather:Testville',
     ]);
-    const out = list.find((f) => f.kind === 'lander' && !f.home && f.ownerId === 'p1')!;
-    expect(out, 'the lander on its way').toMatchObject({ n: 3, bare: true, cx: 3, cy: 3, crew: 0, pad: { x: 6, y: 6 }, leaveAt: null, endAt: null });
+    const out = list.find((f) => f.kind === 'lander' && !homeward(f) && f.ownerId === 'p1')!;
+    expect(out, 'the lander on its way').toMatchObject({
+      n: 3,
+      bare: true,
+      cx: 3,
+      cy: 3,
+      crew: 0,
+      from: { on: 'earth', at: { x: 6, y: 6 } },
+      leaveAt: null,
+      endAt: null,
+    });
     expect(out.arriveAt - out.launchAt, 're-timed to today’s pace').toBe(pace(FLIGHT_MS));
-    expect(
-      list.find((f) => f.home),
-      'the lander flying home',
-    ).toMatchObject({ n: 2, crew: 2, goods: { he3: 4 }, splash: { x: 9, y: 9 } });
+    expect(list.find(homeward), 'the lander flying home').toMatchObject({ n: 2, crew: 2, goods: { he3: 4 }, to: { on: 'earth', at: { x: 9, y: 9 } } });
     expect(
       list.find((f) => f.kind === 'lander' && f.ownerId === 'p2'),
       'a first lander',
@@ -131,6 +137,62 @@ describe('the one store of flights', () => {
     expect(again.flights.list()).toEqual(list);
   });
 
+  it('gives flights saved before Dec 24 their places, each flying on as it was', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flights-')),
+      file = path.join(dir, 'flights.json');
+    const at = { x: 6, y: 6 },
+      sea = { x: 9, y: 9 },
+      up = { x: 70, y: 80 };
+    const t = { launchAt: T0, arriveAt: T0 + pace(FLIGHT_MS), leaveAt: null, endAt: null };
+    const old = [
+      { id: 'out', kind: 'lander', ownerId: 'p1', n: 2, pad: at, ...t },
+      { id: 'home', kind: 'lander', ownerId: 'p1', n: 1, home: true, liftoff: up, splash: sea, ...t },
+      {
+        id: 'hop',
+        kind: 'lander',
+        ownerId: 'p1',
+        hop: true,
+        liftoff: up,
+        ...t,
+        arriveAt: T0 + Math.max(Math.round(HOP_MS / config.missionSpeed), config.liftoffMs),
+      },
+      { id: 'crew', kind: 'crewed', ownerId: 'p1', pad: at, splash: sea, ...t, leaveAt: T0 + DAY, endAt: T0 + 2 * DAY },
+      { id: 'probe', kind: 'venusprobe', ownerId: 'p1', pad: at, ...t },
+      {
+        id: 'mars',
+        kind: 'marscrew',
+        ownerId: 'p1',
+        crew: 8,
+        marsUp: up,
+        splash: sea,
+        launchAt: T0,
+        arriveAt: T0,
+        leaveAt: T0,
+        endAt: T0 + DAY,
+        arrived: true,
+        left: true,
+      },
+    ];
+    fs.writeFileSync(file, JSON.stringify({ v: 2, flights: old, pads: [] }));
+    const all = new SpaceFlights(file).all();
+    const by = (id: string) => all.find((f) => f.id === id)!;
+    expect(by('out')).toMatchObject({ from: { on: 'earth', at }, to: { on: 'moon' }, ...t });
+    expect(by('home')).toMatchObject({ from: { on: 'moon', at: up }, to: { on: 'earth', at: sea }, ...t });
+    expect(by('hop')).toMatchObject({ from: { on: 'moon', at: up }, to: { on: 'moon' }, arriveAt: old[2].arriveAt });
+    expect(by('crew')).toMatchObject({ from: { on: 'earth', at }, to: { round: 'earth' }, back: { on: 'earth', at: sea }, endAt: T0 + 2 * DAY });
+    expect(by('probe')).toMatchObject({ from: { on: 'earth', at }, to: { round: 'venus' } });
+    expect(by('mars')).toMatchObject({
+      from: { on: 'mars', at: up },
+      to: { on: 'earth', at: sea },
+      arriveAt: T0 + DAY,
+      leaveAt: null,
+      endAt: null,
+      arrived: false,
+    });
+    expect(fs.readFileSync(file, 'utf8')).not.toMatch(/"(pad|splash|home|hop|liftoff|marsUp)":/);
+    expect(new SpaceFlights(file).all(), 'a restart').toEqual(all);
+  });
+
   it('a crash between the store’s save and the older file’s: no second copy', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flights-'));
     oldSave(dir);
@@ -147,8 +209,8 @@ describe('the one store of flights', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flights-'));
     oldSave(dir);
     const { flights, mb, toasts, tick, p1, p2 } = boot(dir);
-    const out = flights.list().find((f) => f.kind === 'lander' && !f.home && f.ownerId === 'p1')!;
-    const home = flights.list().find((f) => f.home)!;
+    const out = flights.list().find((f) => f.kind === 'lander' && !homeward(f) && f.ownerId === 'p1')!;
+    const home = flights.list().find(homeward)!;
     tick(home.arriveAt);
     expect(p1.goods?.he3, 'its helium 3 home').toBe(4);
     expect(toasts.join('\n')).toMatch(/Splashdown! Your 2 crew are back from the Moon\. It brought 4 kg of helium 3 home\./);
@@ -185,10 +247,19 @@ describe('the one store of flights', () => {
     expect(mb.launch(p1, { habitat: 1 }, 1, T0)).toBeNull();
     expect(l.launch(p1, 'weather', T0 + SPACEPORT_COOLDOWN_MS)).toBeNull(); // (as soon as its rocket is there)
     const [lander, sat] = flights.list();
-    expect(lander).toMatchObject({ kind: 'lander', ownerId: 'p1', cityName: 'Testville', crew: 1, n: 1, home: false, cx: null, pad: { x: 6, y: 6 } });
+    expect(lander).toMatchObject({
+      kind: 'lander',
+      ownerId: 'p1',
+      cityName: 'Testville',
+      crew: 1,
+      n: 1,
+      cx: null,
+      from: { on: 'earth', at: { x: 6, y: 6 } },
+      to: { on: 'moon' },
+    });
     expect(lander.arriveAt - lander.launchAt).toBe(pace(FLIGHT_MS));
     expect(sat).toMatchObject({ kind: 'weather', ownerId: 'p1', cityName: 'Testville', crew: 0, leaveAt: null });
-    expect(sat.home, 'no lander’s fields').toBeUndefined();
+    expect(sat.cx, 'no lander’s fields').toBeUndefined();
     tick(sat.arriveAt);
     expect(l.working('p1', 'weather')).toBe(true);
     expect(flights.list()).toHaveLength(2);
@@ -208,7 +279,7 @@ describe('the one store of flights', () => {
     const { flights } = boot(dir);
     expect(flights.all()[0].manifest).toEqual(kg);
     const saved = JSON.parse(fs.readFileSync(path.join(dir, 'flights.json'), 'utf8'));
-    expect(saved.v, 'saved as converted').toBe(2);
+    expect(saved.v, 'saved as converted').toBe(3);
     expect(saved.flights[0].manifest).toEqual(kg);
     // a restart: not again
     expect(boot(dir).flights.all()[0].manifest).toEqual(kg);

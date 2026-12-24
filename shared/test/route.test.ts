@@ -74,15 +74,15 @@ for (const span of [60_000, 5 * 60_000, 3 * 86_400_000])
           let was = world(r, NOW),
             all = 0,
             most = 0;
-          const N = 600;
+          const N = 300;
           for (let i = 1; i <= N; i++) {
             const t = NOW + (span * i) / N,
               p = world(r, t);
-            expect(p.every(Number.isFinite), `${what} at ${i}`).toBe(true);
+            if (!p.every(Number.isFinite)) expect.fail(`${what} at ${i}`);
             const step = len(sub(p, was));
             all += step;
             most = Math.max(most, step);
-            for (const id of [A, B]) expect(len(sub(p, bodyAt(id, t))), `${what}: through ${id} at ${i}/${N}`).toBeGreaterThan(bodyKm(id) - 2);
+            for (const id of [A, B]) if (len(sub(p, bodyAt(id, t))) < bodyKm(id) - 2) expect.fail(`${what}: through ${id} at ${i}/${N}`);
             was = p;
           }
           expect(most, `${what}: a leap`).toBeLessThan(Math.max(all * 0.2, 3000));

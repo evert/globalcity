@@ -77,7 +77,20 @@ function setup(stock: Manifest, crew = 4, stocks: Partial<LifeStocks> = {}) {
     /** a lander touches down now: on the pad at `pad`, or beside the base */
     land: (pad: [number, number] | null) => {
       mb.flights.add({
-        ...{ id: `f${g.now}`, kind: 'lander', ownerId: p.id, base: 'b1', launchAt: g.now - HOUR, arriveAt: g.now, leaveAt: null, endAt: null, n: 2, crew: 0 },
+        ...{
+          id: `f${g.now}`,
+          kind: 'lander',
+          ownerId: p.id,
+          base: 'b1',
+          from: { on: 'earth' as const },
+          to: { on: 'moon' as const },
+          launchAt: g.now - HOUR,
+          arriveAt: g.now,
+          leaveAt: null,
+          endAt: null,
+          n: 2,
+          crew: 0,
+        },
         ...{ manifest: {}, ...(pad ? { landPad: key(pad) } : { bare: true }) },
       });
       mb.flights.tick(g.now);

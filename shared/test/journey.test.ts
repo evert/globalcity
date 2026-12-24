@@ -17,6 +17,7 @@ import {
   onPad,
   type FlightInfo,
   type MissionKind,
+  tripOf,
 } from '../src/index.ts';
 
 const T = Date.UTC(2026, 11, 15);
@@ -29,14 +30,14 @@ const flight = (kind: MissionKind, speed: number, o: Partial<FlightInfo> = {}): 
   const arriveAt = T + Math.max(LIFTOFF_MS, m.flightMs / speed),
     leaveAt = m.stayMs === null ? null : arriveAt + m.stayMs / speed;
   return {
-    ...{ id: 'f', kind, ownerId: 'a', cityName: 'A', mayor: 'A', color: '#fff', crew: m.crew, pad: PAD },
+    ...{ id: 'f', kind, ownerId: 'a', cityName: 'A', mayor: 'A', color: '#fff', crew: m.crew, ...tripOf(kind, PAD, SEA) },
     ...{ launchAt: T, arriveAt, leaveAt, endAt: leaveAt === null ? null : leaveAt + m.homeMs / speed },
     ...o,
   };
 };
-const out = (speed: number, o: Partial<FlightInfo> = {}): FlightInfo => flight('lander', speed, { ...BASE, land: LAND, ...o });
+const out = (speed: number, o: Partial<FlightInfo> = {}): FlightInfo => flight('lander', speed, { ...BASE, to: { on: 'moon', at: LAND }, ...o });
 const home = (speed: number, o: Partial<FlightInfo> = {}): FlightInfo =>
-  out(speed, { home: true, pad: undefined, arriveAt: T + HOME_MS / speed, splash: SEA, ...o });
+  out(speed, { from: { on: 'moon', at: LAND }, to: { on: 'earth', at: SEA }, arriveAt: T + HOME_MS / speed, ...o });
 /** The views a flight goes through, as 'earth up', 'space', 'moon down'. */
 const views = (f: FlightInfo, end: number): string[] => {
   const seen: string[] = [];
@@ -51,14 +52,14 @@ const views = (f: FlightInfo, end: number): string[] => {
 describe('which view shows a flight', () => {
   for (const speed of [1, 10, 200])
     it(`goes from the ground to space and down again, ${speed} times as fast`, () => {
-      const crew = flight('crewed', speed, { splash: SEA });
+      const crew = flight('crewed', speed);
       expect(views(crew, crew.endAt! + 5000)).toEqual(['earth up', 'space', 'earth down']);
       expect(views(out(speed), T + FLIGHT_MS / speed + 5000)).toEqual(['earth up', 'space', 'moon down']);
       expect(views(home(speed), T + HOME_MS / speed + 5000)).toEqual(['moon up', 'space', 'earth down']);
     });
 
   it('is the flat map just while that draws it', () => {
-    const crew = flight('crewed', 10, { splash: SEA }),
+    const crew = flight('crewed', 10),
       lander = out(10),
       back = home(10);
     for (const [f, end] of [
@@ -95,7 +96,7 @@ describe('which view shows a flight', () => {
   });
 
   it('keeps a base’s first lander in space till its mayor picks a plot, then where it came down', () => {
-    const f = out(10, { cx: null, cy: null, land: undefined });
+    const f = out(10, { cx: null, cy: null, to: { on: 'moon' } });
     const late = f.arriveAt + 3_600_000;
     expect(groundLegAt(f, late)).toBeNull();
     expect(nextGroundLeg(f, late)).toBeNull();
@@ -109,6 +110,6 @@ describe('which view shows a flight', () => {
     const f = out(10);
     expect(cameDownAt(f, [], f.arriveAt + 1000)).toMatchObject({ world: 'moon', x: LAND.x + 1 });
     expect(cameDownAt(f, [{ ownerId: 'a', ...BASE }], T + 60_000)).toBeNull(); // (lost on the way)
-    expect(cameDownAt(flight('crewed', 10, { splash: SEA }), [], T + 12_000)).toBeNull(); // (its climb failed)
+    expect(cameDownAt(flight('crewed', 10), [], T + 12_000)).toBeNull(); // (its climb failed)
   });
 });

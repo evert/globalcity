@@ -6,15 +6,15 @@ import { LANDER_UP_MS } from './marsbase.ts';
 import { MARS_ENTRY_MS } from './marsentry.ts';
 import type { FlightInfo } from './missions.ts';
 import { climbEnd } from './orbits.ts';
+import { bodyOf, homeward, spotOn } from './places.ts';
 
 /** Flight `f` flies home from Mars. */
-export const homeFromMars = (f: Pick<FlightInfo, 'marsUp' | 'endAt'>): f is { marsUp: { x: number; y: number }; endAt: number } =>
-  !!f.marsUp && f.endAt !== null;
-type Home = Pick<FlightInfo, 'kind' | 'launchAt' | 'endAt'>;
+export const homeFromMars = (f: Pick<FlightInfo, 'from' | 'to'>): boolean => homeward(f) && bodyOf(f.from) === 'mars';
+type Home = Pick<FlightInfo, 'kind' | 'launchAt' | 'arriveAt'>;
 /** Server time `t` on flight `f` home as its flight out has it, and back. */
-export const homeTime = (f: Pick<FlightInfo, 'launchAt' | 'endAt'>, t: number): number => f.launchAt + f.endAt! - t;
+export const homeTime = (f: Pick<FlightInfo, 'launchAt' | 'arriveAt'>, t: number): number => f.launchAt + f.arriveAt - t;
 /** When its flight out gets to Mars: in orbit there, it goes down at once (on the shortest of test flights, sooner). */
-const outArrives = (f: Home): number => Math.max(f.endAt! - LANDER_UP_MS - MARS_ENTRY_MS, f.launchAt + (f.endAt! - f.launchAt) * 0.4);
+const outArrives = (f: Home): number => Math.max(f.arriveAt - LANDER_UP_MS - MARS_ENTRY_MS, f.launchAt + (f.arriveAt - f.launchAt) * 0.4);
 /** How long flight `f` home takes through the Earth's air to its splashdown (ms). */
 export const homeEntryMs = (f: Home): number => climbEnd({ kind: f.kind, launchAt: f.launchAt, arriveAt: outArrives(f) }) - f.launchAt;
 /** `t` ms into the way down of a flight out (marsentry.ts, MARS_ENTRY_MS long), as the climb home has it: backwards the
@@ -22,15 +22,15 @@ export const homeEntryMs = (f: Home): number => climbEnd({ kind: f.kind, launchA
 export const homeClimb = (t: number): number => (t >= MARS_ENTRY_MS || t <= 0 ? t : MARS_ENTRY_MS * (1 - (1 - t / MARS_ENTRY_MS) ** 0.75));
 /** Flight `f` home as the flight out it is the reverse of. */
 export function homeOut(f: FlightInfo): FlightInfo {
-  const { marsUp, splash, ...rest } = f;
   return {
-    ...rest,
+    ...f,
     id: `${f.id}:out`,
     arriveAt: outArrives(f),
     leaveAt: null,
     endAt: null,
-    ...(splash ? { pad: splash } : {}),
-    marsLand: { ...marsUp!, at: f.endAt! - LANDER_UP_MS, down: f.endAt! },
-    mirror: f.launchAt + f.endAt!,
+    from: f.to,
+    to: f.from,
+    marsLand: { ...spotOn(f.from, 'mars')!, at: f.arriveAt - LANDER_UP_MS, down: f.arriveAt },
+    mirror: f.launchAt + f.arriveAt,
   };
 }

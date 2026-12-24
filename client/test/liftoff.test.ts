@@ -25,6 +25,8 @@ import {
   orbitPlan,
   type FlightInfo,
   type MissionKind,
+  tripOf,
+  type FlightPlace,
 } from '@globalcity/shared';
 import { CLIMB_TILES, climbNose, climbSmoke, launchedRocketAt } from '../src/rockets.ts';
 
@@ -46,7 +48,7 @@ const len = (v: readonly number[]): number => Math.hypot(v[0], v[1], v[2]);
  *  its climb takes. */
 function inSpace(kind: MissionKind, speed: number): { at: (t: number) => number[]; climb: number } {
   const span = Math.max(flightMsAt(kind, T) / speed, FLIGHT_LEAST_MS);
-  const f = { id: `${kind}${speed}`, kind, launchAt: T, arriveAt: T + span, leaveAt: null, endAt: null };
+  const f = { id: `${kind}${speed}`, kind, ...tripOf(kind), launchAt: T, arriveAt: T + span, leaveAt: null, endAt: null };
   if (kind === 'lander') {
     const plan = lunarPlan(f, { pole: POLE, pad: PAD, clock: (t) => t });
     return { at: (t) => lunarAt(plan, missionHours(f, T + t), moonFromEarthKm(T + t)), climb: missionTimeAt(f, 0.2) - T };
@@ -109,16 +111,17 @@ describe('a launch on the flat map and in space', () => {
 });
 
 describe('a lander at the Moon and a capsule at sea, on the flat map and in space', () => {
-  const SITE = [0.6, 0.64, 0.48];
+  const SITE = [0.6, 0.64, 0.48],
+    SPOT: FlightPlace = { on: 'moon', at: onPad({ x: 1300, y: 660 }) };
   const info = (o: Partial<FlightInfo>): FlightInfo => ({
     ...{ id: 'x', kind: 'lander', ownerId: 'a', cityName: 'A', mayor: 'A', color: '#fff', crew: 2, launchAt: T, arriveAt: T, leaveAt: null, endAt: null },
-    ...{ cx: 20, cy: 10, land: onPad({ x: 1300, y: 660 }) },
+    ...{ cx: 20, cy: 10, from: { on: 'earth' }, to: SPOT },
     ...o,
   });
   for (const speed of [1, 10, 1000])
     for (const home of [false, true])
       it(`${home ? 'lifts off' : 'lands'} in the same second, ${speed} times as fast`, () => {
-        const f = info({ home, arriveAt: T + (home ? HOME_MS : FLIGHT_MS) / speed });
+        const f = info({ ...(home ? { from: SPOT, to: { on: 'earth' } } : {}), arriveAt: T + (home ? HOME_MS : FLIGHT_MS) / speed });
         const plan = lunarPlan(f, { pole: POLE, pad: home ? null : PAD, splash: home ? [0, 1, 0] : null, site: SITE, clock: (t) => t });
         const leg = groundLegs(f).find((l) => l.world === 'moon')!;
         const high = (now: number): number => {
@@ -150,7 +153,7 @@ describe('a lander at the Moon and a capsule at sea, on the flat map and in spac
     it(`a crew splashes down in the same second, ${speed} times as fast`, () => {
       const arriveAt = T + flightMsAt('crewed', T) / speed,
         leaveAt = arriveAt + 3_600_000;
-      const f = info({ kind: 'crewed', arriveAt, leaveAt, endAt: leaveAt + (20 * 60_000) / speed, splash: { x: 4100, y: 1520 }, land: undefined });
+      const f = info({ kind: 'crewed', ...tripOf('crewed', null, { x: 4100, y: 1520 }), arriveAt, leaveAt, endAt: leaveAt + (20 * 60_000) / speed });
       const plan = orbitPlan(f, POLE, PAD, [0, 1, 0]),
         leg = groundLegs(f).find((l) => l.way === 'down')!;
       const from = height(orbitAt(f, plan, leg.from).pos);

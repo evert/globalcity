@@ -17,7 +17,7 @@ import {
 const T = Date.UTC(2026, 11, 24);
 const home = (ms: number): FlightInfo => ({
   ...{ id: 'h', kind: 'marscrew', ownerId: 'a', cityName: 'A', mayor: 'A', color: '#fff', crew: 8 },
-  ...{ launchAt: T, arriveAt: T, leaveAt: T, endAt: T + ms, marsUp: { x: 100, y: 50 }, splash: { x: 4100, y: 1520 } },
+  ...{ launchAt: T, arriveAt: T + ms, leaveAt: null, endAt: null, from: { on: 'mars', at: { x: 100, y: 50 } }, to: { on: 'earth', at: { x: 4100, y: 1520 } } },
 });
 
 describe.each([2 * 60_000, 5 * 60_000, 30 * 86_400_000])('a crew home from Mars in %i ms', (ms) => {
@@ -29,7 +29,7 @@ describe.each([2 * 60_000, 5 * 60_000, 30 * 86_400_000])('a crew home from Mars 
     // (it lifts off as the other lands, and is in orbit as the other leaves it)
     expect(homeTime(f, T)).toBe(out.marsLand!.down);
     expect(homeTime(f, T + LANDER_UP_MS + MARS_ENTRY_MS)).toBe(marsEntryStart(out));
-    expect(homeTime(f, f.endAt!)).toBe(out.launchAt);
+    expect(homeTime(f, f.arriveAt)).toBe(out.launchAt);
     expect(climbEnd(out)).toBeLessThan(out.arriveAt);
     expect(out.arriveAt).toBeLessThanOrEqual(marsEntryStart(out)!);
     expect(homeEntryMs(f)).toBe(climbEnd(out) - out.launchAt);
@@ -38,8 +38,8 @@ describe.each([2 * 60_000, 5 * 60_000, 30 * 86_400_000])('a crew home from Mars 
     expect(groundLegAt(f, T + 1000)).toMatchObject({ world: 'mars', way: 'up', x: 100.5, y: 50.5 });
     expect(groundLegAt(f, T + ms / 2 + 5000)?.world).not.toBe('mars');
     const d = capsuleDown(f)!;
-    expect(d).toMatchObject({ x: 4100, y: 1520, at: f.endAt });
-    expect(d.opens).toBeGreaterThan(f.endAt! - homeEntryMs(f));
+    expect(d).toMatchObject({ x: 4100, y: 1520, at: f.arriveAt });
+    expect(d.opens).toBeGreaterThan(f.arriveAt - homeEntryMs(f));
     expect(groundLegAt(f, d.opens + 1)).toMatchObject({ world: 'earth', way: 'down' });
   });
 });

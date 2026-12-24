@@ -98,7 +98,7 @@ export const earthAt = (ms: number): number[] => bodyAt('earth', ms);
 export const planetAt = (k: MissionPlanet, ms: number): number[] => bodyAt(k, ms);
 
 /** A flight to a planet. */
-export type PlanetFlight = Pick<FlightInfo, 'launchAt' | 'arriveAt' | 'leaveAt' | 'endAt' | 'ownerId'> & { kind: PlanetKind };
+export type PlanetFlight = Pick<FlightInfo, 'from' | 'to' | 'launchAt' | 'arriveAt' | 'leaveAt' | 'endAt' | 'ownerId'> & { kind: PlanetKind };
 
 const MAX_TILT = (10 * Math.PI) / 180;
 /** What picks a flight's orbit: its mayor and launch time, which a Venus lander on its way down shares with its ship
@@ -242,7 +242,10 @@ const moonFrom = (ms: number): number[] => plus(planetAt('moon', ms), earthAt(ms
 /** The Moon probe's way: a lander's, from liftoff to lunar orbit, where it then stays. */
 function moonTransfer(f: PlanetFlight, plan: OrbitPlan, clock: (t: number) => number): PlanetTransfer {
   const land = f.launchAt + ((f.arriveAt - f.launchAt) * FLIGHT_H.land) / FLIGHT_H.loi;
-  const lunar = lunarPlan({ launchAt: f.launchAt, arriveAt: land }, { pole: plan.P, pad: norm(orbitAt(f, plan, f.launchAt).pos), clock });
+  const lunar = lunarPlan(
+    { from: f.from, to: f.to, launchAt: f.launchAt, arriveAt: land },
+    { pole: plan.P, pad: norm(orbitAt(f, plan, f.launchAt).pos), clock },
+  );
   const { mu, orbitKm } = PLANET_ORBIT.moonprobe;
   const rate = 1 / (Math.sqrt(orbitKm ** 3 / mu) * 1000);
   return { kind: f.kind, planet: 'moon', t0: f.launchAt, t1: f.arriveAt, track: lunar.coast, lunar, a: lunar.o1, b: lunar.o2, u0: 0, rate };

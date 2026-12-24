@@ -22,6 +22,8 @@ import {
   type GroundLeg,
   type MissionKind,
   type WorldId,
+  tripOf,
+  type FlightPlace,
 } from '@globalcity/shared';
 
 vi.mock('../src/globe.ts', () => ({ DESCEND_MS: 2000 }));
@@ -54,19 +56,19 @@ const flights = (): FlightInfo[] => {
       arriveAt = T + Math.max(LIFTOFF_MS * 4, m.flightMs / 500),
       leaveAt = m.stayMs === null ? null : arriveAt + m.stayMs / 500;
     return {
-      ...{ id: kind, kind, ownerId: 'a', cityName: 'A', mayor: 'A', color: '#fff', crew: m.crew, pad: { x: 4000, y: 1500 } },
+      ...{ id: kind, kind, ownerId: 'a', cityName: 'A', mayor: 'A', color: '#fff', crew: m.crew, ...tripOf(kind, { x: 4000, y: 1500 }, { x: 4100, y: 1520 }) },
       ...{ launchAt: T, arriveAt, leaveAt, endAt: leaveAt === null ? null : leaveAt + m.homeMs / 500 },
-      ...(kind === 'crewed' ? { splash: { x: 4100, y: 1520 } } : {}),
       ...o,
     };
   };
-  const base = { cx: 20, cy: 10, land: onPad({ x: 1300, y: 660 }) };
+  const base = { cx: 20, cy: 10 },
+    spot: FlightPlace = { on: 'moon', at: onPad({ x: 1300, y: 660 }) };
   // (a Venus lander, let go by its ship)
   const drop = { n: 1, x: 700, y: 240, at: T + DROP_MS };
   return [
     ...withDrops([make('venus', { venus: { left: 4, drop } })], T).filter((f) => f.drop),
-    ...MISSION_KINDS.map((k) => make(k, k === 'lander' ? base : {})),
-    make('lander', { ...base, id: 'home', home: true, pad: undefined, splash: { x: 4100, y: 1520 } }),
+    ...MISSION_KINDS.map((k) => make(k, k === 'lander' ? { ...base, to: spot } : {})),
+    make('lander', { ...base, id: 'home', from: spot, to: { on: 'earth', at: { x: 4100, y: 1520 } } }),
   ];
 };
 const legs = flights().flatMap((f) => groundLegs(f).map((leg) => ({ f, leg })));

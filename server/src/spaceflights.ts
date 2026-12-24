@@ -29,13 +29,22 @@ import {
   type ToastOpen,
   SUPPLY_IDS,
   manifestFromUnits,
+  homeward,
+  hops,
+  padOf,
+  splashOf,
+  tripOf,
+  type FlightPlace,
+  type Spot,
+  type WorldId,
 } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
 import { log, warn } from './util.ts';
 
-/** The save's version: 2 since supplies are goods, by the kg (Dec 21); none before. */
-const SAVE_V = 2;
+/** The save's version: 3 since flights have their places (Dec 24); 2 since supplies are goods, by the kg (Dec 21); none
+ *  before. */
+const SAVE_V = 3;
 
 /** A flight as kept. Times as FlightInfo's (ms epoch, at the server's pace when it flew). */
 export interface FlightRec {
@@ -49,9 +58,11 @@ export interface FlightRec {
   endAt: number | null;
   /** it fails on its climb (rolled at launch, kept from everyone till it happens) */
   fails?: boolean;
-  /** its city's spaceport (tile), where crew splash down (splash.ts) */
-  pad?: { x: number; y: number };
-  splash?: { x: number; y: number };
+  /** where it goes (places.ts; a lander's spot on the Moon is its base's to say: describe) */
+  from: FlightPlace;
+  to: FlightPlace;
+  /** where crew in orbit splash down after their stay (splash.ts) */
+  back?: FlightPlace;
   /** a communications satellite's place in the geostationary ring (longitude, degrees: geoSlot) */
   slot?: number;
   /** crew aboard (absent: none, or as many as its mission flies: MISSIONS crew) */
@@ -59,14 +70,10 @@ export interface FlightRec {
   // ---- a Moon base lander's (moonbases.ts) ----
   /** its base's id */
   base?: string;
-  /** flying home from its base, to splash down at arriveAt */
-  home?: boolean;
   /** its base's launch number, 1 for the first (flying home: the launch it came on; 0 unknown) */
   n?: number;
   /** what it carries out */
   manifest?: Manifest;
-  /** flying home: where on the Moon it lifted off from (the lander's top-left tile) */
-  liftoff?: { x: number; y: number };
   /** flying home: the goods aboard, kg, and how much of it had come from the Earth (not its base's own: he3Home) */
   goods?: GoodsStock;
   fromEarth?: GoodsStock;
@@ -76,10 +83,8 @@ export interface FlightRec {
   bare?: boolean;
   /** another city's lander (ownerId's), sent to `base` as its crew was stranded; and that city as it was then */
   rescue?: { cityName: string; mayor: string; color: string };
-  /** (a rescue) it flew from its city's own base, from where `liftoff` says, not from the Earth */
-  hop?: boolean;
-  /** a crew's from its Mars base, flying home to splash down at endAt: where it lifted off (its top-left tile) */
-  marsUp?: { x: number; y: number };
+  /** its city as it was, when that is gone and it flies on (ownerId null) */
+  city?: { cityName: string; mayor: string; color: string };
   /** the share of the usual time it takes, fixed at launch (a lander tracked by its base's radio dish: lunar.ts
    *  TRACKED_TRIP); absent: all of it */
   trip?: number;
@@ -90,6 +95,35 @@ export interface FlightRec {
   left?: boolean;
 }
 
+/** A flight as saved before it had its places: which way it went was told by what else it had. */
+export type OldFlight = Omit<FlightRec, 'from' | 'to' | 'back'> & {
+  pad?: Spot;
+  splash?: Spot;
+  home?: boolean;
+  hop?: boolean;
+  liftoff?: Spot;
+  marsUp?: Spot;
+};
+/** Flight `f`, saved before (or since: as it is), with its places. */
+export function withPlaces(f: OldFlight | FlightRec): FlightRec {
+  if ('from' in f) return f;
+  const { pad, splash, home, hop, liftoff, marsUp, ...rest } = f;
+  const on = (w: WorldId, at?: Spot): FlightPlace => ({ on: w, ...(at ? { at } : {}) });
+  if (f.kind === 'lander') return { ...rest, from: home || hop ? on('moon', liftoff) : on('earth', pad), to: home ? on('earth', splash) : on('moon') };
+  // (a crew home from Mars had its flight out's times, all but the last past)
+  if (marsUp)
+    return {
+      ...rest,
+      from: on('mars', marsUp),
+      to: on('earth', splash),
+      arriveAt: f.endAt ?? f.arriveAt,
+      leaveAt: null,
+      endAt: null,
+      arrived: false,
+      left: false,
+    };
+  return { ...rest, ...tripOf(f.kind, pad, splash) };
+}
 /** What a mission does at each step of its flights. A step that ends a flight drops it (SpaceFlights.drop) before
  *  its effects, so that they see the flight gone. */
 export interface FlightSteps {
@@ -104,15 +138,15 @@ export interface FlightSteps {
   left?(f: FlightRec, now: number): void;
   /** its flight is over (splashdown): it's gone (dropped before this) */
   ended?(f: FlightRec, now: number): void;
-  /** its city as everyone sees it now (and a lander's base's plot, and where on it the lander comes down
-   *  or lifted off from; a Venus ship's landers) */
-  describe(f: FlightRec): Pick<FlightInfo, 'cityName' | 'mayor' | 'color' | 'cx' | 'cy' | 'land' | 'venus' | 'marsLand'> & { crew?: number };
+  /** its city as everyone sees it now (and a lander's base's plot, and where on it the lander comes
+   *  down; a Venus ship's landers) */
+  describe(f: FlightRec): Pick<FlightInfo, 'cityName' | 'mayor' | 'color' | 'cx' | 'cy' | 'venus' | 'marsLand'> & { crew?: number; land?: Spot };
 }
 
 /** News of flight `f`: a click follows it while it flies, else goes to where it came down (its capsule at sea) or
  *  left from (its spaceport, where a failed one's debris fell). */
-export function flightNews(f: Pick<FlightRec, 'id' | 'pad' | 'splash'>): { open: ToastOpen; at?: NewsAt } {
-  const at = f.splash ?? f.pad;
+export function flightNews(f: Pick<FlightRec, 'id' | 'from' | 'to' | 'back'>): { open: ToastOpen; at?: NewsAt } {
+  const at = splashOf(f) ?? padOf(f);
   return { open: { flight: f.id }, ...(at ? { at: { x: at.x, y: at.y } } : {}) };
 }
 
@@ -130,7 +164,8 @@ export class SpaceFlights {
     try {
       if (fs.existsSync(file)) {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as { v?: number; flights?: FlightRec[]; pads?: PadWait[] };
-        this.flights = f.flights ?? [];
+        this.flights = (f.flights ?? []).map(withPlaces);
+        const old = (f.v ?? 1) < SAVE_V;
         // (saves from before the goods market: helium 3 was all a lander brought)
         for (const r of this.flights as (FlightRec & { he3?: number })[]) {
           if (r.he3) r.goods = { he3: r.he3 };
@@ -138,7 +173,8 @@ export class SpaceFlights {
         }
         this.waits = f.pads ?? [];
         // (saves from before supplies were goods, Dec 21: a lander's supplies by the 100 kg)
-        if ((f.v ?? 1) < SAVE_V && this.fromUnits(this.flights)) this.save();
+        if ((f.v ?? 1) < 2) this.fromUnits(this.flights);
+        if (old) this.save();
       }
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
@@ -226,9 +262,9 @@ export class SpaceFlights {
   /** Flights from an older save's file (moonbases.json, launches.json): taken in unless the store has them already
    *  (by id: the older file is saved without them after, and a crash between the two saves is no harm). Returns how
    *  many were new. */
-  adopt(list: readonly FlightRec[]): number {
+  adopt(list: readonly (OldFlight | FlightRec)[]): number {
     const have = new Set(this.flights.map((f) => f.id));
-    const add = list.filter((f) => !have.has(f.id));
+    const add = list.filter((f) => !have.has(f.id)).map(withPlaces);
     if (!add.length) return 0;
     this.fromUnits(add);
     this.flights.push(...add);
@@ -256,8 +292,8 @@ export class SpaceFlights {
   private retime(): void {
     let any = false;
     for (const f of this.flights) {
-      const flight = Math.max(Math.round(((f.hop ? HOP_MS : FLIGHT_MS) * (f.trip ?? 1)) / Math.max(1e-6, config.missionSpeed)), config.liftoffMs);
-      if (f.kind === 'lander' && !f.home && f.arriveAt - f.launchAt !== flight) {
+      const flight = Math.max(Math.round(((hops(f) ? HOP_MS : FLIGHT_MS) * (f.trip ?? 1)) / Math.max(1e-6, config.missionSpeed)), config.liftoffMs);
+      if (f.kind === 'lander' && !homeward(f) && f.arriveAt - f.launchAt !== flight) {
         log(`flights: lander launched ${new Date(f.launchAt).toISOString()} re-timed to ${Math.round(flight / 60_000)} min`);
         f.arriveAt = f.launchAt + flight;
         any = true;
@@ -281,7 +317,7 @@ export class SpaceFlights {
         changed = true;
         continue;
       }
-      if (!f.near && !f.arrived && f.kind === 'lander' && !f.home && now >= arrivesAt(f)) {
+      if (!f.near && !f.arrived && f.kind === 'lander' && !homeward(f) && now >= arrivesAt(f)) {
         f.near = true;
         changed = true;
         s.near?.(f, now);
@@ -326,22 +362,19 @@ export class SpaceFlights {
       leaveAt: f.leaveAt,
       endAt: f.endAt,
       crew: f.crew ?? d.crew ?? (f.kind === 'lander' ? 0 : MISSIONS[f.kind].crew),
-      ...(f.pad ? { pad: f.pad } : {}),
-      ...(f.splash ? { splash: f.splash } : {}),
+      from: f.from,
+      to: d.land ? { on: 'moon', at: d.land } : f.to,
+      ...(f.back ? { back: f.back } : {}),
       ...(f.slot !== undefined ? { slot: f.slot } : {}),
       ...(d.venus ? { venus: d.venus } : {}),
       ...(d.marsLand ? { marsLand: d.marsLand } : {}),
-      ...(f.marsUp ? { marsUp: f.marsUp } : {}),
       ...(f.kind === 'lander'
         ? {
-            home: !!f.home,
-            ...(f.rescue ? { rescue: true } : { n: f.n ?? (f.home ? 0 : 1) }),
-            ...(f.hop && f.liftoff ? { hop: f.liftoff } : {}),
+            ...(f.rescue ? { rescue: true } : { n: f.n ?? (homeward(f) ? 0 : 1) }),
             bare: !!f.bare,
             cx: d.cx ?? null,
             cy: d.cy ?? null,
             ...(f.goods ? { goods: f.goods } : {}),
-            ...(d.land ? { land: d.land } : {}),
           }
         : {}),
     };

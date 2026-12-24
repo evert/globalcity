@@ -6,7 +6,7 @@ import { landerDown, landerUp, type MoonBaseInfo } from './lunar.ts';
 import { LIFTOFF_MS, PAD_COUNTDOWN_MS } from './liftoff.ts';
 import type { FlightInfo } from './missions.ts';
 import { LANDER_UP_MS } from './marsbase.ts';
-import { homeFromMars } from './marshome.ts';
+import { homeward, padOf, spotOn } from './places.ts';
 import { capsuleDown } from './splash.ts';
 import { DROP_FALL_MS } from './venusdrop.ts';
 
@@ -32,9 +32,11 @@ export function groundLegs(f: FlightInfo): GroundLeg[] {
   const mars = f.marsLand;
   if (mars) return [{ world: 'mars', way: 'down', x: mars.x + 0.5, y: mars.y + 0.5, from: mars.at, to: mars.down }];
   const out: GroundLeg[] = [];
-  if (homeFromMars(f)) out.push({ world: 'mars', way: 'up', x: f.marsUp.x + 0.5, y: f.marsUp.y + 0.5, from: f.launchAt, to: f.launchAt + LANDER_UP_MS });
+  const mars0 = spotOn(f.from, 'mars'),
+    pad = padOf(f);
+  if (mars0) out.push({ world: 'mars', way: 'up', x: mars0.x + 0.5, y: mars0.y + 0.5, from: f.launchAt, to: f.launchAt + LANDER_UP_MS });
   // (from its countdown on the pad, before its ignition at launchAt)
-  if (f.pad && !f.home) out.push({ world: 'earth', way: 'up', ...f.pad, from: f.launchAt - PAD_COUNTDOWN_MS, to: f.launchAt + LIFTOFF_MS });
+  if (pad) out.push({ world: 'earth', way: 'up', ...pad, from: f.launchAt - PAD_COUNTDOWN_MS, to: f.launchAt + LIFTOFF_MS });
   // (a lander stands on two tiles by two, a capsule floats on one)
   const up = landerUp(f);
   if (up) out.push({ world: 'moon', way: 'up', x: up.x + 1, y: up.y + 1, from: up.from, to: up.at });
@@ -61,7 +63,7 @@ export function nextGroundLeg(f: FlightInfo, now: number): GroundLeg | null {
 export function cameDownAt(f: FlightInfo, bases: readonly Pick<MoonBaseInfo, 'ownerId' | 'cx' | 'cy'>[], now: number): GroundLeg | null {
   const leg = groundLegAt(f, now);
   if (leg?.way === 'down') return leg;
-  if (f.kind !== 'lander' || f.home || f.land || f.ownerId === null) return null;
+  if (f.kind !== 'lander' || homeward(f) || spotOn(f.to, 'moon') || f.ownerId === null) return null;
   const b = bases.find((x) => x.ownerId === f.ownerId);
   if (!b || b.cx === null || b.cy === null) return null;
   return { world: 'moon', way: 'down', x: (b.cx + 0.5) * CHUNK, y: (b.cy + 0.5) * CHUNK, from: now, to: now };

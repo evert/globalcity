@@ -76,6 +76,8 @@ function offPath(p: V, path: readonly V[]): number {
   return best;
 }
 
+const OUTWARD = { from: { on: 'earth' }, to: { on: 'moon' } } as const,
+  HOMEWARD = { from: { on: 'moon' }, to: { on: 'earth' } } as const;
 interface Case {
   plan: LunarPlan;
   launchAt: number;
@@ -107,14 +109,22 @@ function cases(home: boolean): Case[] {
       splash = home ? spot : null;
     // (two in three with a landing spot: anywhere on the Moon)
     const site = i % 3 === 2 ? null : randomUnit(r);
-    out.push({ plan: lunarPlan({ launchAt, arriveAt, home }, { pole: P, pad, splash, site, clock }), launchAt, arriveAt, speed, pad, splash, site });
+    out.push({
+      plan: lunarPlan({ launchAt, arriveAt, ...(home ? HOMEWARD : OUTWARD) }, { pole: P, pad, splash, site, clock }),
+      launchAt,
+      arriveAt,
+      speed,
+      pad,
+      splash,
+      site,
+    });
   }
   return out;
 }
 
 /** Where the craft of case `c` is at server time `t`, and its flight hour then. */
 const craftAt = (c: Case, t: number): { h: number; p: number[] } => {
-  const h = missionHours({ ...c, home: c.plan.home }, t);
+  const h = missionHours({ ...c, from: c.plan.from, to: c.plan.to }, t);
   return { h, p: lunarAt(c.plan, h, moon(t)) };
 };
 

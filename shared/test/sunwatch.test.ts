@@ -14,6 +14,7 @@ import {
   sunward,
   type FlareInfo,
   type FlightInfo,
+  tripOf,
 } from '../src/index.ts';
 
 const T0 = Date.parse('2026-12-19T00:00:00Z');
@@ -25,6 +26,7 @@ describe('the solar watch probe', () => {
   const f: FlightInfo = {
     id: 'sun-1',
     kind: 'sunprobe',
+    ...tripOf('sunprobe'),
     ownerId: 'a',
     cityName: 'A',
     mayor: 'M',

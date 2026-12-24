@@ -31,6 +31,7 @@ import {
 import type { FlightInfo } from './missions.ts';
 import { entryAt } from './orbits.ts';
 import { moonFromEarthKm } from './sky.ts';
+import { homeward } from './places.ts';
 
 type Vec3 = readonly number[];
 
@@ -220,7 +221,7 @@ const POLE_TURN_H = 8;
 
 /** A lander's flight to the Moon or home from it, worked out once (lunarPlan). Positions are from the Earth's centre
  *  (km, J2000 axes, not turning with the Earth). */
-export interface LunarPlan {
+export interface LunarPlan extends Pick<FlightInfo, 'from' | 'to'> {
   home: boolean;
   /** its launch, or liftoff from the Moon, and its arrival (server ms) */
   launchAt: number;
@@ -277,8 +278,8 @@ const COAST_END_HOME = FLIGHT_H.land - FLIGHT_H.tli;
  * orbit round the Moon is the one over its landing spot: the coast swings into it, and it goes round as many times as
  * fit its time, to be there at touchdown (or at liftoff).
  */
-export function lunarPlan(m: Pick<FlightInfo, 'launchAt' | 'arriveAt' | 'home'>, from: LunarPlanFrom): LunarPlan {
-  const home = !!m.home;
+export function lunarPlan(m: Pick<FlightInfo, 'launchAt' | 'arriveAt' | 'from' | 'to'>, from: LunarPlanFrom): LunarPlan {
+  const home = homeward(m);
   // (server ms at flight hour `hx` of the flight out: flying home, its timeline backwards)
   const timeAt = (hx: number): number => missionTimeAt(m, home ? FLIGHT_H.land - hx : hx);
   const moon = (t: number): number[] => moonFromEarthKm(from.clock(t));
@@ -393,6 +394,8 @@ export function lunarPlan(m: Pick<FlightInfo, 'launchAt' | 'arriveAt' | 'home'>,
   }
   return {
     home,
+    from: m.from,
+    to: m.to,
     launchAt: m.launchAt,
     arriveAt: m.arriveAt,
     e1,

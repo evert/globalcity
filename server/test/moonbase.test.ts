@@ -18,6 +18,8 @@ import {
   techById,
   type MyMoonBase,
   type ServerMsg,
+  homeward,
+  spotOn,
 } from '@globalcity/shared';
 import { ANY, TestClient, resetServer, configure, waitFor, settle, moonSkip, moonFlare, textRe, textReWith } from './support/client.ts';
 import { at } from './support/fixture.ts';
@@ -383,9 +385,9 @@ describe('a Moon base', () => {
     await m.toastAfter(n, /lifted off for the Earth/);
     const b = (await mine(m)).base!;
     expect(b.life).toMatchObject({ landers: 1, padsFree: 1, crew: 4 });
-    expect(b.homeward).toMatchObject([{ home: true, crew: 0, n: 2 }]);
-    const pub = await waitFor(() => [...m.log].reverse().find((x) => x.t === 'moonBases' && x.flights.some((y) => y.home)), 'in the public list');
-    expect(pub.t === 'moonBases' && pub.flights.find((y) => y.home)?.arriveAt).toBeGreaterThan(Date.now());
+    expect(b.homeward).toMatchObject([{ from: { on: 'moon' }, to: { on: 'earth' }, crew: 0, n: 2 }]);
+    const pub = await waitFor(() => [...m.log].reverse().find((x) => x.t === 'moonBases' && x.flights.some(homeward)), 'in the public list');
+    expect(pub.t === 'moonBases' && pub.flights.find(homeward)?.arriveAt).toBeGreaterThan(Date.now());
     await until(async () => (await mine(m)).base!.homeward.length === 0, 'splashdown');
   });
 
@@ -618,13 +620,13 @@ describe('a Moon base', () => {
     await m.toastAfter(n, /Liftoff/);
     const coming = (await mine(m)).base!.inFlight[0];
     expect(coming).toMatchObject({ bare: true });
-    expect(coming.land, 'where it will come down, for the map').toBeDefined();
+    expect(spotOn(coming.to, 'moon'), 'where it will come down, for the map').toBeDefined();
     expect((await mine(m)).cantLaunch, 'one on its way').toBeNull();
     await m.toastAfter(n, /down beside your base/, 15_000);
     expect((await mine(m)).base!.life!.landers).toBe(1);
     expect(m.log.filter((x) => x.t === 'building' && x.op === 'add' && x.b.kind === 'moon_lander').length, 'it stands on the plot').toBeGreaterThan(1);
     const stood = m.log.flatMap((x) => (x.t === 'building' && x.op === 'add' && x.b.kind === 'moon_lander' ? [x.b] : [])).at(-1)!;
-    expect({ x: stood.x, y: stood.y }, 'just where it said').toEqual(coming.land);
+    expect({ x: stood.x, y: stood.y }, 'just where it said').toEqual(spotOn(coming.to, 'moon'));
     expect((await mine(m)).cantLaunch, 'one parked').toBeNull();
 
     // flown home again, and the next crashes

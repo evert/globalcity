@@ -47,6 +47,7 @@ import {
   orbitPlan,
   GOODS,
   launchFuelKg,
+  tripOf,
 } from '@globalcity/shared';
 
 /** The splashdown news of a crewed orbit that opens the landers (no science, so it reads to its end). */
@@ -768,7 +769,19 @@ describe('launches', () => {
     l.hooks.cityChanged = (q) => void told.push(q.fireLevel);
     for (const n of [1, 1, 3, 2]) l.venusAnswered(p.id, n);
     expect([p.fireLevel, told]).toEqual([3, [1, 3]]);
-    l.store.add({ id: 'old', kind: 'venus', ownerId: p.id, launchAt: 0, arriveAt: 1, leaveAt: 2, endAt: null, n: 1, arrived: true, left: true });
+    l.store.add({
+      id: 'old',
+      kind: 'venus',
+      ownerId: p.id,
+      ...tripOf('venus'),
+      launchAt: 0,
+      arriveAt: 1,
+      leaveAt: 2,
+      endAt: null,
+      n: 1,
+      arrived: true,
+      left: true,
+    });
     expect(setup(file).l.list()).toEqual([]);
   });
 
@@ -934,7 +947,7 @@ describe('launches', () => {
     l.devDone(p, ['probe']);
     expect(l.launch(p, 'crewed', T0)).toBeNull();
     const f = l.list()[0];
-    expect(f).toMatchObject({ pad: { x: 100, y: 50 }, splash: { x: 130, y: 60 } });
+    expect(f).toMatchObject(tripOf('crewed', { x: 100, y: 50 }, { x: 130, y: 60 }));
     for (const t of [f.arriveAt, f.leaveAt!, f.endAt!]) l.tick(t);
     expect(toasts.find((t) => /Splashdown/.test(t.msg))?.at).toEqual({ x: 130, y: 60 });
     expect(splashes.current(f.endAt! + 1000)).toMatchObject([{ id: f.id, x: 130, y: 60, at: f.endAt, cityName: 'Testville' }]);
@@ -1332,13 +1345,20 @@ describe('a crew home from its Mars base', () => {
     Object.assign(site, { padOf: () => ({ x: 100, y: 50 }), splashFor: () => ({ x: 130, y: 60 }) });
     const id = l.marsHome('p1', 8, { x: 10, y: 20 }, T0, T0 + DAY);
     const f = l.list().find((x) => x.id === id)!;
-    expect(f).toMatchObject({ kind: 'marscrew', crew: 8, launchAt: T0, endAt: T0 + DAY, marsUp: { x: 10, y: 20 }, splash: { x: 130, y: 60 } });
+    expect(f).toMatchObject({
+      kind: 'marscrew',
+      crew: 8,
+      launchAt: T0,
+      arriveAt: T0 + DAY,
+      from: { on: 'mars', at: { x: 10, y: 20 } },
+      to: { on: 'earth', at: { x: 130, y: 60 } },
+    });
     expect(flightStage(f, T0 + 1000)).toBe('home');
     expect(l.marsCargoFlights('p1')).toEqual([]);
     // (and the city's next crew may go meanwhile)
     expect((l as unknown as { flying(id: string, k: LaunchKind): unknown }).flying('p1', 'marscrew')).toBeUndefined();
     const again = setup(file).l.list();
-    expect(again.find((x) => x.id === id)).toMatchObject({ marsUp: { x: 10, y: 20 }, endAt: T0 + DAY });
+    expect(again.find((x) => x.id === id)).toMatchObject({ from: { on: 'mars', at: { x: 10, y: 20 } }, arriveAt: T0 + DAY });
     l.tick(T0 + DAY / 2);
     expect(toasts).toEqual([]);
     l.tick(T0 + DAY);
@@ -1350,5 +1370,14 @@ describe('a crew home from its Mars base', () => {
     expect(toasts).toHaveLength(1);
     expect(science).toEqual([]);
     expect(l.list()).toEqual([]);
+  });
+  it('flies on when its city is gone, under the name it had, with no one to tell', () => {
+    const { l, p, toasts } = setup();
+    const id = l.marsHome('p1', 8, { x: 10, y: 20 }, T0, T0 + DAY);
+    l.cityEnded(p);
+    expect(l.list()).toMatchObject([{ id, ownerId: null, cityName: 'Testville', crew: 8 }]);
+    l.tick(T0 + DAY);
+    expect(l.list()).toEqual([]);
+    expect(toasts).toEqual([]);
   });
 });
