@@ -334,7 +334,6 @@ export const moonPanel = {
     stored: 'Stored',
     helium3: (he3: string, he3Text: string) => `⚛ ${he3} of helium 3, of ${he3Text}`,
     nextLanderHomeFliesIt: 'Flies to your city with the next lander',
-    food: (food: string, foodText: string) => `🥫 Food: ${food} of ${foodText}`,
   },
   power: {
     onHelium3RichPatch: (percent: number) => `⚛ On a helium 3-rich patch: +${percent}%`,
