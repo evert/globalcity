@@ -1,6 +1,6 @@
 // A base's workshop (docs/mars-colony.md, stage 4): it builds modules and power cable on the spot out of steel and glass
 // (baseworld.ts recipes), one at a time, in the order their outlines were placed (marsbase.ts MarsPlan `shop`). An
-// outline takes its materials as it goes; one out of a material waits, and those after it go on. Pure: the
+// outline takes its materials as it starts; one whose materials aren't all there holds up those after it. Pure: the
 // server keeps the outlines (basecore.ts), and lunarlife.ts says how long the workshops ran.
 import type { BaseWorld } from './baseworld.ts';
 import { MATERIAL_IDS, addGood, type GoodsStock, type MaterialId } from './goods.ts';
@@ -8,7 +8,7 @@ import { ROOM_IDS, type RoomId } from './dome.ts';
 import type { ModuleId } from './lunar.ts';
 
 /** Tonnes a workshop makes an hour. */
-export const SHOP_TONNES_H = 3;
+export const SHOP_TONNES_H = 2;
 /** Tiles of power cable, and of track, a base may have outlined (its modules: marsbase.ts PLANS_MAX). */
 export const SHOP_CABLE_MAX = 100;
 

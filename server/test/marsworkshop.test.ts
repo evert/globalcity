@@ -107,8 +107,8 @@ describe('the Mars workshop', () => {
     expect(w.shop().state).toBe('running');
     w.run(1);
     const at = { x: w.plot.x + 40, y: w.plot.y + 20 };
-    expect(w.plans()).toEqual([{ id: 'hydroponics', ...at, shop: true, done: 3 }]);
-    expect(w.state().goods).toEqual({ steel: 3, glass: 4 });
+    expect(w.plans()).toEqual([{ id: 'hydroponics', ...at, shop: true, done: 2 }]);
+    expect(w.state().goods).toEqual({ steel: 3, glass: 5 });
     expect(w.built('hydroponics')).toEqual([]);
     expect(w.base.mine(w.p, w.now())!.life!.modules.some((m) => m.id === 'hydroponics')).toBe(false);
     // (its footprint is held: nothing else goes there)
@@ -137,7 +137,7 @@ describe('the Mars workshop', () => {
     expect(w.shop().state).toBe('unstaffed');
     w.staff(2);
     w.run(1);
-    expect(w.plans()[0].done).toBe(3);
+    expect(w.plans()[0].done).toBe(2);
     // (the arrays taken up: nothing but the empty batteries)
     for (const m of w.base.mine(w.p, w.now())!.life!.modules) if (m.id === 'solar') expect(w.base.build(w.p, 'bulldozer', m.x, m.y, w.now()).ok).toBe(true);
     w.run(1, false);
@@ -239,7 +239,7 @@ describe('the Mars workshop', () => {
     w.staff(2);
     expect(w.put('habitat', 40, 20).ok).toBe(true);
     w.run(1);
-    expect(w.plans()[0].done).toBe(3);
+    expect(w.plans()[0].done).toBe(2);
     expect(w.base.devLand(w.p, { habitat: 1 }, 0, w.now())).toBe(true);
     expect(w.put('habitat', 40, 20).ok).toBe(true);
     expect(w.plans()).toEqual([]);
@@ -274,7 +274,7 @@ describe('the Mars workshop', () => {
     fs.writeFileSync(saved, JSON.stringify(f));
     for (let i = 0; i < 2; i++) {
       const r = new MarsRovers(w.file, flat, [], { world: w.world });
-      expect(r.base.stateOf('a')!.goods).toEqual({ steel: 6, glass: 1 });
+      expect(r.base.stateOf('a')!.goods).toEqual({ steel: 7, glass: 1 });
       r.base.flush();
     }
   });
@@ -284,7 +284,6 @@ describe('the Mars workshop', () => {
     w.staff(2);
     w.put('solar', 40, 20);
     w.put('solar', 44, 20);
-    w.put('solar', 48, 20);
     w.run(1);
     w.r.base.flush();
     const load = () => new MarsRovers(w.file, flat, [], { world: w.world });
@@ -294,7 +293,7 @@ describe('the Mars workshop', () => {
       fs.readdirSync(path.dirname(w.file)).find((n) => n.startsWith('marsbase'))!,
     );
     const f = JSON.parse(fs.readFileSync(saved, 'utf8'));
-    expect(f.bases[0].made).toHaveLength(2);
+    expect(f.bases[0].made).toHaveLength(1);
     delete f.bases[0].plans;
     f.bases[0].shop = [{ id: 'habitat', done: 3 }, { id: 'cable' }];
     fs.writeFileSync(saved, JSON.stringify(f));

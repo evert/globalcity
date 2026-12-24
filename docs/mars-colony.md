@@ -262,7 +262,7 @@ Defaults to confirm (Dec 22):
 | What        | Default                                                                       |
 | ----------- | ----------------------------------------------------------------------------- |
 | Workshop    | 4x4, 12 t, 30 kW, 2 workers, both needed; shut down first when power is short |
-| Pace        | 3 t an hour                                                                   |
+| Pace        | 2 t an hour                                                                   |
 | Outlines    | 24 modules (with the rovers' blueprints), 100 tiles of cable                  |
 | One a base  | the lab: one outlined counts                                                  |
 | Solar storm | its crew are indoors                                                          |
@@ -271,18 +271,18 @@ What each takes, tonnes (defaults to confirm). The steel and glass weigh what th
 
 | Item                  | Steel | Glass | Time   |
 | --------------------- | ----- | ----- | ------ |
-| Habitat               | 9     | 1     | 3 h 20 |
-| Lab                   | 7     | 1     | 2 h 40 |
-| Hydroponics           | 2     | 4     | 2 h    |
-| Ice mine              | 8     | 0     | 2 h 40 |
-| Fuel plant            | 6     | 0     | 2 h    |
-| Battery               | 3     | 0     | 1 h    |
-| Storage tank          | 1.5   | 0     | 30 min |
-| Dry store             | 2     | 0     | 40 min |
-| Landing pad           | 3     | 0     | 1 h    |
-| Solar array           | 0.5   | 1     | 30 min |
-| Workshop              | 11    | 1     | 4 h    |
-| Power cable, 20 tiles | 1     | 0     | 20 min |
+| Habitat               | 9     | 1     | 5 h    |
+| Lab                   | 7     | 1     | 4 h    |
+| Hydroponics           | 2     | 4     | 3 h    |
+| Ice mine              | 8     | 0     | 4 h    |
+| Fuel plant            | 6     | 0     | 3 h    |
+| Battery               | 3     | 0     | 1.5 h  |
+| Storage tank          | 1.5   | 0     | 45 min |
+| Dry store             | 2     | 0     | 1 h    |
+| Landing pad           | 3     | 0     | 1.5 h  |
+| Solar array           | 0.5   | 1     | 45 min |
+| Workshop              | 11    | 1     | 6 h    |
+| Power cable, 20 tiles | 1     | 0     | 30 min |
 
 Everything below is a proposal, except what Decided lists. A dome is too big for a crate: the workshop makes its parts
 and it is put up on its spot, filling in as they arrive.
@@ -469,7 +469,7 @@ One dome, a day. Power is for the dome, its rooms, the station and the air plant
 
 - **Filling** takes 4 days with one plant at full power, 2 with two, about 10 by daylight alone.
 - **Reachable with 16 people**: it needs 6 of them (2 in the workshop, 4 in the greenhouse), 4 rockets of materials and
-  about 34 hours of workshop time.
+  about 50 hours of workshop time.
 - **Food is what decides**: only a dome with a greenhouse feeds itself, and has 43 kg over for 24 more. A full dome of 96
   needs two greenhouses' worth from other domes or 8 hydroponics bays.
 - **Farther north it is harder**: at 40 degrees an array gives under a third as much in winter as in summer.

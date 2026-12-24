@@ -80,13 +80,13 @@ describe('the queue', () => {
   const made = (q: ShopItem[]) => q.filter((i) => shopMade(i, W)).map((i) => i.id);
   it('puts an item’s materials in as it goes, and makes SHOP_TONNES_H an hour', () => {
     const r = work([{ id: 'habitat' }, { id: 'solar' }], { steel: 10, glass: 1 }, 1);
-    expect(r).toEqual({ queue: [{ id: 'habitat', done: SHOP_TONNES_H }, { id: 'solar' }], goods: { steel: 10 - SHOP_TONNES_H, glass: 1 } });
-    // twenty tiles of cable: a tonne of steel
+    expect(r).toEqual({ queue: [{ id: 'habitat', done: SHOP_TONNES_H }, { id: 'solar' }], goods: { steel: 8, glass: 1 } });
+    // twenty tiles of cable: half an hour, a tonne of steel
     const line: ShopItem[] = Array.from({ length: 20 }, () => ({ id: 'cable' }));
-    const c = work(line, { steel: 1 }, 1 / SHOP_TONNES_H);
+    const c = work(line, { steel: 1 }, 0.5);
     expect(made(c.queue)).toHaveLength(20);
     expect(c.goods).toEqual({});
-    expect(made(work(line, { steel: 1 }, 0.8 / SHOP_TONNES_H).queue)).toHaveLength(16);
+    expect(made(work(line, { steel: 1 }, 0.4).queue)).toHaveLength(16);
   });
   it('makes what it can of each, its steel first, and goes past one that waits', () => {
     const r = work([{ id: 'solar' }, { id: 'solar' }, { id: 'store' }], { steel: 9, glass: 1.5 }, 100);
@@ -105,7 +105,7 @@ describe('the queue', () => {
     expect(shopBusy([], { steel: 9 }, W)).toBe(false);
   });
   it('goes past one made that can’t stand yet, without taking for it again', () => {
-    const r = work([{ id: 'store', done: 2 }, { id: 'store' }], { steel: 2 }, 1 / SHOP_TONNES_H);
+    const r = work([{ id: 'store', done: 2 }, { id: 'store' }], { steel: 2 }, 0.5);
     expect(r).toEqual({
       queue: [
         { id: 'store', done: 2 },
@@ -118,7 +118,7 @@ describe('the queue', () => {
   it('loses nothing over many small steps', () => {
     let q: ShopItem[] = [{ id: 'tank' }, { id: 'solar' }, { id: 'lab' }],
       goods: Record<string, number> = { steel: 9, glass: 2 };
-    for (let i = 0; i < (6 * 11) / SHOP_TONNES_H; i++) {
+    for (let i = 0; i < 6 * 5.5; i++) {
       const r = work(q, goods, 1 / 6);
       q = r.queue;
       goods = r.goods;

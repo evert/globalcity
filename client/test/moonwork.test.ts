@@ -584,19 +584,19 @@ describe('an outline on the map (outlineNow)', () => {
 
   it('being built: how much is made, what it takes yet, and when it is done', () => {
     const o = now([at('icemine', 10, { done: 2 })], 0, { steel: 9 });
-    expect(o).toMatchObject({ state: 'building', done: 2, all: 8, ms: 2 * HOUR, waits: null, needs: { steel: 6, glass: 0 } });
-    expect(now([at('icemine', 10, { done: 2 })], 0, { steel: 9 }, { all: 2, running: 2 }).ms).toBe(HOUR);
+    expect(o).toMatchObject({ state: 'building', done: 2, all: 8, ms: 3 * HOUR, waits: null, needs: { steel: 6, glass: 0 } });
+    expect(now([at('icemine', 10, { done: 2 })], 0, { steel: 9 }, { all: 2, running: 2 }).ms).toBe(1.5 * HOUR);
     // (too little to finish it: no time)
     expect(now([at('icemine', 10, { done: 2 })], 0, { steel: 1 })).toMatchObject({ state: 'building', ms: null, waits: 'steel' });
   });
   it('waiting its turn: its place, and done after those before it', () => {
     const plans = [at('icemine', 10, { done: 2 }), at('battery', 20)];
-    expect(now(plans, 1, { steel: 9 })).toMatchObject({ state: 'queued', place: 2, of: 2, ms: 3 * HOUR });
+    expect(now(plans, 1, { steel: 9 })).toMatchObject({ state: 'queued', place: 2, of: 2, ms: 4.5 * HOUR });
   });
   it('waiting for a material: those after it go on', () => {
     const plans = [at('habitat', 10, { done: 9 }), at('battery', 20)];
     expect(now(plans, 0, { steel: 5 })).toMatchObject({ state: 'short', ms: null, waits: 'glass' });
-    expect(now(plans, 1, { steel: 5 })).toMatchObject({ state: 'building', ms: HOUR });
+    expect(now(plans, 1, { steel: 5 })).toMatchObject({ state: 'building', ms: 1.5 * HOUR });
     expect(now([at('battery', 10), at('battery', 20)], 1, { steel: 3 })).toMatchObject({ state: 'short', waits: 'steel' });
   });
   it('held up: no workshop, none running, or its spot taken', () => {
