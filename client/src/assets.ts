@@ -55,6 +55,7 @@ export function tileClassColor(id: number): string {
   if ((id >= T.RUBBLE && id <= T.LASTRUBBLE) || T.isBurntKind(id)) return '#8a7f6a';
   if (id >= T.FLOOD && id <= T.LASTFLOOD) return '#6fa8dc';
   if (id === T.RADTILE) return '#9c27b0';
+  if (T.isSinkholeId(id)) return '#2a211c';
   if (id >= T.FIRE && id <= T.LASTFIRE) return '#ff6f00';
   if (T.roadSetOf(id) >= 0) return T.plainRoadId(id) >= T.HTRFBASE ? '#3a3a3a' : '#5b5b5b'; // bike lanes too
   if (id >= T.POWER_LOW && id <= T.POWER_HIGH) return '#c9a227';

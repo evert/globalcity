@@ -217,6 +217,14 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 
 - Wear and spare parts, rescue between bases.
 
+## To try a finished base
+
+A test server with `DEV_HOOKS=1 MISSION_SPEED=8640 LAUNCH_FAILS=0 ROCKET_WAIT=0 DATA_DIR=<a new folder>`, then
+`npx tsx tools/src/mars-cities.ts <server> <the page's address> [city names]`: a city each with its base built and powered,
+its tanks full, two crews of eight on Mars with a lander each, and a link to play it. It takes seconds a city, five
+cities at most a save. Flights to Mars and home take about five minutes. `devBase` (net.ts) sets a base's `stock` and how
+many minutes its flights `home` take.
+
 ## Stage 4: the workshop
 
 ### The workshop (built)

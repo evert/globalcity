@@ -138,8 +138,8 @@ export interface MarsBaseInfo extends MoonBaseInfo {
 }
 /** A lander's way down, from Land reaching Mars to touchdown. */
 export const CARGO_LANDING_MS = 30_000;
-/** A lander lifting off, seen from its engines lighting till it's gone from sight: the way down backwards. */
-export const LANDER_UP_MS = CARGO_LANDING_MS;
+/** A lander lifting off, seen from its engines lighting till it's gone from sight. */
+export const LANDER_UP_MS = 14_000;
 /** A cargo rocket of mine (MyMarsBase): on its way, in orbit waiting for Land, coming down (Land sent: it reaches Mars
  *  `arrives`, is down `down`), and what it carries. */
 export interface MyCargo {
