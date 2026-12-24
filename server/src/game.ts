@@ -231,6 +231,7 @@ export class Game {
       bases: () => net.marsBasesChanged(),
       map: () => net.marsRoversChanged(),
       flights: (id: string) => launches.marsCargoFlights(id),
+      flyHome: (id: string, crew: number, from: { x: number; y: number }, now: number, at: number) => launches.marsHome(id, crew, from, now, at),
       landed: (fid: string) => launches.marsCargoLanded(fid, true),
       landing: (fid: string) => launches.marsCargoLanded(fid, false),
       science: (id: string, amount: number) => {

@@ -14,9 +14,11 @@ import {
   missionsShown,
   techById,
   techUnlocksFor,
+  type FlightInfo,
   type MissionKind,
   type SpaceProgram,
 } from '@globalcity/shared';
+import { launchedFlight } from '../src/moonui.ts';
 
 const program = (done: MissionKind[], research: SpaceProgram['research'] = {}): SpaceProgram => ({
   done,
@@ -118,5 +120,15 @@ describe('the Custom missions tab', () => {
 
   it('its research says what it unlocks to everyone', () => {
     expect(techUnlocksFor(deep, null)).toBe(deep.unlocks);
+  });
+});
+
+describe('the rocket just launched', () => {
+  it('is my new flight on its way out, and no one else’s', () => {
+    const f = (id: string, ownerId: string, home?: true): FlightInfo => ({ id, ownerId, kind: 'lander', ...(home ? { home } : {}) }) as FlightInfo;
+    const before = new Set(['old']);
+    expect(launchedFlight([f('old', 'me'), f('theirs', 'you'), f('crew', 'me', true)], 'me', before)).toBeUndefined();
+    expect(launchedFlight([f('old', 'me'), f('theirs', 'you'), f('new', 'me')], 'me', before)?.id).toBe('new');
+    expect(launchedFlight([f('new', 'me')], undefined, before)).toBeUndefined();
   });
 });

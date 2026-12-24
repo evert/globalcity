@@ -35,7 +35,7 @@ const BELL = { x: 14, y: 19 },
 /** Dust flies from this low (art px) on, and settles this long after the touchdown (ms). */
 const DUST_PX = 56,
   SETTLE_MS = 900;
-const FLAME = ['#ffffff', '#ffff00', '#ffff00', '#ff7f00', '#ff7f00', '#ff0000'];
+export const FLAME = ['#ffffff', '#ffff00', '#ffff00', '#ff7f00', '#ff7f00', '#ff0000'];
 const DUST = ['#d8d4cc', '#bfbfbf', '#7f7f7f'];
 
 /** moon_lander.png in two: the lander itself (its solid pixels), and its shadow on the ground (the see-through ones). */
@@ -66,7 +66,9 @@ const hash = (a: number, b: number): number => {
 };
 /** How high a lander is (art px), `down` of its way down done (0 .. 1; lifting off, of its way up still to go): fast at
  *  first, slower and slower, set down gently. Mars' landers too (marsbaseart.ts). */
-export const liftOf = (down: number): number => Math.round(HIGH_PX * (1 - down) ** 1.7);
+export const liftOf = (down: number): number => HIGH_PX * (1 - down) ** 1.7;
+/** `up` art px on whole device px, `s` to an art px: it moves a device px at a time, not an art px, and its flame with it. */
+export const onDevice = (up: number, s: number): number => Math.round(up * s) / s;
 const heightOf = (l: LanderNow): number => liftOf(l.down);
 
 /** How far lander `l` is drawn from its spot (tiles): up and to the right. */
@@ -122,7 +124,7 @@ export function drawLanding(
   lit: boolean,
   followed = false,
 ): void {
-  const up = heightOf(l);
+  const up = onDevice(heightOf(l), s);
   const size = Math.max(1, Math.round(s));
   const dot: Dot = (ax, ay, c) => {
     g.fillStyle = c;
@@ -131,7 +133,7 @@ export function drawLanding(
   if (lit) {
     if (up <= 0 && !l.up) return;
     // (never past the ground under it)
-    flame(dot, up, t, up + 1);
+    flame(dot, up, t, Math.ceil(up) + 1);
     return;
   }
   const fade = followed ? 1 : Math.min(1, l.down / 0.05);
@@ -171,8 +173,8 @@ export function drawAloft(
   const w = img.naturalWidth * s,
     h = img.naturalHeight * s;
   g.imageSmoothingEnabled = false;
-  g.globalAlpha = fade * (0.35 + 0.65 * (1 - up / HIGH_PX) ** 2);
-  g.drawImage(shadow, x + Math.round(up * 0.6) * s, y, w, h);
+  g.globalAlpha = fade * (0.35 + 0.65 * Math.max(0, 1 - up / HIGH_PX) ** 2);
+  g.drawImage(shadow, x + Math.round(up * 0.6 * s), y, w, h);
   g.globalAlpha = 1;
   dust?.();
   g.globalAlpha = fade;
