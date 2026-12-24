@@ -12,9 +12,8 @@ import {
   ROVER_LANDING_MS,
   BURST_MS,
   FAIL_AFTER_MS,
-  FAIL_FIRST,
+  FAIL_CHANCES,
   FAIL_LEAST_MS,
-  FAIL_MIN,
   FLOAT_MS,
   MISSIONS,
   MISSION_KINDS,
@@ -251,18 +250,20 @@ describe('launches', () => {
     expect(l.list()).toHaveLength(0);
   });
 
-  it('fails now and then on the climb: paid for, crew safe, still to do; less often once flown', () => {
-    const { l, toasts, dice, p } = setup();
-    expect(l.failChance(p.id)).toBe(FAIL_FIRST);
-    dice.v = FAIL_FIRST - 0.01; // (fails at the first chance, not once the city has flown)
+  it('fails now and then on the climb: paid for, crew safe, still to do; less often with each launch, failed or not', () => {
+    const { l, toasts, dice, p, file } = setup();
+    expect(l.failChance(p.id)).toBe(FAIL_CHANCES[0]);
+    dice.v = FAIL_CHANCES[0] - 0.01; // (fails at the first chance, not once the city has flown)
     const funds = p.funds;
     expect(l.launch(p, 'probe', T0)).toBeNull();
     l.tick(T0 + failsAfter() - 1);
     expect(l.list()).toHaveLength(1);
+    expect(l.failChance(p.id), 'not before it is seen').toBe(FAIL_CHANCES[0]);
     expect(l.store.bursts(T0 + failsAfter() - 1)).toEqual([]);
     const at = T0 + failsAfter();
     l.tick(at);
     expect(l.list()).toHaveLength(0);
+    expect(l.failChance(p.id), 'the failure counts').toBe(0.08);
     // (everyone sees where, while its pieces fall)
     expect(l.store.bursts(at)).toMatchObject([{ at, f: { kind: 'probe', ownerId: p.id, launchAt: T0 } }]);
     expect(l.store.bursts(at + BURST_MS)).toEqual([]);
@@ -272,14 +273,31 @@ describe('launches', () => {
 
     dice.v = 0.999;
     fly(l, p, 'probe', T0 + DAY);
-    expect(l.failChance(p.id), 'one made it').toBe(failChance(1));
+    expect(l.failChance(p.id), 'one failed, one made it').toBe(0.06);
     dice.v = 0;
     expect(l.launch(p, 'crewed', T0 + 10 * DAY)).toBeNull();
     l.tick(T0 + 10 * DAY + failsAfter());
     expect(toasts.join()).toMatch(/rocket failed on the way up\. Try again/);
     expect(toasts.join()).not.toMatch(/escape|safe/);
     expect(l.hasDone(p.id, 'crewed')).toBe(false);
-    expect(failChance(100)).toBe(FAIL_MIN);
+    expect(l.failChance(p.id)).toBe(0.05);
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 100].map((n) => Math.round(failChance(n) * 100))).toEqual([10, 8, 6, 5, 4, 3, 2, 2, 2]);
+    // saved, as the successes alone were before
+    const save = JSON.parse(fs.readFileSync(file, 'utf8')) as { madeIt: Record<string, number> };
+    expect(save.madeIt).toEqual({ [p.id]: 3 });
+    save.madeIt = { [p.id]: 2 };
+    fs.writeFileSync(file, JSON.stringify(save));
+    const old = setup(file);
+    expect(old.l.failChance(p.id)).toBe(0.06);
+    // (its landers from before they counted, once, however often it's loaded)
+    old.l.countOldLanders(new Map([[p.id, 2]]));
+    expect(old.l.failChance(p.id)).toBe(0.04);
+    old.l.countOldLanders(new Map([[p.id, 2]]));
+    const twice = setup(file);
+    twice.l.countOldLanders(new Map([[p.id, 3]]));
+    expect(twice.l.failChance(p.id)).toBe(0.04);
+    twice.l.landerThere(p.id);
+    expect(setup(file).l.failChance(p.id)).toBe(0.03);
   });
 
   it('keeps satellites at work, one of each, till debris or a storm takes one', () => {
@@ -841,7 +859,7 @@ describe('launches', () => {
     const toasts: { playerId: string; kind: string; at?: unknown; open?: unknown }[] = [];
     l.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => void toasts.push(t), science: () => {} };
     Object.assign(site, { padOf: () => ({ x: 100, y: 50 }) });
-    dice.v = FAIL_FIRST - 0.01; // (it fails)
+    dice.v = FAIL_CHANCES[0] - 0.01; // (it fails)
     expect(l.launch(p, 'probe', T0)).toBeNull();
     const f = l.list()[0];
     const n = toasts.length;
@@ -1031,7 +1049,7 @@ describe('the Mars rover mission', () => {
 });
 
 describe('the Mars rocket', () => {
-  it('opens once the rover claims a base site; one price for any load, never fails; crew after the survey', async () => {
+  it('opens once the rover claims a base site; one price for any load; its starter loads never fail, the others may; crew after the survey', async () => {
     const { MarsRovers } = await import('../src/marsrovers.ts');
     const { l, p, dice, file } = setup();
     const { World } = await import('../src/world.ts');
@@ -1083,6 +1101,9 @@ describe('the Mars rocket', () => {
     expect(l.marsLoad(p)).toBeNull();
     // (then anything)
     expect(l.cantLaunch(p, 'marscargo', t + 5, { solar: 1 })).toBeNull();
+    // (a starter load's twin too: it may fail like any)
+    expect(l.launch(p, 'marscargo', t + 5, MARS_BASE.kits![0])).toBeNull();
+    expect(l.store.all().find((x) => x.launchAt === t + 5 + config.countdownMs)!.fails).toBe(true);
     // a save from when those two loads were missions of their own: they count as the cargo rocket
     l.store.dropWhere((x) => x.kind === 'marscargo');
     const save = JSON.parse(fs.readFileSync(file, 'utf8')) as { done: Record<string, string[]> };

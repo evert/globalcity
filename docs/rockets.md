@@ -25,8 +25,9 @@ sometimes fails.
 Decided Dec 10 2026, and changed Dec 13:
 
 1. **Per city.** Each city works through the chain itself. A fresh start begins it again.
-2. **Fixed prices, a small chance of failure.** A launch fails on its climb with a chance that starts at 20% and
-   drops by 5 points for each of the city's launches that made it, down to 5%. A failure costs the money and leaves
+2. **Fixed prices, a small chance of failure.** A launch fails on its climb with a chance that goes 10, 8, 6, 5, 4, 3, 2%
+   (`FAIL_CHANCES`) by how many the city has launched so far, failed ones and Moon landers from the Earth too (Dec 23;
+   before, 20% less 5 points for each that made it, down to 5%). A failure costs the money and leaves
    the mission still to do. The news never mentions the crew.
 3. **The probe is temporary.** It beeps in orbit for a few days, then burns up. Reaching orbit unlocks crewed flight
    and both satellites.
@@ -385,18 +386,24 @@ One price a rocket, whatever is aboard: the contents are free, the cost is takin
 hydrogen out of the city's stock. The server checks all three and takes all or nothing (`players.ts` `rocketShort`,
 `useGoods`); a launch that fails on its climb gives nothing back.
 
-| Rocket (`rocketSize`) | Steel | Flies                                     | Fails?             |
-| --------------------- | ----: | ----------------------------------------- | ------------------ |
-| small                 |  10 t | to Earth orbit                            | now and then       |
-| medium                |  25 t | probes, the Mars rover, the Venus landers | now and then       |
-| heavy                 |  50 t | Moon landers, rescues, Mars base rockets  | never on its climb |
+| Rocket (`rocketSize`) | Steel | Flies                                     | Fails?                               |
+| --------------------- | ----: | ----------------------------------------- | ------------------------------------ |
+| small                 |  10 t | to Earth orbit                            | now and then                         |
+| medium                |  25 t | probes, the Mars rover, the Venus landers | now and then                         |
+| heavy                 |  50 t | Moon landers, rescues                     | never on its climb                   |
+| heavy                 |  50 t | Mars base rockets                         | now and then, but not a starter load |
 
 - The Mars rocket is $6M, with crew or without. A seat weighs 2.5 t with its 14 days of supplies, 8 at most, and shares
   the 30 t. Inside, one without crew is still `marscargo` and one with crew `marscrew`; the fuel home, habitat room,
   free pad and milestone are asked only of the second.
+- **Landing with no free pad** is the big risk: days of flight lost, not just money. 1 in 4 crash on the Moon, 1 in 10 on
+  Mars (a base's first lander is safe). The Launch panel says so over Launch, which then takes a second press
+  (`launchSure`), and the flight's Active card says so till it has a pad. A pad that comes free goes to the flights under
+  way with none, the first to get there first (`claimPads`), before any new rocket.
 - A Mars base's first two rockets carry the starter loads (`MARS_BASE.kits`), in order and as they are: no other cargo,
   no crew (`marsbase.ts` `nextLoad`; `SpaceProgram.marsLoad` tells the client). After the second lifts off, any cargo and
-  crew. One lost in a crash before that is to send again. Until Dec 23 they were missions of their own (`marsbuild1`,
+  crew. These two alone can't be lost, at launch or landing, pad or no pad, so a base always gets started; the player
+  isn't told (Dec 23, the user). Until Dec 23 they were missions of their own (`marsbuild1`,
   `marsbuild2`): a save's count as the cargo rocket (`launches.ts` `OLD_KINDS`) and as sent; a city past them packs
   freely at once (`oldLoads`).
 

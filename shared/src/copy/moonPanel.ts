@@ -21,6 +21,10 @@ export const moonPanel = {
     // the way there, and the chance the launch fails
     flight: (time: string) => `${time} flight`,
     fails: (pct: number) => `${pct}% failure risk`,
+    // (over Launch, and a flight under way)
+    noFreePad: (n: number) => `⚠ No free landing pad: 1 in ${n} landings crash`,
+    // (Launch, pressed once)
+    sure: '⚠ No free landing pad. Launch?',
     missionNotifications: 'Mission notifications',
     spaceport: 'Spaceport',
     askingMissionControl: 'Asking mission control…',
@@ -100,7 +104,6 @@ export const moonPanel = {
     kmFromEarthKmS: (km: number, kmS: string, crew: number) => `${n(km)} km from the Earth · ${kmS} km/s${crew ? ` · ${crew} crew aboard` : ''}`,
   },
   site: {
-    noLandingPadAtYour: (bareCrashOdds: number) => `⚠ No landing pad at your base: ${bareCrashOdds} in 4 landings beside it crash.`,
     yourFirstLanderOrbitsMoon: 'Your first lander orbits the Moon until you pick a plot.',
     eachLanderAfterItNeeds: 'The next landers need a landing pad: pack one.',
   },

@@ -134,8 +134,8 @@ export const launchTakes = (p: LaunchPlace, load: Manifest = {}, crew = 0): { st
   steel: ROCKET_STEEL_T[p.size],
   hydrogen: placeFuelKg(p, load, crew) + (load.hydrogen ?? 0),
 });
-/** May a rocket to `p` fail on its climb? The big ones never do. */
-export const placeMayFail = (p: LaunchPlace): boolean => p.size !== 'heavy';
+/** May a rocket to `p` fail on its climb? All but the Moon landers. (A Mars base's starter loads don't either: launches.ts.) */
+export const placeMayFail = (p: LaunchPlace): boolean => p.pack !== MOON_BASE;
 
 /** The same, by mission. */
 export const rocketSize = (k: MissionKind): RocketSize => launchPlace(k).size;

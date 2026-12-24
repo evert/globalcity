@@ -495,7 +495,8 @@ move the pad. The rules are in `shared/src/lunardust.ts`.
   - no pad, a lander there, none in the cargo: scrap a lander or fly one home, and pack a pad on the next.
 
   The exception is a base with **no pad and no lander** (all flown home): the lander lands bare beside it, and
-  crashes 1 time in 4 (`BARE_CRASH_ODDS`, setting `bareCrashOdds`). The Launch panel hints, while packing the first
+  crashes 1 time in 4 (`BARE_CRASH_ODDS`, setting `bareCrashOdds`). A pad placed while it flies is its own (`claimPads`,
+  Dec 23), and till then its Active card warns. The Launch panel hints, while packing the first
   lander, that the ones after it each need a free pad.
 
 - The **first lander** lands bare on the chosen plot, safely, as today, and must carry crew. No other lander can fly
@@ -511,7 +512,8 @@ move the pad. The rules are in `shared/src/lunardust.ts`.
   placed on a free landing pad, nowhere else (`parkLanderRules`). From then on it's a parked lander like any other: 4
   seats home, flown home or scrapped. A stranded crew boards it at once. It can't be packed up again.
 - **Rescue** (built Dec 22): only while a base's crew is stranded, and only if the lander gets there in time. It lands on
-  a free pad, or bare if there is none: a bare landing crashes 1 time in 4 (lander and money lost).
+  a free pad, or bare if there is none: a bare landing crashes 1 time in 4 (lander and money lost), so sending it
+  takes a second press.
   - **From the Earth:** any city that can launch landers sends one for the usual price, empty or with supplies (nothing
     else). 8 h.
   - **A hop:** a lander parked at the helper's own base flies over, empty, for free. About an hour (`HOP_MS`).

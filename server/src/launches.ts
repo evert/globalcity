@@ -69,8 +69,11 @@ interface SaveFile {
   flights?: FlightRec[];
   /** each mayor's missions done (a satellite: one that reached its orbit, ever; the landers: one landed) */
   done: Record<string, MissionKind[]>;
-  /** each mayor's launches that made it (failChance) */
+  /** each mayor's launches (failChance): those that got there and, since Dec 23, those that failed and the Moon base
+   *  landers */
   madeIt: Record<string, number>;
+  /** the landers from before Dec 23 are in madeIt (countOldLanders) */
+  landers?: true;
   /** how often each mayor's missions made it, by kind (missionScience; absent in saves from before Dec 15) */
   flown?: Record<string, Partial<Record<MissionKind, number>>>;
   /** the last day's debris roll (ms epoch) */
@@ -103,7 +106,8 @@ const OLD_LOADS = ['marsbuild1', 'marsbuild2'];
 
 export class Launches {
   private done = new Map<string, Set<MissionKind>>();
-  private madeIt = new Map<string, number>();
+  private tries = new Map<string, number>();
+  private landersIn = false;
   /** the OLD_LOADS mayors launched, from a save before Dec 23 (grantOldLoads) */
   private readonly oldLoads = new Map<string, number[]>();
   private flown = new Map<string, Partial<Record<MissionKind, number>>>();
@@ -171,8 +175,9 @@ export class Launches {
           if (loads.length) this.oldLoads.set(id, loads);
           this.done.set(id, new Set(ks.map((k) => OLD_KINDS[k] ?? k).filter(isMissionKind)));
         }
-        for (const [id, n] of Object.entries(f.madeIt ?? {})) this.madeIt.set(id, n);
+        for (const [id, n] of Object.entries(f.madeIt ?? {})) this.tries.set(id, n);
         for (const [id, n] of Object.entries(f.flown ?? {})) this.flown.set(id, n);
+        this.landersIn = !!f.landers;
         this.rolledAt = f.rolledAt ?? 0;
         this.stormRolled = f.stormRolled ?? 0;
         if ('stormAt' in f) this.save(); // (the random storm's time, from before Dec 19: gone from the file now)
@@ -207,7 +212,8 @@ export class Launches {
   private save(): void {
     const f: SaveFile = {
       done: Object.fromEntries([...this.done].map(([id, s]) => [id, [...s]])),
-      madeIt: Object.fromEntries(this.madeIt),
+      madeIt: Object.fromEntries(this.tries),
+      ...(this.landersIn ? { landers: true as const } : {}),
       flown: Object.fromEntries(this.flown),
       rolledAt: this.rolledAt,
       ...(this.stormRolled ? { stormRolled: this.stormRolled } : {}),
@@ -235,7 +241,7 @@ export class Launches {
   }
   /** The chance mayor `id`'s next launch fails. */
   failChance(id: string): number {
-    return failChance(this.madeIt.get(id) ?? 0);
+    return failChance(this.tries.get(id) ?? 0);
   }
   /** The flights this module flies (all but the landers). */
   private get flights(): FlightRec[] {
@@ -416,7 +422,8 @@ export class Launches {
       endAt: leaveAt === null ? null : leaveAt + pace(m.homeMs),
     };
     if (kind === 'marscrew') f.crew = crew;
-    if (config.launchFails && mayFail(kind) && this.rand() < this.failChance(p.id)) f.fails = true;
+    // (a Mars base's starter loads always make it: Dec 23, the user)
+    if (config.launchFails && mayFail(kind) && !(m.moonBase && this.marsLoad(p) !== null) && this.rand() < this.failChance(p.id)) f.fails = true;
     const pad = this.site?.padOf?.(p);
     if (pad) f.pad = pad;
     if (kind === 'comms') this.placeInRing(f);
@@ -488,8 +495,27 @@ export class Launches {
     this.hooks.toast({ playerId: '*', except: f.ownerId!, kind: 'info', msg, ...flightNews(f) });
   }
 
+  /** One more launch of mayor `id`'s for failChance, once it's seen how it went (at liftoff, the chance would tell). */
+  private tried(id: string, n = 1): void {
+    this.tries.set(id, (this.tries.get(id) ?? 0) + n);
+  }
+  /** A Moon base lander of mayor `id`'s from the Earth has reached the Moon (moonbases.ts): a launch like any. */
+  landerThere(id: string): void {
+    this.tried(id);
+    this.save();
+    this.hooks.changedFor(id);
+  }
+  /** At the start: the landers that had reached the Moon before they counted (`past`, by mayor), once. */
+  countOldLanders(past: ReadonlyMap<string, number>): void {
+    if (this.landersIn) return;
+    this.landersIn = true;
+    for (const [id, n] of past) this.tried(id, n);
+    if (past.size) this.save();
+  }
   /** Flight `f`'s rocket failed on its climb (the crew safe): it's gone. */
   private failed(f: FlightRec, _now: number): void {
+    this.tried(f.ownerId!);
+    this.save();
     this.hooks.changedFor(f.ownerId!);
     if (f.kind === 'marscargo' || f.kind === 'marscrew') this.mars?.base.cargoGone(f.ownerId!, f.id);
     log(`${this.cityOf(f.ownerId!)}'s ${missionLower(f.kind)} failed on its climb`);
@@ -506,7 +532,7 @@ export class Launches {
   private arrived(f: FlightRec): void {
     const m = MISSIONS[f.kind];
     const id = f.ownerId!;
-    this.madeIt.set(id, (this.madeIt.get(id) ?? 0) + 1);
+    this.tried(id);
     // (a probe flown again takes over from its city's last one there: one at work at each planet)
     if (m.satellite && m.repeatable) this.store.dropWhere((x) => x !== f && x.ownerId === id && x.kind === f.kind && !!x.arrived);
     if (f.kind === 'mars') {
@@ -723,7 +749,7 @@ export class Launches {
   /** p's city is gone: its flights and its missions with it. */
   cityEnded(p: PlayerRecord): void {
     const gone = this.store.dropWhere((s) => s.kind !== 'lander' && s.ownerId === p.id);
-    const had = [this.done, this.madeIt, this.flown].map((m) => m.delete(p.id)).some(Boolean);
+    const had = [this.done, this.tries, this.flown].map((m) => m.delete(p.id)).some(Boolean);
     this.venus?.cityEnded(p.id); // (last: they aren't told of the landers any more)
     this.mars?.cityEnded(p.id);
     if (!gone && !had) return;
@@ -797,7 +823,7 @@ export class Launches {
   reset(): void {
     this.store.dropWhere((f) => f.kind !== 'lander');
     this.done.clear();
-    this.madeIt.clear();
+    this.tries.clear();
     this.flown.clear();
     this.rolledAt = this.stormRolled = 0;
     fs.rmSync(this.file, { force: true });

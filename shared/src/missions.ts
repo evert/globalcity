@@ -551,12 +551,10 @@ export const isLaunchKind = (v: unknown): v is LaunchKind => isMissionKind(v) &&
 /** The satellites (each stays in place once there): the probes at other worlds too. */
 export type SatelliteKind = 'weather' | 'comms' | 'mars' | 'venusprobe' | 'sunprobe' | ResearchProbe;
 
-/** A launch fails with this chance on a city's first try, less by FAIL_STEP for each of its launches that made it,
- *  down to FAIL_MIN. (The Moon base landers have their own risk: landing with no pad.) */
-export const FAIL_FIRST = 0.2;
-export const FAIL_STEP = 0.05;
-export const FAIL_MIN = 0.05;
-export const failChance = (madeIt: number): number => Math.max(FAIL_MIN, FAIL_FIRST - FAIL_STEP * madeIt);
+/** The chance a launch fails, by how many the city has launched so far (Dec 23, the user): those that failed count, and
+ *  the Moon base landers', which don't fail themselves (their own risk: landing with no pad). The last from then on. */
+export const FAIL_CHANCES = [0.1, 0.08, 0.06, 0.05, 0.04, 0.03, 0.02] as const;
+export const failChance = (flown: number): number => FAIL_CHANCES[Math.min(flown, FAIL_CHANCES.length - 1)];
 /** After each launch from a city's spaceport (every mission, and the Moon base landers) its next rocket arrives this
  *  much later: none can launch till then. Real time, at the server's usual pace (MISSION_SPEED). */
 export const SPACEPORT_COOLDOWN_MS = 10 * MIN;

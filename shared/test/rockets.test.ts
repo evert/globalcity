@@ -11,8 +11,8 @@ describe('rockets', () => {
     expect((['probe', 'marsrover', 'marscrew'] as const).map(launchSteelT)).toEqual([10, 25, 50]);
   });
 
-  it('for the bases never fail; all others may', () => {
-    expect(MISSION_KINDS.filter((k) => !mayFail(k)).sort()).toEqual(of('heavy').sort());
+  it('may all fail on their climb but the Moon landers', () => {
+    expect(MISSION_KINDS.filter((k) => !mayFail(k))).toEqual(['lander']);
   });
 
   it('to Mars cost the same with crew aboard or none', () => {

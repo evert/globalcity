@@ -185,4 +185,45 @@ describe('a hop', () => {
     (mb.flights as unknown as { retime(): void }).retime();
     expect(mb.flights.list()[0].arriveAt).toBe(was);
   });
+
+  it('with no free pad when it left lands on one placed while it flies', () => {
+    config.bareCrashOdds = 1;
+    const { mb, p, q, id, theirs, run } = setup({ pads: 0, stranded: 4 });
+    expect(mb.rescue(p, id, {}, DAY_T)).toBeNull();
+    expect(mb.mine(q, DAY_T)!.inFlight[0].bare).toBe(true);
+    // (its stock has pads: unpacked by the crew)
+    expect(mb.build(q, moduleTool('pad'), ...T(THEIRS, 21, 21), DAY_T).ok).toBe(true);
+    run(DAY_T + 1000);
+    const [f] = mb.flights.list();
+    expect(f.bare).toBe(false);
+    expect(theirs().padsFree).toBe(0);
+    run(f.arriveAt + 1000);
+    expect(theirs(f.arriveAt + 1000)).toMatchObject({ crew: 0, lost: 0 });
+  });
+
+  it('counts as a launch once it reaches the Moon, landed or crashed; a hop and the flight home don’t', () => {
+    for (const crash of [0, 1]) {
+      config.bareCrashOdds = crash;
+      const { mb, p, id, at, run } = setup({ pads: 0, stranded: 4 });
+      const there: string[] = [];
+      mb.landerThere = (o) => void there.push(o);
+      // (its base's one launch, from before)
+      expect(mb.landersThere().get(p.id)).toBe(1);
+      expect(mb.rescue(p, id, {}, DAY_T)).toBeNull();
+      const [f] = mb.flights.list();
+      run(DAY_T + 1000);
+      expect(there).toEqual([]);
+      run(f.arriveAt + 1000);
+      expect(there).toEqual([p.id]);
+      // (its crew home on it, unless it crashed)
+      const home = mb.flights.list()[0];
+      expect(!!home?.home).toBe(!crash);
+      if (home) run(home.arriveAt + 1000);
+      expect(there).toEqual([p.id]);
+      if (!crash) continue;
+      expect(mb.hop(p, id, at, f.arriveAt + 2000)).toBeNull();
+      run(mb.flights.list()[0].arriveAt + 1000);
+      expect(there).toEqual([p.id]);
+    }
+  });
 });

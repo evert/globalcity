@@ -172,6 +172,8 @@ function noZone(w: W, id: string): void {
   const [x, y] = z!.split(',').map(Number);
   clearFootprint(w.world, { cx: x + 1, cy: y + 1, w: 5, h: 5 }, () => 0);
 }
+/** Mayor id's starter loads all sent. */
+const packsFreely = (w: W, id: string): void => void ((rec(w, id) as unknown as { loads: number[] }).loads = [0, 1]);
 const toolOf = (id: ModuleId): ToolId => (id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleTool(id));
 /** Module `id` set up with its top-left on (x, y), as a rover would (its width back). */
 function put(w: W, id: string, mod: ModuleId, x: number, y: number, t: number): number {
@@ -249,8 +251,10 @@ describe('the Mars base', () => {
     expect(landed).toHaveLength(2);
     for (const n of landed) expect(n.at).toEqual({ world: 'mars', x: mid.x, y: mid.y });
     expect(w.news.find((n) => n.msg === copy.marsBase.news.clean)?.at).toMatchObject({ world: 'mars' });
-    // (the next has no pad to land on: it comes down on the bare ground, and may crash)
-    expect(w.r.base.mine(a, t)!.bareOdds).toBe(MARS_BASE.bareCrashOdds);
+    // (the next has no pad to land on: it comes down on the bare ground, and may crash; a starter load can't)
+    expect(w.r.base.mine(a, t)!.nextBare).toBeUndefined();
+    packsFreely(w, 'a');
+    expect(w.r.base.mine(a, t)!.nextBare).toBe(true);
   });
 
   it('lands a later cargo with no pad on the bare ground, where 1 in 10 crash; a crew needs a pad', () => {
@@ -302,36 +306,43 @@ describe('the Mars base', () => {
     }
   });
 
-  it('keeps the starter loads sent: one lost in a crash goes again, till they all went', () => {
+  it('keeps the starter loads sent; they come down whole with no pad, those from before Dec 23 too, and a twin of one may crash', () => {
     const [k1, k2] = MARS_BASE.kits!;
     const w = setup();
     const a = mayor('a');
     const next = () => w.r.base.nextLoad('a');
     let t = survey(w.r, a, 200, 2000, T0);
     expect(next()).toBe(0);
-    // (a rover down first, as from the dev hooks: the next ones may crash)
+    // (a rover down first, as from the dev hooks: the next ones aren't the first)
     inOrbit(w, a, 'f0', { rover: 1 }, t);
     noZone(w, 'a');
     clearPlot(w, 'a');
     const plot = plotOf(w.r.baseSite('a')!);
     t = landAt(w, a, 'f0', plot.x + 50, plot.y + 50, t);
-    expect(next()).toBe(0);
-    const told: string[] = [];
-    w.r.base.marsHooks.loads = (id) => told.push(id);
-    const roll = (v: number) => ((w.r.base as unknown as { rand: () => number }).rand = () => v);
+    // (every landing that can crash does)
+    (w.r.base as unknown as { rand: () => number }).rand = () => 0;
+    const b = rec(w, 'a') as unknown as { loads?: number[]; ready?: true; launches: number; cargo: Record<string, { load?: number }> };
+    const crashed = () => w.r.base.map(t).wrecks.filter((q) => q.lander).length;
+    const bare = (fid: string) => w.r.base.mine(a, t)!.cargo.find((c) => c.id === fid)!.bare;
     inOrbit(w, a, 'f1', k1, t);
-    expect(next()).toBe(1);
-    roll(0);
+    expect([next(), bare('f1')]).toEqual([1, undefined]);
     t = landAt(w, a, 'f1', plot.x + 20, plot.y + 20, t);
-    expect([next(), told]).toEqual([0, ['a']]);
-    inOrbit(w, a, 'f2', k1, t);
-    inOrbit(w, a, 'f3', k2, t);
+    expect([crashed(), rec(w, 'a').landers.length]).toEqual([0, 2]);
+    inOrbit(w, a, 'f2', k2, t);
     expect(next()).toBeNull();
-    // (all sent: free packing stays, whatever becomes of them)
-    t = landAt(w, a, 'f3', plot.x + 30, plot.y + 30, t);
-    expect(next()).toBeNull();
+    // (under way in a save from before they were kept)
+    delete b.cargo.f2.load;
+    delete b.loads;
+    b.launches = 2;
+    w.r.base.oldLoads(() => [0, 1]);
+    expect([next(), bare('f2')]).toEqual([null, undefined]);
+    t = landAt(w, a, 'f2', plot.x + 20, plot.y + 5, t);
+    expect([crashed(), rec(w, 'a').landers.length]).toEqual([0, 3]);
+    inOrbit(w, a, 'f3', { ...k1, rover: 0 }, t);
+    expect(bare('f3')).toBe(true);
+    t = landAt(w, a, 'f3', plot.x + 5, plot.y + 5, t);
+    expect(crashed()).toBe(1);
     // a base saved before they were kept: past them once anything else went, or a crew could come
-    const b = rec(w, 'a') as unknown as { loads?: number[]; ready?: true; launches: number; cargo: object; wrecks: unknown[] };
     const old = (sent: number[], launches: number, ready?: true) => {
       delete b.loads;
       delete b.ready;
@@ -342,10 +353,36 @@ describe('the Mars base', () => {
     expect(old([], 1)).toBeNull();
     expect(old([], 0, true)).toBeNull();
     expect(old([0, 1], 2)).toBeNull();
-    // (crashed, none of it here)
-    expect(old([0], 1)).toBe(0);
-    b.wrecks = [];
     expect(old([0], 1)).toBe(1);
+  });
+
+  it('gives a pad that comes free to the rockets under way with none, the first there first; till then they may crash', () => {
+    const w = setup();
+    const a = mayor('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    inOrbit(w, a, 'f1', { rover: 1 }, t);
+    noZone(w, 'a');
+    clearPlot(w, 'a');
+    packsFreely(w, 'a');
+    const plot = plotOf(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f1', plot.x + 50, plot.y + 50, t);
+    w.flights.set('a', [
+      { id: 'late', arriveAt: t + 2 * DAY, arrived: false },
+      { id: 'soon', arriveAt: t + DAY, arrived: false },
+    ]);
+    for (const id of ['late', 'soon']) w.r.base.launched(a, id, { solar: 1 }, t);
+    const seen = () => Object.fromEntries(w.r.base.mine(a, t)!.cargo.map((c) => [c.id, [!!c.pad, !!c.bare]]));
+    expect(seen()).toEqual({ late: [false, true], soon: [false, true] });
+    put(w, 'a', 'pad', plot.x + 1, plot.y + 20, t);
+    w.r.tick(t + 1000);
+    expect(seen()).toEqual({ late: [false, true], soon: [true, false] });
+    expect(w.r.base.mine(a, t)!.nextBare, 'that pad is spoken for').toBe(true);
+    put(w, 'a', 'pad', plot.x + 1, plot.y + 30, t);
+    w.r.tick(t + 2000);
+    expect(seen()).toEqual({ late: [true, false], soon: [true, false] });
+    expect(w.r.base.mine(a, t)!.nextBare).toBe(true);
+    put(w, 'a', 'pad', plot.x + 1, plot.y + 40, t);
+    expect(w.r.base.mine(a, t)!.nextBare).toBeUndefined();
   });
 
   it('takes a free pad at liftoff and lands on it by itself once at Mars', () => {
@@ -361,7 +398,8 @@ describe('the Mars base', () => {
     w.flights.set('a', [{ id: 'f2', arriveAt: t, arrived: false }]);
     w.r.base.launched(a, 'f2', { rover: 1 }, t);
     expect(w.r.base.mine(a, t)!.cargo[0]).toMatchObject({ id: 'f2', stage: 'flying', pad: true });
-    expect(w.r.base.mine(a, t)!.bareOdds).toBe(MARS_BASE.bareCrashOdds); // (its pad is taken)
+    packsFreely(w, 'a');
+    expect(w.r.base.mine(a, t)!.nextBare).toBe(true); // (its pad is taken)
     w.flights.set('a', [{ id: 'f2', arriveAt: t, arrived: true }]);
     expect(w.r.base.arrived('a', 'f2', t)).toBe(true);
     expect(w.r.base.mine(a, t)!.cargo[0]).toMatchObject({ stage: 'landing', landing: { down: t + CARGO_LANDING_MS } });

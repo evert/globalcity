@@ -153,6 +153,8 @@ export type MoonBaseHooks = BaseHooks;
 export class MoonBases extends BaseCore<BaseRec> {
   /** the other missions (launches.ts): a city's crewed orbit opens its base */
   launches: Launches | null = null;
+  /** a lander mayor `id` launched from the Earth has reached the Moon */
+  landerThere: (id: string) => void = () => {};
   /** what a city has offered on the goods market and has coming (market.ts), kg: its tanks keep room for it */
   spokenFor: (id: string, good: GoodId) => number = () => 0;
   /** capsules down at sea (crews home from orbit and from the Moon) */
@@ -806,14 +808,46 @@ export class MoonBases extends BaseCore<BaseRec> {
     return null;
   }
 
+  /** The pads that came free go to the landers on their way to b with none, the first to get there first. Whether any
+   *  did. */
+  private claimPads(b: BaseRec): boolean {
+    if (b.cx === null) return false;
+    const waiting = this.out(b).filter((f) => f.bare);
+    if (!waiting.length) return false;
+    const free = this.freePads(b);
+    if (!free.length) return false;
+    waiting.sort((f, g) => f.arriveAt - g.arriveAt);
+    for (const [i, f] of waiting.entries())
+      if (free[i]) {
+        f.landPad = free[i];
+        delete f.bare;
+      }
+    this.save();
+    for (const id of new Set([b.ownerId, ...waiting.map((f) => f.ownerId)])) if (id) this.hooks.changedFor(id);
+    return true;
+  }
+
   /** Life on the bases goes on (the landers' flights are the store's: spaceflights.ts, which brings their steps). */
   tick(now = this.now()): void {
-    for (const b of this.bases.values()) this.live(b, now);
+    for (const b of this.bases.values()) {
+      this.live(b, now);
+      if (this.claimPads(b)) this.hooks.changed();
+    }
     this.stormNews(now);
   }
 
+  /** The landers from the Earth that have reached the Moon, by who sent them, as far as the bases there now and the
+   *  flights tell: each base's launches but those still on their way, and the rescues in orbit there. */
+  landersThere(): Map<string, number> {
+    const n = new Map<string, number>();
+    const add = (id: string | null | undefined, k: number): void => void (id && k > 0 && n.set(id, (n.get(id) ?? 0) + k));
+    for (const b of this.bases.values()) add(b.ownerId, b.launches - this.out(b).filter((f) => !f.rescue && !f.near).length);
+    for (const f of this.flights.all()) if (f.kind === 'lander' && f.rescue && !f.hop && f.near) add(f.ownerId, 1);
+    return n;
+  }
   /** Lander `f` is in lunar orbit: a base's first, with no plot yet, waits there for its mayor to pick one. */
   private nearMoon(f: FlightRec, _now: number): void {
+    if (f.ownerId && !f.hop) this.landerThere(f.ownerId);
     const b = f.base ? this.bases.get(f.base) : undefined;
     if (!b || b.cx !== null) return;
     log(`Moon base ${b.cityName}: its lander is in lunar orbit, waiting for a plot`);
@@ -848,6 +882,7 @@ export class MoonBases extends BaseCore<BaseRec> {
    *  parked, as a lifeboat. */
   private touchDown(b: BaseRec, m: FlightRec, now: number): void {
     this.live(b, now);
+    this.claimPads(b);
     const spot = this.landSpot(b, m);
     this.flights.drop(m);
     this.blast(b, m.landPad ?? null, spot);

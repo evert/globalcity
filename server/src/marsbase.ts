@@ -19,7 +19,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
-  isModuleId,
   type CargoId,
   AHEAD,
   CARGO_FLYING_MAX,
@@ -227,7 +226,7 @@ interface MarsRec extends CoreRec {
   /** its drilled site made a landing pad (Dec 22), once: the pad's key, or null (none fitted). None yet: a base saved
    *  before, or its site not drilled yet (zoneUp) */
   zone?: string | null;
-  /** the starter loads (MARS_BASE.kits, by number) sent, but one lost on the way (loadLost). None yet: a base saved
+  /** the starter loads (MARS_BASE.kits, by number) sent. None yet: a base saved
    *  before Dec 23 (oldLoads) */
   loads?: number[];
 }
@@ -258,7 +257,6 @@ export interface MarsBaseHooks {
   /** machine `mid` of mayor `id` changed (its panel, for the pages watching it) */
   machine(id: string, mid: string): void;
   /** the starter load mayor `id` sends next changed (a lost one) */
-  loads(id: string): void;
   /** what everyone sees of the bases changed */
   bases(): void;
   /** the machines on the map moved or changed */
@@ -310,7 +308,6 @@ export class MarsBases extends BaseCore<MarsRec> {
     toast: () => {},
     mine: () => {},
     machine: () => {},
-    loads: () => {},
     bases: () => {},
     map: () => {},
     flights: () => [],
@@ -638,9 +635,8 @@ export class MarsBases extends BaseCore<MarsRec> {
     }
     // (its drilled site a landing pad first: the first rocket takes it, Dec 22)
     this.zoneUp(b, now);
-    // (a free pad: it's this rocket's, and it lands there by itself once at Mars: arrived; Dec 21, the user)
-    const pad = this.freePads(b)[0];
-    if (pad) b.cargo[fid].pad = pad;
+    // (a free pad, those under way with none served first: it's this rocket's, and it lands there by itself once at Mars: arrived; Dec 21, the user)
+    this.claimPads(b);
     this.saveNow();
     this.marsHooks.mine(p.id);
   }
@@ -755,7 +751,6 @@ export class MarsBases extends BaseCore<MarsRec> {
   cargoGone(id: string, fid: string): void {
     const b = this.baseOf(id);
     if (!b?.cargo[fid]) return;
-    this.loadLost(b, b.cargo[fid]);
     delete b.cargo[fid];
     this.dirty = true;
     this.marsHooks.mine(id);
@@ -805,10 +800,36 @@ export class MarsBases extends BaseCore<MarsRec> {
   private firstLanding(b: MarsRec): boolean {
     return !b.landers.length && !Object.values(b.cargo).some((q) => q.land);
   }
-  /** The chance a cargo lander sent down now crashes: none on a free pad or as the base's first (MARS_BASE
-   *  bareCrashOdds). */
-  private bareOdds(b: MarsRec): number {
-    return this.freePads(b).length || this.firstLanding(b) ? 0 : MARS_BASE.bareCrashOdds;
+  /** May rocket c of b crash for want of a free landing pad, as things stand? Not one with a pad, the first down, or a
+   *  starter load. */
+  private comesBare(b: MarsRec, fid: string, c: Cargo): boolean {
+    if (c.crew || c.load !== undefined || c.pad) return false;
+    if (c.land) return !!c.land.bare;
+    if (this.freePads(b).length) return false;
+    const at = this.arrivals(b);
+    return b.landers.length > 0 || Object.entries(b.cargo).some(([id, q]) => id !== fid && (q.land || (at.get(id) ?? 0) < (at.get(fid) ?? 0)));
+  }
+  /** The same of a rocket packed now. */
+  private nextBare(b: MarsRec): boolean {
+    return !!b.ownerId && this.nextLoad(b.ownerId) === null && !this.freePads(b).length && (b.landers.length > 0 || Object.keys(b.cargo).length > 0);
+  }
+  /** When each of b's rockets gets to Mars. */
+  private arrivals(b: MarsRec): Map<string, number> {
+    return new Map(this.marsHooks.flights(b.ownerId ?? '').map((f) => [f.id, f.arriveAt]));
+  }
+  /** The pads that came free go to b's rockets under way with none, a crew's first, then the first to get there. Whether
+   *  any did. */
+  private claimPads(b: MarsRec): boolean {
+    const waiting = Object.entries(b.cargo).filter(([, c]) => !c.pad && !c.land);
+    if (!waiting.length) return false;
+    const free = this.freePads(b);
+    if (!free.length) return false;
+    const at = this.arrivals(b);
+    waiting.sort(([i, p], [j, q]) => Number(!!q.crew) - Number(!!p.crew) || (at.get(i) ?? 0) - (at.get(j) ?? 0));
+    for (const [k, [, c]] of waiting.entries()) if (free[k]) c.pad = free[k];
+    this.dirty = true;
+    if (b.ownerId) this.marsHooks.mine(b.ownerId);
+    return true;
   }
   /** Can a lander come down on the bare ground with its top-left on (x, y)? (Tried on the world as it is.) */
   private bareFits(b: MarsRec, x: number, y: number): boolean {
@@ -1172,6 +1193,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         }
       // (its site a landing pad: a base saved before, or its site drilled since)
       if (b.zone === undefined && this.zoneUp(b, now)) map = true;
+      this.claimPads(b);
       // the base's life (basecore.ts): power, the ice mine and fuel plant, the crew; then the crew's way out
       const was = b.lifeAt;
       this.live(b, now);
@@ -1246,10 +1268,8 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.live(b, t);
     // (any rover under it, any city's, is crushed: Dec 22, the user)
     this.crush({ x: l.x, y: l.y, w: 3, h: 3 }, t);
-    if (l.bare && this.rand() < MARS_BASE.bareCrashOdds) {
-      this.loadLost(b, c);
-      return this.crash(b, l, t);
-    }
+    // (a starter load comes down whole, pad or no pad: Dec 23, the user)
+    if (l.bare && c.load === undefined && this.rand() < MARS_BASE.bareCrashOdds) return this.crash(b, l, t);
     const world = this.surface?.world;
     let at: Rect = { x: l.x, y: l.y, w: 3, h: 3 };
     if (l.pad) {
@@ -1713,15 +1733,9 @@ export class MarsBases extends BaseCore<MarsRec> {
     const i = (MARS_BASE.kits ?? []).findIndex((_, k) => !sent.includes(k));
     return i < 0 ? null : i;
   }
-  /** Rocket c of b is lost: its starter load is to send again (not once they were all sent). */
-  private loadLost(b: MarsRec, c: Cargo | undefined): void {
-    if (c?.load === undefined || !b.loads || b.loads.length >= (MARS_BASE.kits ?? []).length) return;
-    b.loads = b.loads.filter((i) => i !== c.load);
-    if (b.ownerId) this.marsHooks.loads(b.ownerId);
-  }
   /** At the start: the starter loads of the bases saved before they were kept (Dec 23). `flown`: those the city
-   *  launched. All of them once a rocket went with anything else or a crew could come; else those launched, but one lost
-   *  (a lander crashed and none of its modules here). */
+   *  launched. All of them once a rocket went with anything else or a crew could come; else those launched. Those
+   *  still under way are known by what they carry. */
   oldLoads(flown: (id: string) => readonly number[]): void {
     const kits = MARS_BASE.kits ?? [];
     let any = false;
@@ -1729,15 +1743,11 @@ export class MarsBases extends BaseCore<MarsRec> {
       if (b.loads) continue;
       any = true;
       const sent = b.ownerId ? flown(b.ownerId) : [];
-      if (b.ready || b.launches > sent.length || sent.length >= kits.length) {
-        b.loads = kits.map((_, i) => i);
-        continue;
+      b.loads = b.ready || b.launches > sent.length || sent.length >= kits.length ? kits.map((_, i) => i) : [...sent];
+      for (const c of Object.values(b.cargo)) {
+        const i = c.crew ? -1 : kits.findIndex((k, n) => sent.includes(n) && sameLoad(c.manifest, k));
+        if (i >= 0) c.load = i;
       }
-      // (one launch at most here)
-      const [c] = Object.values(b.cargo);
-      const here = (id: ModuleId): boolean => this.placed(b).some((q) => q.id === id) || (b.stock[id] ?? 0) > 0;
-      b.loads = sent.filter((i) => c || !b.wrecks.some((w) => w.lander) || (Object.keys(kits[i]) as CargoId[]).some((id) => isModuleId(id) && here(id)));
-      if (c && b.loads.length) c.load = b.loads[0];
     }
     if (any) this.saveNow();
   }
@@ -1756,6 +1766,7 @@ export class MarsBases extends BaseCore<MarsRec> {
           manifest: { ...c.manifest },
           ...(c.crew ? { crew: c.crew } : {}),
           ...(c.pad ? { pad: true as const } : {}),
+          ...(this.comesBare(b, id, c) ? { bare: true as const } : {}),
           landing: c.land ? { at: c.land.at, arrives: c.land.arrives, down: c.land.down, x: c.land.x, y: c.land.y } : null,
         },
       ];
@@ -1769,7 +1780,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       tracking: false,
       life: this.life(b, now),
       clean: b.clean,
-      bareOdds: this.bareOdds(b),
+      ...(this.nextBare(b) ? { nextBare: true as const } : {}),
       cargo,
       machines: b.machines.map((r) => this.summary(r)),
       home: b.home.map((h) => ({ ...h })),
