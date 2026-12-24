@@ -53,7 +53,7 @@ import {
   clamp,
   Disaster,
   DISASTERS,
-  DISASTER_KINDS,
+  isDisaster,
   hazardBit,
   type ClaimInfo,
   type ClientMsg,
@@ -141,6 +141,7 @@ import {
   Admin,
   type Announcement,
   type GrantResult,
+  type MonsterResult,
   type ResetCityResult,
   type ScienceResult,
   type AdminBuildResult,
@@ -418,6 +419,7 @@ export class Net {
       },
       (tool, x, y) => this.adminBuild(tool, x, y),
       (world, by) => this.game.strengthenStorm(world, by),
+      (who) => this.adminMonster(who),
     );
     this.notify = opts.notify ?? null;
     this.weather = opts.weather ?? null;
@@ -564,6 +566,21 @@ export class Net {
     return { ok: true, id: p.id, name: p.name, cityName: p.cityName, ...(r.msg ? { msg: r.msg } : {}) };
   }
 
+  /** Admin: a monster loose in one city now, whose mayor is online. */
+  private adminMonster(who: Who): MonsterResult {
+    const p = this.adminPlayer(who);
+    if (typeof p === 'string') return { ok: false, error: p };
+    if (p.monument) return { ok: false, error: 'that is a monument' };
+    if (!this.isOnline(p.id)) return { ok: false, error: `${p.name} is offline` };
+    const ds = this.sim.disasters;
+    if (ds.active().some((d) => d.kind === Disaster.Monster && d.ownerId === p.id)) return { ok: false, error: 'there is one there already' };
+    if (!ds.start(p, Disaster.Monster, Date.now())) return { ok: false, error: 'nothing there for it to walk over' };
+    const at = ds.active().at(-1)!;
+    this.toWatchers('earth', { t: 'disasters', list: ds.active() });
+    for (const t of ds.takeToasts()) this.deliverToast(t);
+    return { ok: true, id: p.id, name: p.name, cityName: p.cityName, x: at.x, y: at.y };
+  }
+
   /** Admin message to one mayor: into their inbox, and a toast now if they're on, else on their next visit. */
   private adminTell(who: Who, msg: string): TellResult {
     const p = this.adminPlayer(who);
@@ -621,7 +638,7 @@ export class Net {
       this.toast(client, 'Disasters can only be started on a test server', 'error');
       return;
     }
-    if (kind < 0 || kind >= DISASTER_KINDS) return;
+    if (!isDisaster(kind)) return;
     let target: PlayerRecord | undefined;
     if (cx !== undefined && cy !== undefined) {
       target = this.players.ownerOf(cx, cy);
@@ -1208,7 +1225,7 @@ export class Net {
     if (m.t === 'devDisaster') {
       // start a disaster of kind m.kind in the sender's city now, wherever it is (no hazard check, no hourly limit)
       const p = client.player;
-      if (p && isInt(m.kind) && m.kind >= 0 && m.kind < DISASTER_KINDS) {
+      if (p && isInt(m.kind) && isDisaster(m.kind)) {
         const ok = m.kind === Disaster.Meltdown ? this.sim.disasters.meltdownIn(p) : this.sim.disasters.start(p, m.kind as Disaster, Date.now());
         if (ok) this.toWatchers('earth', { t: 'disasters', list: this.sim.disasters.active() });
         for (const t of this.sim.disasters.takeToasts()) this.deliverToast(t);

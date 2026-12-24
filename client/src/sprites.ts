@@ -119,6 +119,14 @@ export interface SceneScan {
 import type { Flight, Voyage } from '@globalcity/shared';
 import { flightAlpha, flightFrame } from './flights.ts';
 
+/** The monster's frame: three to a diagonal (up-right, down-right, down-left, up-left), a step going 0 1 2 1, then one
+ *  standing in each of the four straight directions. */
+export function monsterFrame(vx: number, vy: number, t: number): number {
+  if (!vx || !vy) return vx > 0 ? 13 : vx < 0 ? 15 : vy < 0 ? 12 : 14;
+  const dir = vx > 0 ? (vy < 0 ? 0 : 1) : vy > 0 ? 2 : 3;
+  return dir * 3 + [0, 1, 2, 1][Math.floor(t / 260) % 4];
+}
+
 export class SpriteEngine {
   sprites: Sprite[] = [];
   /** test hook: the last on-screen scan (encoded tile coords x + y * WORLD_W... kept as [x,y] pairs flat) */
@@ -501,6 +509,15 @@ export class SpriteEngine {
       g.closePath();
       g.fill();
     }
+  }
+
+  /** The Micropolis monster, its feet round (x, y) device px, `px` wide, facing (vx, vy); `t` (ms) picks its step. */
+  drawMonster(g: CanvasRenderingContext2D, x: number, y: number, px: number, vx: number, vy: number, t: number): void {
+    const def = this.assets.defs.monster,
+      f = def?.frames[monsterFrame(vx, vy, t)];
+    if (!this.assets.image || !def || !f) return;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(this.assets.image, f.x, f.y, def.w, def.h, Math.round(x - px / 2), Math.round(y - px / 2), Math.round(px), Math.round(px));
   }
 
   private drawFallback(g: CanvasRenderingContext2D, p: Sprite, x: number, y: number, tp: number): void {

@@ -107,7 +107,7 @@ import {
   chunkOf,
   lonLatToTile,
 } from '@globalcity/shared';
-import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
+import { DISASTERS, DISASTER_KINDS, isDisaster, Disaster, type WorldStats } from '@globalcity/shared';
 import {
   DISCOVERIES,
   ROVER_LAUNCH_MILESTONE,
@@ -2434,15 +2434,17 @@ export class UI {
       el('option', { value: 'here' }, 'The city in the middle of the screen'),
       el('option', { value: 'random' }, 'A random city'),
     );
-    const kinds = Array.from({ length: DISASTER_KINDS }, (_, kind) => {
-      const d = DISASTERS[kind as Disaster];
-      const b = el('button', { class: 'btn td-kind', type: 'button' }, el('span', { class: 'td-emoji', text: d.emoji }), el('span', { text: d.name }));
-      b.onclick = () => {
-        const msg = where.value === 'here' ? { t: 'testDisaster' as const, kind, ...this.renderer.centerChunk() } : { t: 'testDisaster' as const, kind };
-        if (!this.net.send(msg)) this.toast('Not connected — try again in a moment.', 'error');
-      };
-      return b;
-    });
+    const kinds = Array.from({ length: DISASTER_KINDS }, (_, kind) => kind)
+      .filter(isDisaster)
+      .map((kind) => {
+        const d = DISASTERS[kind as Disaster];
+        const b = el('button', { class: 'btn td-kind', type: 'button' }, el('span', { class: 'td-emoji', text: d.emoji }), el('span', { text: d.name }));
+        b.onclick = () => {
+          const msg = where.value === 'here' ? { t: 'testDisaster' as const, kind, ...this.renderer.centerChunk() } : { t: 'testDisaster' as const, kind };
+          if (!this.net.send(msg)) this.toast('Not connected — try again in a moment.', 'error');
+        };
+        return b;
+      });
     const panel = el(
       'div',
       { id: 'testDisasters', class: 'panel card hidden' },

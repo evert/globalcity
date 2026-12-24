@@ -249,6 +249,10 @@ const MOVING_FRAME_MS = 33;
 /** Tile animation cadence (Micropolis animates at ~5 fps). */
 export const ANIM_MS = 200;
 const FLASH_MS = 2000;
+/** A monster fades in and out this long. */
+const MONSTER_FADE_MS = 1500;
+/** ...and is drawn at least this wide (CSS px), to be found zoomed out. */
+const MONSTER_LEAST_PX = 28;
 
 type RendererEvents = { camera: Camera; settle: Camera; hover: TilePos | null; touchCursor: TilePos | null };
 
@@ -566,6 +570,8 @@ export class Renderer extends Emitter<RendererEvents> {
   onMinimap: () => void = () => {};
   /** natural disasters on the go (server 'disasters' messages); `from`: where a tornado was, to glide from */
   private disasters: { d: ActiveDisaster; from: { x: number; y: number }; at: number }[] = [];
+  /** monsters: which way each faces, since when it has been here, and since when it is gone (it fades) */
+  private monsters = new Map<number, { d: ActiveDisaster; vx: number; vy: number; since: number; gone: number }>();
   private disasterTimer: ReturnType<typeof setTimeout> | null = null;
   /** every tile in every look (shared/src/looks.ts); until it loads, tiles are drawn from the plain sheet */
   /** the tiles in their looks (biomes, ice, borders), made as they are needed; null: the plain sheet */
@@ -1214,6 +1220,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.ovCache = null;
     this.subscribed = new Set();
     this.disasters = [];
+    this.monsters.clear();
     this.flightLayer.set([], Date.now());
     this.shipLayer.set([], [], Date.now());
     this.tradeLayer.clear();
@@ -1297,7 +1304,50 @@ export class Renderer extends Emitter<RendererEvents> {
       const from = old ? this.disasterPos(old, t) : { x: d.x, y: d.y };
       return { d, from, at: t };
     });
+    this.trackMonsters(t);
     this.invalidate();
+  }
+
+  /** Which way the monsters face now, those just come and those just gone. */
+  private trackMonsters(t: number): void {
+    const here = new Set<number>();
+    for (const { d, from } of this.disasters) {
+      if (d.kind !== Disaster.Monster) continue;
+      here.add(d.id);
+      const old = this.monsters.get(d.id);
+      const vx = d.x - from.x,
+        vy = d.y - from.y;
+      const m = old ?? { d, vx: 0, vy: 1, since: t, gone: 0 };
+      m.d = d;
+      if (vx || vy) [m.vx, m.vy] = [vx, vy];
+      if (!old) this.monsters.set(d.id, m);
+    }
+    for (const [id, m] of this.monsters) if (!here.has(id)) m.gone ||= t;
+  }
+
+  /** The monsters, over the city: they fade in and out, and swim darker in the water. True while there is one in view. */
+  private renderMonsters(g: CanvasRenderingContext2D, now: number, still: boolean): boolean {
+    let shown = false;
+    const tp = this.tilePx() * this.dpr;
+    for (const [id, m] of this.monsters) {
+      if (m.gone && now - m.gone > MONSTER_FADE_MS) {
+        this.monsters.delete(id);
+        continue;
+      }
+      const e = this.disasters.find((o) => o.d.id === id);
+      const p = e ? this.disasterPos(e, now) : m.d;
+      const x = this.dx(p.x + 0.5),
+        y = this.dy(p.y + 0.5);
+      if (x < -tp * 3 || y < -tp * 3 || x > this.canvas.width + tp * 3 || y > this.canvas.height + tp * 3) continue;
+      const fade = Math.min(1, (now - m.since) / MONSTER_FADE_MS) * (m.gone ? 1 - (now - m.gone) / MONSTER_FADE_MS : 1);
+      // (swimming: water all under it, not a stream it steps over)
+      const wet = [-1, 1].every((dx) => [-1, 1].every((dy) => this.openWater(Math.floor(p.x) + dx, Math.floor(p.y) + dy)));
+      g.globalAlpha = Math.max(0, fade) * (wet ? 0.55 : 1);
+      this.sprites?.drawMonster(g, x, y, Math.max(tp * 3, MONSTER_LEAST_PX * this.dpr), m.vx, m.vy, still || !e ? 0 : now);
+      g.globalAlpha = 1;
+      shown = true;
+    }
+    return shown;
   }
 
   /** Where a disaster is drawn right now (tornadoes move between server steps). */
@@ -1322,7 +1372,7 @@ export class Renderer extends Emitter<RendererEvents> {
 
   /** Tornadoes, snow and rain over the cities they hit; zoomed out, a marker for each disaster. */
   private renderDisasters(g: CanvasRenderingContext2D, now: number): void {
-    if (!this.disasters.length) return;
+    if (!this.disasters.length && !this.monsters.size) return;
     const tile = this.isTileMode(),
       d = this.dpr,
       W = this.canvas.width,
@@ -1330,6 +1380,7 @@ export class Renderer extends Emitter<RendererEvents> {
     let animate = false;
     // with reduced motion: a still picture (the rings don't pulse, the snow and rain don't fall)
     const still = reducedMotion();
+    if (tile && this.monsters.size && this.renderMonsters(g, now, still)) animate = true;
     for (const e of this.disasters) {
       const p = this.disasterPos(e, now),
         x = this.dx(p.x),
