@@ -1,24 +1,24 @@
-"""Three concepts for a train that could only be on Mars, for the user to pick from. Nothing here goes into the game.
+"""Two concepts for a train that could only be on Mars, for the user to pick from, with the station they go into
+(train_station.py). Nothing here goes into the game.
 
-python3 art/prototype/mars/train_concepts.py          # the comparison sheet, $SHEETS/concepts2.png
+python3 art/prototype/mars/train_concepts.py          # the comparison sheet, $SHEETS/concepts3.png
 
-  maglev    floats over a raised guideway: a nose at both ends
-  crawler   wagons on fat wheels in packed ruts, steered by one rail
-  saddle    loads hung in pairs either side of a beam on piers
+  maglev    floats over a low guideway
+  crawler   wagons on small fat wheels in packed ruts, along one rail
 
-Voxel models, turned and seen by the Earth trains' own render (vehicles/trade.py): the roof, and the south and west
-sides under it. The tracks that stand up are drawn by it too. Each train has an engine, a food car and a steel car.
-The pipe (air and water) and the enclosed station at the dome's gate are sketches, there for the scene.
+Voxel models, turned and seen by the Earth trains' own render (vehicles/trade.py), and of their size: 20 px long, 6 wide,
+32 px frames, 1.3 tiles apart. Each train has an engine, a food car and a steel car.
 """
 import os, sys
 import freight as F
 from freight import *  # noqa: F401,F403
-from freight import CORNERS, MIDS, arc, baked, station
+from freight import CORNERS, MIDS, arc
+from train_station import Station, RISE, beside
 sys.path.insert(0, os.path.join(HERE, '..', 'vehicles'))
 from trade import render
 
 NIGHT = (6, 10, 34)
-FRAME = 48                                               # the taller cars outgrow the Earth trains' 32 px
+FRAME = 32
 WEST, SOUTH = .88, .74
 # the colony's greys and white, and a few dull colours
 BLK, INK, COAL, IRON, ASH, PALE, HULL = (22, 22, 24), (40, 40, 43), (63, 63, 63), (100, 100, 102), (140, 139, 136), (191, 189, 184), (238, 237, 232)
@@ -51,102 +51,69 @@ def turned_car(model, top, k):
     return im, glow
 
 
-def crates(u, v, z, half, lo, hi, n, long):
-    """n insulated boxes in a row over u -long..long: white, a green panel on the lid and one on the side."""
-    w = 2 * long / n; q = (u + long) % w
-    if abs(u) > long or abs(v) > half or not lo <= z <= hi: return None
-    if q < .6: return None
-    if z == hi: return LEAF if 1.6 <= q < 6 and abs(v) < half - .9 else HULL
-    return LEAF2 if z == lo + (hi - lo) // 2 and 1.6 <= q < 6 else HULL
+# ---- 1. the maglev: it floats 1 px over a slab 2 up
+
+def lev(u, v, z):
+    if abs(u) > 10 or not 2 <= z <= 6: return None
+    if u < -9.3: return INK if z <= 5 and abs(v) < 2 else None
+    half = 3 - (.8 if z == 6 else 0) - max(0, u - 6) * .4
+    if abs(v) > half or z > 6 - max(0, u - 5) * .6: return None
+    if z == 2: return COAL
+    if u > 8 and z <= 4: return HEAD
+    if 4.2 < u < 7.4 and z >= 4: return WIN
+    if z == 3: return OCHRE
+    return ASH if z == 6 and u < 3 and abs(v) < .9 and int(u + 40) % 4 == 0 else HULL
 
 
-
-# ---- 1. the maglev
-
-def rounded(half, z, top):
-    """How wide a rounded hull is at z."""
-    return half - (1.4 if z == top else .5 if z == top - 1 else 0)
-
-
-def lev(front):
-    """The hull 8 px wide, 20 long, floating at z 3: a skirt, a line of ochre, then white."""
-    TOP = 9
-    def nose(u, v, z):
-        if front < 0: u, v = -u, -v
-        if u < -10 or u > 11 or not 3 <= z <= TOP: return None
-        if u < -9.4: return INK if z <= 7 and abs(v) < 3 else None
-        half = rounded(4, z, TOP)
-        if u > 1: half = min(half, 4 - max(0, u - 5) * .34)
-        if abs(v) > half or z > TOP - max(0, u - 1) * .6: return None
-        if z == 3: return COAL if u < 8 else None
-        if u > 9 and z <= 5: return HEAD if front > 0 else TAIL
-        if 3.4 < u < 7 and z >= 6: return WIN
-        if z == 4: return OCHRE
-        if z == TOP and u < 0 and abs(v) < 1 and int(u + 40) % 3 == 0: return ASH
-        return HULL
-    nose.beams = front > 0
-    return nose
+lev.beams = 1
 
 
 def lev_food(u, v, z):
-    if abs(u) > 10 or not 3 <= z <= 9: return None
-    if abs(u) > 9.4: return INK if z <= 7 and abs(v) < 3 else None
-    if abs(v) > rounded(4, z, 9): return None
-    if z == 3: return COAL
-    if z == 4: return OCHRE
-    q = (u + 9) % 6
-    if abs(u) < 9 and 1 <= q < 5 and (z == 9 or 6 <= z <= 7): return LEAF if z == 9 else LEAF2
-    return HULL
+    if abs(u) > 10 or not 2 <= z <= 6: return None
+    if abs(u) > 9.3: return INK if z <= 5 and abs(v) < 2 else None
+    if abs(v) > (2.2 if z == 6 else 3): return None
+    if z == 2: return COAL
+    if z == 3: return OCHRE
+    return LEAF if z == 6 and (u + 9.3) % 6.2 > 1.7 else LEAF2 if z == 4 and (u + 9.3) % 6.2 > 1.7 else HULL
+
+
+def coils(u, v, z, lo, n, r):
+    """n coils of steel lying across, from z lo up."""
+    w = 18.6 / n; q = (u + 9.3) % w - w / 2; e = q * q + (z - lo - r) ** 2
+    if abs(u) > 9.3 or abs(v) > 2.2 or z < lo or e > r * r + .5: return None
+    return BLK if e < .5 else STEEL if z >= lo + 2 * r - .6 else STEEL2
 
 
 def lev_steel(u, v, z):
-    """Three coils in a low white cradle."""
-    if abs(u) > 10 or abs(v) > 4 or not 3 <= z <= 9: return None
-    if abs(u) > 9.4: return INK if z <= 5 and abs(v) < 3 else None
-    if z == 3: return COAL
-    if z == 4: return OCHRE
-    if z == 5 and (abs(v) > 3.2 or abs(u) > 8.8): return HULL
-    if abs(v) > 3.2: return None
-    w = (u + 9) % 6 - 3; r = 2.7
-    e = w * w + (z - 6.4) ** 2
-    if abs(u) < 9 and e <= r * r + .4: return BLK if e < .9 else STEEL2 if z < 9 else STEEL
-    return INK if z == 5 else None
+    if abs(u) > 10 or abs(v) > 3 or not 2 <= z <= 7: return None
+    if abs(u) > 9.3: return INK if z <= 4 and abs(v) < 2 else None
+    if z == 2: return COAL
+    if z == 3: return OCHRE if abs(v) > 2 else INK
+    return coils(u, v, z, 3, 4, 1.8)
 
 
-# ---- 2. the crawler
-
-def wheels(u, v, z):
-    """Three axles of fat wheels, 5 px across, outside the frame."""
-    if not 3 <= abs(v) <= 5: return None
-    for c in (-7, 0, 7):
-        e = (u - c) ** 2 + (z - 2) ** 2
-        if e <= 7: return ASH if e < 1 else IRON if z == 4 else INK
-    return None
-
+# ---- 2. the crawler: small fat wheels, a slim body on top
 
 def crawl(u, v, z):
-    """The frame every wagon has."""
-    w = wheels(u, v, z)
-    if w: return w
-    if abs(v) <= 1 and 10 < abs(u) <= 11.5 and z == 3: return BLK
-    if abs(u) <= 10.5 and abs(v) <= 3 and 2 <= z <= 4: return COAL
+    if 2 <= abs(v) <= 3.2 and z <= 2:
+        for c in (-7.5, -2.5, 2.5, 7.5):
+            if abs(u - c) <= (1.6 if z == 1 else 1.1): return IRON if z == 2 else INK
+    if abs(u) <= 10 and abs(v) <= 2 and 1 <= z <= 2: return COAL
     return None
 
 
 def tractor(u, v, z):
     c = crawl(u, v, z)
     if c: return c
-    if z < 5 or abs(v) > 4: return None
-    if 1 <= u <= 10.5:                                   # the cab: windows all round, the front leaning back
-        if z > 11 or u > 10.5 - max(0, z - 7) * .7: return None
-        if z == 11: return OCHRE if u < 2.4 else HULL
-        if 8 <= z <= 9: return HULL if u < 2.2 or (abs(v) > 3 and 5 < u < 6.2) else WIN
-        if z == 6 and u > 9.5 and abs(v) > 2: return HEAD
-        return HULL
-    if -10.5 <= u < 0 and z <= 8:                         # the motor behind it: a ribbed grey box
-        if u < -9.5 and z == 6 and abs(v) > 2: return TAIL
-        if abs(v) > 3.4: return None
-        return (COAL if int(u + 40) % 3 == 0 else ASH) if z == 8 else (IRON if int(u + 40) % 3 else COAL)
+    if abs(v) > 2.6 or z < 3: return None
+    if 2 <= u <= 9.6:
+        if z > 7 or u > 9.6 - max(0, z - 4) * .6: return None
+        if z == 7: return OCHRE if u < 3.1 else HULL
+        if z >= 5: return HULL if u < 3.1 else WIN
+        return HEAD if u > 8.6 and abs(v) > 1.4 and z == 3 else HULL
+    if -9.6 <= u < 1.4 and z <= 5:
+        if u < -8.6 and z == 4 and abs(v) > 1.4: return TAIL
+        return (COAL if int(u + 40) % 3 == 0 else ASH) if z == 5 else IRON
     return None
 
 
@@ -155,72 +122,25 @@ tractor.beams = 1
 
 def bed(u, v, z):
     c = crawl(u, v, z)
-    if c: return c
-    if z == 5 and abs(u) <= 10.5 and abs(v) <= 4.5: return ASH
-    return None
+    return c or (ASH if z == 3 and abs(u) <= 9.8 and abs(v) <= 2.8 else None)
 
 
 def crawl_food(u, v, z):
-    return bed(u, v, z) or crates(u, v, z, 4, 6, 11, 3, 10.5)
-
-
-def beams(u, v, z, lo):
-    """Beams stacked three and two, strapped down."""
-    row = (z - lo) // 2
-    if not 0 <= row < 2 or abs(u) > (10, 9)[row]: return None
-    half = (4, 2.7)[row]
-    if abs(v) > half: return None
-    if int(abs(u)) == 6: return OCHRE
-    if -.55 < v < .2 if row else 1.1 < abs(v) < 1.7: return INK
-    return STEEL if (z - lo) % 2 else STEEL2
+    c = bed(u, v, z)
+    if c: return c
+    q = (u + 9.6) % 6.4
+    if abs(u) > 9.6 or abs(v) > 2.6 or not 4 <= z <= 6 or q < .7: return None
+    return (LEAF if 1.7 < q < 5.4 and abs(v) < 1.8 else HULL) if z == 6 else HULL
 
 
 def crawl_steel(u, v, z):
+    """Beams, two and one on top, strapped down."""
     c = bed(u, v, z)
-    return c or beams(u, v, z, 6)
-
-
-# ---- 3. the saddle train: it sits on a beam 4 px up
-
-def spine(u, v, z):
-    if abs(v) <= 1.2 and 6 <= z <= 8 and abs(u) <= 10.5: return OCHRE if z == 8 else COAL
-    if z == 7 and abs(v) < 5 and int(abs(u)) == 5: return COAL
-    return None
-
-
-def pods(u, v, z):
-    """The engine: a long round pod on each side, a cab across them."""
-    if -2 <= u <= 6 and abs(v) <= 3.5 and 7 <= z <= 12:
-        if u > 6 - max(0, z - 9) * .8: return None
-        if z == 12: return OCHRE if u < -1 else HULL
-        return WIN if 9 <= z <= 10 and u > -1 else HULL
-    a = abs(v) - 4.2
-    if abs(u) <= 10.5:
-        r = 2.4 - max(0, abs(u) - 7.5) * .5
-        if a * a + (z - 5) ** 2 <= r * r + .3:
-            if abs(u) > 9.4 and abs(a) < 1.1 and 4 <= z <= 6: return HEAD if u > 0 else TAIL
-            return OCHRE if z == 3 else HULL
-    if abs(v) < 2.5 and abs(u) <= 8 and 6 <= z <= 7: return IRON if z == 7 and int(u + 40) % 3 else COAL
-    return None
-
-
-pods.beams = 1
-
-
-def hung_food(u, v, z):
-    s = spine(u, v, z)
-    return s if s else crates(u, abs(v) - 4.2, z, 2, 2, 7, 3, 10.5)
-
-
-def hung_steel(u, v, z):
-    """A bundle of beams on each side, in two slings."""
-    s = spine(u, v, z)
-    if s: return s
-    a = abs(v) - 4.2
-    if abs(u) > 10.4 or abs(a) > 2 or not 2 <= z <= 6: return None
-    if int(abs(u)) == 5: return OCHRE
-    return (INK if abs(a) < .5 else STEEL) if z == 6 else INK if z == 4 else STEEL2
-
+    if c: return c
+    if abs(u) > 9.4 or not 4 <= z <= 6 or abs(v) > (2.6 if z < 6 else 1.6): return None
+    if int(abs(u)) == 6: return OCHRE
+    if z == 6 and -.55 < v < .2: return INK
+    return STEEL if z == 6 else STEEL2 if z == 5 else INK
 
 
 # ---- tracks ---------------------------------------------------------------------------------------------------------
@@ -285,40 +205,19 @@ def track_sheet(look, top, soft=None):
 
 
 def guideway(d, a, z):
-    """A slab 9 px wide and 3 up: pale kerbs, a grey bed in plates of 8 px, a dark slot down the middle."""
-    if d > 4.5 or z > 2: return None
-    if z < 2: return ASH if z else IRON
-    if d > 3.3: return PALE
-    return INK if d < .6 else OCHRE if d < 1.7 and 3 <= a % 8 < 5 else ASH
+    """A slab 7 px wide and 2 up: pale kerbs, a dark slot down the middle, a joint every 8 px."""
+    if d > 3.6 or z > 1: return None
+    if z < 1: return IRON
+    return PALE if d > 2.4 else INK if d < .6 else COAL if a % 8 < 1 else ASH
 
 
 def ruts(d, a, z):
-    """One rail between the ruts, on a short tie every 8 px."""
-    if z == 0 and d < 2.2 and 3 <= a % 8 < 5: return COAL
-    if z <= 1 and d < 1: return PALE if z else IRON
-    return None
+    """One low rail between the ruts."""
+    return ASH if z == 0 and d < .8 else None
 
 
 def rut_shade(d, a):
-    return 0 if not 2.8 <= d < 5.6 else 104 if a % 4 < 2 else 64
-
-
-def beam(d, a, z):
-    """A dark beam 3 px wide and 4 up, open under, on a concrete pier in the middle of each tile."""
-    if 6 <= a % 16 < 10 and (z == 0 and d < 4.5 or z < 3 and d < 2): return PALE
-    if d < 1.6 and 3 <= z <= 4: return OCHRE if z == 4 and d < .6 else IRON if z == 4 else COAL
-    return None
-
-
-
-def pipe(g):
-    """A pipe from the north to the dome's west gate (domes2.py colony)."""
-    x, y = 12 * T + 8, 4 * T + 8; r = 2.6
-    def z(gx, gy):
-        d = math.hypot(max(0, x - gx), gy - y) if gy > y or gx > x + r else abs(gx - x)
-        if gy <= y and gx > x: d = min(abs(gx - x), abs(gy - y))
-        return 3 * math.sqrt(1 - (d / r) ** 2) if d < r and gx < 17 * T else None
-    Shell(0, 0, 17 * T, 6 * T, z, D2.tube_look('pipe'), shadow=SHADOW, sub=3).draw(g)
+    return 0 if not 1.8 <= d < 3.8 else 110 if a % 3 < 1.5 else 70
 
 
 def rail_line(tiles):
@@ -368,21 +267,33 @@ def hall(sc, bx, by, night):
     return hole
 
 
-W_, H_ = 26, 13
-STATION, DOME, HALL = (4, 3), (17, 1), (19, 8)
-STAIR = [(9 + i // 2, 5 + (i + 1) // 2) for i in range(12)]
-LINE = [(x, 5) for x in range(0, 9)] + STAIR + [(x, 11) for x in range(15, 21)] + [(20, 10)]
-SIDING = [(17, y) for y in range(8, 11)]
+def dirs(vx, vy): return round(math.degrees(math.atan2(vx, -vy)) / 45) % 8
+
+
+# ---- the sheet ------------------------------------------------------------------------------------------------------
+
+GAP = 1.3                                                # tiles between cars, as the Earth trains'
+W_, H_ = 29, 11
+BASE, DOME = (1, 2), (19, 1)
+STAIR = [(9 + i // 2, 2 + (i + 1) // 2) for i in range(14)]
+LINE = [(x, 2) for x in range(0, 9)] + STAIR + [(x, 9) for x in range(16, 29)]
 WIRE = 7                                                 # a power line down this column
 
 
-def scene(c, stop, pics, night):
-    g = mars_ground(W_, H_, 2, 3)
-    cells = set(LINE) | set(SIDING)
+class Train:
+    def __init__(self, title, cars, top, look, soft=None):
+        self.title, self.top, self.models = title, top, cars
+        self.cars = [[turned_car(m, top, h) for h in range(8)] for m in cars]
+        self.trk = track_sheet(look, 2, soft)
+
+
+def trains():
+    return [Train('Maglev', (lev, lev_food, lev_steel), 8, guideway), Train('Crawler', (tractor, crawl_food, crawl_steel), 8, ruts, rut_shade)]
+
+
+def lay(g, trk, cells):
     way = {1: (0, -1), 2: (1, 0), 4: (0, 1), 8: (-1, 0)}
     def sides(q): return sum(b for b, (dx, dy) in way.items() if (q[0] + dx, q[1] + dy) in cells)
-    wire = wire_tile()
-    for y in range(H_): paste(g, wire, WIRE * T, y * T)
     K4 = [3, 6, 12, 9]
     for q in cells:
         m = sides(q); src = (m, 0)
@@ -392,92 +303,96 @@ def scene(c, stop, pics, night):
                 r = (q[0] + way[s][0], q[1] + way[s][1])
                 if r in cells and sides(r) == K4[(k + 2) % 4]: on |= 1 << i
             if on: src = (k * 3 + on - 1, 1)
-        paste(g, c.trk.crop((src[0] * T, src[1] * T, src[0] * T + T, src[1] * T + T)), q[0] * T, q[1] * T)
-    pipe(g)
-    lamps = []
-    def put(p, x, y): paste(g, p[0], x, y); lamps.append((p[1], x, y))
-    put(stop, STATION[0] * T, STATION[1] * T)
-    # the dome, by day: the scene is dimmed as a whole, then its lights go on
-    paste(g, shown(pics, FOUR, True, False), DOME[0] * T - LEFT, DOME[1] * T - TOP)
-    size = (5 * T, 4 * T)
-    day, dark = [matte(*size, lambda sc, n=n: hall(sc, 0, 24, n)) for n in (False, True)]
-    at = (HALL[0] * T, HALL[1] * T - 24)
-    put((day, lights(day, dark)), *at)
-    P = rail_line(LINE); full = sum(math.dist(p, q) for p, q in zip(P, P[1:]))
-    row = []
-    for front in (5.6 * T, 14.9 * T, full):
-        for i, k in enumerate(c.order):
-            x, y, vx, vy = along(P, front - i * c.gap * T)
-            row.append((x, y, k, dirs(vx, vy)))
-    for x, y, k, h in sorted(row, key=lambda r: (r[1], -r[0])):
-        im, glow = c.cars[k][h]; put((im, glow), round(x - FRAME / 2), round(y - FRAME / 2))
-    # the hall again round its doorway, over the engine in it
-    over = day.copy(); hole = hall(Image.new('RGB', size), 0, 24, False)
-    for q in hole: over.putpixel(q, (0, 0, 0, 0))
-    base = 24 + 2 * T - 1
-    paste(g, over.crop((0, 0, size[0], base)), *at)
-    if night:
-        g = Image.blend(g, Image.new('RGB', g.size, NIGHT), 0.6)
-        for p, x, y in lamps: paste(g, p, x, y)
-        paste(g, dome_lights(pics), DOME[0] * T - LEFT, DOME[1] * T - TOP)
-        cover = lights(day, dark)
-        for q in hole: cover.putpixel(q, (0, 0, 0, 0))
-        d2 = Image.blend(day, Image.new('RGBA', day.size, NIGHT + (255,)), .6); d2.putalpha(over.getchannel('A')); d2.alpha_composite(cover)
-        paste(g, d2.crop((0, 0, size[0], base)), *at)
-    return g
+        paste(g, trk.crop((src[0] * T, src[1] * T, src[0] * T + T, src[1] * T + T)), q[0] * T, q[1] * T)
 
 
-def dome_lights(pics):
-    """Its lights alone, but for those the hall stands before."""
-    im = Image.new('RGBA', canvas_size(D, D))
-    for n in ('dome7', 'dome7-back'): im.alpha_composite(pics[n][1], (LEFT, TOP) if n == 'dome7' else (0, 0))
-    for k, x, y in FOUR: im.alpha_composite(pics['room_' + k][1], (x * T, y * T))
-    im.alpha_composite(pics['dome7-glass'][1]); im.alpha_composite(pics['dome7-front'][1])
-    im.paste((0, 0, 0, 0), (LEFT + 2 * T, TOP + 7 * T - 13, im.width, im.height))
-    return im
+def drop(g, im, x, y):
+    """Paste, what falls outside left out."""
+    m = Image.new('RGBA', g.size); m.paste(im, (x, y)); paste(g, m, 0, 0)
 
 
-def dirs(vx, vy): return round(math.degrees(math.atan2(vx, -vy)) / 45) % 8
+class Scene:
+    """Pictures put down in order; by night all is dimmed, and each one's lights, but where a later one covers them."""
+    def __init__(self, g): self.g, self.lit = g, Image.new('RGBA', g.size)
+
+    def put(self, im, glow, x, y):
+        drop(self.g, im, x, y)
+        a = Image.new('L', self.g.size); a.paste(im.getchannel('A').point(lambda v: 255 if v > 200 else 0), (x, y))
+        self.lit.paste((0, 0, 0, 0), (0, 0), a)
+        m = Image.new('RGBA', self.g.size); m.paste(glow, (x, y)); self.lit.alpha_composite(m)
+
+    def done(self, night):
+        if not night: return self.g
+        g = Image.blend(self.g, Image.new('RGB', self.g.size, NIGHT), 0.6); paste(g, self.lit, 0, 0)
+        return g
 
 
-def close_up(cars, order, night, frame=FRAME, step=(38, 37)):
-    """Every car at all eight headings."""
-    g = mars_ground(20, 3 * len(order), 4, 9); lamps = []
-    for j, k in enumerate(order):
-        for h in range(8):
-            im, glow = cars[k][h]; x, y = h * step[0] + 20 - frame // 2, j * step[1] + 23 - frame // 2
-            m = Image.new('RGBA', g.size); m.paste(im, (x, y)); paste(g, m, 0, 0)
-            m = Image.new('RGBA', g.size); m.paste(glow, (x, y)); lamps.append(m)
-    if night:
-        g = Image.blend(g, Image.new('RGB', g.size, NIGHT), 0.6)
-        for m in lamps: paste(g, m, 0, 0)
-    return g.crop((0, 0, 8 * step[0], len(order) * step[1]))
+def put_dome(sc, pics, tx, ty):
+    glow = Image.new('RGBA', canvas_size(D, D))
+    glow.alpha_composite(pics['dome7'][1], (LEFT, TOP)); glow.alpha_composite(pics['dome7-back'][1])
+    for k, x, y in FOUR: glow.alpha_composite(pics['room_' + k][1], (x * T, y * T))
+    glow.alpha_composite(pics['dome7-glass'][1]); glow.alpha_composite(pics['dome7-front'][1])
+    sc.put(shown(pics, FOUR, True, False), glow, tx * T - LEFT, ty * T - TOP)
 
 
-class Concept:
-    def __init__(self, title, cars, top, gap, trk):
-        self.title, self.gap, self.trk, self.order = title, gap, trk, list(cars)
-        self.cars = {k: [turned_car(m, top, h) for h in range(8)] for k, m in cars.items()}
+def put_station(sc, side, tx, ty): sc.put(*Station(side).pictures(), tx * T - 8, ty * T - RISE)
 
 
-def concepts():
-    return [
-        Concept('1. Maglev', {'nose': lev(1), 'food': lev_food, 'steel': lev_steel, 'tail': lev(-1)}, 10, 1.25, track_sheet(guideway, 3)),
-        Concept('2. Crawler', {'engine': tractor, 'food': crawl_food, 'steel': crawl_steel}, 12, 1.45, track_sheet(ruts, 2, rut_shade)),
-        Concept('3. Saddle train', {'engine': pods, 'food': hung_food, 'steel': hung_steel}, 13, 1.4,
-                track_sheet(beam, 5, lambda d, a: 80 if d < 1.6 else 0)),
-    ]
+def line_scene(t, pics, night):
+    g = mars_ground(W_, H_, 2, 3)
+    for y in range(H_): paste(g, wire_tile(), WIRE * T, y * T)
+    lay(g, t.trk, set(LINE)); sc = Scene(g)
+    put_station(sc, 'base', *BASE); put_dome(sc, pics, *DOME)
+    at = beside('S', *DOME); put_station(sc, 'S', *at)
+    P = rail_line(LINE); door = at[0] * T + 1.5
+    def train(front):
+        row = []
+        for i in range(3):
+            x, y, vx, vy = along(P, front - i * GAP * T); row.append((y, x, i, dirs(vx, vy)))
+        for y, x, i, h in sorted(row, key=lambda r: (r[0], -r[1])):
+            im, glow = t.cars[i][h]
+            if x > door - 12 and y > 8 * T:                 # what is past the door is in the hall
+                if x > door + 10: continue
+                m = t.models[i]; cut = lambda u, v, z: m(u, v, z) if u + x < door else None
+                im, glow = turned_car(cut, t.top, h)
+            sc.put(im, glow, round(x - FRAME / 2), round(y - FRAME / 2))
+    full = sum(math.dist(p, q) for p, q in zip(P, P[1:]))
+    train(full - (28.5 * T - door) + 12)                    # half in
+    train(12.6 * T)                                         # and on its way
+    return sc.done(night)
 
 
-def earth():
-    """The Earth's freight and passenger trains, from the game's own sheets."""
+def beside_earth(ts):
+    """An Earth train and the two, going east, north-east and south-east at the same scale."""
     out = []
-    for name, rows in (('trade', (0, 32, 64, 184)), ('passenger', (0, 32, 64))):
-        sh = Image.open(os.path.join(F.VEHICLES, name + '.png')).convert('RGBA'); none = Image.new('RGBA', (32, 32))
-        cars = {y: [(sh.crop((h * 32, y, h * 32 + 32, y + 32)), none) for h in range(8)] for y in rows}
-        out.append(close_up(cars, rows, False, 32))
-    return out
+    sh = Image.open(os.path.join(F.VEHICLES, 'trade.png')).convert('RGBA'); sp = Image.open(os.path.join(F.VEHICLES, 'passenger.png')).convert('RGBA')
+    cut = lambda s, y: [(s.crop((h * 32, y, h * 32 + 32, y + 32)), None) for h in range(8)]
+    rails = Image.open(os.path.join(ASSETS, 'micropolis', 'tiles.png')).convert('RGBA')
+    for name, cars, off in [('Earth: freight', [cut(sh, 0), cut(sh, 32), cut(sh, 184)], 0), ('Earth: passenger', [cut(sp, 0), cut(sp, 32), cut(sp, 64)], 0)] + \
+            [(t.title, t.cars, 0) for t in ts]:
+        g = mars_ground(8, 7, 4, 9); r = math.sqrt(.5)
+        for (x, y, h, dx, dy) in ((108, 22, 2, 1, 0), (58, 45, 1, r, -r), (110, 88, 3, r, r)):
+            row = sorted(((y - i * dy * 20.8, x - i * dx * 20.8, c) for i, c in enumerate(cars)), key=lambda q: (q[0], -q[1]))
+            for yy, xx, c in row: drop(g, c[h][0], round(xx - c[h][0].width / 2), round(yy - c[h][0].height / 2))
+        out.append((name, g))
+    return side([captioned(g, 4, [(0, n)], 28, 44) for n, g in out], 16)
 
+
+def gates_scene(t, pics, night):
+    g = mars_ground(14, 14, 6, 2); tx, ty = 3, 4
+    for y in (ty - 2, ty + 8): lay(g, t.trk, {(x, y) for x in range(tx - 1, tx + 8)})
+    for x in (tx - 2, tx + 8): lay(g, t.trk, {(x, y) for y in range(ty - 1, ty + 8)})
+    sc = Scene(g)
+    for s in 'NE': put_station(sc, s, *beside(s, tx, ty))
+    put_dome(sc, pics, tx, ty)
+    for s in 'WS': put_station(sc, s, *beside(s, tx, ty))
+    return sc.done(night)
+
+
+def alone_scene(t, night):
+    g = mars_ground(14, 5, 2, 8); lay(g, t.trk, {(x, 2) for x in range(14)}); sc = Scene(g)
+    put_station(sc, 'base', 4, 2)
+    return sc.done(night)
 
 
 def captioned(im, scale, labels, size, pad):
@@ -489,11 +404,10 @@ def captioned(im, scale, labels, size, pad):
 
 
 if __name__ == '__main__':
-    stop, pics = baked(3, 2, station), pictures()
-    a, b = earth()
-    rows = [side([captioned(a, 4, [(0, 'Earth: freight')], 32, 56), captioned(b, 4, [(0, 'Earth: passenger')], 32, 56)], 44)]
-    for c in concepts():
-        day, night = scene(c, stop, pics, False), scene(c, stop, pics, True)
-        cars = side([captioned(close_up(c.cars, c.order, n), 4, [], 20, 12) for n in (False, True)], 44)
-        rows.append(stack([captioned(side([day, night], 4), 3, [(0, c.title)], 32, 56), cars], 0))
-    stack(rows, 30).save(os.path.join(SHEETS, 'concepts2.png'))
+    pics = pictures(); ts = trains()
+    rows = [beside_earth(ts)]
+    for t in ts:
+        rows.append(side([captioned(line_scene(t, pics, n), 3, [(0, t.title)] if not n else [], 28, 44) for n in (False, True)], 12))
+    for title, f, args in (('Station, at the four gates', gates_scene, (ts[0], pics)), ('Station, alone in the base', alone_scene, (ts[0],))):
+        rows.append(side([captioned(f(*args, n), 5, [(0, title)] if not n else [], 28, 44) for n in (False, True)], 12))
+    stack(rows, 24).save(os.path.join(SHEETS, 'concepts3.png'))
