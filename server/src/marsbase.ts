@@ -1989,6 +1989,13 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.saveNow();
     this.marsHooks.mine(id);
   }
+  /** devBase: mayor id's base's flights home take `ms` from now on (till the next crew lands). */
+  devTrip(id: string, ms: number): void {
+    const b = this.baseOf(id);
+    if (!b) return;
+    b.trip = ms;
+    this.saveNow();
+  }
   /** devBase: mayor id's base gone. */
   devClear(id: string): void {
     this.cityEnded(id);
