@@ -913,7 +913,7 @@ export class UI {
     ); // (each shown, and put in its world's order, by refreshDock)
     this.dockEls = {
       myCity: [this.homeBtn, this.homeItem],
-      myFarm: [this.farmBtn, this.farmItem],
+      farm: [this.farmBtn, this.farmItem],
       myBase: [this.myBaseBtn, this.homeItem],
       myLanders: [this.landersBtn, this.homeItem],
       milestones: [this.msBtn, this.msItem],
@@ -1885,7 +1885,7 @@ export class UI {
       venus = open || this.state.venusCities.length > 0;
     const shown: Record<DockItem, boolean> = {
       myCity: city,
-      myFarm: !!this.state.farm,
+      farm: !!this.state.farm,
       myBase: landed,
       myLanders: venus && this.myLanders().length > 0,
       milestones: city,
@@ -1909,7 +1909,7 @@ export class UI {
       btn.classList.toggle('hidden', !here(k));
       if (item !== this.homeItem) item.classList.toggle('hidden', !here(k));
     }
-    const home = layout.find((k) => k.startsWith('my') && k !== 'myFarm' && here(k));
+    const home = layout.find((k) => k.startsWith('my') && here(k));
     this.homeItem.classList.toggle('hidden', !home);
     if (home) {
       const [ico, label] = HOME_ITEM[home as keyof typeof HOME_ITEM];

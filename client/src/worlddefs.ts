@@ -16,7 +16,7 @@ export interface Row {
  *  (☰ has one item for them, homeItem); the rest open a panel. */
 export type DockItem =
   | 'myCity'
-  | 'myFarm'
+  | 'farm'
   | 'myBase'
   | 'myLanders'
   | 'milestones'
@@ -82,7 +82,7 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
       m < 0 ? copy.worlddefs.worldDefs.earth.elevation.mBelowSeaLevel(metres(m)) : copy.worlddefs.worldDefs.earth.elevation.elevationM(metres(m)),
     surface: () => [],
     facing: () => (-new Date().getTimezoneOffset() / 60) * 15, // (our own part of the Earth, by the timezone)
-    dock: ['myCity', 'myFarm', 'budget', 'market', 'missions', 'milestones', 'research', 'worldStats'],
+    dock: ['myCity', 'farm', 'budget', 'market', 'missions', 'milestones', 'research', 'worldStats'],
   },
   moon: {
     id: 'moon',
