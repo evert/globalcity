@@ -2282,8 +2282,7 @@ export class ModulePanel {
           class: `btn mb-toggle${v === holds ? ' primary' : ''}`,
           type: 'button',
           'aria-pressed': String(v === holds),
-          title:
-            v === holds ? copy.moonPanel.tank.itHolds(name) : sw && !full ? copy.moonPanel.tank.holdInstead(name, sw.text) : copy.moonPanel.tank.hold(name),
+          title: v === holds ? copy.moonPanel.tank.itHolds(v) : sw && !full ? copy.moonPanel.tank.holdInstead(v, sw.text) : copy.moonPanel.tank.hold(v),
         },
         el('span', { class: 'mb-holds-name' }, el('span', { class: 'mb-holds-ico', text: icon }), ' ', name),
         el('span', { class: 'mb-holds-fill', text: fill }),

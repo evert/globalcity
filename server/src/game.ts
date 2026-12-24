@@ -312,7 +312,9 @@ export class Game {
       log(`${p.name} (${p.cityName}) reached the ${s.id} milestone`);
       if (news) this.net.deliverToast({ playerId: p.id, kind: 'success', msg: copy.marsBase.steps.news(s.name), ...at });
     }
-    this.net.moonBaseChangedFor(p.id); // (what it unlocks: the Launch panel)
+    // (what it unlocks, at once: the Launch panel)
+    this.net.cityChanged(p);
+    this.net.moonBaseChangedFor(p.id);
   }
 
   /** Mayor id's city's Mars goals done, as Mars knows them: the repair depot's milestone, and what its crews do
