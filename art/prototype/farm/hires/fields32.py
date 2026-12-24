@@ -143,9 +143,17 @@ def plants(crop, g):
             clumps(p, 60, 1, BLOB, {'x': LEAF})
             clumps(p, 64, 0.95, BLOB, {'x': LEAF})
             clumps(p, 61, 0.6, LEAF3, GREEN)
+        elif g == 2:  # nearly grown together, soil in the gaps
+            closed(p, LEAF)
+            for seed in (60, 64):
+                clumps(p, seed, 0.9, BLOB, {'x': None})
+            clumps(p, 61, 0.7, LEAF3, GREEN)
         else:
             closed(p, LEAF)
-            clumps(p, 61, (0.8, 0.7, 0.6, 0.45)[g - 2], LEAF3, GREEN)
+            if g == 3:  # tall and thick, before it flowers
+                clumps(p, 68, 0.7, BLOB, {'x': FOREST})
+                clumps(p, 69, 0.4, [['pp', '.p'], ['p.', 'pp']], GREEN)
+            clumps(p, 61, (0.7, 0.6, 0.45)[g - 3], LEAF3, GREEN)
             if g > 3:
                 clumps(p, 66, 0.28 if g == 4 else 0.7, [['.p.', 'pPp', '.o.'], ['pp', 'oo']], {'p': PINK, 'P': rgb(0xf8d0e8), 'o': rgb(0xc870a8)})
     return p.p
