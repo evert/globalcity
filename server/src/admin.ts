@@ -18,6 +18,7 @@
 // it flashes now, its storm comes as any flare's (flares.ts; the solarFlares setting fires them by themselves).
 // A stronger storm: POST /admin/storm {world: 'earth' (the Moon's too) | 'mars', by}: the one on or coming there takes
 // its dose times `by` from now on.
+// A sinkhole in a city: POST /admin/sinkhole {name | id (prefix) | city}: opens there now; its mayor has to be online.
 // Only from the machine itself (loopback, and never through the Cloudflare tunnel, which also connects
 // from loopback but adds cf-* headers) and with the token in <data dir>/admin-token (created at boot, 0600).
 import fs from 'node:fs';
@@ -50,6 +51,9 @@ export type FlareResult =
 /** the storm made stronger: where, times what, and when it is */
 export type StormResult = { ok: true; world: string; by: number; start: number; end: number } | { ok: false; error: string };
 
+/** the sinkhole opened: in whose city, and where */
+export type SinkholeResult = { ok: true; id: string; name: string; cityName: string; x: number; y: number } | { ok: false; error: string };
+
 export class Admin {
   version = '';
   announcement: Announcement | null = null;
@@ -71,6 +75,7 @@ export class Admin {
     private readonly onFlare: (aim: 'earth' | 'mars' | 'none' | number, half?: number) => FlareResult = () => ({ ok: false, error: 'flares not available' }),
     private readonly onBuild: (tool: string, x: number, y: number) => AdminBuildResult = () => ({ ok: false, error: 'builds not available' }),
     private readonly onStorm: (world: 'earth' | 'mars', by: number) => StormResult = () => ({ ok: false, error: 'storms not available' }),
+    private readonly onSinkhole: (who: Who) => SinkholeResult = () => ({ ok: false, error: 'sinkholes not available' }),
   ) {
     this.versionFile = path.join(clientDist, 'version.json');
     this.readVersion();
@@ -371,6 +376,32 @@ export class Admin {
         const r = this.onFlare(aim, half);
         if (r.ok)
           log(`admin: solar flare #${r.id} at ${r.lon}°, ${r.half}° each side${r.hits.length ? `, hits ${r.hits.map((h) => h.world).join(', ')}` : ''}`);
+        reply(r.ok ? 200 : 400, r);
+      });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/admin/sinkhole') {
+      let body = '';
+      req.on('data', (c) => {
+        body += c;
+        if (body.length > 4096) req.destroy();
+      });
+      req.on('end', () => {
+        let j: { id?: unknown; name?: unknown; city?: unknown };
+        try {
+          j = JSON.parse(body);
+        } catch {
+          reply(400, { error: 'invalid JSON' });
+          return;
+        }
+        const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+        const who = { id: str(j.id), name: str(j.name), city: str(j.city) };
+        if (!who.id && !who.name && !who.city) {
+          reply(400, { error: 'city, name or id required' });
+          return;
+        }
+        const r = this.onSinkhole(who);
+        if (r.ok) log(`admin: a sinkhole in ${r.cityName || 'the city'} of ${r.name} (${r.id.slice(0, 8)}) at ${r.x},${r.y}`);
         reply(r.ok ? 200 : 400, r);
       });
       return true;

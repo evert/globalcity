@@ -3,7 +3,18 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, MARS_STEPS, SUSTAINED_MILESTONE, copy, scienceNews, type FlareInfo, type FlareWorld, type WorldId } from '@globalcity/shared';
+import {
+  BUDGET_YEARS_SENT,
+  CHUNK,
+  COMMS_INCOME_BONUS,
+  MARS_STEPS,
+  SUSTAINED_MILESTONE,
+  copy,
+  scienceNews,
+  type FlareInfo,
+  type FlareWorld,
+  type WorldId,
+} from '@globalcity/shared';
 import { settings } from './settings.ts';
 import type { WorldMap } from './worldmap.ts';
 import { Players, grantMarsBase, grantMarsPeople, grantMarsSustained, grantMarsStep } from './players.ts';
@@ -231,6 +242,7 @@ export class Game {
       bases: () => net.marsBasesChanged(),
       map: () => net.marsRoversChanged(),
       flights: (id: string) => launches.marsCargoFlights(id),
+      flyHome: (id: string, crew: number, from: { x: number; y: number }, now: number, at: number) => launches.marsHome(id, crew, from, now, at),
       landed: (fid: string) => launches.marsCargoLanded(fid, true),
       landing: (fid: string) => launches.marsCargoLanded(fid, false),
       science: (id: string, amount: number) => {
@@ -311,7 +323,10 @@ export class Game {
     const at = this.mars?.base.newsAt(p.id) ?? {};
     for (const s of got) {
       log(`${p.name} (${p.cityName}) reached the ${s.id} milestone`);
-      if (news) this.net.deliverToast({ playerId: p.id, kind: 'success', msg: copy.marsBase.steps.news(s.name), ...at });
+      if (!news) continue;
+      this.net.deliverToast({ playerId: p.id, kind: 'success', big: true, msg: s.news, ...at });
+      const others = copy.marsBase.people.sNews(cityOf(p.cityName, p.name), p.name, s.people);
+      this.net.deliverToast({ playerId: '*', except: p.id, kind: 'info', msg: others, space: true, ...at });
     }
     // (what it unlocks, at once: the Launch panel)
     this.net.cityChanged(p);

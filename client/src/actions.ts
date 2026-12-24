@@ -86,7 +86,11 @@ export class Actions {
   build(tool: ToolId, x: number, y: number, opts: BuildOpts = {}): boolean {
     if (!inWorld(x, y) || tool === 'query' || this.predictor.already(tool, x, y)) return false;
     const seq = this.predictor.next();
-    const extra = { ...(opts.fill ? { fill: true } : {}), ...(opts.variant !== undefined ? { variant: opts.variant } : {}) };
+    const extra = {
+      ...(opts.fill ? { fill: true } : {}),
+      ...(opts.variant !== undefined ? { variant: opts.variant } : {}),
+      ...(opts.max !== undefined ? { max: opts.max } : {}),
+    };
     if (!this.net.send({ t: 'build', tool, x, y, seq, ...extra })) return false;
     // (on Mars before crew a click places a blueprint, and Pick up on one takes it away, or a wreck: nothing to show
     // ahead)

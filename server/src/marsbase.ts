@@ -273,7 +273,7 @@ export interface MarsRec extends CoreRec {
   /** when the map was last told of its landings */
   told: number;
   /** crews on their way home; the last crew rocket's flight (ms: the way home takes as long) */
-  home: { n: number; at: number }[];
+  home: { n: number; at: number; flight?: string }[];
   trip: number;
   /** it could first take a crew: its city has the Mars base milestone (marsmilestone.ts), told once */
   ready?: true;
@@ -328,6 +328,9 @@ export interface MarsBaseHooks {
   map(): void;
   /** mayor `id`'s rockets to Mars: on their way (arrival) or in orbit */
   flights(id: string): { id: string; arriveAt: number; arrived: boolean }[];
+  /** `crew` of mayor `id`'s lifted off from `from` for home, there `at`: their flight in space (its id; null: none,
+   *  they are just home then) */
+  flyHome(id: string, crew: number, from: { x: number; y: number }, now: number, at: number): string | null;
   /** flight `fid` touched down: its flight is over */
   landed(fid: string): void;
   /** flight `fid` was sent Land: its flight has its landing now */
@@ -381,6 +384,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     bases: () => {},
     map: () => {},
     flights: () => [],
+    flyHome: () => null,
     landed: () => {},
     landing: () => {},
     site: () => null,
@@ -524,10 +528,12 @@ export class MarsBases extends BaseCore<MarsRec> {
     const f = MARS_BASE.returnFuel!;
     b.stocks.methane = Math.max(0, stockOf(b.stocks, 'methane') - f.methane * crew);
     b.stocks.oxygen = Math.max(0, b.stocks.oxygen - f.oxygen * crew);
-    b.home.push({ n: crew, at: now + b.trip });
+    const flight = (b.ownerId && liftoff && this.marsHooks.flyHome(b.ownerId, crew, liftoff, now, now + b.trip)) || null;
+    b.home.push({ n: crew, at: now + b.trip, ...(flight ? { flight } : {}) });
     if (b.home.length > HOME_MAX) b.home.splice(0, b.home.length - HOME_MAX);
     log(`${b.cityName}'s Mars crew: ${crew} lifted off for home${this.evacuating ? ' (evacuated)' : ''}`);
-    if (b.ownerId) {
+    // (one sent home empty: no news of a crew)
+    if (b.ownerId && crew > 0) {
       const N = copy.marsBase.news;
       this.marsHooks.toast({
         playerId: b.ownerId,
@@ -535,6 +541,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         big: true,
         msg: this.evacuating ? N.evac(crew) : N.leave(crew),
         ...this.atBase(b),
+        ...(flight ? { open: { flight } } : {}),
       });
     }
   }
@@ -1311,7 +1318,8 @@ export class MarsBases extends BaseCore<MarsRec> {
       // (its people need a bed: in the habitats, or the other domes)
       const { lb, f } = this.flowsNow(b, now),
         here = lb.keys.indexOf(at.k);
-      if (out > f.room - (f.running.includes(here) ? (lb.modules[here].beds ?? 0) : 0) - (b.crew - d.people)) return no(copy.moonEvents.cantClear.crewLiveHere(out));
+      if (out > f.room - (f.running.includes(here) ? (lb.modules[here].beds ?? 0) : 0) - (b.crew - d.people))
+        return no(copy.moonEvents.cantClear.crewLiveHere(out));
     }
     const full = this.noRoomBack(b, r.id);
     if (full) return no(full);
@@ -1646,7 +1654,8 @@ export class MarsBases extends BaseCore<MarsRec> {
       while (b.home.length && b.home[0].at <= now) {
         const h = b.home.shift()!;
         this.dirty = true;
-        this.marsHooks.toast({ playerId: id, kind: 'success', big: true, msg: copy.marsBase.news.home(h.n) });
+        // (one with a flight: its splashdown says so, launches.ts)
+        if (!h.flight && h.n > 0) this.marsHooks.toast({ playerId: id, kind: 'success', big: true, msg: copy.marsBase.news.home(h.n) });
         this.marsHooks.mine(id);
       }
       let changed = false;
@@ -2193,7 +2202,13 @@ export class MarsBases extends BaseCore<MarsRec> {
     return {
       ...(domes.length ? { domeLife: domes.map(([k, d]) => domeInfo(d, Number(k.split(',')[0]), Number(k.split(',')[1]))) } : {}),
       ...(plants
-        ? { air: { kg: b.air?.kg ?? 0, holds: plants * AIR_PLANT.holds, made: f.running.filter((i) => lb.modules[i].id === 'airplant').length * AIR_PLANT.airDay } }
+        ? {
+            air: {
+              kg: b.air?.kg ?? 0,
+              holds: plants * AIR_PLANT.holds,
+              made: f.running.filter((i) => lb.modules[i].id === 'airplant').length * AIR_PLANT.airDay,
+            },
+          }
         : {}),
     };
   }
@@ -2260,7 +2275,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       ...(this.nextBare(b) ? { nextBare: true as const } : {}),
       cargo,
       machines: b.machines.map((r) => this.summary(r)),
-      home: b.home.map((h) => ({ ...h })),
+      home: b.home.map((h) => ({ n: h.n, at: h.at })),
       crewComing: this.crewOf(b).coming,
       ...(b.plans?.length ? { plans: b.plans.map((q) => ({ ...q })) } : {}),
       delay: this.delay(b, now),
@@ -2468,6 +2483,13 @@ export class MarsBases extends BaseCore<MarsRec> {
     for (const [k, n] of Object.entries(s) as [keyof typeof s, number][]) b.stocks[k] = n + (k === 'methane' || k === 'kwh' ? 0 : (aboard[k] ?? 0));
     this.saveNow();
     this.marsHooks.mine(id);
+  }
+  /** devBase: mayor id's base's flights home take `ms` from now on (till the next crew lands). */
+  devTrip(id: string, ms: number): void {
+    const b = this.baseOf(id);
+    if (!b) return;
+    b.trip = ms;
+    this.saveNow();
   }
   /** devBase: mayor id's base gone. */
   devClear(id: string): void {

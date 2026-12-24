@@ -10,7 +10,7 @@ APP_USER=globalcity
 
 echo "==> Packages"
 sudo apt-get update -qq
-sudo apt-get install -y -qq curl rsync ca-certificates gnupg
+sudo apt-get install -y -qq curl rsync ca-certificates gnupg chrony
 
 if ! command -v node >/dev/null || [ "$(node -v | cut -d. -f1 | tr -d v)" -lt 22 ]; then
   echo "==> Node.js 24 (NodeSource)"

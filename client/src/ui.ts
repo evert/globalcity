@@ -3894,9 +3894,9 @@ export class UI {
   /** A step of the Mars population ladder's row (marsmilestone.ts MARS_PEOPLE), shown by the module it unlocks. */
   private marsPeopleRow(m: MarsPeopleStep): HTMLDivElement {
     const done = this.state.stats?.unlocked?.includes(m.id) ?? false;
-    return this.goalRow(marsModuleArt(m.module), m.name, copy.marsRover.milestone.chip, done ? 'done' : 'locked', [
+    return this.goalRow(marsModuleArt(m.module), m.name, copy.marsRover.milestone.chip, done ? 'ready' : 'locked', [
       el('ul', { class: 'ms-benefits' }, ...m.benefits.map((x) => el('li', { text: x }))),
-      el('div', { class: `ms-status ${done ? 'done' : 'locked'}`, text: done ? copy.progress.goalRow.reached : m.unlock }),
+      el('div', { class: `ms-status ${done ? 'ready' : 'locked'}`, text: done ? m.unlocked : m.unlock }),
     ]);
   }
   /** The self-sustaining dome's row, once domes are open. */
@@ -4553,6 +4553,11 @@ export class UI {
     }
     // a Moon base's module opens its dialog: what it does; on my base, its workers, switches and a lander's flight home
     const mod = this.renderer.customs.at(info.x, info.y);
+    // (an outline on my Mars base first, a room's in its dome too: how its building comes along)
+    if (this.modulePanel.openPlan(info.x, info.y, !!mod)) {
+      this.hideQuery();
+      return;
+    }
     if (mod && this.modulePanel.open(mod.kind, mod.x, mod.y, this.ownerLine(info))) {
       this.hideQuery();
       return;

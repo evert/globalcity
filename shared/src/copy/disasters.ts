@@ -28,5 +28,9 @@ export const disasters = {
       name: 'Nuclear meltdown',
       verb: 'A nuclear plant melted down in',
     },
+    Sinkhole: {
+      name: 'Sinkhole',
+      verb: 'A sinkhole opened in',
+    },
   },
 };

@@ -645,6 +645,11 @@ export interface FlightInfo {
   /** a Mars rover's, sent Land here: the tile it comes down on, when the landing the Mars map shows starts (Land here
    *  reaches it; the space view shows it go down before that, marsentry.ts) and when it is down (server ms) */
   marsLand?: { x: number; y: number; at: number; down: number };
+  /** a crew's, flying home from its Mars base, to splash down at endAt (marshome.ts): where it lifted off from at
+   *  launchAt (the lander's top-left tile) */
+  marsUp?: { x: number; y: number };
+  /** the flight out that one's is the reverse of (marshome.ts homeOut; never sent): its times and the sky's add up to this */
+  mirror?: number;
   // ---- one of those on its way down, as a flight of its own (venusdrop.ts withDrops; never sent) ----
   drop?: VenusDropInfo;
 }

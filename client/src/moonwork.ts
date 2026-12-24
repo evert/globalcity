@@ -37,6 +37,12 @@ import {
   splitKeeps,
   RICH_BONUS,
   SHOP_TONNES_H,
+  shopLeft,
+  shopMade,
+  shopRows,
+  shopTonnes,
+  MATERIAL_IDS,
+  type MarsPlan,
   TRACKED_TRIP,
   roverDriven,
   roverTiles,
@@ -55,6 +61,7 @@ import {
   type MoonLife,
   type MoonModuleInfo,
   copy,
+  type MaterialId,
 } from '@globalcity/shared';
 import { kw } from './dom.ts';
 
@@ -688,3 +695,46 @@ export function padsLine(pads: readonly Pick<MoonModuleInfo, 'lander'>[]): strin
 /** The fuel for the way home, kg: what the tanks and crates hold, not the landers (but `on`, the one leaving). */
 export const inTanks = (life: Pick<MoonLife, 'stocks' | 'aboard'>, k: 'methane' | 'oxygen', on?: Pick<MoonModuleInfo, 'aboard'>): number =>
   Math.max(0, stockOf(life.stocks, k) - (k === 'oxygen' ? (life.aboard?.oxygen ?? 0) - (on?.aboard?.oxygen ?? 0) : 0));
+
+/** How an outline or blueprint on the map stands (Query on it): being built, waiting its turn, or what holds it up. */
+export interface OutlineNow {
+  state: 'building' | 'queued' | 'short' | 'stopped' | 'noShop' | 'blocked' | 'rover';
+  /** its tiles: a line of power cable is one row (shopRows); its row's place in the queue, from 1, and the rows there */
+  tiles: MarsPlan[];
+  place: number;
+  of: number;
+  /** tonnes of it made, and all told */
+  done: number;
+  all: number;
+  /** the materials those before it in the queue leave */
+  left: Record<MaterialId, number>;
+  /** ms till it's done at this pace; null: not while something holds the queue up */
+  ms: number | null;
+}
+/** `shops`: the base's workshops, and how many of them run. */
+export function outlineNow(
+  plan: MarsPlan,
+  plans: readonly MarsPlan[],
+  goods: GoodsStock | undefined,
+  shops: { all: number; running: number },
+  world: BaseWorld,
+): OutlineNow {
+  const rows = shopRows(plans),
+    i = rows.findIndex((r) => r.some((q) => q.x === plan.x && q.y === plan.y && q.id === plan.id));
+  const tiles = rows[i] ?? [plan],
+    each = shopTonnes(plan.id, world);
+  const before = i < 0 ? [] : rows.slice(0, i).flat(),
+    todo = (q: MarsPlan): number => shopTonnes(q.id, world) - (q.done ?? 0);
+  const left = shopLeft(before, goods, world),
+    after = shopLeft([...before, ...tiles], goods, world);
+  const out = { tiles, place: i + 1, of: rows.length, done: tiles.reduce((t, q) => t + (q.done ?? 0), 0), all: each * tiles.length, left, ms: null };
+  if (i < 0) return { ...out, state: 'rover' };
+  if (tiles.every((q) => shopMade(q, world))) return { ...out, state: 'blocked' };
+  if (!shops.all) return { ...out, state: 'noShop' };
+  if (!shops.running) return { ...out, state: 'stopped' };
+  // (short for those before it too: they hold it up)
+  const short = MATERIAL_IDS.some((k) => after[k] < -1e-6);
+  const ms = short ? null : ([...before, ...tiles].reduce((t, q) => t + todo(q), 0) / (SHOP_TONNES_H * shops.running)) * 3_600_000;
+  if (tiles[0].done !== undefined) return { ...out, state: 'building', ms };
+  return { ...out, state: short ? 'short' : 'queued', ms };
+}

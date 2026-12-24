@@ -1347,3 +1347,30 @@ describe('the Rover Test Yard', () => {
   });
 });
 const needsResearchFor = (id: string): string => copy.missions.needsResearch.needsResearch(techById(id)!.name);
+
+describe('a crew home from its Mars base', () => {
+  it('flies to a splashdown, with its news and no mission done; not one of the rockets to Mars; kept in the save', () => {
+    const { l, toasts, science, file, site } = setup();
+    Object.assign(site, { padOf: () => ({ x: 100, y: 50 }), splashFor: () => ({ x: 130, y: 60 }) });
+    const id = l.marsHome('p1', 8, { x: 10, y: 20 }, T0, T0 + DAY);
+    const f = l.list().find((x) => x.id === id)!;
+    expect(f).toMatchObject({ kind: 'marscrew', crew: 8, launchAt: T0, endAt: T0 + DAY, marsUp: { x: 10, y: 20 }, splash: { x: 130, y: 60 } });
+    expect(flightStage(f, T0 + 1000)).toBe('home');
+    expect(l.marsCargoFlights('p1')).toEqual([]);
+    // (and the city's next crew may go meanwhile)
+    expect((l as unknown as { flying(id: string, k: LaunchKind): unknown }).flying('p1', 'marscrew')).toBeUndefined();
+    const again = setup(file).l.list();
+    expect(again.find((x) => x.id === id)).toMatchObject({ marsUp: { x: 10, y: 20 }, endAt: T0 + DAY });
+    l.tick(T0 + DAY / 2);
+    expect(toasts).toEqual([]);
+    l.tick(T0 + DAY);
+    expect(toasts).toEqual([copy.marsBase.news.home(8)]);
+    // (an empty lander: there to follow, and no news)
+    l.marsHome('p1', 0, { x: 10, y: 20 }, T0 + DAY, T0 + 2 * DAY);
+    expect(l.list()).toHaveLength(1);
+    l.tick(T0 + 2 * DAY);
+    expect(toasts).toHaveLength(1);
+    expect(science).toEqual([]);
+    expect(l.list()).toEqual([]);
+  });
+});

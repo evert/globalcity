@@ -159,14 +159,30 @@ export const marsBase = {
     // its news, to the mayor
     news: (name: string) => `🔴 Mars milestone: ${name}`,
   },
-  // the milestones after it, by the people living at the base at once (their news: steps.news): a name, which is also
-  // the lock on what each unlocks ("🔒 8 people on Mars"), what earns it, and what it unlocks
+  // the milestones after it, by the people living at the base at once : the lock on what each
+  // unlocks ("🔒 8 people on Mars"), and what earns it
   people: {
-    name: (k: number) => `${n(k)} people on Mars`,
+    lock: (k: number) => `${n(k)} people on Mars`,
     unlock: (k: number) => `${n(k)} people at your Mars base at once, each with a bed in a powered habitat`,
-    workshop: 'Unlocks the workshop',
-    dome: 'Unlocks domes',
-    domeNeeds: 'Unlocks the air plant, the freight station and track',
+    // everyone else's news of it
+    sNews: (cityName: string, name: string, k: number) => `🔴 ${cityName} (${name}) has ${n(k)} people living on Mars`,
+    // the first: the workshop. Its name, what it does, its row once unlocked, and its news to the mayor
+    workshop: {
+      name: 'Mars workshop',
+      builds: 'Builds modules and power lines on Mars',
+      materials: 'Uses steel and glass',
+      crew: (k: number) => `Needs power and ${n(k)} crew`,
+      unlocked: 'Unlocked: pack it on a Mars rocket',
+      news: (k: number) => `🔴 ${n(k)} people live on Mars! You unlocked the workshop.`,
+    },
+    // the second: domes
+    dome: {
+      name: 'Mars dome',
+      builds: 'Unlocks domes',
+      needs: 'Unlocks the air plant, the freight station and track',
+      unlocked: 'Unlocked: built by the workshop',
+      news: (k: number) => `🔴 ${n(k)} people live on Mars! You unlocked domes.`,
+    },
   },
   // the milestone of a dome that lives on what Mars makes
   sustained: {
