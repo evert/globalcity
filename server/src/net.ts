@@ -144,6 +144,7 @@ import {
   type GrantResult,
   type ResetCityResult,
   type ScienceResult,
+  type SinkholeResult,
   type AdminBuildResult,
   type TellResult,
   type Who,
@@ -421,6 +422,7 @@ export class Net {
       (tool, x, y) => this.adminBuild(tool, x, y),
       (world, by) => this.game.strengthenStorm(world, by),
       (who, ms, need) => this.adminAsteroid(who, ms, need),
+      (who) => this.adminSinkhole(who),
     );
     this.notify = opts.notify ?? null;
     this.weather = opts.weather ?? null;
@@ -577,6 +579,20 @@ export class Net {
     for (const s of this.socketsOf(p.id)) this.sendStatsIfChanged(s);
     this.scheduleFlush();
     return { ok: true, id: p.id, name: p.name, cityName: p.cityName, ...(r.msg ? { msg: r.msg } : {}) };
+  }
+
+  /** Admin: a sinkhole in one city now, whose mayor is online. */
+  private adminSinkhole(who: Who): SinkholeResult {
+    const p = this.adminPlayer(who);
+    if (typeof p === 'string') return { ok: false, error: p };
+    if (p.monument) return { ok: false, error: 'that is a monument' };
+    if (!this.isOnline(p.id)) return { ok: false, error: `${p.name} is offline` };
+    const ds = this.sim.disasters;
+    if (!ds.start(p, Disaster.Sinkhole, Date.now())) return { ok: false, error: 'no dense homes or shops there' };
+    const at = ds.active().at(-1)!;
+    this.toWatchers('earth', { t: 'disasters', list: ds.active() });
+    for (const t of ds.takeToasts()) this.deliverToast(t);
+    return { ok: true, id: p.id, name: p.name, cityName: p.cityName, x: at.x, y: at.y };
   }
 
   /** Admin message to one mayor: into their inbox, and a toast now if they're on, else on their next visit. */

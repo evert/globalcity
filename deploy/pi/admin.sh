@@ -23,6 +23,7 @@
 #   deploy/pi/admin.sh asteroid <city | mayor id prefix> [3d|12h|90m] [rockets]  # an asteroid on its way to that city (docs/asteroid.md),
 #                                              # there in so long (default 2d; a rocket takes half the time left), stopped by so many rockets
 #                                              # (default: by how many cities can send one). None comes by itself
+#   deploy/pi/admin.sh sinkhole <city name | player id prefix>   # a sinkhole in that city now; its mayor must be online
 #   deploy/pi/admin.sh reset-at 2026-12-03T12:00:00-05:00 | none   # move (or cancel) the world reset countdown
 #   deploy/pi/admin.sh notify-reset [--again]  # send "the new world is open" to everyone who signed up
 #
@@ -81,8 +82,11 @@ if t:
     d["minutes"]=float(m[1])*{"d":1440,"h":60,"m":1}[m[2]]
 if n: d["need"]=int(n)
 print(json.dumps(d))' "$who" "${3:-}" "${4:-}" | call POST /admin/asteroid ;;
+  sinkhole)
+    who="${2:?usage: admin.sh sinkhole <city name | player id prefix>}"
+    python3 -c 'import json,re,sys; w=sys.argv[1]; print(json.dumps({"id" if re.fullmatch(r"[0-9a-f]{6,}", w) else "city": w}))' "$who" | call POST /admin/sinkhole ;;
   notify-reset)
     again=false; [ "${2:-}" = "--again" ] && again=true
     echo "{\"again\": $again}" | call POST /admin/notify-reset ;;
-  *) echo "unknown command: $cmd (announce | clear | status | grant | science | build | signups | mayors | settings | set | flare | storm | asteroid | reset-at | notify-reset)"; exit 1 ;;
+  *) echo "unknown command: $cmd (announce | clear | status | grant | science | build | signups | mayors | settings | set | flare | storm | asteroid | sinkhole | reset-at | notify-reset)"; exit 1 ;;
 esac

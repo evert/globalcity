@@ -293,6 +293,21 @@ export const moonPanel = {
     remove: (name: string) => `Remove ${name}`,
     show: (name: string) => `Show ${name}`,
     cable: (tiles: number) => `Power cable, ${tiles} ${tiles === 1 ? 'tile' : 'tiles'}`,
+    // an outline's own panel (Query on it): where its building stands
+    outline: {
+      building: 'Being built',
+      queued: (place: number, of: number) => `In the queue: ${place} of ${of}`,
+      short: 'Short of materials',
+      stopped: 'The workshop isn’t running',
+      noShop: 'No workshop on the base',
+      blocked: 'Finished, but something stands on its spot',
+      rover: 'Waits for a rover to bring its crate',
+      progress: 'Progress',
+      made: (done: string, all: string) => `${done} / ${all} t`,
+      doneIn: (time: string) => `Done in ${time}`,
+      workshop: 'Workshop',
+      remove: 'Remove',
+    },
   },
   canister: {
     bases: (canisterNameName: string) => 'The base’s ' + canisterNameName,
@@ -389,6 +404,9 @@ export const moonPanel = {
     into: { tank: 'Storage tank', store: 'Dry store', steel: (amount: string) => `${amount} of steel` },
     scrapLander: '🔧 Scrap lander',
     lastLander: '⚠ Last lander, crew can’t leave. Scrap it?',
+    // why a choice is off, over it
+    loaded: 'Not empty yet',
+    noRoom: (free: string, needed: string) => `Your dry stores have room for ${free} of steel, it needs ${needed}`,
   },
   aboard: 'Aboard',
   workersText: {
