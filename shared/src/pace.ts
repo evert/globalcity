@@ -49,7 +49,9 @@ export interface Pace {
 }
 export type Timed = Trip & { launchAt: number; arriveAt: number };
 
-export const paceOf = (f: Timed): Pace => (moonRun(f) ? moonPace(f) : plainPace(f));
+export const paceOf = (f: Timed): Pace => (moonRun(f) || toLunarOrbit(f) ? moonPace(f) : plainPace(f));
+/** (a probe goes there as the landers do, and stays) */
+const toLunarOrbit = ({ from, to }: Trip): boolean => onGround(from) && from.on === 'earth' && !onGround(to) && to.round === 'moon';
 
 /** Its pace round body `id` in orbit (radians a ms): near enough what its size makes it (90 minutes round the Earth). */
 const orbitRate = (id: BodyId): number => (2 * Math.PI) / (90 * 60_000 * (1 + parkKm(id) / bodyKm(id)) ** 1.5);

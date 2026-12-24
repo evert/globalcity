@@ -16,11 +16,11 @@ const EARTH_DOWN = 10 / (30 * 24 * 60);
 /** The ends take no more than this share of a flight between them, however short. */
 const ENDS_MOST = 0.6;
 
-/** Does flight `f` go between the Earth and the Moon, on the timeline of the lander's missions (lunar.ts)? */
+/** Does flight `f` go from the ground of the Earth or the Moon to the other's, as the lander's missions (lunar.ts)? */
 export function moonRun(f: Trip): boolean {
   const a = bodyOf(f.from),
     b = bodyOf(f.to);
-  return onGround(f.from) && ((a === 'earth' && b === 'moon') || (a === 'moon' && b === 'earth' && onGround(f.to)));
+  return onGround(f.from) && onGround(f.to) && ((a === 'earth' && b === 'moon') || (a === 'moon' && b === 'earth'));
 }
 /** Does flight `f` go by planRoute? All but those with a way of their own, tuned to their craft: up from the Earth to an
  *  orbit, there or round another world (orbits.ts, planetflight.ts). */

@@ -6,6 +6,8 @@ import {
   ENTRY_STEPS,
   LANDER_UP_MS,
   byRoute,
+  moonRun,
+  paceOf,
   capsuleDown,
   earthEntryMs,
   flightStage,
@@ -50,6 +52,15 @@ describe.each([2 * 60_000, 5 * 60_000, 3 * 86_400_000])('a crew home from Mars i
     expect(r.when.up).toBeCloseTo(routeUpAt(f), 3);
     expect(r.when.sinks).toBeCloseTo(f.arriveAt - earthEntryMs(f), 3);
   });
+});
+
+it('has a Moon probe fly as the landers do, but not as one of them: it is never landed', () => {
+  expect(moonRun(tripOf('lander'))).toBe(true);
+  expect(moonRun({ from: { on: 'moon' }, to: { on: 'earth' } })).toBe(true);
+  expect(moonRun(tripOf('moonprobe'))).toBe(false);
+  const probe = paceOf({ ...tripOf('moonprobe'), launchAt: T, arriveAt: T + 3 * 86_400_000 });
+  expect(probe.waits).toBe(true);
+  expect(probe.cross).toBeDefined();
 });
 
 it('goes by planRoute, but for the ways with a tuned one of their own', () => {
