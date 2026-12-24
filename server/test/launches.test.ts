@@ -1335,6 +1335,8 @@ describe('a crew home from its Mars base', () => {
     expect(f).toMatchObject({ kind: 'marscrew', crew: 8, launchAt: T0, endAt: T0 + DAY, marsUp: { x: 10, y: 20 }, splash: { x: 130, y: 60 } });
     expect(flightStage(f, T0 + 1000)).toBe('home');
     expect(l.marsCargoFlights('p1')).toEqual([]);
+    // (and the city's next crew may go meanwhile)
+    expect((l as unknown as { flying(id: string, k: LaunchKind): unknown }).flying('p1', 'marscrew')).toBeUndefined();
     const again = setup(file).l.list();
     expect(again.find((x) => x.id === id)).toMatchObject({ marsUp: { x: 10, y: 20 }, endAt: T0 + DAY });
     l.tick(T0 + DAY / 2);

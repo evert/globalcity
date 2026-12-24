@@ -252,10 +252,10 @@ export class Launches {
     return this.flights.some((f) => f.ownerId === id && f.kind === kind && f.arrived);
   }
   /** Mayor `id`'s flight of this kind in progress, if any: one still on its way up, or with crew aboard (a satellite at
-   *  work or a probe beeping in orbit doesn't count). Other kinds may fly at the same time:
+   *  work or a probe beeping in orbit doesn't count, nor a crew flying home from Mars). Other kinds may fly at the same time:
    *  what depends on a mission waits for it to be done anyway. */
   private flying(id: string, kind: LaunchKind): FlightRec | undefined {
-    return this.flights.find((f) => f.ownerId === id && f.kind === kind && (!f.arrived || MISSIONS[f.kind].crew > 0));
+    return this.flights.find((f) => f.ownerId === id && f.kind === kind && !f.marsUp && (!f.arrived || MISSIONS[f.kind].crew > 0));
   }
 
   /** The research mission `kind` still waits for (its name), or null. */
