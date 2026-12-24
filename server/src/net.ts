@@ -82,6 +82,8 @@ import {
   type Manifest,
   isFuelCellMode,
   isAnyTankHolds,
+  isScrapInto,
+  isStoreHolds,
   isTankHolds,
   isStormSwitch,
   type MissionKind,
@@ -1089,9 +1091,10 @@ export class Net {
       return true;
     }
     if (m.t === 'devBase') {
-      // {t:'devBase', cargo?, fuel?, crew?, orbitCargo?, orbitCrew?, arriveIn?, skip?}: this player's Mars base: a cargo lander
-      // with `cargo` down by its site at once (cargo), its tanks full of a crew's fuel (fuel), a crew of `crew` down at
-      // once, a cargo rocket with `orbitCargo` or a crew rocket with `orbitCrew` aboard in Mars orbit (free, no
+      // {t:'devBase', cargo?, fuel?, stock?, crew?, crewCargo?, home?, orbitCargo?, orbitCrew?, arriveIn?, skip?}: this player's Mars base:
+      // a cargo lander with `cargo` down by its site at once (cargo), its tanks full of a crew's fuel (fuel), its stocks at
+      // these numbers (stock: {water: kg, kwh..}), its flights home this many minutes long (home), a crew of `crew` down at
+      // once (`crewCargo` with them), a cargo rocket with `orbitCargo` or a crew rocket with `orbitCrew` aboard in Mars orbit (free, no
       // spaceport), every crate set up as its rovers would (setUp), `skip` minutes on at once; answered {t:'devBase', ok}
       const p = client.player;
       const ok = !!this.mars && !!p && !!this.mars.baseSite(p.id);
@@ -1100,8 +1103,14 @@ export class Net {
         const cargo = cleanManifest(m.cargo, MARS_BASE);
         if (cargo) b.devLand(p!, cargo);
         if (m.fuel === true) b.devStock(p!.id, { methane: 2000, oxygen: 7500 });
+        if (typeof m.stock === 'object' && m.stock !== null) {
+          const given = m.stock as Record<string, unknown>;
+          const stock: Parameters<typeof b.devStock>[1] = {};
+          for (const k of ['water', 'oxygen', 'food', 'methane', 'kwh'] as const) if (isNum(given[k]) && given[k] >= 0) stock[k] = given[k];
+          b.devStock(p!.id, stock);
+        }
         const seats = MARS_BASE.crewSeats;
-        if (isInt(m.crew) && m.crew >= 1 && m.crew <= seats) b.devLand(p!, {}, m.crew);
+        if (isInt(m.crew) && m.crew >= 1 && m.crew <= seats) b.devLand(p!, cleanManifest(m.crewCargo, MARS_BASE) ?? {}, m.crew);
         // (a rocket in orbit, as if flown: orbitCargo a manifest, orbitCrew 1..crewSeats aboard; landed from the Mars panel)
         const orbit = cleanManifest(m.orbitCargo, MARS_BASE);
         if (orbit) this.moonBases?.launches?.devMarsOrbit(p!, 'marscargo', orbit);
@@ -1109,6 +1118,7 @@ export class Net {
         const arriveIn = isNum(m.arriveIn) && m.arriveIn > 0 && m.arriveIn <= 24 * 60 ? m.arriveIn * 60_000 : 0;
         if (isInt(m.orbitCrew) && m.orbitCrew >= 1 && m.orbitCrew <= seats) this.moonBases?.launches?.devMarsOrbit(p!, 'marscrew', {}, m.orbitCrew, arriveIn);
         if (m.setUp === true) b.devSetUp(p!.id);
+        if (isNum(m.home) && m.home > 0) b.devTrip(p!.id, m.home * 60_000);
         if (isNum(m.skip) && m.skip > 0 && m.skip <= 60 * 24 * 30) b.devSkip(p!.id, m.skip * 60_000);
         this.myMarsBaseChanged(p!.id);
         this.marsBasesChanged();
@@ -1332,7 +1342,7 @@ export class Net {
         this.onView(client, map, msg);
         return;
       case 'build':
-        this.onBuild(client, p, msg.tool, msg.x, msg.y, msg.seq, { fill: msg.fill, variant: msg.variant });
+        this.onBuild(client, p, msg.tool, msg.x, msg.y, msg.seq, { fill: msg.fill, variant: msg.variant, max: msg.max });
         return;
       case 'claim':
         if (map === this.earth) this.onClaim(client, p, msg.cx, msg.cy);
@@ -2170,14 +2180,16 @@ export class Net {
       const why =
         msg.holds !== undefined
           ? mb.setTank(p, msg.x, msg.y, msg.holds)
-          : mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers, msg.mode, undefined, msg.storm);
+          : msg.empty !== undefined
+            ? mb.emptyTank(p, msg.x, msg.y, msg.empty)
+            : mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers, msg.mode, undefined, msg.storm);
       if (why) this.toast(client, why, 'error'); // (as a refused landing or flight home)
     } else if (msg.t === 'moonSendHome') {
       const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined, undefined, msg.goods);
       if (why) this.toast(client, why, 'error');
       else this.liftoffNews(client, p, copy.replies.moonMessage.landerLiftedOffForEarth(msg.crew));
     } else if (msg.t === 'moonScrap') {
-      const why = mb.scrapLander(p, msg.x, msg.y);
+      const why = mb.scrapLander(p, msg.x, msg.y, undefined, msg.into);
       this.toast(client, why ?? copy.replies.moonMessage.landerScrapped, why ? 'error' : 'success');
     }
   }
@@ -2754,6 +2766,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
             ...(isInt(m.seq) ? { seq: m.seq } : {}),
             ...(m.fill === true ? { fill: true } : {}),
             ...(isInt(m.variant) && m.variant >= 0 && m.variant < 64 ? { variant: m.variant } : {}),
+            ...(isNum(m.max) && m.max >= 0 ? { max: m.max } : {}),
           }
         : null;
     case 'rename':
@@ -2831,7 +2844,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
             ...(typeof m.night === 'boolean' ? { night: m.night } : {}),
             ...(isInt(m.workers) ? { workers: m.workers } : {}),
             ...(isFuelCellMode(m.mode) ? { mode: m.mode } : {}),
-            ...((m.world === 'mars' ? isAnyTankHolds : isTankHolds)(m.holds) ? { holds: m.holds } : {}),
+            ...(isTankHolds(m.holds) || (m.world === 'mars' && (isAnyTankHolds(m.holds) || isStoreHolds(m.holds))) ? { holds: m.holds } : {}),
+            ...(m.world === 'mars' && (isAnyTankHolds(m.empty) || isStoreHolds(m.empty)) ? { empty: m.empty } : {}),
             ...(isStormSwitch(m.storm) ? { storm: m.storm } : {}),
             ...(m.world === 'mars' ? { world: 'mars' as const } : {}),
           }
@@ -2854,7 +2868,9 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'marketBuy':
       return typeof m.id === 'string' && isNum(m.kg) ? { t: 'marketBuy', id: m.id, kg: m.kg } : null;
     case 'moonScrap':
-      return isInt(m.x) && isInt(m.y) ? { t: 'moonScrap', x: m.x, y: m.y, ...(m.world === 'mars' ? { world: 'mars' as const } : {}) } : null;
+      return isInt(m.x) && isInt(m.y)
+        ? { t: 'moonScrap', x: m.x, y: m.y, ...(isScrapInto(m.into) ? { into: m.into } : {}), ...(m.world === 'mars' ? { world: 'mars' as const } : {}) }
+        : null;
     case 'myVenus':
       return { t: 'myVenus' };
     case 'venusSpot':

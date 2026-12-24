@@ -10,7 +10,7 @@ import type { AirportInfo } from './flights.ts';
 import type { SantaTree } from './santa.ts';
 import type { PortInfo, SeaRoute } from './ships.ts';
 import type { CustomBuilding } from './tools.ts';
-import type { FuelCellMode, Manifest, MoonBaseInfo, MyMoonBase, TankHolds } from './lunar.ts';
+import type { FuelCellMode, Manifest, MoonBaseInfo, MyMoonBase, ScrapInto, StoreHolds, TankHolds } from './lunar.ts';
 import type { FlightInfo, MissionKind, SpaceProgram, PadWait } from './missions.ts';
 import type { BurstInfo } from './burst.ts';
 import type { SplashInfo } from './splash.ts';
@@ -426,8 +426,9 @@ export type ClientMsg =
   | { t: 'claim'; cx: number; cy: number }
   /** test servers (DISASTER_TRIGGER=1): start a disaster now in the city owning chunk cx,cy, or in a random city */
   | { t: 'testDisaster'; kind: number; cx?: number; cy?: number }
-  /** seq: the client's counter for this build; when present the server answers with 'built' (absent on old clients) */
-  | { t: 'build'; tool: ToolId; x: number; y: number; seq?: number; fill?: boolean; variant?: number }
+  /** seq: the client's counter for this build; when present the server answers with 'built' (absent on old clients);
+   *  max: the price the mayor said yes to (BuildOpts.max) */
+  | { t: 'build'; tool: ToolId; x: number; y: number; seq?: number; fill?: boolean; variant?: number; max?: number }
   | { t: 'query'; x: number; y: number }
   | { t: 'fund'; x: number; y: number; funding: number } // set the research funding of my university covering (x, y)
   | { t: 'findFree'; cx: number; cy: number } // nearest chunk to (cx,cy) a new city can be founded on
@@ -469,7 +470,9 @@ export type ClientMsg =
       night?: boolean;
       workers?: number;
       mode?: FuelCellMode;
-      holds?: TankHolds;
+      holds?: TankHolds | StoreHolds;
+      /** (Mars) empty the tank or store, which holds this: basecore.ts emptyTank */
+      empty?: TankHolds | StoreHolds;
       storm?: 'work' | 'shelter';
       /** a Mars base's (else the Moon's) */
       world?: 'mars';
@@ -483,8 +486,9 @@ export type ClientMsg =
   | { t: 'marketOffer'; good: GoodId; kg: number; price: number }
   | { t: 'marketCancel'; id: string }
   | { t: 'marketBuy'; id: string; kg: number }
-  /** scrap the parked lander on the pad, or the lander module, whose top-left tile is (x, y), for LANDER_SCRAP */
-  | { t: 'moonScrap'; x: number; y: number; world?: 'mars' }
+  /** scrap the parked lander on the pad, or the lander module, whose top-left tile is (x, y), `into` one of its
+   *  world's (BaseWorld.scrap; absent: a storage tank) */
+  | { t: 'moonScrap'; x: number; y: number; into?: ScrapInto; world?: 'mars' }
   /** my work on Venus (answered with 'myVenus'; venuslander.ts) */
   | { t: 'myVenus' }
   /** when my ship is overhead at a tile of Venus, for a plan (answered with 'venusSpot') */

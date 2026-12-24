@@ -135,6 +135,8 @@ export const moonEvents = {
   },
   scrapLander: {
     noCrew: 'Scrapping a lander takes crew at the base',
+    loaded: 'The lander isn’t empty',
+    noRoom: (amount: string) => `No room for ${amount} of steel`,
     crewLiveInIt: (inLander: number) => `${inLander} crew live in landers. Make room in a habitat with power first`,
   },
   moonBases: {
@@ -143,6 +145,8 @@ export const moonEvents = {
     landerComingInThisPad: 'A lander is coming in to this pad',
     whatItsStoresHeldIn: (added: number) => `📦 What its stores held is in ${added === 1 ? 'a supply canister' : `${added} supply canisters`} where it stood`,
     moduleHasModulesHaveNo: (cut: number, cutText: string) => `${cut === 1 ? 'A module has' : `${cut} modules have`} no power now. ${cutText}`,
+    // (Mars) a store, tank, habitat, ice mine or supply crate can't go or change: what it holds fits nowhere else
+    noRoomFor: (goods: readonly string[]) => `No room for its ${and([...goods])}`,
     noPowerLineLeftAt: 'No power line left at the base. Send more on a launch',
     onlyBasesModulesCanBe: 'Only the base’s modules can be built on the Moon',
     supplyCanistersArentPlaced: 'Supply canisters can’t be placed: the base puts them down when its stores are full',

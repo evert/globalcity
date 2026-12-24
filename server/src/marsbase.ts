@@ -38,6 +38,9 @@ import {
   MARS_BASE,
   launchPlace,
   MARS_CREW_LANDER_KIND,
+  MARS_PEOPLE,
+  marsModuleLock,
+  marsPeopleSteps,
   crewSupplies,
   MARS_STEPS,
   MINE,
@@ -84,6 +87,9 @@ import {
   programText,
   baseRoverMemory,
   siteMid,
+  SHOP_CABLE_MAX,
+  isShopId,
+  shopTake,
   size,
   steep,
   step,
@@ -114,6 +120,7 @@ import {
   type Program,
   type RoverLogEntry,
   type RoverStep,
+  type ShopId,
   type SiteBox,
   type ToolId,
   type Why,
@@ -201,7 +208,7 @@ interface Cargo {
   land?: { x: number; y: number; at: number; arrives: number; down: number; pad?: string; bare?: true };
 }
 /** A Mars base: the Moon's record (basecore.ts) and Mars's own. */
-interface MarsRec extends CoreRec {
+export interface MarsRec extends CoreRec {
   site: SiteBox;
   machines: Mach[];
   /** its machines lost where they stopped, and its cargo landers crashed (`lander`: on the 3x3 from (x, y)) */
@@ -215,14 +222,14 @@ interface MarsRec extends CoreRec {
   /** when the map was last told of its landings */
   told: number;
   /** crews on their way home; the last crew rocket's flight (ms: the way home takes as long) */
-  home: { n: number; at: number }[];
+  home: { n: number; at: number; flight?: string }[];
   trip: number;
   /** it could first take a crew: its city has the Mars base milestone (marsmilestone.ts), told once */
   ready?: true;
   /** the steps before it (marsmilestone.ts MARS_STEPS) it reached, told once each: how many */
   steps?: number;
-  /** its blueprints (Dec 21): modules placed as ghosts by its mayor, for its rovers to build (at most PLANS_MAX) */
-  plans?: MarsPlan[];
+  /** the people of the last step of the population ladder (marsmilestone.ts MARS_PEOPLE) it reached, told once each */
+  people?: number;
   /** its drilled site made a landing pad (Dec 22), once: the pad's key, or null (none fitted). None yet: a base saved
    *  before, or its site not drilled yet (zoneUp) */
   zone?: string | null;
@@ -233,7 +240,7 @@ interface MarsRec extends CoreRec {
 interface SaveFile {
   /** 4 since a new storage tank holds nothing till its mayor picks (Dec 22; before, one with none picked held water);
    *  3 since supplies are goods, by the kg (Dec 22); 2: by the 1 t unit (OLD_MARS_SUPPLY_UNIT_KG) */
-  v: 2 | 3 | 4;
+  v: 2 | 3 | 4 | 5;
   bases: MarsRec[];
   /** the tiles cleared, and by whom (tile key, mayor id) */
   cleared: [number, string][];
@@ -262,6 +269,9 @@ export interface MarsBaseHooks {
   map(): void;
   /** mayor `id`'s rockets to Mars: on their way (arrival) or in orbit */
   flights(id: string): { id: string; arriveAt: number; arrived: boolean }[];
+  /** `crew` of mayor `id`'s lifted off from `from` for home, there `at`: their flight in space (its id; null: none,
+   *  they are just home then) */
+  flyHome(id: string, crew: number, from: { x: number; y: number }, now: number, at: number): string | null;
   /** flight `fid` touched down: its flight is over */
   landed(fid: string): void;
   /** flight `fid` was sent Land: its flight has its landing now */
@@ -288,13 +298,16 @@ export interface MarsBaseHooks {
   milestone(id: string): void;
   /** mayor `id`'s base reached step `k` of those before it (marsmilestone.ts MARS_STEPS), with those before */
   step(id: string, k: number): void;
+  /** mayor `id`'s base has `people` housed at once, a new step of the population ladder (marsmilestone.ts MARS_PEOPLE),
+   *  or (`news` false) has what that step unlocks from before it was locked */
+  people(id: string, people: number, news: boolean): void;
 }
 
 export class MarsBases extends BaseCore<MarsRec> {
   private readonly programs = new Map<string, Program>();
   private dirty = false;
   /** the save's version as written (SaveFile v): 3 while its tanks wait for a Mars world to say what they hold */
-  private saveV: 3 | 4 = 4;
+  private saveV: 3 | 4 | 5 = 5;
   private savedAt = 0;
   /** the tiles each base's machines charge on (by a powered grid), as of the base's life (`at`) */
   private readonly charging = new Map<string, { at: string; tiles: Set<number> }>();
@@ -310,6 +323,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     bases: () => {},
     map: () => {},
     flights: () => [],
+    flyHome: () => null,
     landed: () => {},
     landing: () => {},
     site: () => null,
@@ -322,6 +336,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     moveOff: () => {},
     milestone: () => {},
     step: () => {},
+    people: () => {},
   };
   /** every tile cleared, and by whom (key: tileKey): everyone's ground, clear now (the heights' `cleared`, read by
    *  groundAt) */
@@ -349,7 +364,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile | { bases?: { ownerId: string }[]; cleared?: [number, string][] };
         for (const [k, id] of f.cleared ?? []) this.clearedBy.set(k, id);
         for (const k of this.clearedBy.keys()) this.cleared.add(k);
-        if ('v' in f && (f.v === 2 || f.v === 3 || f.v === 4))
+        if ('v' in f && (f.v === 2 || f.v === 3 || f.v === 4 || f.v === 5))
           for (const b of f.bases) {
             if (oneRover(b)) log(`Mars base ${b.cityName}: its robots are rovers now`);
             if (f.v < 3 && suppliesInKg(b)) {
@@ -357,10 +372,12 @@ export class MarsBases extends BaseCore<MarsRec> {
               this.dirty = true;
             }
             this.bases.set(b.id, b);
-            if (f.v < 4 && !mars) this.saveV = 3;
-            else if (f.v < 4) {
-              const n = this.tanksHoldWater(b);
+            if (shopGone(b)) this.dirty = true;
+            if (f.v < 5 && !mars) this.saveV = f.v < 4 ? 3 : 4;
+            else if (f.v < 5) {
+              const n = f.v < 4 ? this.tanksHoldWater(b) : 0;
               if (n) log(`Mars base ${b.cityName}: ${n} storage tanks hold water`);
+              this.storesHoldFood(b);
               this.dirty = true;
             }
           }
@@ -425,14 +442,18 @@ export class MarsBases extends BaseCore<MarsRec> {
   protected override toolOf(id: ModuleId): ToolId {
     return id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleTool(id);
   }
-  /** Crew the tanks hold the fuel to fly home. */
-  protected override fuelFor(b: MarsRec): number {
+  /** Crew the tanks (and supply crates) hold the fuel to fly home. */
+  protected override fuelFor(b: MarsRec, l?: LanderRec): number {
     const f = MARS_BASE.returnFuel!;
-    return Math.floor(Math.min(stockOf(b.stocks, 'methane') / f.methane, b.stocks.oxygen / f.oxygen) + 1e-9);
+    // (the oxygen in the stores: what is aboard a lander isn't in the tanks, but `l`'s comes off as it leaves)
+    const oxygen = Math.max(0, b.stocks.oxygen - (this.aboard(b).oxygen ?? 0) + (l?.aboard?.oxygen ?? 0));
+    return Math.floor(Math.min(stockOf(b.stocks, 'methane') / f.methane, oxygen / f.oxygen) + 1e-9);
   }
   protected override cantFlyHome(b: MarsRec, l: LanderRec, crew: number): string | null {
     if (!this.seatsIn(l)) return copy.moonEvents.sendHome.thatIsntLander;
-    return crew > this.fuelFor(b) ? copy.marsBase.cant.crewFuel : null;
+    // (with no one aboard, only an empty one: its goods come off just so that crew can leave)
+    if (l.aboard && !crew) return copy.moonEvents.scrapLander.loaded;
+    return crew > this.fuelFor(b, l) ? copy.marsBase.cant.crewFuel : null;
   }
   /** A crew lander lifts off for home with `crew`, burning their fuel; everyone sees it go from `liftoff` (its top-left
    *  tile). */
@@ -444,10 +465,12 @@ export class MarsBases extends BaseCore<MarsRec> {
     const f = MARS_BASE.returnFuel!;
     b.stocks.methane = Math.max(0, stockOf(b.stocks, 'methane') - f.methane * crew);
     b.stocks.oxygen = Math.max(0, b.stocks.oxygen - f.oxygen * crew);
-    b.home.push({ n: crew, at: now + b.trip });
+    const flight = (b.ownerId && liftoff && this.marsHooks.flyHome(b.ownerId, crew, liftoff, now, now + b.trip)) || null;
+    b.home.push({ n: crew, at: now + b.trip, ...(flight ? { flight } : {}) });
     if (b.home.length > HOME_MAX) b.home.splice(0, b.home.length - HOME_MAX);
     log(`${b.cityName}'s Mars crew: ${crew} lifted off for home${this.evacuating ? ' (evacuated)' : ''}`);
-    if (b.ownerId) {
+    // (one sent home empty: no news of a crew)
+    if (b.ownerId && crew > 0) {
       const N = copy.marsBase.news;
       this.marsHooks.toast({
         playerId: b.ownerId,
@@ -455,6 +478,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         big: true,
         msg: this.evacuating ? N.evac(crew) : N.leave(crew),
         ...this.atBase(b),
+        ...(flight ? { open: { flight } } : {}),
       });
     }
   }
@@ -580,6 +604,12 @@ export class MarsBases extends BaseCore<MarsRec> {
     const b = this.baseOf(p.id);
     const why = checkManifest(manifest, crew, (id) => !!b && this.hasModule(b, id), MARS_BASE);
     if (why) return why;
+    // (a module its city hasn't unlocked yet: marsmilestone.ts MARS_PEOPLE)
+    const unlocked = marsPeopleSteps(p.marsPeople ?? 0).map((s) => s.id);
+    for (const [id, n] of Object.entries(manifest)) {
+      const lock = n ? marsModuleLock(id, unlocked) : null;
+      if (lock) return lock.unlock;
+    }
     const coming = Object.values(b?.cargo ?? {});
     if (coming.length >= CARGO_FLYING_MAX) return C.tooMany;
     const machines = (b?.machines.filter((r) => !r.lost).length ?? 0) + coming.reduce((a, c) => a + (c.manifest.rover ?? 0), 0);
@@ -726,6 +756,27 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.dirty = true;
     log(`Mars base ${b.cityName}: ready for a crew (the Mars base milestone)`);
     this.marsHooks.milestone(b.ownerId);
+  }
+  /** The population ladder (marsmilestone.ts MARS_PEOPLE): base b's people with a bed, against its next steps; its city's
+   *  for good once reached. */
+  private checkPeople(b: MarsRec, now: number): void {
+    const had = b.people ?? 0,
+      next = MARS_PEOPLE.filter((s) => s.people > had);
+    const id = b.ownerId;
+    if (!next.length || !id) return;
+    const reach = (people: number, news: boolean): void => {
+      b.people = people;
+      this.dirty = true;
+      log(`Mars base ${b.cityName}: ${news ? `${people} people housed` : `has what ${people} people unlock already`}`);
+      this.marsHooks.people(id, people, news);
+    };
+    if (b.crew >= next[0].people) {
+      const most = marsPeopleSteps(this.flowsNow(b, now).f.housed).at(-1);
+      if (most && most.people > had) return reach(most.people, true);
+    }
+    // (one that has a step's module, or has it on its way, from before it was locked, keeps it: that step is reached)
+    const old = next.filter((s) => this.hasModule(b, s.module) || b.machines.some((r) => !r.lost && r.carry === s.module)).at(-1);
+    if (old) reach(old.people, false);
   }
   /** Mayor id's survey rover, parked (its survey complete), joins their base at t as one of its rovers. Whether it did. */
   private join(b: MarsRec, id: string, t: number): boolean {
@@ -945,7 +996,7 @@ export class MarsBases extends BaseCore<MarsRec> {
           r.tracks.push(p.x, p.y, s);
         }
         if (r.tracks.length > MACHINE_TRACKS_MAX * 3) r.tracks.splice(0, r.tracks.length - MACHINE_TRACKS_MAX * 3);
-        log(`${b.cityName}'s Mars rover ${r.n} drove off the new landing pad to ${r.m.pose.x},${r.m.pose.y}`);
+        log(`${b.cityName}'s Mars rover ${r.n} drove off to ${r.m.pose.x},${r.m.pose.y}`);
         if (b.ownerId) this.marsHooks.machine(b.ownerId, r.id);
         moved = true;
       }
@@ -1019,20 +1070,34 @@ export class MarsBases extends BaseCore<MarsRec> {
 
   /** p clicks with the Moon's toolbar (basecore.ts build). Before crew, a module's tool places a blueprint (Dec 21);
    *  with crew there, they build from the crates landed, as on the Moon (on a blueprint of it just there: used up).
-   *  Pick up takes a blueprint away, any time, or a wreck of its own (a crashed lander's, a lost machine's); else
+   *  With none left of it in the cargo and a workshop on the base, a click places an outline for that to build (a tile
+   *  of power cable too, with crew there). Pick up takes a blueprint away, any time, or a wreck of its own (a crashed lander's, a lost machine's); else
    *  (with crew) what stands there. */
   override build(p: PlayerRecord, tool: ToolId, x: number, y: number, now = this.now()): BuildResult {
     const b = this.baseOf(p.id);
     if (!b) return super.build(p, tool, x, y, now);
+    this.live(b, now); // (what was, worked out before the change: an outline may be done)
     const k = tool === 'bulldozer' && Number.isInteger(x) && Number.isInteger(y) ? planAt(b.plans, x, y) : undefined;
-    if (k) return this.unplan(b, k);
+    if (k) return this.unplan(b, k, now);
     const w = tool === 'bulldozer' && Number.isInteger(x) && Number.isInteger(y) ? b.wrecks.find((q) => wreckOn(q, x, y)) : undefined;
     if (w) return this.clearWreck(b, w);
     const mod = moduleOfKind(TOOLS[tool]?.custom ?? '');
+    const make = tool === 'wire' ? 'cable' : mod;
+    if (make && isShopId(make, MARS_BASE) && (b.crew > 0 || make !== 'cable') && this.hasShop(b) && !this.unplanned(b, make))
+      return this.outline(b, make, tool, x, y, now);
     if (b.crew > 0) {
+      if (tool === 'wire') {
+        // (over an outline of it: laid from the stock instead)
+        const on = planAt(b.plans, x, y);
+        if (on?.id !== 'cable') return super.build(p, tool, x, y, now);
+        const r = this.onPlan(b, on, () => super.build(p, tool, x, y, now));
+        if (r.ok) this.giveBack(b, on);
+        return r;
+      }
       const o = mod && TOOLS[tool] ? footprintOrigin(TOOLS[tool], x, y) : null;
       const on = o ? b.plans?.find((q) => q.id === mod && q.x === wrapX(o.x0) && q.y === o.y0) : undefined;
       const r = on ? this.onPlan(b, on, () => super.build(p, tool, x, y, now)) : super.build(p, tool, x, y, now);
+      if (r.ok && on) this.giveBack(b, on);
       if (r.ok) this.prunePlans(b);
       return r;
     }
@@ -1048,26 +1113,76 @@ export class MarsBases extends BaseCore<MarsRec> {
     const w = this.surface?.world;
     if (!w || !TOOLS[tool]) return { ok: false, msg: this.says.noBase, kind: 'info' };
     const plans = b.plans ?? [];
-    if (plans.length >= PLANS_MAX) return { ok: false, msg: copy.marsBase.cant.plans(PLANS_MAX), kind: 'info' };
+    if (this.plansFull(b)) return { ok: false, msg: copy.marsBase.cant.plans(PLANS_MAX), kind: 'info' };
     // (each crate of it on the plot, or in a rover's arm, backs one blueprint: Dec 21, the user)
-    if (plans.filter((q) => q.id === mod).length >= this.cratesOf(b, mod))
-      return { ok: false, msg: copy.moonEvents.moonBases.noAtBase(this.def(mod).name.toLowerCase()), kind: 'info' };
+    if (this.unplanned(b, mod) <= 0) return { ok: false, msg: copy.moonEvents.moonBases.noAtBase(this.def(mod).name.toLowerCase()), kind: 'info' };
     if (this.def(mod).unique && (this.placed(b).some((q) => q.id === mod) || plans.some((q) => q.id === mod)))
       return { ok: false, msg: copy.moonEvents.moonBases.baseOnlyGetsOne(this.def(mod).name.toLowerCase()), kind: 'info' };
-    const dry: BuildWorld = {
-      W: w.W,
-      H: w.H,
-      get: (tx, ty) => w.get(tx, ty),
-      set: () => {},
-      frozen: (tx, ty) => w.frozen(tx, ty),
-      buildings: { at: (tx, ty) => w.buildings.at(tx, ty), add: () => {}, remove: () => {} },
-    };
-    const r = applyBuildRules(dry, this.builder(b), tool, x, y, this.cableRules);
+    const r = this.fits(b, tool, x, y);
     if (!r.ok) return r;
     const o = footprintOrigin(TOOLS[tool], x, y);
     b.plans = [...plans, { id: mod, x: wrapX(o.x0), y: o.y0 }];
     this.planned(b);
     return { ok: true, cost: 0 };
+  }
+  /** Modules blueprinted, all it may have at once? */
+  private plansFull(b: MarsRec): boolean {
+    return (b.plans ?? []).filter((q) => q.id !== 'cable').length >= PLANS_MAX;
+  }
+  /** What a click of `tool` at (x, y) would do, nothing built. */
+  private fits(b: MarsRec, tool: ToolId, x: number, y: number): BuildResult {
+    return applyBuildRules(this.dry()!, this.builder(b), tool, x, y, this.cableRules);
+  }
+  /** Has the base a workshop? */
+  private hasShop(b: MarsRec): boolean {
+    return this.placed(b).some((q) => q.id === 'workshop');
+  }
+  /** What the cargo has of `id` to place by a click: with crew, all of it; before, the crates with no blueprint yet. */
+  private unplanned(b: MarsRec, id: ShopId): number {
+    if (id === 'cable' || b.crew > 0) return b.stock[id] ?? 0;
+    return Math.max(0, this.cratesOf(b, id) - (b.plans ?? []).filter((q) => q.id === id && !q.shop).length);
+  }
+  /** An outline of `id` clicked at (x, y), where a blueprint of it could go: for the workshop to build, after those
+   *  before it. */
+  private outline(b: MarsRec, id: ShopId, tool: ToolId, x: number, y: number, now: number): BuildResult {
+    if (!this.surface) return { ok: false, msg: this.says.noBase, kind: 'info' };
+    if (id === 'cable') {
+      if ((b.plans ?? []).filter((q) => q.id === 'cable').length >= SHOP_CABLE_MAX)
+        return { ok: false, msg: copy.marsBase.cant.cablePlans(SHOP_CABLE_MAX), kind: 'info' };
+    } else {
+      if (this.plansFull(b)) return { ok: false, msg: copy.marsBase.cant.plans(PLANS_MAX), kind: 'info' };
+      if (this.def(id).unique && (this.hasModule(b, id) || b.plans?.some((q) => q.id === id)))
+        return { ok: false, msg: copy.moonEvents.moonBases.baseOnlyGetsOne(this.def(id).name.toLowerCase()), kind: 'info' };
+    }
+    const r = this.fits(b, tool, x, y);
+    if (!r.ok) return r;
+    const o = footprintOrigin(TOOLS[tool], x, y);
+    b.plans = [...(b.plans ?? []), { id, x: wrapX(o.x0), y: o.y0, shop: true }];
+    this.fitHoused(b, now); // (the workshop at work draws power: a habitat may get less)
+    this.planned(b);
+    return { ok: true, cost: 0 };
+  }
+  /** (a rover standing there drives off first; one at work is waited for) */
+  protected override raise(b: MarsRec, k: MarsPlan, now: number): boolean {
+    if (k.id === 'cable')
+      return this.onPlan(b, k, () => {
+        const r = applyBuildRules(this.surface!.world, this.builder(b), 'wire', k.x, k.y, this.cableRules);
+        if (r.ok) this.fitHoused(b, now); // (grids joined: one short of power can take a habitat's)
+        return r;
+      }).ok;
+    const d = planRect(k),
+      id = k.id,
+      c = clickFor(d.w, d.h, d.x, d.y);
+    const on = (m: Machine): boolean => wrapX(m.pose.x - d.x) < d.w && m.pose.y >= d.y && m.pose.y < d.y + d.h;
+    for (const o of this.bases.values()) if (o.machines.some((q) => !q.lost && q.running && on(q.m))) return false;
+    this.moveOff(d, now);
+    return this.onPlan(b, k, () => this.setUp(b, null, id, this.toolOf(id), c.x, c.y, now, true)).ok;
+  }
+  /** What the workshop took for outline `k`, back in the stores. */
+  private giveBack(b: MarsRec, k: MarsPlan): void {
+    if (k.done === undefined) return;
+    b.goods = shopTake(k.id, b.goods, MARS_BASE, 1);
+    this.settle(b);
   }
   /** The crates of module `mod` the base has: packed on its plot, or in its rovers' arms. */
   private cratesOf(b: MarsRec, mod: ModuleId): number {
@@ -1078,6 +1193,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (!b.plans?.length) return;
     const left = new Map<ModuleId, number>();
     const keep = b.plans.filter((q) => {
+      if (q.shop || q.id === 'cable') return true;
       const n = left.get(q.id) ?? this.cratesOf(b, q.id);
       left.set(q.id, n - 1);
       return n > 0;
@@ -1087,10 +1203,12 @@ export class MarsBases extends BaseCore<MarsRec> {
     else delete b.plans;
     this.planned(b);
   }
-  /** Blueprint k taken away. */
-  private unplan(b: MarsRec, k: MarsPlan): BuildResult {
+  /** Blueprint k taken away (an outline: what the workshop took for it comes back). */
+  private unplan(b: MarsRec, k: MarsPlan, now: number): BuildResult {
+    this.giveBack(b, k);
     b.plans = (b.plans ?? []).filter((q) => q !== k);
     if (!b.plans.length) delete b.plans;
+    if (k.shop) this.fitHoused(b, now);
     this.planned(b);
     return { ok: true, cost: 0 };
   }
@@ -1198,13 +1316,16 @@ export class MarsBases extends BaseCore<MarsRec> {
       this.live(b, now);
       this.evac(b, now);
       this.checkMilestone(b, now);
+      this.checkPeople(b, now);
       this.prunePlans(b);
+      this.raiseMade(b, now);
       if (b.lifeAt !== was) this.dirty = true;
       // (crews home on Earth)
       while (b.home.length && b.home[0].at <= now) {
         const h = b.home.shift()!;
         this.dirty = true;
-        this.marsHooks.toast({ playerId: id, kind: 'success', big: true, msg: copy.marsBase.news.home(h.n) });
+        // (one with a flight: its splashdown says so, launches.ts)
+        if (!h.flight && h.n > 0) this.marsHooks.toast({ playerId: id, kind: 'success', big: true, msg: copy.marsBase.news.home(h.n) });
         this.marsHooks.mine(id);
       }
       let changed = false;
@@ -1241,8 +1362,10 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (b.crew <= 0 || b.emergency || b.cx === null) return;
     const fc = forecastLife(this.lifeBase(b), b.stocks, Math.max(now, b.lifeAt));
     if (!fc.runsOut || fc.runsOut.at - Math.max(now, b.lifeAt) > e.days * 24 * H) return;
-    const l = b.landers.find((q) => this.seatsIn(q) > 0);
-    const n = Math.min(e.batch, b.crew, this.fuelFor(b), l ? this.seatsIn(l) : 0);
+    // (an empty one first; a loaded one's goods stay: liftOff)
+    const crewed = b.landers.filter((q) => this.seatsIn(q) > 0);
+    const l = crewed.find((q) => !q.aboard) ?? crewed[0];
+    const n = Math.min(e.batch, b.crew, this.fuelFor(b, l), l ? this.seatsIn(l) : 0);
     if (!l || n <= 0) return;
     this.evacuating = true;
     try {
@@ -1281,8 +1404,9 @@ export class MarsBases extends BaseCore<MarsRec> {
       const click = clickFor(3, 3, l.x, l.y);
       if (!world || !applyBuildRules(world, this.builder(b), kind as ToolId, click.x, click.y, { moonBase: true }).ok)
         warn(`Mars base ${b.cityName}: no room for the lander at ${l.x},${l.y}`);
-      b.landers.push({ pad: null, ...(c.crew ? {} : { cargo: true as const }) });
+      b.landers.push({ pad: null, at: key(l.x, l.y), ...(c.crew ? {} : { cargo: true as const }) });
     }
+    const lander = b.landers[b.landers.length - 1];
     this.blast(b, l.pad ?? null, l);
     // (the first cargo down: the survey rover, parked, joins the base as its first rover, Dec 20; still surveying (a
     // Base Building rocket, Dec 22), once its survey is complete: surveyParked)
@@ -1295,7 +1419,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       this.seat(b);
     }
     // what it brought (a crew rocket: its crew's days of supplies too): machines drive off; modules stay packed, crates
-    // round it; cable and supplies to the stock (what the stores can't hold: canisters, stow)
+    // round it; cable to the stock; goods to the stores, or they stay aboard till there is room (settle)
     const m = c.crew ? addManifest(c.manifest, crewSupplies(c.crew, MARS_BASE.crewSupplyDays)) : c.manifest;
     const spots = this.aroundLander(b, at);
     let machines = 0,
@@ -1306,7 +1430,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       this.addMachine(b, s.x, s.y, s.dir, t);
       machines++;
     }
-    const modules = this.unload(b, m, t);
+    const modules = this.unload(b, m, t, lander);
     delete modules.rover;
     b.stock = addManifest(b.stock, modules);
     for (const k of MARS_BASE.modules)
@@ -1314,7 +1438,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         this.stocked(b, k, at);
         crates++;
       }
-    this.stow(b, at);
+    this.settle(b);
     b.clean = true;
     if (b.emergency) this.relieve(b, t);
     this.changedNow(b, t);
@@ -1486,9 +1610,10 @@ export class MarsBases extends BaseCore<MarsRec> {
       if (!id || id === 'canister') return 'nothing';
       // (a cargo lander, empty: scrapped into a storage tank, freeing its pad; a crew lander waits for its crew)
       const k = key(at.x, at.y);
-      const l = id === 'lander' ? b.landers.find((q) => q.pad === null && q.cargo) : id === 'pad' ? b.landers.find((q) => q.pad === k) : undefined;
-      if (l) {
+      const l = id === 'lander' ? this.landerAt(b, at) : b.landers.find((q) => id === 'pad' && q.pad === k);
+      if (l && typeof l !== 'string') {
         if (!l.cargo) return 'nothing';
+        if (l.aboard) return 'blocked';
         this.scrap(b, l, { x: at.x, y: at.y }, t);
         return this.acted(b);
       }
@@ -1510,6 +1635,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         const d = planRect(k);
         const c = clickFor(d.w, d.h, d.x, d.y);
         if (!this.onPlan(b, k, () => this.setUp(b, null, held, this.toolOf(held), c.x, c.y, t)).ok) return 'blocked';
+        this.giveBack(b, k);
         delete r.carry;
         return this.acted(b);
       }
@@ -1523,7 +1649,11 @@ export class MarsBases extends BaseCore<MarsRec> {
       if (!inBase(b.site, x, y)) return 'far';
       if (w!.get(x, y) & CONDBIT) return 'laid';
       if ((b.stock.cable ?? 0) < 1) return 'noCable';
-      if (!applyBuildRules(w!, this.builder(b), 'wire', x, y, this.cableRules).ok) return 'blocked';
+      const lay = (): BuildResult => applyBuildRules(w!, this.builder(b), 'wire', x, y, this.cableRules);
+      // (an outline of it there: laid now)
+      const on = planAt(b.plans, x, y);
+      if (!(on?.id === 'cable' ? this.onPlan(b, on, lay) : lay()).ok) return 'blocked';
+      if (on) this.giveBack(b, on);
       b.stock = addManifest(b.stock, { cable: 1 }, -1);
       this.fitHoused(b, t);
       return this.acted(b);
@@ -1773,6 +1903,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     return {
       ...this.info(b, now),
       stock: { ...b.stock },
+      ...(b.goods && Object.keys(b.goods).length ? { goods: { ...b.goods } } : {}),
       inFlight: [],
       homeward: [],
       uniques: [],
@@ -1782,7 +1913,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       ...(this.nextBare(b) ? { nextBare: true as const } : {}),
       cargo,
       machines: b.machines.map((r) => this.summary(r)),
-      home: b.home.map((h) => ({ ...h })),
+      home: b.home.map((h) => ({ n: h.n, at: h.at })),
       crewComing: this.crewOf(b).coming,
       ...(b.plans?.length ? { plans: b.plans.map((q) => ({ ...q })) } : {}),
       delay: this.delay(b, now),
@@ -1985,9 +2116,17 @@ export class MarsBases extends BaseCore<MarsRec> {
   devStock(id: string, s: Partial<Record<'water' | 'oxygen' | 'food' | 'methane' | 'kwh', number>>): void {
     const b = this.baseOf(id);
     if (!b) return;
-    Object.assign(b.stocks, s);
+    const aboard = this.aboard(b);
+    for (const [k, n] of Object.entries(s) as [keyof typeof s, number][]) b.stocks[k] = n + (k === 'methane' || k === 'kwh' ? 0 : (aboard[k] ?? 0));
     this.saveNow();
     this.marsHooks.mine(id);
+  }
+  /** devBase: mayor id's base's flights home take `ms` from now on (till the next crew lands). */
+  devTrip(id: string, ms: number): void {
+    const b = this.baseOf(id);
+    if (!b) return;
+    b.trip = ms;
+    this.saveNow();
   }
   /** devBase: mayor id's base gone. */
   devClear(id: string): void {
@@ -2008,9 +2147,9 @@ export class MarsBases extends BaseCore<MarsRec> {
     return b ? fromSite(b.site, x, y) : Infinity;
   }
   /** (tests) mayor id's base's stocks, cargo and crew */
-  stateOf(id: string): { stocks: MarsRec['stocks']; stock: Manifest; crew: number; landers: LanderRec[] } | null {
+  stateOf(id: string): ({ stocks: MarsRec['stocks']; stock: Manifest; crew: number; landers: LanderRec[] } & Pick<MarsRec, 'goods' | 'plans'>) | null {
     const b = this.baseOf(id);
-    return b ? { stocks: { ...b.stocks }, stock: { ...b.stock }, crew: b.crew, landers: b.landers.map((l) => ({ ...l })) } : null;
+    return b ? { stocks: { ...b.stocks }, stock: { ...b.stock }, crew: b.crew, landers: structuredClone(b.landers), goods: b.goods, plans: b.plans } : null;
   }
 }
 const BASE_R_DEV = 10;
@@ -2037,6 +2176,18 @@ export function suppliesInKg(b: MarsRec): boolean {
       old = true;
     }
   return old;
+}
+
+/** A base saved with a workshop's queue from before it built on the spot (Dec 22, never live): dropped, what was taken
+ *  for the one being made back in its stores. In place; true if it had one. */
+export function shopGone(b: MarsRec): boolean {
+  const old = b as MarsRec & { shop?: ({ id: string; done?: number } | null)[] };
+  if (!old.shop) return false;
+  // (cable was made by 20 tiles)
+  for (const i of old.shop)
+    if (i?.done !== undefined && isShopId(i.id, MARS_BASE)) for (let n = i.id === 'cable' ? 20 : 1; n > 0; n--) b.goods = shopTake(i.id, b.goods, MARS_BASE, 1);
+  delete old.shop;
+  return true;
 }
 
 /** A base from before there was only the rover (Dec 21: the robots and rovers both are rovers, with the arm): its

@@ -4,7 +4,7 @@ Mars versions of the Moon base modules, and the modules only Mars has. They are 
 the client is to draw `buildings/mars_<id>.png` where it exists, and fall back to `moon_<id>.png`.
 
     python3 art/prototype/mars/modules/modules.py   # the Moon's modules made again for Mars, the landers, the pad
-    python3 art/prototype/mars/modules/new.py       # battery, fuel plant, crate, dry store
+    python3 art/prototype/mars/modules/new.py       # battery, fuel plant, crate, dry store, workshop
     python3 art/prototype/mars/modules/sheet.py     # review sheets, $SHEETS/mars-modules-*.png
 
 - `_mars.py`: shared code. It imports the Moon's drawing code (`moon/moonbase.py`). `tops()` records the up-facing
@@ -37,8 +37,10 @@ as on the Moon.
 | mars_pad.png | 80x80 | **5x5** (Moon: 4x4) | 1 |
 | mars_battery.png (new) | 48x32 | 3x2 | 2 |
 | mars_fuelplant.png (new) | 48x48 | 3x3 | 2 |
+| mars_canister_steel / glass.png (new) | 16x16 | 1x1 | - |
 | mars_crate.png (new) | 16x16 | 1x1 | 1 |
 | mars_store.png (new) | 32x32 | 2x2 | - |
+| mars_workshop.png (new; `-work`: 64 frames, its gantry carrying a plate from the steel to the door, a weld glowing) | 64x64 | 4x4 | 2 |
 
 A night strip (`-night.png`) has one frame for each footprint's width, side by side, with only the lights in it. It
 works the way the Moon's does: frame 1 has the beacons on and frame 2 has them off.
@@ -52,5 +54,5 @@ on the pad. The pad's disc is centred at (40, 49) with radius 28, so it lies und
 apron with two parking marks joins the disc by a taxi lane, so the pad doesn't look bottom-heavy when it's empty.
 The rust blast berm runs round the east.
 
-The Moon's `-work` strip belongs only to the helium 3 mine, which Mars doesn't have. The Moon-only fuel cell plant
+Of the Moon's only the helium 3 mine has a `-work` strip, and Mars doesn't have that; of Mars's own the workshop has one. The Moon-only fuel cell plant
 isn't drawn here either.

@@ -37,7 +37,6 @@ import {
   type LaunchKind,
   CARGO_LANDING_MS,
   MARS_BASE,
-  needsResearch,
   ROCKET_STEEL_T,
   manifestTonnes,
   MARSBASE_MILESTONE,
@@ -140,11 +139,16 @@ describe('launches', () => {
       config.launchSteel = 0;
     }
   });
-  it('burn hydrogen for what they carry, and a refused launch takes nothing', () => {
+  it('burn hydrogen to get up and for what they carry, and a refused launch takes nothing', () => {
     const { l, p } = setup();
     config.launchFuel = true;
     try {
-      fly(l, p, 'probe', T0); // (Earth orbit: none)
+      // (Earth orbit: only what gets the rocket up)
+      p.goods = { hydrogen: 490 };
+      expect(l.launch(p, 'probe', T0)).toBe(copy.market.launchNeedsHydrogen(GOODS.hydrogen.fmt(500)));
+      p.goods = { hydrogen: 600 };
+      fly(l, p, 'probe', T0);
+      expect(p.goods.hydrogen).toBe(100);
       p.discovered = [discoveryOf('mars')!.id];
       const need = launchFuelKg('mars');
       p.goods = { hydrogen: need - 10, steel: 5 };
@@ -487,6 +491,10 @@ describe('launches', () => {
     expect(told(), 'Venus not found: nothing told of it').toEqual([]);
     refused(T0 + DAY, noSuchMission);
     p.bodiesSeen = ['mars', 'venus', 'io', 'moon'];
+    players.science = techById('deepspace')!.cost - 1;
+    expect(told(), 'not researched: nothing told of it').toEqual([]);
+    refused(T0 + DAY, noSuchMission);
+    players.science = techById('deepspace')!.cost;
     expect(told(), 'locked; the Moon left out').toEqual(['ioprobe']);
     refused(T0 + DAY, firstFly(missionLower('mars')));
     let t = fly(l, p, 'mars', T0 + DAY);
@@ -498,7 +506,7 @@ describe('launches', () => {
     l.tick(t);
     expect(deepSpaceOpen(l.doneBy(p.id), players.science)).toBe(true);
     players.science = techById('deepspace')!.cost - 1;
-    refused(t + DAY, needsResearch(techById('deepspace')!.name));
+    refused(t + DAY, noSuchMission);
     players.science = techById('deepspace')!.cost;
     expect(l.launch(p, 'ioprobe', t + DAY)).toBeNull();
     expect(l.launch(p, 'moonprobe', t + DAY)).toBe(copy.launchEvents.cantLaunch.noSuchMission);
@@ -993,6 +1001,28 @@ describe('the Mars rover mission', () => {
     expect(l.launch(p, 'marscargo', done), 'a manifest it must have').not.toBeNull();
     expect(l.launch(p, 'marscargo', done, { rover: 2, solar: 2 })).toBeNull();
     expect(funds - p.funds).toBe(MISSIONS.marscargo.price);
+    {
+      // (the workshop's materials: out of the city's stock, the steel on top of the rocket's own)
+      const id = l.list().find((x) => x.kind === 'marscargo')!.id;
+      const inside = l as unknown as { flying?: unknown };
+      config.launchSteel = 50;
+      inside.flying = () => false;
+      try {
+        p.goods = { steel: 59, glass: 5 };
+        expect(l.launch(p, 'marscargo', done, { steel: 10, glass: 5 })).toBe(copy.market.launchNeedsSteel('60 t'));
+        expect(l.launch(p, 'marscargo', done, { glass: 6 })).toBe(copy.market.notInStock);
+        p.goods = { steel: 61, glass: 5 };
+        expect(l.launch(p, 'marscargo', done, { steel: 10, glass: 5 })).toBeNull();
+        expect(p.goods).toEqual({ steel: 1 });
+      } finally {
+        config.launchSteel = 0;
+        delete inside.flying;
+      }
+      // (gone again: the rest of this test as it was)
+      const mine = l.list().find((x) => x.kind === 'marscargo' && x.id !== id)!;
+      mars.base.cargoGone(p.id, mine.id);
+      l.store.dropWhere((x) => x.id === mine.id);
+    }
     const g = l.list().find((x) => x.kind === 'marscargo')!;
     expect(mars.base.mine(p, done)!.cargo[0].stage).toBe('flying');
     // (it took the landing zone, the drilled site's pad, at liftoff: it comes down on it by itself, Dec 22)
@@ -1317,3 +1347,30 @@ describe('the Rover Test Yard', () => {
   });
 });
 const needsResearchFor = (id: string): string => copy.missions.needsResearch.needsResearch(techById(id)!.name);
+
+describe('a crew home from its Mars base', () => {
+  it('flies to a splashdown, with its news and no mission done; not one of the rockets to Mars; kept in the save', () => {
+    const { l, toasts, science, file, site } = setup();
+    Object.assign(site, { padOf: () => ({ x: 100, y: 50 }), splashFor: () => ({ x: 130, y: 60 }) });
+    const id = l.marsHome('p1', 8, { x: 10, y: 20 }, T0, T0 + DAY);
+    const f = l.list().find((x) => x.id === id)!;
+    expect(f).toMatchObject({ kind: 'marscrew', crew: 8, launchAt: T0, endAt: T0 + DAY, marsUp: { x: 10, y: 20 }, splash: { x: 130, y: 60 } });
+    expect(flightStage(f, T0 + 1000)).toBe('home');
+    expect(l.marsCargoFlights('p1')).toEqual([]);
+    // (and the city's next crew may go meanwhile)
+    expect((l as unknown as { flying(id: string, k: LaunchKind): unknown }).flying('p1', 'marscrew')).toBeUndefined();
+    const again = setup(file).l.list();
+    expect(again.find((x) => x.id === id)).toMatchObject({ marsUp: { x: 10, y: 20 }, endAt: T0 + DAY });
+    l.tick(T0 + DAY / 2);
+    expect(toasts).toEqual([]);
+    l.tick(T0 + DAY);
+    expect(toasts).toEqual([copy.marsBase.news.home(8)]);
+    // (an empty lander: there to follow, and no news)
+    l.marsHome('p1', 0, { x: 10, y: 20 }, T0 + DAY, T0 + 2 * DAY);
+    expect(l.list()).toHaveLength(1);
+    l.tick(T0 + 2 * DAY);
+    expect(toasts).toHaveLength(1);
+    expect(science).toEqual([]);
+    expect(l.list()).toEqual([]);
+  });
+});

@@ -2,9 +2,19 @@
 // side: marsbase.test.ts), and kept; it unlocks the Mars crew rocket (launches.test.ts, client launchpanel.test.ts) and
 // Mars mission control on the Earth, one per city, whose city's industry pays MISSION_IND_TAX_BOOST more tax.
 import { describe, expect, it } from 'vitest';
-import { MARSBASE_MILESTONE, MARS_STEPS, MISSION_IND_TAX_BOOST, SPECIAL_MILESTONES, TOOLS, TAX_PARTS, indBuildingCenter, type TaxBy } from '@globalcity/shared';
+import {
+  MARSBASE_MILESTONE,
+  MARS_PEOPLE,
+  MARS_STEPS,
+  MISSION_IND_TAX_BOOST,
+  SPECIAL_MILESTONES,
+  TOOLS,
+  TAX_PARTS,
+  indBuildingCenter,
+  type TaxBy,
+} from '@globalcity/shared';
 import { World } from '../src/world.ts';
-import { Players, grantMarsBase, grantMarsStep, taxParts, unlockedOf } from '../src/players.ts';
+import { Players, grantMarsBase, grantMarsPeople, grantMarsStep, taxParts, unlockedOf } from '../src/players.ts';
 import { Places } from '../src/places.ts';
 import { Sim } from '../src/sim.ts';
 import { applyBuild } from '../src/tools.ts';
@@ -51,6 +61,21 @@ describe('the Mars base milestone', () => {
     grantMarsBase(q);
     expect(unlockedOf(q)).toEqual(expect.arrayContaining([...ids, MARSBASE_MILESTONE.id]));
     expect(grantMarsStep(q, 2)).toEqual([]);
+  });
+
+  it('is followed by the population ladder: each step once, for good', () => {
+    const { p, players } = city();
+    const [first] = MARS_PEOPLE;
+    expect(SPECIAL_MILESTONES).toContain(first.id);
+    expect(grantMarsPeople(p, first.people - 1)).toEqual([]);
+    expect(unlockedOf(p)).not.toContain(first.id);
+    expect(grantMarsPeople(p, first.people)).toEqual([first]);
+    expect(p.stats.unlocked).toContain(first.id);
+    expect(grantMarsPeople(p, first.people), 'once').toEqual([]);
+    expect(grantMarsPeople(p, 0)).toEqual([]);
+    expect(unlockedOf(p), 'kept').toContain(first.id);
+    players.release(p);
+    expect(unlockedOf(p), 'gone with the city').not.toContain(first.id);
   });
 
   it('unlocks Mars mission control: 6×4, one per city', () => {

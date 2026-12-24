@@ -9,7 +9,12 @@ import { copy } from './copy/index.ts';
 import { HE3_CITY_MAX_KG, fmtHe3 } from './helium3.ts';
 import { STEEL_DAY_PER_IND } from './steel.ts';
 
-export type GoodId = 'he3' | 'steel' | 'hydrogen' | 'water' | 'oxygen' | 'food';
+/** Glass a city's industry makes, tonnes a real day for each unit of it (PlayerStats.indPop). */
+export const GLASS_DAY_PER_IND = 0.01;
+
+export type GoodId = 'he3' | 'steel' | 'glass' | 'hydrogen' | 'water' | 'oxygen' | 'food';
+/** The materials a base's workshop makes modules of (workshop.ts), by the tonne. */
+export type MaterialId = 'steel' | 'glass';
 /** The goods a base lives on (lunarlife.ts LifeStocks): its crew and modules use them up. */
 export type SupplyId = 'water' | 'oxygen' | 'food' | 'hydrogen';
 export interface GoodDef {
@@ -39,8 +44,11 @@ export interface GoodDef {
   fmt: (kg: number) => string;
 }
 const fmtKg = (kg: number): string => `${Math.floor(kg + 1e-6).toLocaleString('en-US')} kg`;
-/** "800 kg", "12.1 t" */
-const fmtKgOrT = (kg: number): string => (kg < 1000 - 1e-6 ? fmtKg(kg) : `${(Math.floor(kg / 100 + 1e-6) / 10).toLocaleString('en-US')} t`);
+/** Always by the tonne, so two amounts compare at a glance (Dec 24, the user): "0.5 t", "12.1 t", and "0.07 t" under 100 kg. */
+const fmtT = (kg: number): string => {
+  const step = kg < 100 - 1e-6 ? 10 : 100;
+  return `${((Math.floor(kg / step + 1e-6) * step) / 1000).toLocaleString('en-US')} t`;
+};
 /** A supply free on the Earth: 100 kg of each a lander (Dec 14), so a base has to make its own soon. */
 const freeSupply = (id: SupplyId, name: string, icon: string): GoodDef => ({
   id,
@@ -84,6 +92,21 @@ export const GOODS: Record<GoodId, GoodDef> = {
     packStep: 0,
     fmt: (t) => `${Math.floor(t + 1e-6).toLocaleString('en-US')} t`,
   },
+  // (Dec 22: made by industry as steel is, a tenth as much (Dec 23: half, till steel went up five times); for a Mars base's workshop, so only Mars's rockets take it:
+  // baseworld.ts goodCaps)
+  glass: {
+    id: 'glass',
+    name: copy.market.goods.glass,
+    icon: '🪟',
+    unit: 't',
+    step: 1,
+    cityMax: 250,
+    terminalMax: 750,
+    perInd: GLASS_DAY_PER_IND,
+    landerMax: 0,
+    packStep: 0,
+    fmt: (t) => `${Math.floor(t + 1e-6).toLocaleString('en-US')} t`,
+  },
   // (rocket fuel, fuel.ts, and for the fuel cells, which burn it with 8 times its weight of oxygen. Made by industry as
   // steel is: 24 t a day for each 1,000 of industry, so a city of a million makes about 3 full Moon landers' worth, as
   // of steel; it keeps two (Dec 23). Till rockets
@@ -100,7 +123,7 @@ export const GOODS: Record<GoodId, GoodDef> = {
     landerMax: 100,
     packStep: 100,
     supply: true,
-    fmt: fmtKgOrT,
+    fmt: fmtT,
   },
   water: freeSupply('water', copy.moonBuildings.supplies.water.name, '💧'),
   oxygen: freeSupply('oxygen', copy.moonBuildings.supplies.oxygen.name, '🫧'),
@@ -109,6 +132,7 @@ export const GOODS: Record<GoodId, GoodDef> = {
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
 /** Those kept, made and sold on the Earth (not free there). */
 export const MARKET_GOOD_IDS = GOOD_IDS.filter((id) => !GOODS[id].free);
+export const MATERIAL_IDS: readonly MaterialId[] = ['steel', 'glass'];
 /** A base's supplies, in the packing list's order. */
 export const SUPPLY_IDS = (['water', 'oxygen', 'food', 'hydrogen'] as const).filter((id) => GOODS[id].supply);
 /** Those that rockets carry to a base: its supplies first. */

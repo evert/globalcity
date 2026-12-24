@@ -11,7 +11,7 @@
 // drawn in the space view, is flightplan.ts's.
 import { copy } from './copy/index.ts';
 import { LIFTOFF_MS, PAD_IGNITE_MS, climbAt, climbMs, liftoffMs } from './liftoff.ts';
-import { GOODS, SPACE_GOOD_IDS, SUPPLY_IDS, isGoodId, type GoodDef, type GoodId, type GoodsStock } from './goods.ts';
+import { GOODS, MATERIAL_IDS, SPACE_GOOD_IDS, SUPPLY_IDS, isGoodId, type GoodDef, type GoodId, type GoodsStock } from './goods.ts';
 import type { FlightInfo } from './missions.ts';
 import type { DustLook } from './lunardust.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
@@ -34,6 +34,11 @@ export const CREW_TONNES = 0.1;
 export const BARE_CRASH_ODDS = 0.25;
 /** What scrapping a parked lander gives the base's cargo: its propellant tank, as a storage tank. */
 export const LANDER_SCRAP = { tank: 1 } as const;
+/** What a scrapped lander can become (baseworld.ts scrap: a world's): a storage tank, a store, or LANDER_STEEL. */
+export type ScrapInto = 'tank' | 'store' | 'steel';
+export const isScrapInto = (v: unknown): v is ScrapInto => v === 'tank' || v === 'store' || v === 'steel';
+/** Tonnes of steel a scrapped lander gives. */
+export const LANDER_STEEL = 5;
 /** Crew a habitat houses. */
 export const HABITAT_ROOM = 10;
 /** The research that allows launches (science.ts): the one that brings the spaceport. */
@@ -62,7 +67,8 @@ export type ModuleId =
   // (Mars only: baseworld.ts MARS_BASE)
   | 'battery'
   | 'fuelplant'
-  | 'store';
+  | 'store'
+  | 'workshop';
 export interface ModuleDef {
   id: ModuleId;
   name: string;
@@ -110,12 +116,20 @@ export const isCanisterHolds = (v: unknown): v is CanisterHolds => CANISTER_HOLD
 /** A supply canister's size, kg: a storage tank's to the tile (a quarter of one), so a tank is never worse; food, a
  *  crate of the same weight (docs/moon-survival.md, Supply canisters). */
 export const CANISTER_KG: Record<CanisterHolds, number> = { water: 250, oxygen: 250, hydrogen: 30, food: 250 };
+/** What a supply crate can hold: a canister's, and on a world whose landers keep their goods (baseworld.ts landerHolds)
+ *  the stores' materials too. */
+export type CrateHolds = CanisterHolds | StoreHolds;
+export const CRATE_HOLDS: readonly CrateHolds[] = [...CANISTER_HOLDS, 'steel', 'glass'];
+export const isCrateHolds = (v: unknown): v is CrateHolds => CRATE_HOLDS.includes(v as CrateHolds);
 /** The most supply canisters a base has: what more would hold is vented. */
 export const CANISTERS_MAX = 40;
 /** What a store for solids holds (baseworld.ts storeHolds: a world's): one of the base's stocks. */
-export type StoreHolds = 'food';
-/** A store's size, kg of each it can hold (a world's: baseworld.ts storeKg). */
-export const STORE_KG: Record<StoreHolds, number> = { food: 3_000 };
+export type StoreHolds = 'food' | 'steel' | 'glass';
+export const STORE_HOLDS: readonly StoreHolds[] = ['food', 'steel', 'glass'];
+export const isStoreHolds = (v: unknown): v is StoreHolds => STORE_HOLDS.includes(v as StoreHolds);
+/** A store's size, of each it can hold, in the good's unit (food kg, steel and glass tonnes; a world's: baseworld.ts
+ *  storeKg). */
+export const STORE_KG: Record<StoreHolds, number> = { food: 3_000, steel: 20, glass: 20 };
 const mod = (d: Omit<ModuleDef, 'kw' | 'workers' | 'nightOn'> & Partial<ModuleDef>): ModuleDef => ({ kw: 0, workers: 0, nightOn: true, ...d });
 /** Module `id` as it is on `world` (baseworld.ts: its changes there); left out, the Moon's. */
 export const defOf = (id: ModuleId, world?: Pick<BaseWorld, 'defs'>): ModuleDef => {
@@ -333,11 +347,25 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     tonnes: 2,
     unique: false,
     packable: true,
-    blurb: copy.moonBuildings.modules.store.blurb(STORE_KG.food),
+    blurb: copy.moonBuildings.modules.store.blurb(STORE_KG.food, STORE_KG.steel),
+  }),
+  // (makes modules out of steel and glass: workshop.ts; its draw is per worker, 30 kW with its shift of 2)
+  workshop: mod({
+    id: 'workshop',
+    name: copy.moonBuildings.modules.workshop.name,
+    w: 4,
+    h: 4,
+    tonnes: 12,
+    unique: false,
+    packable: true,
+    kw: 15,
+    workers: 2,
+    minWorkers: 2,
+    blurb: copy.moonBuildings.modules.workshop.blurb,
   }),
 };
 /** Modules only Mars has (baseworld.ts): left out of the Moon's lists. */
-export const MARS_ONLY_MODULES: readonly ModuleId[] = ['battery', 'fuelplant', 'store'];
+export const MARS_ONLY_MODULES: readonly ModuleId[] = ['battery', 'fuelplant', 'store', 'workshop'];
 /** The Moon's modules (Mars has its own list: baseworld.ts MARS_BASE.modules). */
 export const MODULE_IDS = (Object.keys(MODULES) as ModuleId[]).filter((id) => !MARS_ONLY_MODULES.includes(id));
 /** Every world's. */
@@ -359,7 +387,7 @@ export type CargoId = ModuleId | GoodId | 'cable' | MachineId;
 /** The Moon's (baseworld.ts cargoIdsOf: a world's). */
 export const CARGO_IDS: readonly CargoId[] = [...MODULE_IDS, ...SPACE_GOOD_IDS, 'cable'];
 /** Every world's. */
-export const ALL_CARGO_IDS: readonly CargoId[] = [...ALL_MODULE_IDS, ...SPACE_GOOD_IDS, 'cable', 'rover'];
+export const ALL_CARGO_IDS: readonly CargoId[] = [...ALL_MODULE_IDS, ...SPACE_GOOD_IDS, ...MATERIAL_IDS, 'cable', 'rover'];
 const isMachine = (id: string): id is MachineId => id === 'rover';
 /** What a world's cargo rules need of it (baseworld.ts). */
 type CargoWorld = Pick<BaseWorld, 'defs' | 'modules' | 'goods' | 'goodCaps' | 'machines' | 'payloadT' | 'crewSeats' | 'seatT'>;
@@ -424,14 +452,14 @@ export const crateOfKind = (kind: string): ModuleId | null => {
 };
 /** A supply canister holding `holds`: its kind in the custom-building layer, one for each, so the map draws each in
  *  its colours. */
-export const canisterKind = (holds: CanisterHolds): `moon_canister_${CanisterHolds}` => `moon_canister_${holds}`;
+export const canisterKind = <K extends CrateHolds>(holds: K): `moon_canister_${K}` => `moon_canister_${holds}`;
 /** What the supply canister of custom-building kind `kind` holds, or null if it's none. */
-export const canisterOfKind = (kind: string): CanisterHolds | null => {
+export const canisterOfKind = (kind: string): CrateHolds | null => {
   const h = kind.startsWith('moon_canister_') ? kind.slice(14) : '';
-  return isCanisterHolds(h) ? h : null;
+  return isCrateHolds(h) ? h : null;
 };
 /** A placed module's kind in the custom-building layer: a canister's by what it holds. */
-export const placedKind = (m: { id: ModuleId; contents?: CanisterHolds }): string =>
+export const placedKind = (m: { id: ModuleId; contents?: CrateHolds }): string =>
   m.id === 'canister' && m.contents ? canisterKind(m.contents) : moduleKind(m.id);
 /** What a base needs placed for the Moon base milestone. */
 export const CORE_MODULES: readonly ModuleId[] = ['habitat', 'lab', 'hydroponics', 'solar'];
@@ -492,7 +520,9 @@ export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => b
       return copy.moonBuildings.checkManifest.cantBePacked(k);
     if (!Number.isInteger(v) || (v as number) < 0) return copy.moonBuildings.checkManifest.badCount;
     if (isGoodId(k) && (v as number) > goodOn(k, world).landerMax)
-      return copy.moonBuildings.checkManifest.landerCarriesAtMostKg(goodOn(k, world).landerMax, GOODS[k].name.toLowerCase());
+      return GOODS[k].unit === 't'
+        ? copy.moonBuildings.checkManifest.landerCarriesAtMost(GOODS[k].fmt(goodOn(k, world).landerMax), GOODS[k].name.toLowerCase())
+        : copy.moonBuildings.checkManifest.landerCarriesAtMostKg(goodOn(k, world).landerMax, GOODS[k].name.toLowerCase());
     if ((v as number) > cargoMax(k as CargoId, world)) return copy.moonBuildings.checkManifest.badCount;
   }
   const seats = world?.crewSeats ?? LANDER_SEATS;
@@ -964,7 +994,8 @@ export interface MoonModuleInfo {
    *  no power at all where it stands (nothing that makes power is linked to it: lay a cable), a hydroponics bay
    *  standing still for want of water */
   /** full: a fuel plant whose methane stores are full (Mars) */
-  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark' | 'dry' | 'storm' | 'full';
+  /** idle: a workshop with nothing to make, or not the materials for it */
+  state: 'running' | 'off' | 'unstaffed' | 'shed' | 'dark' | 'dry' | 'storm' | 'full' | 'idle';
   /** a landing pad's lander: parked on it, or on its way to it; a lander module: parked there (always) */
   lander?: 'parked' | 'coming';
   /** crew given work there */
@@ -976,8 +1007,10 @@ export interface MoonModuleInfo {
   crew?: number;
   /** a fuel cell plant's mode (always given for one) */
   mode?: FuelCellMode;
-  /** a storage tank's contents (absent: none picked yet, it holds nothing) */
-  holds?: TankHolds;
+  /** a storage tank's or a store's contents (absent: none picked yet, it holds nothing) */
+  holds?: TankHolds | StoreHolds;
+  /** a parked lander's goods still aboard (Mars: baseworld.ts landerHolds); absent: none */
+  aboard?: GoodsStock;
   /** an outside module's storm switch (lunarlife.ts StormSwitch; always given for one) */
   storm?: 'work' | 'shelter';
   /** the doses of the crew who work there, mSv, least first (absent: none of the base's crew has any) */
@@ -985,7 +1018,7 @@ export interface MoonModuleInfo {
   /** in a solar storm, running: what each of them takes now, mSv an hour */
   rate?: number;
   /** a supply canister's contents (always given for one) */
-  contents?: CanisterHolds;
+  contents?: CrateHolds;
   /** a running hydroponics bay's: the water it uses now, kg a day, and whether the water isn't enough for all it could
    *  grow */
   water?: number;
@@ -1028,8 +1061,13 @@ export interface MoonLife {
   pads: number;
   /** pads with no lander on them or on its way */
   padsFree: number;
+  /** all the base has, and can hold: what is still aboard the landers too (`aboard`) */
   stocks: LifeStocks;
   caps: LifeStocks;
+  /** (Mars) what is in the supply crates by a lander's pad, of those; absent: nothing */
+  crated?: GoodsStock;
+  /** (Mars) what is still aboard the parked landers, all told, steel and glass too; absent: nothing */
+  aboard?: GoodsStock;
   /** how each stock is changing now, kg an hour (below 0: going down); all 0 in standby or while stranded */
   rates: LifeStocks;
   sunUp: boolean;

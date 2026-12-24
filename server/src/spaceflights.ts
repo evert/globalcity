@@ -78,6 +78,8 @@ export interface FlightRec {
   rescue?: { cityName: string; mayor: string; color: string };
   /** (a rescue) it flew from its city's own base, from where `liftoff` says, not from the Earth */
   hop?: boolean;
+  /** a crew's from its Mars base, flying home to splash down at endAt: where it lifted off (its top-left tile) */
+  marsUp?: { x: number; y: number };
   /** the share of the usual time it takes, fixed at launch (a lander tracked by its base's radio dish: lunar.ts
    *  TRACKED_TRIP); absent: all of it */
   trip?: number;
@@ -329,6 +331,7 @@ export class SpaceFlights {
       ...(f.slot !== undefined ? { slot: f.slot } : {}),
       ...(d.venus ? { venus: d.venus } : {}),
       ...(d.marsLand ? { marsLand: d.marsLand } : {}),
+      ...(f.marsUp ? { marsUp: f.marsUp } : {}),
       ...(f.kind === 'lander'
         ? {
             home: !!f.home,

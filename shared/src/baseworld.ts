@@ -7,20 +7,25 @@ import { lunarSurface, marsSubsolarPoint, sunElevation } from './sun.ts';
 import { copy } from './copy/index.ts';
 import {
   BARE_CRASH_ODDS,
+  CABLE,
   LANDER_SEATS,
   CREW_TONNES,
   MODULE_IDS,
   PAYLOAD_PER_LAUNCH,
+  STORE_HOLDS,
   STORE_KG,
   TANK_KG,
+  type CrateHolds,
   type MachineId,
   type Manifest,
   type ModuleDef,
   type ModuleId,
+  type ScrapInto,
   type StoreHolds,
   type TankHolds,
 } from './lunar.ts';
-import { SPACE_GOOD_IDS, type GoodDef, type GoodId } from './goods.ts';
+import { SPACE_GOOD_IDS, type GoodDef, type GoodId, type MaterialId } from './goods.ts';
+import type { ShopId } from './workshop.ts';
 import type { FlareWorld } from './flares.ts';
 
 /** A world with bases. */
@@ -43,10 +48,17 @@ export interface BaseWorld {
   /** what a storage tank can hold, and how much of each (kg) */
   tankHolds: readonly TankHolds[];
   tankKg: Partial<Record<TankHolds, number>>;
-  /** what a store (for solids) holds, and how much of each (kg); none: the world has no stores. With one, a store
-   *  holds it */
+  /** what a store (for solids) can hold, and how much of each (in the good's unit); none: the world has no stores */
   storeHolds: readonly StoreHolds[];
   storeKg: Partial<Record<StoreHolds, number>>;
+  /** a lander keeps the goods it brought that the stores have no room for (lunarlife.ts LifeBase.aboard); false: they
+   *  go into supply canisters */
+  landerHolds: boolean;
+  /** (landerHolds) a supply crate's size, of what a lander still held when its crew left on it, in the good's unit; one
+   *  more than CRATES_EACH would take goes in the last */
+  crateKg: Partial<Record<CrateHolds, number>>;
+  /** what a scrapped lander can become */
+  scrap: readonly ScrapInto[];
   /** water an ice mine digs a day (kg), for each worker there; or, one that takes none, for each mine */
   iceKgDay: number;
   /** water an ice mine holds itself (kg) */
@@ -76,15 +88,20 @@ export interface BaseWorld {
   /** days of water, oxygen and food a lander brings each crew member aboard, besides its manifest */
   crewSupplyDays: number;
   /** the goods a lander brings (goods.ts: the base's supplies first), and how they differ here from GOODS: the most a
-   *  lander takes, kg, and the packing list's step */
+   *  lander takes and the packing list's step, and the most a base holds, each in the good's unit */
   goods: readonly GoodId[];
-  goodCaps: Partial<Record<GoodId, Pick<GoodDef, 'landerMax' | 'packStep'>>>;
+  goodCaps: Partial<Record<GoodId, Pick<GoodDef, 'landerMax' | 'packStep' | 'baseMax'>>>;
+  /** what a workshop makes there, and the materials each takes, tonnes (workshop.ts) */
+  recipes: Partial<Record<ShopId, Record<MaterialId, number>>>;
   /** the machines a lander brings (marsbase.ts) */
   machines: readonly MachineId[];
   /** ready-made loads to start a base with, in the order it needs them (the Launch panel's Starter load buttons); each
    *  within payloadT */
   kits?: readonly Manifest[];
 }
+
+/** The most supply crates of one good a base's ground has (BaseWorld.crateKg). */
+export const CRATES_EACH = 8;
 
 /** When power runs short on the Moon, modules are shut down in this order; habitats only after them all (lunarlife.ts). */
 export const MOON_SHED_ORDER: readonly ModuleId[] = ['he3mine', 'garage', 'dish', 'lab', 'icemine', 'hydroponics'];
@@ -102,6 +119,9 @@ export const MOON_BASE: BaseWorld = {
   tankKg: TANK_KG,
   storeHolds: [],
   storeKg: {},
+  landerHolds: false,
+  crateKg: {},
+  scrap: ['tank'],
   iceKgDay: 50,
   mineHoldsKg: 0,
   battery: { kwh: 0, kw: 0 },
@@ -117,6 +137,7 @@ export const MOON_BASE: BaseWorld = {
   crewSupplyDays: 0,
   goods: SPACE_GOOD_IDS,
   goodCaps: {},
+  recipes: {},
   machines: [],
 };
 
@@ -127,6 +148,10 @@ const perDay = (perSol: number): number => (perSol * 24) / SOL_H;
 
 /** What a cargo rocket to Mars takes of each supply, kg. */
 const MARS_SUPPLY_CAP = { landerMax: 10_000, packStep: 1_000 };
+/** Seats in a Mars crew lander. */
+const MARS_CREW_SEATS = 8;
+/** ... and of each of the workshop's materials, tonnes: as much as it lifts. */
+const MARS_MATERIAL_CAP = { landerMax: 30, packStep: 1 };
 /** What a Mars storage tank holds of each (kg). */
 const MARS_TANK_KG = { water: 5_000, oxygen: 8_000, methane: 2_000 } as const;
 /** Mars (docs/mars-colony.md): rovers build it before crew come, so what needs no crew runs with none; the sun rises and
@@ -135,10 +160,10 @@ const MARS_TANK_KG = { water: 5_000, oxygen: 8_000, methane: 2_000 } as const;
  *  at any site (Dec 20). Every number a default to confirm. */
 export const MARS_BASE: BaseWorld = {
   id: 'mars',
-  modules: ['lander', 'habitat', 'lab', 'hydroponics', 'icemine', 'fuelplant', 'battery', 'tank', 'store', 'pad', 'solar', 'canister'],
+  modules: ['lander', 'habitat', 'lab', 'hydroponics', 'icemine', 'fuelplant', 'battery', 'tank', 'store', 'workshop', 'pad', 'solar', 'canister'],
   defs: {
     // (the Mars landers are bigger: a 3x3 lander on a 5x5 pad, standing at (1, 1) on it as the Moon's)
-    lander: { w: 3, h: 3 },
+    lander: { w: 3, h: 3, blurb: copy.marsBase.landerSeats(MARS_CREW_SEATS) },
     pad: { w: 5, h: 5 },
     // (the ice mine digs with no crew, day and night while it has power)
     icemine: { w: 5, h: 5, tonnes: 8, kw: 10, workers: 0, nightOn: true },
@@ -153,14 +178,18 @@ export const MARS_BASE: BaseWorld = {
   storms: 'mars',
   tankHolds: ['water', 'oxygen', 'methane'],
   tankKg: MARS_TANK_KG,
-  storeHolds: ['food'],
+  storeHolds: STORE_HOLDS,
   storeKg: STORE_KG,
+  landerHolds: true,
+  // (as a canister: a quarter of a tank or a store)
+  crateKg: { water: 1_250, oxygen: 2_000, hydrogen: 30, food: 750, steel: 5, glass: 5 },
+  scrap: ['tank', 'store', 'steel'],
   iceKgDay: perDay(10_000),
   mineHoldsKg: 500,
   battery: { kwh: 200, kw: 50 },
   plant: { water: perDay(9_000), methane: perDay(4_000), oxygen: perDay(16_000) },
   extraStocks: ['methane', 'kwh'],
-  shedOrder: ['lab', 'fuelplant', 'icemine', 'hydroponics'],
+  shedOrder: ['workshop', 'lab', 'fuelplant', 'icemine', 'hydroponics'],
   returnFuel: { methane: 500, oxygen: 1_750 },
   // (1 in 10: Dec 21, the user, so a base with no pad yet can still be supplied)
   bareCrashOdds: 0.1,
@@ -169,14 +198,31 @@ export const MARS_BASE: BaseWorld = {
   // (20 t till Dec 22, the user: a base that fills a crew's fuel home fits in two rockets)
   payloadT: 30,
   // (Dec 22, the user: 8 seats, with 14 days of supplies for them (a week first))
-  crewSeats: 8,
+  crewSeats: MARS_CREW_SEATS,
   // (Dec 23: a seat's share of the payload: all eight leave 10 t)
   seatT: 2.5,
   crewSupplyDays: 14,
   // (no hydrogen: Mars's fuel is methane. Free from the Earth, as on the Moon (Dec 22); 10 t of each a rocket, by the
   // tonne, as when they were packed in 1 t units)
-  goods: ['water', 'oxygen', 'food'],
-  goodCaps: { water: MARS_SUPPLY_CAP, oxygen: MARS_SUPPLY_CAP, food: MARS_SUPPLY_CAP },
+  // (steel and glass, for the workshop: out of the city's stock)
+  goods: ['water', 'oxygen', 'food', 'steel', 'glass'],
+  goodCaps: { water: MARS_SUPPLY_CAP, oxygen: MARS_SUPPLY_CAP, food: MARS_SUPPLY_CAP, steel: MARS_MATERIAL_CAP, glass: MARS_MATERIAL_CAP },
+  // (each weighs what the module does; the lander isn't made there. Dec 22: defaults to confirm)
+  recipes: {
+    habitat: { steel: 9, glass: 1 },
+    lab: { steel: 7, glass: 1 },
+    hydroponics: { steel: 2, glass: 4 },
+    icemine: { steel: 8, glass: 0 },
+    fuelplant: { steel: 6, glass: 0 },
+    battery: { steel: 3, glass: 0 },
+    tank: { steel: 1.5, glass: 0 },
+    store: { steel: 2, glass: 0 },
+    workshop: { steel: 11, glass: 1 },
+    pad: { steel: 3, glass: 0 },
+    solar: { steel: 0.5, glass: 1 },
+    // (a tile of it)
+    cable: { steel: CABLE.tonnesPerTile, glass: 0 },
+  },
   machines: ['rover'],
   kits: [
     // (Dec 22, the user: what makes the crew's fuel, first, on the base's landing zone (the drilled site); then power for

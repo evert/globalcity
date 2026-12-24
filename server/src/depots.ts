@@ -36,6 +36,7 @@ import {
   isRail,
   isRoad,
   isRubble,
+  isSinkhole,
   isTree,
   isWater,
   isWire,
@@ -116,10 +117,10 @@ type Ready = 'ready' | 'wait' | 'gone';
 
 const isFire = (v: number): boolean => (v & LOMASK) >= FIRE && (v & LOMASK) <= LASTFIRE;
 const isFlood = (v: number): boolean => (v & LOMASK) >= RUBBLE + 4 && (v & LOMASK) < RUBBLE + 8;
-/** A tile something can be laid on again: bare, rubble, burnt; one that will be (burning, flooded, fallout); or not. */
+/** A tile something can be laid on again: bare, rubble, burnt; one that will be (burning, flooded, fallout, a sinkhole); or not. */
 function groundState(v: number): Ready {
   if (isDirt(v) || isRubble(v)) return 'ready';
-  if (isFire(v) || isFlood(v) || (v & LOMASK) === RADTILE) return 'wait';
+  if (isFire(v) || isFlood(v) || (v & LOMASK) === RADTILE || isSinkhole(v)) return 'wait';
   return 'gone';
 }
 /** How long a crew takes to drive onto tile v (ms, at the real step's pace), Infinity: it can't. */

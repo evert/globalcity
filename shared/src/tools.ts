@@ -3,9 +3,19 @@ import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
 import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
 import { DEPOT_MILESTONE } from './depot.ts';
-import { MARSBASE_MILESTONE, MARS_STEPS } from './marsmilestone.ts';
+import { MARSBASE_MILESTONE, MARS_PEOPLE, MARS_STEPS } from './marsmilestone.ts';
 import { STACK_FRAMES, TERMINAL_H, TERMINAL_KINDS, TERMINAL_W, TRADE_MILESTONE, terminalRailRow } from './terminal.ts';
-import { CANISTER_HOLDS, canisterKind, crateKind, MARS_ONLY_MODULES, MODULES, MOONBASE_MILESTONE, type CanisterHolds, type ModuleId } from './lunar.ts';
+import {
+  CRATE_HOLDS,
+  canisterKind,
+  crateKind,
+  isCanisterHolds,
+  MARS_ONLY_MODULES,
+  MODULES,
+  MOONBASE_MILESTONE,
+  type CrateHolds,
+  type ModuleId,
+} from './lunar.ts';
 import {
   UPKEEP_OFFSHORE,
   CHRISTMAS_TREE_RANGE,
@@ -83,7 +93,7 @@ export type ToolId =
   | 'moon_fuelcell'
   | 'moon_tank'
   | 'moon_canister'
-  | `moon_canister_${CanisterHolds}`
+  | `moon_canister_${CrateHolds}`
   | 'mars_lander'
   | 'mars_lander_crew'
   | 'mars_pad'
@@ -94,7 +104,8 @@ export type ToolId =
   | 'moon_solar'
   | 'moon_battery'
   | 'moon_fuelplant'
-  | 'moon_store';
+  | 'moon_store'
+  | 'moon_workshop';
 
 export interface ToolDef {
   id: ToolId;
@@ -355,8 +366,8 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   ...moduleTools(),
 };
 /** The Moon base's modules as tools (lunar.ts MODULES): free to place, from what has landed. */
-function moduleTools(): Record<MarsKind | `moon_${ModuleId}` | `moon_canister_${CanisterHolds}` | `moon_crate_${ModuleId}`, ToolDef> {
-  const out = {} as Record<MarsKind | `moon_${ModuleId}` | `moon_canister_${CanisterHolds}` | `moon_crate_${ModuleId}`, ToolDef>;
+function moduleTools(): Record<MarsKind | `moon_${ModuleId}` | `moon_canister_${CrateHolds}` | `moon_crate_${ModuleId}`, ToolDef> {
+  const out = {} as Record<MarsKind | `moon_${ModuleId}` | `moon_canister_${CrateHolds}` | `moon_crate_${ModuleId}`, ToolDef>;
   // (a 1x1 is placed where it's clicked: footprintOrigin)
   const size = (w: number, h: number): ToolDef['size'] => (w === 1 && h === 1 ? 1 : w === 4 && h === 4 ? 4 : w === 5 && h === 5 ? 5 : 3);
   for (const m of Object.values(MODULES)) {
@@ -364,7 +375,7 @@ function moduleTools(): Record<MarsKind | `moon_${ModuleId}` | `moon_canister_${
     out[id] = { id, name: m.name, cost: 0, size: size(m.w, m.h), w: m.w, h: m.h, custom: id, hotkey: '', icon: T.CUSTOMCENTRE };
   }
   // (a supply canister of each contents: the server puts them down, moonbases.ts stow; never the toolbar's)
-  for (const holds of CANISTER_HOLDS) {
+  for (const holds of CRATE_HOLDS) {
     const id = canisterKind(holds);
     out[id] = { ...out.moon_canister, id, custom: id };
   }
@@ -699,8 +710,8 @@ export const isSeasonal = (b: MilestoneBuilding): boolean => MILESTONE_BUILDINGS
 /** The milestones proper: the population ladder without the seasonal buildings. */
 export const MILESTONE_LADDER: readonly MilestoneBuilding[] = MILESTONE_ORDER.filter((b) => !isSeasonal(b));
 /** Milestones not won by population: Grand Central (a rail link), contributing to science (science.ts), the hidden
- *  discoveries of the Moon and Mars (discover.ts), a base on the Moon (lunar.ts) and on Mars with its steps (marsmilestone.ts), its first helium 3 and the city's
- *  first fusion power (helium3.ts), its first rover to Mars (discover.ts). Venus' (venus.ts) counts by its steps,
+ *  discoveries of the Moon and Mars (discover.ts), a base on the Moon (lunar.ts) and on Mars with its steps and its
+ *  people (marsmilestone.ts), its first helium 3 and the city's first fusion power (helium3.ts), its first rover to Mars (discover.ts). Venus' (venus.ts) counts by its steps,
  *  where its landers can fly. */
 export const SPECIAL_MILESTONES: readonly string[] = [
   'grandcentral',
@@ -709,6 +720,7 @@ export const SPECIAL_MILESTONES: readonly string[] = [
   MOONBASE_MILESTONE.id,
   ...MARS_STEPS.map((s) => s.id),
   MARSBASE_MILESTONE.id,
+  ...MARS_PEOPLE.map((s) => s.id),
   HELIUM3_MILESTONE.id,
   FUSION_MILESTONE.id,
   ROVER_LAUNCH_MILESTONE.id,
@@ -993,9 +1005,11 @@ function moduleBuildings(): Record<string, CustomDef> {
     // (Mars's own: art/prototype/mars/modules)
     battery: 2,
     fuelplant: 2,
+    workshop: 2,
   };
-  // moving while they run: frames in the -work strip (art/prototype/moon/moonbase.py WORK_FRAMES)
-  const work: Partial<Record<ModuleId, number>> = { he3mine: 8 };
+  // moving while they run: frames in the -work strip (art/prototype/moon/moonbase.py WORK_FRAMES; the
+  // workshop's: art/prototype/mars/modules/new.py SHOP_FRAMES)
+  const work: Partial<Record<ModuleId, number>> = { he3mine: 8, workshop: 64 };
   const out: Record<string, CustomDef> = {};
   for (const m of Object.values(MODULES))
     out[`moon_${m.id}`] = {
@@ -1014,7 +1028,12 @@ function moduleBuildings(): Record<string, CustomDef> {
     out[kind] = { ...out[`moon_${of}`], w, h: w, image: `/assets/buildings/${kind}.png`, ...(night[of] ? { nightFrames: night[of], nightFrameMs: 700 } : {}) };
   for (const m of Object.values(MODULES)) out[crateKind(m.id)] = { name: m.name, w: 1, h: 1, image: '/assets/buildings/mars_crate.png', noPower: true };
   // a supply canister: a kind for each contents, each in its colours (moon_canister itself: the water one's picture)
-  for (const holds of CANISTER_HOLDS) out[canisterKind(holds)] = { ...out.moon_canister, image: `/assets/buildings/${canisterKind(holds)}.png` };
+  // (steel's and glass's: only on Mars, their Mars pictures)
+  for (const holds of CRATE_HOLDS)
+    out[canisterKind(holds)] = {
+      ...out.moon_canister,
+      image: `/assets/buildings/${isCanisterHolds(holds) ? canisterKind(holds) : `mars_canister_${holds}`}.png`,
+    };
   out.moon_canister = { ...out.moon_canister, image: `/assets/buildings/${canisterKind('water')}.png` };
   return out;
 }

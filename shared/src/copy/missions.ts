@@ -20,7 +20,7 @@ export const missions = {
     mars: {
       name: 'Mars probe',
       where: 'Mars orbit',
-      does: 'Orbits Mars and sends back pictures',
+      does: 'Science only',
     },
     marsrover: {
       name: 'Mars rover',
@@ -40,7 +40,7 @@ export const missions = {
     venusprobe: {
       name: 'Venus probe',
       where: 'Venus orbit',
-      does: 'Orbits Venus and sends back pictures',
+      does: 'Science only',
     },
     sunprobe: {
       name: 'Solar watch probe',
@@ -72,7 +72,7 @@ export const missions = {
   researchProbe: {
     name: (body: string) => `${body} probe`,
     where: (body: string) => `${body} orbit`,
-    does: (body: string) => `Orbits ${body} and sends back pictures`,
+    does: 'Science only',
   },
   needsResearch: {
     needsResearch: (name: string) => `Needs ${name} research`,
