@@ -624,8 +624,8 @@ export abstract class BaseCore<B extends CoreRec> {
       });
   }
 
-  /** Why no lander can fly to landed base b: every pad taken (Dec 14: the mayor has to bring more), or no pad at all
-   *  while landers stand there or are on their way. With no pad and no lander, one may come down beside the base. */
+  /** Why a lander that needs a pad can't fly to landed base b (a Mars crew's; on the Moon one that has no room beside
+   *  the base either): every pad taken, or no pad at all while landers stand there or are on their way. */
   protected noPad(b: B): string | null {
     if (this.freePads(b).length > 0) return null;
     if (this.placed(b).some((p) => p.id === 'pad')) return copy.moonEvents.noPad.everyLandingPadTaken;
@@ -756,6 +756,36 @@ export abstract class BaseCore<B extends CoreRec> {
           if (applyBuildRules(dry, p, this.toolOf('lander'), x, y, this.rules).ok && at) return { x, y, at };
         }
     return null;
+  }
+
+  /** No pad free on base b, and no room beside it: a lander coming down now crashes into what stands there. */
+  protected full(b: B): boolean {
+    return b.cx !== null && !!this.surface && !this.freePads(b).length && !this.roomForLander(b);
+  }
+  /** What a lander comes down on with no room on b's plot: the building nearest its middle, and the lander's top-left. */
+  protected underLander(b: B): { hit: Placed; x: number; y: number } | null {
+    if (b.cx === null || b.cy === null) return null;
+    const x = b.cx * CHUNK + CHUNK / 2,
+      y = b.cy * CHUNK + CHUNK / 2;
+    // (how far each is from the middle, by its nearest tile)
+    const far = (p: Placed): number => Math.max(p.x - x, x - (p.x + p.w - 1), p.y - y, y - (p.y + p.h - 1), 0);
+    let hit: Placed | undefined;
+    for (const p of this.placed(b)) if (!hit || far(p) < far(hit)) hit = p;
+    if (!hit) return null;
+    const into = (v: number, from: number, size: number): number => Math.max(from, Math.min(from + Math.max(0, size - 2), v));
+    return { hit, x: into(x, hit.x, hit.w), y: into(y, hit.y, hit.h) };
+  }
+  /** Building `hit` on b's plot is destroyed, and any lander parked on it. */
+  protected destroy(b: B, hit: Placed, now: number): void {
+    if (hit.id === 'lander') {
+      const i = b.landers.findIndex((l) => l.pad === null);
+      if (i >= 0) b.landers.splice(i, 1);
+      this.clearLander(hit);
+      this.fitHoused(b, now);
+      return;
+    }
+    if (hit.id === 'pad') b.landers = b.landers.filter((l) => l.pad !== hit.key);
+    this.takeUp(b, hit.x, hit.y, now, false, true);
   }
 
   /** The lander, in the middle of the plot (or as near it as there is room). */
@@ -1380,17 +1410,17 @@ export abstract class BaseCore<B extends CoreRec> {
   }
 
   /** What stands at (x, y) on the base's plot is taken up (Pick up): a module into the base's cargo (`keep` false: it
-   *  goes nowhere, a machine holds it), a power line's cable back too. */
-  protected takeUp(b: B, x: number, y: number, now: number, keep = true): BuildResult {
+   *  goes nowhere, a machine holds it), a power line's cable back too. `gone`: destroyed, whatever would keep it there. */
+  protected takeUp(b: B, x: number, y: number, now: number, keep = true, gone = false): BuildResult {
     const world = this.surface!.world;
     {
       const at = Number.isInteger(x) && Number.isInteger(y) ? world.buildings.at(x, y) : undefined;
       const mod = at ? moduleOfKind(at.kind) : null;
-      if (at && mod === 'pad' && b.landers.some((l) => l.pad === key(at.x, at.y)))
+      if (!gone && at && mod === 'pad' && b.landers.some((l) => l.pad === key(at.x, at.y)))
         return { ok: false, msg: copy.moonEvents.moonBases.theresLanderOnThisPad, kind: 'info' };
-      if (at && mod === 'pad' && this.out(b).some((m) => m.landPad === key(at.x, at.y)))
+      if (!gone && at && mod === 'pad' && this.out(b).some((m) => m.landPad === key(at.x, at.y)))
         return { ok: false, msg: copy.moonEvents.moonBases.landerComingInThisPad, kind: 'info' };
-      if (at && mod === 'habitat') {
+      if (!gone && at && mod === 'habitat') {
         const why = this.cantClear(b, key(at.x, at.y), now);
         if (why) return { ok: false, msg: why, kind: 'info' };
       }
@@ -1412,7 +1442,7 @@ export abstract class BaseCore<B extends CoreRec> {
             this.stocked(b, mod, at);
           }
           // (its dust goes with it)
-          if (mod === 'solar') b.stockDust = (b.stockDust ?? 0) + (b.switches[key(at.x, at.y)]?.dust ?? 0);
+          if (mod === 'solar' && !gone) b.stockDust = (b.stockDust ?? 0) + (b.switches[key(at.x, at.y)]?.dust ?? 0);
           delete b.switches[key(at.x, at.y)];
           this.seat(b);
         }

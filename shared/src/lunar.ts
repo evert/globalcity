@@ -906,6 +906,8 @@ export interface MoonBaseInfo {
   stranded: { resource: Resource; until: number } | null;
   /** (while stranded) landing pads no lander stands on or is on its way to */
   padsFree?: number;
+  /** (while stranded, and to its mayor always) no free pad, and no room beside the base: a lander to it crashes */
+  noRoom?: true;
   /** crew it has lost, all told (a memorial stands there) */
   lost: number;
   /** (the Moon stats; absent from older servers) modules standing there, its parked landers and supply canisters

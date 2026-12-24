@@ -23,6 +23,7 @@ export const moonPanel = {
     fails: (pct: number) => `${pct}% failure risk`,
     // (over Launch, and a flight under way)
     noFreePad: (n: number) => `⚠ No free landing pad: 1 in ${n} landings crash`,
+    noRoom: '⚠ No room to land: it will crash',
     // (Launch, pressed once)
     sure: 'Launch anyway?',
     missionNotifications: 'Mission notifications',
@@ -213,7 +214,6 @@ export const moonPanel = {
       `${landers} lander${landers === 1 ? '' : 's'} parked, ${seats} seat${seats === 1 ? '' : 's'} home${seats < crew ? ` (${short} short)` : ''}. Click a lander to fly it home or scrap it.`,
     freeLandingPadS: (padsFree: number, pads: number) => `${padsFree} free landing pad${padsFree === 1 ? '' : 's'} of ${pads}`,
     noFreeLandingPad: 'No free landing pad: place another, or fly a lander home',
-    noLandingPad: 'No landing pad: no other lander can fly here',
     noLandingPadCrashRisk: (bareCrashOdds: number) => `No landing pad: 1 in ${bareCrashOdds} landings beside the base crash`,
     lunarDaySunset: (left: string) => `Lunar day, sunset in ${left}`,
     lunarNight: (left: string) => `Lunar night, sunrise in ${left}`,

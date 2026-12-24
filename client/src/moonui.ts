@@ -659,7 +659,7 @@ export class LaunchPanel {
         class: 'muted small',
         text: m.ownerId === this.state.me?.id ? copy.rescue.to(to?.cityName || to?.mayor || '') : copy.space.card.sLander(m.cityName, '', false),
       }),
-      ...(m.bare ? [padRisk(BARE_CRASH_ODDS)] : []),
+      ...(m.bare ? [padRisk(to?.noRoom ? 1 : BARE_CRASH_ODDS)] : []),
     );
   }
   /** A stranded base: whose, its crew, what ran out and how long they have, the landers on their way; and a button. */
@@ -688,7 +688,7 @@ export class LaunchPanel {
       parked = life?.modules.filter((m) => m.lander === 'parked') ?? [],
       l = parked.find((m) => m.id === 'pad') ?? parked[0],
       ms = HOP_MS / MISSION_SPEED;
-    if (!life || !l || this.now() + ms >= b.stranded.until) return [];
+    if (!life || !l || this.now() + ms >= b.stranded.until || this.rescueFull(b)) return [];
     const last = life.landers <= 1 && life.crew > 0,
       ask = last ? copy.rescue.lastLander : this.rescueBare(b) ? copy.rescue.sendSure : null;
     const go = hopButton(this.hopSure && ask ? ask : copy.rescue.sendParked(fmtDuration(ms)), !!ask && this.hopSure, () => {
@@ -708,15 +708,19 @@ export class LaunchPanel {
   private rescueBare(b: StrandedBase): boolean {
     return !this.state.moonBases.find((q) => q.id === b.id)?.padsFree;
   }
-  /** No free pad for a lander to my own base, and it may go all the same (none there at all: moonbases.ts noPad). */
-  private moonBare(): boolean {
+  /** No room there at all: none can go. */
+  private rescueFull(b: StrandedBase): boolean {
+    return !!this.state.moonBases.find((q) => q.id === b.id)?.noRoom;
+  }
+  /** The chance a lander to my own base crashes: 0 with a free pad, or its first. */
+  private moonOdds(): number {
     const b = this.state.myMoonBase;
-    return !!b && b.cx !== null && !b.life?.pads && !b.life?.landers && !b.inFlight.length;
+    return !b || b.cx === null || b.life?.padsFree ? 0 : b.noRoom ? 1 : BARE_CRASH_ODDS;
   }
   /** What stops a rescue, and its Launch button. */
   private rescueFooter(b: StrandedBase): HTMLElement[] {
     const late = this.now() + FLIGHT_MS / MISSION_SPEED >= b.stranded.until;
-    const why = this.state.cantRescue ?? (late ? copy.rescue.tooLate : checkRescueCargo(this.rescuePack));
+    const why = this.state.cantRescue ?? (late ? copy.rescue.tooLate : this.rescueFull(b) ? copy.rescue.noRoom : checkRescueCargo(this.rescuePack));
     return [
       ...this.rescueHop(b),
       ...this.launchFoot({
@@ -725,7 +729,7 @@ export class LaunchPanel {
         why,
         ms: FLIGHT_MS,
         load: { crew: 0, load: this.rescuePack },
-        bare: this.rescueBare(b) ? BARE_CRASH_ODDS : 0,
+        bare: this.rescueBare(b) && !this.rescueFull(b) ? BARE_CRASH_ODDS : 0,
         clear: () => (this.rescuePack = {}),
         launch: () => {
           if (!this.actions.rescue(b.id, this.rescuePack)) return false;
@@ -1067,7 +1071,7 @@ export class LaunchPanel {
       ms: rules.ms?.() ?? flightMsAt(kind, this.now()),
       load: p,
       starter: rules.first !== undefined,
-      bare: kind === 'lander' ? (this.moonBare() ? BARE_CRASH_ODDS : 0) : kind === 'marscargo' && this.state.myBase?.nextBare ? MARS_BASE.bareCrashOdds : 0,
+      bare: kind === 'lander' ? this.moonOdds() : kind === 'marscargo' && this.state.myBase?.nextBare ? MARS_BASE.bareCrashOdds : 0,
       ...(rules.first === undefined ? { clear: () => (this.packs[place.id] = EMPTY()) } : {}),
       launch: () => {
         if (!(kind === 'lander' ? this.actions.launch(p.load, p.crew) : this.actions.launchMission(kind, p.load, p.crew))) return false;
@@ -1325,12 +1329,12 @@ export class LaunchPanel {
         class: 'muted small',
         text: waiting ? copy.moonPanel.flight.orbitingMoon : copy.moonPanel.flight.kmFromEarthKmS(Math.round(f.km), f.kmS.toFixed(2), m.crew),
       }),
-      ...(m.bare ? [padRisk(BARE_CRASH_ODDS)] : []),
+      ...(m.bare ? [padRisk(this.state.myMoonBase?.noRoom ? 1 : BARE_CRASH_ODDS)] : []),
     );
   }
 
   /** Where the first lander goes, and, packing it, that the
-   *  ones after it each need a free pad (none at all: the launch is refused, moonbases.ts noPad). */
+   *  ones after it each need a free pad (or may crash). */
   private site(): HTMLElement[] {
     const b = this.state.myMoonBase;
     if (b && b.cx !== null) return [];
@@ -1857,9 +1861,7 @@ export class MoonHud {
         ? copy.moonPanel.moonHud.freeLandingPadS(life.padsFree, life.pads)
         : life.pads
           ? copy.moonPanel.moonHud.noFreeLandingPad
-          : life.landers || b.inFlight.length || mars
-            ? copy.moonPanel.moonHud.noLandingPad
-            : copy.moonPanel.moonHud.noLandingPadCrashRisk(Math.round(1 / BARE_CRASH_ODDS)),
+          : copy.moonPanel.moonHud.noLandingPadCrashRisk(Math.round(1 / (mars ? MARS_BASE.bareCrashOdds : BARE_CRASH_ODDS))),
       life.padsFree ? '' : 'warn',
     );
     const left = fmtDuration(life.sunChange.at - now);
@@ -2680,7 +2682,13 @@ export class ModulePanel {
           this.actions.moonHop(b.id, { x: m.x, y: m.y });
           this.panels.close(this.root);
         });
-        return el('div', { class: 'mb-stranded tall' }, ...strandedText(this.state, b, now), ...(b.padsFree ? [] : [padRisk(BARE_CRASH_ODDS)]), go);
+        return el(
+          'div',
+          { class: 'mb-stranded tall' },
+          ...strandedText(this.state, b, now),
+          ...(b.padsFree ? [] : [padRisk(b.noRoom ? 1 : BARE_CRASH_ODDS)]),
+          ...(b.noRoom ? [] : [go]),
+        );
       }),
     ];
   }
@@ -2710,7 +2718,8 @@ export class ModulePanel {
 }
 
 /** The warning that a landing with no free pad crashes, by its `odds`. */
-const padRisk = (odds: number): HTMLElement => el('p', { class: 'mb-why', text: copy.moonPanel.launchPanel.noFreePad(Math.round(1 / odds)) });
+const padRisk = (odds: number): HTMLElement =>
+  el('p', { class: 'mb-why', text: odds >= 1 ? copy.moonPanel.launchPanel.noRoom : copy.moonPanel.launchPanel.noFreePad(Math.round(1 / odds)) });
 /** The button that flies a parked lander to a stranded base; `sure`: pressed once, with something to ask first. */
 function hopButton(label: string, sure: boolean, press: () => void): HTMLButtonElement {
   const go = el('button', { class: `btn mb-go${sure ? ' danger' : ''}`, type: 'button' }, label);

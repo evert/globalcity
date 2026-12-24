@@ -26,6 +26,7 @@ export const rescue = {
   cancel: 'Cancel',
   fly: (city: string, time: string) => `🚀 Fly to ${city} · ${time}`,
   sendParked: (time: string) => `Send parked lander · ${time}`,
+  noRoom: 'There is no room to land there',
   sendSure: '⚠ No free landing pad. Send it?',
   lastLander: '⚠ Last lander, crew can’t leave. Send it?',
   lander: (phase: string) => `Rescue lander · ${phase}`,

@@ -80,6 +80,7 @@ export const moonEvents = {
     crewAndCargoWereLost: (crew: number) => `${crew} crew and the cargo were lost`,
     noOneWasAboard: 'No one was aboard, but the cargo was lost',
     yourLanderCrashedLandingWithout: (lost: string) => `💥 Your lander crashed landing without a pad. ${lost}.`,
+    yourLanderCrashedInto: (what: string, lost: string) => `💥 Your lander had no room to land and destroyed your ${what}. ${lost}.`,
     landerLost: 'Lander lost',
     sLanderCrashedOnMoon: (cityName: string) => `💥 ${cityName}'s lander crashed on the Moon`,
   },
