@@ -47,6 +47,14 @@ import {
   MELTDOWN_UNIVERSITY_FACTOR,
   TICK_MS,
   copy,
+  SINKHOLEBASE,
+  SINKHOLE_MS,
+  SINKHOLE_SPREAD_P,
+  SINKHOLE_WIDER_MAX,
+  SINKHOLE_WIDER_STEPS,
+  fixSinkhole,
+  isSinkhole,
+  sinkholeSites,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import type { Players, PlayerRecord } from './players.ts';
@@ -54,6 +62,7 @@ import type { Elevation } from './elevation.ts';
 import { MONSTER_MAX_STEPS, newMonster, pollutedSpots, stepMonster, type Monster, type MonsterGround } from './monster.ts';
 import { findZoneCenter, clearFootprint, isBuildingTile } from './zones.ts';
 import { config } from './config.ts';
+import { settings } from './settings.ts';
 
 /** DISASTER_EVERY_MS (testing, config.ts): a disaster exactly this often, instead of the usual gap (DISASTER_MIN_GAP_MS) and the random
  *  wait after it, and no rest for a city that was just struck (DISASTER_CITY_GAP_MS) */
@@ -115,6 +124,9 @@ interface Run {
   hits?: number;
   /** blizzard: how far from its middle it brings lines down (tiles) */
   radius?: number;
+  /** sinkhole: its tiles, and how many more it may take */
+  hole?: number[];
+  wider?: number;
   /** its city's weather satellite gave warning: half the damage (WARNED_SHARE) */
   warned?: boolean;
   /** one that moves: the cities it has been in (ids) */
@@ -237,6 +249,7 @@ export class Disasters {
         const h = this.hazardsOf(p);
         const kinds: Disaster[] = [];
         for (let d = 0; d < DISASTER_COUNT; d++) if (h & hazardBit(d)) kinds.push(d);
+        if (settings.sinkholes && this.sinkholeSites(p).length) kinds.push(Disaster.Sinkhole);
         if (!kinds.length) continue;
         const weights = kinds.map((k) => (k === Disaster.Flood ? this.floodWeight(p) : 1));
         candidates.push({ p, kinds, weights, weight: weights.reduce((a, b) => a + b, 0) / weights.length });
@@ -358,6 +371,20 @@ export class Disasters {
         at = m.y * W + m.x;
         break;
       }
+      case Disaster.Sinkhole: {
+        // the ground gives way under one building of the city's densest blocks, then round it (widen)
+        const sites = this.sinkholeSites(p);
+        if (!sites.length) return false;
+        at = sites[pickWeighted(sites.map((s) => s.weight))].i;
+        run.hole = [];
+        run.wider = SINKHOLE_WIDER_MAX;
+        run.until = now + SINKHOLE_MS;
+        const x = at % this.world.W,
+          y = Math.floor(at / this.world.W);
+        this.hooks.wrecked?.(x, y);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.sink(run, x + dx, y + dy);
+        break;
+      }
       case Disaster.Meltdown:
         return false; // not started like the others: a nuclear plant burns (meltdown, meltdownIn)
     }
@@ -417,6 +444,7 @@ export class Disasters {
         isOverWater(v) ||
         isOffshoreTile(v) ||
         id === RADTILE ||
+        isSinkhole(v) ||
         (id >= FIRE && id <= LASTFIRE)
       )
         continue;
@@ -552,6 +580,7 @@ export class Disasters {
         this.world.set(i % this.world.W, Math.floor(i / this.world.W), rubble());
       }
     }
+    if (r.kind === Disaster.Sinkhole && r.steps <= SINKHOLE_WIDER_STEPS) this.widen(r);
     void now;
   }
 
@@ -569,7 +598,8 @@ export class Disasters {
   }
 
   /** A disaster that moves is at (x, y) now: the first time in a city other than the one it struck, its mayor is told,
-   *  and it counts as that city's disaster. A nuclear plant there falls to rubble, but doesn't melt down. */
+   *  and it counts as that city's disaster. A nuclear plant a tornado brings down there falls to
+   *  rubble without melting down; under a monster it melts down in any city. */
   private crossed(r: Run, x: number, y: number, now: number): void {
     const p = this.mayStrike(r, x, y, now);
     if (!p || r.been.has(p.id)) return;
@@ -605,7 +635,7 @@ export class Disasters {
       },
       trample: (x, y) => {
         const p = this.mayStrike(r, x, y, now);
-        if (p && (rand() >= MONSTER_FIRE_P || !this.hooks.ignite(x, y))) this.smash(p, x, y, p === r.p);
+        if (p && (rand() >= MONSTER_FIRE_P || !this.hooks.ignite(x, y))) this.smash(p, x, y, true);
       },
       smell: () => {
         // the city it struck, the one it is in, and those beside that one
@@ -630,6 +660,57 @@ export class Disasters {
         );
       },
     };
+  }
+
+  /** Where a sinkhole can open in city p, each with its weight (shared sinkhole.ts). */
+  private sinkholeSites(p: PlayerRecord): { i: number; weight: number }[] {
+    const centres = this.cityTiles(p).filter((i) => (this.world.tiles[i] & ZONEBIT) !== 0);
+    return sinkholeSites(centres, this.world.W, (i) => this.world.tiles[i]).filter(({ i }) => {
+      const x = i % this.world.W,
+        y = Math.floor(i / this.world.W);
+      return this.inCity(p, x - 1, y - 1) && this.inCity(p, x + 1, y - 1) && this.inCity(p, x - 1, y + 1) && this.inCity(p, x + 1, y + 1);
+    });
+  }
+
+  /** (x, y) falls into the hole. */
+  private sink(r: Run, x: number, y: number): void {
+    this.world.unbury(x, y);
+    this.world.set(x, y, SINKHOLEBASE);
+    fixSinkhole(this.world, x, y);
+    r.hole!.push(y * this.world.W + x);
+  }
+
+  /** The hole's edge crumbles: open ground, roads, rail and lines beside it fall in. Buildings and water stop it, and so
+   *  does the city's border; what the mayor has filled in already doesn't spread it. */
+  private widen(r: Run): void {
+    const w = this.world,
+      edge = new Set<number>();
+    for (const i of r.hole!) {
+      if (!isSinkhole(w.tiles[i])) continue;
+      const x = i % w.W,
+        y = (i - x) / w.W;
+      for (const [xx, yy] of [
+        [x + 1, y],
+        [x - 1, y],
+        [x, y + 1],
+        [x, y - 1],
+      ]) {
+        if (!this.inCity(r.p, xx, yy)) continue;
+        const v = w.get(xx, yy);
+        if (isSinkhole(v) || isBuildingTile(v) || isHouse(v) || isWater(v) || isOverWater(v) || isOffshoreTile(v) || w.buildings.at(xx, yy)) continue;
+        if ((v & LOMASK) === RADTILE || ((v & LOMASK) >= FIRE && (v & LOMASK) <= LASTFIRE)) continue;
+        edge.add(yy * w.W + xx);
+      }
+    }
+    for (const i of edge) {
+      if (r.wider! <= 0) return;
+      if (rand() >= SINKHOLE_SPREAD_P) continue;
+      const x = i % w.W,
+        y = (i - x) / w.W;
+      this.hooks.wrecked?.(x, y);
+      this.sink(r, x, y);
+      r.wider!--;
+    }
   }
 
   /** An earthquake: rubble and fires among what stands around the epicentre (bare ground and water just shake). */

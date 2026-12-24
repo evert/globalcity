@@ -11,8 +11,9 @@ import type { Kit, Op } from './rovervm.ts';
 import { MARS_W, marsPlotKey, offMap, wrapX } from './marsground.ts';
 import { CHUNK } from './constants.ts';
 import { CLEAN_OPS, roverKit } from './marsrover.ts';
-import { defOf, type Manifest, type ModuleId, type MoonBaseInfo, type MyMoonBase } from './lunar.ts';
+import { defOf, type Manifest, type MoonBaseInfo, type MyMoonBase } from './lunar.ts';
 import { MARS_BASE } from './baseworld.ts';
+import type { ShopItem } from './workshop.ts';
 
 // --- bounds (the server runs for months; a dozen cities) ---------------------------------------------------------------
 
@@ -32,17 +33,31 @@ export const PLANS_MAX = 24;
 
 /** A blueprint: a module the mayor has placed as a ghost on the plot, at any time, for a rover to build. A rover
  *  carrying a crate of it that sets it down (DROP) facing any of its tiles builds it there, and the blueprint is used
- *  up. Machines drive over it; nothing else may stand on it. */
-export interface MarsPlan {
-  id: ModuleId;
+ *  up. Machines drive over it; nothing else may stand on it. `shop`: an outline for the base's workshop to build there
+ *  (or a tile of power cable), in their order; `done`: started, its materials taken: the tonnes of it made. */
+export interface MarsPlan extends ShopItem {
+  shop?: true;
   /** its footprint's top-left tile */
   x: number;
   y: number;
 }
 /** A blueprint's footprint. */
 export function planRect(p: MarsPlan): { x: number; y: number; w: number; h: number } {
-  const d = defOf(p.id, MARS_BASE);
+  const d = p.id === 'cable' ? { w: 1, h: 1 } : defOf(p.id, MARS_BASE);
   return { x: p.x, y: p.y, w: d.w, h: d.h };
+}
+/** The outlines among blueprints, in the workshop's order. */
+export const shopPlans = <P extends MarsPlan>(plans: readonly P[] | undefined): P[] => plans?.filter((p) => p.shop) ?? [];
+/** ... as its panel lists them: a line of power cable, tiles drawn one after the other side by side, together. */
+export function shopRows(plans: readonly MarsPlan[] | undefined): MarsPlan[][] {
+  const rows: MarsPlan[][] = [];
+  for (const p of shopPlans(plans)) {
+    const last = rows[rows.length - 1]?.at(-1);
+    const dx = last ? Math.abs(wrapX(p.x) - wrapX(last.x)) : 0;
+    if (p.id === 'cable' && last?.id === 'cable' && Math.min(dx, MARS_W - dx) + Math.abs(p.y - last.y) === 1) rows[rows.length - 1].push(p);
+    else rows.push([p]);
+  }
+  return rows;
 }
 /** The blueprint over tile (x, y), if any (the map wraps east-west). */
 export function planAt<P extends MarsPlan>(plans: readonly P[] | undefined, x: number, y: number): P | undefined {
@@ -123,8 +138,8 @@ export interface MarsBaseInfo extends MoonBaseInfo {
 }
 /** A lander's way down, from Land reaching Mars to touchdown. */
 export const CARGO_LANDING_MS = 30_000;
-/** A lander lifting off, seen from its engines lighting till it's gone from sight: the way down backwards. */
-export const LANDER_UP_MS = CARGO_LANDING_MS;
+/** A lander lifting off, seen from its engines lighting till it's gone from sight. */
+export const LANDER_UP_MS = 14_000;
 /** A cargo rocket of mine (MyMarsBase): on its way, in orbit waiting for Land, coming down (Land sent: it reaches Mars
  *  `arrives`, is down `down`), and what it carries. */
 export interface MyCargo {

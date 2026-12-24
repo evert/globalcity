@@ -26,7 +26,10 @@ describe('launch places', () => {
     expect(regions(told([...EARLY, 'mars']))).toEqual(['orbit', 'moon', 'mars']);
     expect(regions(told([...EARLY, 'venusprobe', 'jupiterprobe']))).toEqual(['orbit', 'moon', 'venus', 'deep']);
     const deep = placesIn('deep', told([...EARLY, 'jupiterprobe', 'ioprobe', 'sunprobe', 'mercuryprobe']));
-    expect(deep.map((p) => p.body)).toEqual(['sun', 'mercury', 'jupiter', 'io']);
+    expect(deep.map((p) => p.body)).toEqual(['mercury', 'jupiter', 'io']);
+    // (the solar watch probe is among the Earth's missions, and opens no Deep space tab)
+    expect(regions(told([...EARLY, 'sunprobe']))).toEqual(['orbit', 'moon']);
+    expect(placesIn('orbit', told([...EARLY, 'sunprobe'])).map((p) => p.id)).toContain('sunprobe');
     // (my base on Mars once its site is claimed)
     expect(placesIn('mars', told(['mars'])).map((p) => p.id)).toEqual(['mars']);
     expect(placesIn('mars', told(['mars', 'marscargo'])).map((p) => p.id)).toEqual(['marsbase', 'mars']);

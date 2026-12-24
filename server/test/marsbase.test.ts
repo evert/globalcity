@@ -144,9 +144,11 @@ interface Rec {
   crew: number;
   stock: Record<string, number>;
   stocks: Record<string, number>;
+  goods?: Record<string, number>;
   landers: { pad: string | null; cargo?: true }[];
   machines: { id: string; n: number; m: { pose: { x: number; y: number; dir: Dir }; regs: Record<string, number> }; carry?: string }[];
   home: unknown[];
+  leaving?: { x: number; y: number }[];
   clean: boolean;
   emergency: unknown;
   cx: number;
@@ -236,7 +238,7 @@ describe('the Mars base', () => {
     expect(b.machines.map((m) => m.n)).toEqual([1, 2, 3, 4]);
     expect(w.r.mine(a, t)!.joined).toBe(true);
     expect(kinds(w, (k) => k === 'mars_lander')).toHaveLength(1);
-    expect(b.landers).toEqual([{ pad: null, cargo: true }]);
+    expect(b.landers).toEqual([{ pad: null, at: expect.any(String), cargo: true }]);
     expect(
       kinds(w, (k) => !!crateOfKind(k))
         .map((q) => crateOfKind(q.kind))
@@ -297,8 +299,8 @@ describe('the Mars base', () => {
       } else {
         expect(b.machines).toHaveLength(before + 2);
         expect(b.landers).toEqual([
-          { pad: null, cargo: true },
-          { pad: null, cargo: true },
+          { pad: null, at: expect.any(String), cargo: true },
+          { pad: null, at: expect.any(String), cargo: true },
         ]);
       }
       // (but the one sent down after the crash)
@@ -767,6 +769,29 @@ describe('blueprints', () => {
     expect(b.stock.solar ?? 0).toBe(0);
   });
 
+  it('a rover stops at a store the others can’t take the goods of, and at a supply crate', () => {
+    const { w, a, t: t0, plot, b, rover, run, last } = blueprintBase({ solar: 1 });
+    const x = plot.x + 10,
+      y = plot.y + 10;
+    put(w, 'a', 'tank', x, y, t0);
+    expect(w.r.base.setTank(a, x, y, 'methane', t0)).toBeNull();
+    w.r.base.devStock('a', { methane: 100 });
+    let t = run('GRAB', x - 1, y, 1, t0);
+    expect(last(t)).toMatchObject({ op: 'GRAB', why: 'blocked' });
+    expect(rover.carry).toBeUndefined();
+    expect(b.stocks.methane).toBe(100);
+    const base = w.r.base as unknown as { rules: BuildOpts; builder(b: Rec): BuildPlayer };
+    expect(applyBuildRules(w.world, base.builder(b), 'moon_canister_steel', x + 6, y - 6, base.rules)).toMatchObject({ ok: true });
+    b.goods = { steel: 3 };
+    t = run('GRAB', x + 5, y - 6, 1, t);
+    expect(last(t)).toMatchObject({ op: 'GRAB', why: 'nothing' });
+    expect(b.goods).toEqual({ steel: 3 });
+    // (empty, the tank goes with it as ever)
+    w.r.base.devStock('a', { methane: 0 });
+    run('GRAB', x - 1, y, 1, t);
+    expect(rover.carry).toBe('tank');
+  });
+
   it('a rover stops safely holding the wrong crate, or standing on the blueprint', () => {
     const o = blueprintBase({ solar: 1, tank: 1 });
     const { w, a, plot, rover, crateAt, run, last } = o;
@@ -905,7 +930,7 @@ describe('storage tanks hold nothing till picked (Dec 22)', () => {
     // (as saved before: v 3, a tank with none picked held water)
     const file = path.join(path.dirname(w.file), 'marsbase.json');
     const f = JSON.parse(fs.readFileSync(file, 'utf8'));
-    expect(f.v).toBe(4);
+    expect(f.v).toBe(5);
     for (const sw of Object.values(f.bases[0].switches as Record<string, { holds?: string }>)) delete sw.holds;
     f.v = 3;
     fs.writeFileSync(file, JSON.stringify(f));
@@ -913,7 +938,7 @@ describe('storage tanks hold nothing till picked (Dec 22)', () => {
     expect(tanks(w2).map((m) => m.holds)).toEqual(['water', 'water']);
     expect(life(w2).caps.water).toBe(2 * MARS_BASE.tankKg.water!);
     w2.r.flush();
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(4);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(5);
     // (a new one after: nothing, across a restart)
     put(w2, 'a', 'tank', xs[1] + defOf('tank', MARS_BASE).w, y, t);
     w2.r.flush();
@@ -1149,8 +1174,9 @@ describe('the crew', () => {
     x += put(w, 'a', 'tank', x, y, t);
     w.r.base.setTank(a, tanks[0], y, 'methane', t);
     w.r.base.setTank(a, tanks[1], y, 'oxygen', t);
+    w.r.base.setTank(a, tanks[2], y, 'oxygen', t);
     put(w, 'a', 'pad', plot.x + 1, plot.y + 20, t);
-    w.r.base.devStock('a', { methane: 500 * fuel, oxygen: 1750 * fuel, kwh: 400, water: 3000 });
+    w.r.base.devStock('a', { methane: 500 * fuel, oxygen: 1750 * fuel, kwh: 400, water: 400 });
     t += 20 * MIN;
     w.r.tick(t);
     return { w, a, t, plot };
@@ -1267,6 +1293,37 @@ describe('the crew', () => {
     w.r.tick(down + 20 * MIN + 30 * DAY + MIN);
     expect(b.home).toHaveLength(0);
     expect(w.news.some((n) => n.msg === copy.marsBase.news.home(4))).toBe(true);
+  });
+
+  it('gives a crew flying home a flight in space, whose splashdown says they are home', () => {
+    const { w, a, t } = crewBase(8);
+    const down = crewDown(w, a, 4, t);
+    const flown: unknown[] = [];
+    w.r.base.marsHooks.flyHome = (id, crew, from, now, at) => (flown.push({ id, crew, from, ms: at - now }), 'h1');
+    w.r.base.devStock('a', { food: 4 * 1.2 * 2.5 });
+    w.r.tick(down + 20 * MIN);
+    const b = rec(w, 'a');
+    const { x, y } = b.leaving![0];
+    expect(flown).toEqual([{ id: 'a', crew: 4, from: { x, y }, ms: 30 * DAY }]);
+    expect(w.r.base.mine(a)!.home).toEqual([{ n: 4, at: expect.any(Number) }]);
+    w.r.tick(down + 20 * MIN + 30 * DAY + MIN);
+    expect(b.home).toHaveLength(0);
+    expect(
+      w.news.some((n) => n.msg === copy.marsBase.news.home(4)),
+      'said by its flight',
+    ).toBe(false);
+  });
+
+  it('gives a lander sent home empty its flight too, with no news of a crew', () => {
+    const { w, a, t } = crewBase(3);
+    const down = crewDown(w, a, 3, t);
+    const flown: number[] = [];
+    w.r.base.marsHooks.flyHome = (_id, crew) => (flown.push(crew), 'h1');
+    const had = w.news.length;
+    expect(w.r.base.sendHome(a, 0, undefined, down)).toBeNull();
+    expect(flown).toEqual([0]);
+    expect(rec(w, 'a').crew).toBe(3);
+    expect(w.news.slice(had).some((n) => n.msg === copy.marsBase.news.leave(0))).toBe(false);
   });
 
   it('sends a lander home when asked, burning its fuel; not with too little', () => {
@@ -1470,7 +1527,7 @@ describe('supplies are goods (Dec 22)', () => {
     // (as saved before: v 2, supplies in 1 t units)
     const file = path.join(path.dirname(w.file), 'marsbase.json');
     const f = JSON.parse(fs.readFileSync(file, 'utf8'));
-    expect(f.v).toBe(4);
+    expect(f.v).toBe(5);
     f.v = 2;
     f.bases[0].cargo.f1.manifest = { rover: 1, solar: 1, water: 1, oxygen: 2, food: 10 };
     fs.writeFileSync(file, JSON.stringify(f));
@@ -1478,7 +1535,7 @@ describe('supplies are goods (Dec 22)', () => {
     const cargo = () => (rec(w2, 'a') as unknown as { cargo: Record<string, { manifest: object }> }).cargo.f1.manifest;
     expect(cargo()).toEqual({ rover: 1, solar: 1, water: 1_000, oxygen: 2_000, food: 10_000 });
     w2.r.flush();
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(4);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(5);
     // (saved as kg: not again)
     const w3 = setup(w.file);
     expect((rec(w3, 'a') as unknown as { cargo: Record<string, { manifest: object }> }).cargo.f1.manifest).toEqual({
@@ -1726,7 +1783,7 @@ describe('a lander crushes the rovers it comes down on (Dec 22)', () => {
 });
 
 describe('the store (Dec 22)', () => {
-  it('flies as cargo; set up, it adds food room; taken up, its food goes to canisters, what none can hold vented', () => {
+  it('flies as cargo; set up, it holds nothing till picked; in a save from before (v 4) it held food; not taken up while the others can’t hold what it holds', () => {
     const w = setup();
     const a = mayor('a');
     let t = survey(w.r, a, 200, 2000, T0);
@@ -1739,27 +1796,30 @@ describe('the store (Dec 22)', () => {
       x = plot.x + 1;
     put(w, 'a', 'store', x, y, t);
     put(w, 'a', 'store', x + 2, y, t);
-    expect(kinds(w, (k) => moduleOfKind(k) === 'store')).toHaveLength(2);
+    const caps = (q: W) => q.r.base.mine(a, t)!.life!.caps.food;
+    expect(caps(w)).toBe(0);
+    expect(w.r.base.setTank(a, x, y, 'water', t), 'a store, not a tank').not.toBeNull();
+    w.r.flush();
+    const file = path.join(path.dirname(w.file), 'marsbase.json');
+    const f = JSON.parse(fs.readFileSync(file, 'utf8'));
+    f.v = 4;
+    fs.writeFileSync(file, JSON.stringify(f));
+    const w2 = setup(w.file, w.world);
     const kg = MARS_BASE.storeKg.food!;
-    // full, and 40 canisters' worth more: the canisters full too
-    w.r.base.devStock('a', { food: 2 * kg + 40 * 250 });
-    const stow = (internals(w) as unknown as { stow(b: Rec): void }).stow.bind(internals(w));
-    stow(rec(w, 'a'));
-    const cans = () => kinds(w, (k) => canisterOfKind(k) === 'food').length;
-    expect(cans()).toBe(40);
-    expect(rec(w, 'a').stocks.food).toBe(2 * kg + 40 * 250);
-    // taken up: back in the cargo; its food has nowhere to go
-    const takeUp = (internals(w) as unknown as { takeUp(b: Rec, x: number, y: number, now: number): { ok: boolean } }).takeUp.bind(internals(w));
-    const had = rec(w, 'a').stock.store ?? 0;
-    expect(takeUp(rec(w, 'a'), x + 1, y + 1, t).ok).toBe(true);
-    expect(rec(w, 'a').stock.store).toBe(had + 1);
-    expect(rec(w, 'a').stocks.food).toBeCloseTo(kg + 40 * 250);
-    // with room in canisters, taking the other up puts its food in them
-    w.r.base.devStock('a', { food: kg });
-    stow(rec(w, 'a'));
-    expect(cans()).toBe(0);
-    expect(takeUp(rec(w, 'a'), x + 3, y + 1, t).ok).toBe(true);
-    expect(rec(w, 'a').stocks.food).toBe(kg);
-    expect(cans()).toBe(kg / 250);
+    expect(caps(w2)).toBe(2 * kg);
+    // full, it can't be taken up; with room in the other, it's back in the cargo
+    w2.r.base.devStock('a', { food: 2 * kg });
+    const takeUp = (internals(w2) as unknown as { takeUp(b: Rec, x: number, y: number, now: number): { ok: boolean; msg?: string } }).takeUp.bind(
+      internals(w2),
+    );
+    const had = rec(w2, 'a').stock.store ?? 0;
+    expect(takeUp(rec(w2, 'a'), x + 1, y + 1, t)).toMatchObject({ ok: false, msg: copy.moonEvents.moonBases.noRoomFor(['food']) });
+    expect(rec(w2, 'a').stock.store ?? 0).toBe(had);
+    expect(rec(w2, 'a').stocks.food).toBe(2 * kg);
+    w2.r.base.devStock('a', { food: kg });
+    expect(takeUp(rec(w2, 'a'), x + 1, y + 1, t).ok).toBe(true);
+    expect(rec(w2, 'a').stock.store).toBe(had + 1);
+    expect(rec(w2, 'a').stocks.food).toBeCloseTo(kg);
+    expect(kinds(w2, (k) => canisterOfKind(k) !== null)).toHaveLength(0);
   });
 });

@@ -30,7 +30,7 @@ export const TILE_BITS = LOMASK | ALLBITS | BURIEDBIT;
  *  parks after them (PARKBASE). The sheets
  *  are laid out in blocks of this many, not of the 65,536 kinds a tile can name; a kind beyond them draws as bare
  *  ground until its art is added (and this grows). */
-export const ART_KINDS = 1616; // Micropolis' 1024, two rows of 16 from PARKBASE (parks, burnt woods), bike lanes (BIKE_GREEN_BASE), roundabouts, fire stations, buried power lines, diagonal track
+export const ART_KINDS = 1680; // Micropolis' 1024, two rows of 16 from PARKBASE (parks, burnt woods), bike lanes (BIKE_GREEN_BASE), roundabouts, fire stations, buried power lines, diagonal track, (a free row,) sinkholes
 /** Where kind `k`'s picture is in the plain sheet: itself, or bare ground for a kind without art yet. */
 export const artKind = (k: number): number => (k < ART_KINDS ? k : 0);
 /** A tile value saved before the kind was widened (Micropolis' 16 bits: kind 0-9, flags 10-15) in today's layout. */
@@ -289,6 +289,18 @@ export const isBuriedId = (id: number): boolean => id >= BURIEDBASE && id <= LAS
 /** Diagonal track (art/prototype/roads/diagonal_rail.py): no tile is ever of these kinds; the renderer draws a staircase
  *  of rail corners with them (raildiagonal.ts). 12, three a corner. */
 export const RAIL_DIAGONAL_BASE = 1600;
+// ---- sinkholes (GlobalCity, sinkhole.ts) ----
+// One kind per shape: SINKHOLEBASE + the place in SINKHOLE_SHAPES of the sides and corners where the hole goes on, drawn
+// by art/prototype/terrain/sinkhole.py. No flags: nothing burns, floods or is built there until it is filled in.
+export const SINKHOLEBASE = 1632;
+/** Every shape of a hole's tile: the sides where it goes on (N 1, E 2, S 4, W 8), and the corners (NE 16, SE 32, SW 64,
+ *  NW 128) between two of them where it does too. */
+export const SINKHOLE_SHAPES: readonly number[] = Array.from({ length: 256 }, (_, m) => m).filter((m) =>
+  [3, 6, 12, 9].every((sides, k) => !(m & (16 << k)) || (m & sides) === sides),
+);
+export const LASTSINKHOLE = SINKHOLEBASE + SINKHOLE_SHAPES.length - 1; // 47 of them
+export const isSinkholeId = (id: number): boolean => id >= SINKHOLEBASE && id <= LASTSINKHOLE;
+export const isSinkhole = (v: number): boolean => isSinkholeId(v & LOMASK);
 /** A buried power line on bare ground. */
 export const isBuried = (v: number): boolean => isBuriedId(v & LOMASK);
 /** A road with bike lanes (any colour). */
@@ -519,4 +531,5 @@ export const isCustomTile = (v: number): boolean => {
   return t === CUSTOMFILL || t === CUSTOMCENTRE;
 };
 
-if (LASTPARK >= ART_KINDS || LASTBURNT >= ART_KINDS || LASTBURIED >= ART_KINDS) throw new Error('tiles.ts: the GlobalCity tiles run past ART_KINDS; grow it');
+if (LASTPARK >= ART_KINDS || LASTBURNT >= ART_KINDS || LASTBURIED >= ART_KINDS || LASTSINKHOLE >= ART_KINDS)
+  throw new Error('tiles.ts: the GlobalCity tiles run past ART_KINDS; grow it');

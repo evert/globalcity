@@ -7,6 +7,7 @@ import {
   MADE_GOOD_IDS,
   madeDay,
   type GoodsStock,
+  type MarsPeopleStep,
   type YardBest,
   type YardSolves,
   type RoverProgram,
@@ -35,6 +36,7 @@ import {
   launchSteelT,
   launchHydrogenKg,
   SPACE_GOOD_IDS,
+  MATERIAL_IDS,
   type Manifest,
   type MissionKind,
   type PlayerStats,
@@ -70,6 +72,7 @@ import {
   MOONBASE_MILESTONE,
   MARSBASE_MILESTONE,
   MARS_STEPS,
+  marsPeopleSteps,
   marsStepIds,
   MISSION_IND_TAX_BOOST,
   HELIUM3_MILESTONE,
@@ -124,6 +127,8 @@ export interface PlayerRecord {
   marsBase?: boolean;
   /** how many of the steps before it its Mars base reached (marsmilestone.ts MARS_STEPS), for good */
   marsSteps?: number;
+  /** the people of the last step of the Mars population ladder it reached (marsmilestone.ts MARS_PEOPLE), for good */
+  marsPeople?: number;
   /** its Moon base has mined helium 3 (helium3.ts: the helium 3 milestone, which unlocks the fusion plant), for good:
    *  whatever becomes of the base, its stock or its plants */
   helium3?: boolean;
@@ -461,6 +466,7 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...(p.moonBase ? [MOONBASE_MILESTONE.id] : []),
       ...marsStepIds(p.marsSteps ?? 0, p.marsBase),
       ...(p.marsBase ? [MARSBASE_MILESTONE.id] : []),
+      ...marsPeopleSteps(p.marsPeople ?? 0).map((s) => s.id),
       ...(p.helium3 ? [HELIUM3_MILESTONE.id] : []),
       ...(p.traded ? [TRADE_MILESTONE.id] : []),
       ...(p.fusionPower ? [FUSION_MILESTONE.id] : []),
@@ -503,18 +509,20 @@ export function madeStats(p: PlayerRecord): void {
 const steelFor = (kind: MissionKind): number => config.launchSteel ?? launchSteelT(kind);
 const hydrogenFor = (kind: MissionKind, load: Manifest, crew: number): number =>
   config.launchFuel ? launchHydrogenKg(kind, load, crew) : (load.hydrogen ?? 0);
-/** Why p's city has too little steel or hydrogen (its fuel, and what is aboard) to launch mission `kind`, or null. */
+/** Why p's city has too little steel or hydrogen (the rocket's own, and what is aboard) or glass to launch mission `kind`,
+ *  or null. */
 export function rocketShort(p: PlayerRecord, kind: MissionKind, load: Manifest = {}, crew = 0): string | null {
-  const steel = steelFor(kind),
+  const steel = steelFor(kind) + (load.steel ?? 0),
     hydrogen = hydrogenFor(kind, load, crew);
   if ((p.goods?.steel ?? 0) < steel - 1e-6) return copy.market.launchNeedsSteel(GOODS.steel.fmt(steel));
+  if ((p.goods?.glass ?? 0) < (load.glass ?? 0) - 1e-6) return copy.market.notInStock;
   return (p.goods?.hydrogen ?? 0) < hydrogen - 1e-6 ? copy.market.launchNeedsHydrogen(GOODS.hydrogen.fmt(hydrogen)) : null;
 }
 /** Its rocket's steel and fuel, and the goods aboard that aren't free, out of p's stock. */
 export function useGoods(p: PlayerRecord, kind: MissionKind, load: Manifest = {}, crew = 0): void {
   p.goods = addGood(p.goods, 'steel', -steelFor(kind));
   p.goods = addGood(p.goods, 'hydrogen', -hydrogenFor(kind, load, crew));
-  for (const id of SPACE_GOOD_IDS) if (load[id] && id !== 'hydrogen' && !GOODS[id].free) p.goods = addGood(p.goods, id, -load[id]!);
+  for (const id of [...SPACE_GOOD_IDS, ...MATERIAL_IDS]) if (load[id] && id !== 'hydrogen' && !GOODS[id].free) p.goods = addGood(p.goods, id, -load[id]!);
   madeStats(p);
 }
 /** Recompute the milestone part of a player's stats from their record. */
@@ -535,6 +543,17 @@ export function grantMarsStep(p: PlayerRecord, k: number): number[] {
   p.marsSteps = k + 1;
   refreshMilestoneStats(p);
   return Array.from({ length: k + 1 - had }, (_, i) => had + i);
+}
+
+/** p's Mars base has had `people` housed at once: the steps of the population ladder (marsmilestone.ts MARS_PEOPLE) up
+ *  to it, for good. Those newly reached (none when p had them, or is a monument). */
+export function grantMarsPeople(p: PlayerRecord, people: number): MarsPeopleStep[] {
+  const had = p.marsPeople ?? 0;
+  const got = marsPeopleSteps(people).filter((s) => s.people > had);
+  if (p.monument || !got.length) return [];
+  p.marsPeople = got.at(-1)!.people;
+  refreshMilestoneStats(p);
+  return got;
 }
 
 export function refreshMilestoneStats(p: PlayerRecord): void {
@@ -876,6 +895,7 @@ export class Players {
     delete p.moonBase; // (its base stays on the Moon: moonbases.ts)
     delete p.marsBase; // (its Mars base goes with the city: marsbase.ts cityEnded)
     delete p.marsSteps;
+    delete p.marsPeople;
     delete p.helium3;
     delete p.traded;
     delete p.fuelled;
@@ -941,6 +961,7 @@ export class Players {
     delete p.moonBase;
     delete p.marsBase;
     delete p.marsSteps;
+    delete p.marsPeople;
     const out: { cx: number; cy: number }[] = [];
     for (const key of p.chunks) {
       if (this.claims.get(key) === p.id) this.claims.delete(key);

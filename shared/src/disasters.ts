@@ -15,6 +15,8 @@ export enum Disaster {
   Blizzard = 5,
   /** not a natural disaster: a nuclear plant that an earthquake or a tornado brings down melts down (MELTDOWN_*); fire can't touch it */
   Meltdown = 6,
+  /** not on the hazard map: the ground opens under a dense downtown (sinkhole.ts) */
+  Sinkhole = 7,
   /** not a natural disaster, and never by itself (an admin's command starts it): drawn to pollution, it walks through the city (server/src/monster.ts) */
   Monster = 8,
 }
@@ -39,6 +41,7 @@ export const DISASTERS: Record<Disaster, DisasterInfo> = {
   [Disaster.Wildfire]: { name: copy.disasters.disasters.Wildfire.name, emoji: '🔥', verb: copy.disasters.disasters.Wildfire.verb },
   [Disaster.Blizzard]: { name: copy.disasters.disasters.Blizzard.name, emoji: '❄️', verb: copy.disasters.disasters.Blizzard.verb },
   [Disaster.Meltdown]: { name: copy.disasters.disasters.Meltdown.name, emoji: '☢️', verb: copy.disasters.disasters.Meltdown.verb },
+  [Disaster.Sinkhole]: { name: copy.disasters.disasters.Sinkhole.name, emoji: '🕳️', verb: copy.disasters.disasters.Sinkhole.verb },
   [Disaster.Monster]: { name: copy.disasters.disasters.Monster.name, emoji: '🦎', verb: copy.disasters.disasters.Monster.verb },
 };
 

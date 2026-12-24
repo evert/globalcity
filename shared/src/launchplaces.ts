@@ -61,10 +61,11 @@ const WEIGHT_T: Partial<Record<MissionKind, number>> = { mars: 2, marsrover: 4, 
 function fixed(k: MissionKind): LaunchPlace {
   const m = MISSIONS[k],
     body: BodyId = m.earthOrbit ? 'earth' : isPlanetKind(k) ? planetOf(k) : 'sun';
-  const deep = k === 'sunprobe' || isDeepSpaceTarget(k);
+  const deep = isDeepSpaceTarget(k);
   return {
     id: k,
-    region: m.earthOrbit ? 'orbit' : deep ? 'deep' : body === 'mars' || body === 'venus' ? body : null,
+    // (the solar watch probe with the Earth's: it keeps between the Sun and the Earth, a million miles out)
+    region: m.earthOrbit || k === 'sunprobe' ? 'orbit' : deep ? 'deep' : body === 'mars' || body === 'venus' ? body : null,
     body,
     name: deep ? BODY[body].name : m.name,
     flies: () => k,
@@ -128,10 +129,11 @@ export const placesIn = (id: string, space: SpaceProgram | null): LaunchPlace[] 
 export const regionsFor = (space: SpaceProgram | null): LaunchRegion[] => LAUNCH_REGIONS.filter((r) => placesIn(r.id, space).length > 0);
 
 /** The hydrogen a rocket to `p` burns for what it carries, kg. */
-export const placeFuelKg = (p: LaunchPlace, load: Manifest = {}, crew = 0): number => fuelKg(p.pack ? manifestTonnes(load, crew, p.pack) : p.weightT, p.dv);
-/** All a launch to `p` takes from its city's stock: steel (t), hydrogen (kg; what it carries too). */
+export const placeFuelKg = (p: LaunchPlace, load: Manifest = {}, crew = 0): number =>
+  fuelKg(p.size, p.pack ? manifestTonnes(load, crew, p.pack) : p.weightT, p.dv);
+/** All a launch to `p` takes from its city's stock: steel (t) and hydrogen (kg), what it carries of them too. */
 export const launchTakes = (p: LaunchPlace, load: Manifest = {}, crew = 0): { steel: number; hydrogen: number } => ({
-  steel: ROCKET_STEEL_T[p.size],
+  steel: ROCKET_STEEL_T[p.size] + (load.steel ?? 0),
   hydrogen: placeFuelKg(p, load, crew) + (load.hydrogen ?? 0),
 });
 /** May a rocket to `p` fail on its climb? All but the Moon landers. (A Mars base's starter loads don't either: launches.ts.) */

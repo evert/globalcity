@@ -466,8 +466,8 @@ describe('a Moon base', () => {
     m.send({ t: 'moonSwitch', x: mod('lab').x, y: mod('lab').y, workers: 1 });
     m.send({ t: 'moonSwitch', x, y, workers: 0 });
     m.send({ t: 'moonSwitch', x, y, workers: 1 });
-    await waitFor(() => (mod('icemine').workers === 1 && mod('lab').workers === 1) || null, 'swapped');
-    expect(mod('icemine').dose![0]).toBeLessThan(miner);
+    // (the first of the three leaves both with one worker too, the miner still out there)
+    await waitFor(() => (mod('icemine').workers === 1 && mod('lab').workers === 1 && mod('icemine').dose![0] < miner) || null, 'swapped');
     // called in (no probe needed): switched off, no one outside; it stays off
     m.send({ t: 'moonSwitch', x, y, on: false });
     await waitFor(() => lastMine(m)?.base?.life?.storm?.outside === 0 || null, 'its crew are in');

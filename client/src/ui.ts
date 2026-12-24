@@ -135,9 +135,11 @@ import {
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
 import {
   CUSTOM_BUILDINGS,
+  MARS_PEOPLE,
   MARS_STEPS,
   moduleKind,
   type ModuleId,
+  type MarsPeopleStep,
   MARSBASE_MILESTONE,
   MISSION_IND_TAX_BOOST,
   MOONBASE_MILESTONE,
@@ -430,6 +432,13 @@ export function fmtDate(year: number, month: number): string {
 const touchVerb = (id: ToolId, moon: boolean): string =>
   id !== 'bulldozer' ? copy.toolbar.touchVerb.build : moon ? moonToolName(id) : copy.toolbar.touchVerb.bulldoze;
 
+/** Paints a Mars module's art as a milestone's icon. */
+const marsModuleArt = (id: ModuleId): ((c: HTMLCanvasElement) => void) => {
+  const kind = moduleKind(id),
+    art = artOf(kind, 'mars');
+  const image = art !== kind ? art : (CUSTOM_BUILDINGS[kind]?.image.match(/([^/]+)\.png$/)?.[1] ?? kind);
+  return (c) => paintArtIcon(c, image, 72);
+};
 const isSeaport = (id: number): boolean => id >= PORTBASE && id <= LASTPORT;
 
 export class UI {
@@ -3005,7 +3014,7 @@ export class UI {
     this.launchPanel = new LaunchPanel(this.state, this.actions, this.panels, {
       canFollow: () => !!this.flightFollower,
       locked: () => this.flightFollower?.locked() ?? false,
-      follow: (id) => this.flightFollower?.follow(id),
+      follow: (id, tell) => this.flightFollower?.follow(id, tell),
       toSea: (x, y) => this.goToEarthTile(x, y, 2),
       toVenus: () => this.venus.show(),
       toMars: () => this.mars.show(),
@@ -3737,7 +3746,11 @@ export class UI {
     // (its steps before it, in order, with it)
     // (or the survey complete, the repair depot: a city with no spaceport yet sees them too, Dec 22)
     if ((this.state.space?.cant && 'marscrew' in this.state.space.cant) || has(DEPOT_MILESTONE.id) || has(MARSBASE_MILESTONE.id))
-      mars.push(...MARS_STEPS.map((m, i) => tag(this.marsStepRow(i), m.id)), tag(this.marsBaseRow(), MARSBASE_MILESTONE.id));
+      mars.push(
+        ...MARS_STEPS.map((m, i) => tag(this.marsStepRow(i), m.id)),
+        tag(this.marsBaseRow(), MARSBASE_MILESTONE.id),
+        ...MARS_PEOPLE.map((m) => tag(this.marsPeopleRow(m), m.id)),
+      );
     rows.unshift(...moon, ...mars, ...(venus ? [tag(venus, VENUS_MILESTONE.id)] : []));
     // the discoveries: hidden until reached (they count towards the city's milestones all the same)
     for (const d of DISCOVERIES) if (st?.unlocked?.includes(d.id)) rows.unshift(tag(this.discoveryRow(d), d.id));
@@ -3876,10 +3889,15 @@ export class UI {
     const parts = !done
       ? [el('div', { class: 'ms-status locked', text: M.unlock })]
       : [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })];
-    const kind = moduleKind(mod),
-      art = artOf(kind, 'mars');
-    const image = art !== kind ? art : (CUSTOM_BUILDINGS[kind]?.image.match(/([^/]+)\.png$/)?.[1] ?? kind);
-    return this.goalRow((c) => paintArtIcon(c, image, 72), M.name, copy.marsRover.milestone.chip, done ? 'done' : 'locked', parts);
+    return this.goalRow(marsModuleArt(mod), M.name, copy.marsRover.milestone.chip, done ? 'done' : 'locked', parts);
+  }
+  /** A step of the Mars population ladder's row (marsmilestone.ts MARS_PEOPLE), shown by the module it unlocks. */
+  private marsPeopleRow(m: MarsPeopleStep): HTMLDivElement {
+    const done = this.state.stats?.unlocked?.includes(m.id) ?? false;
+    return this.goalRow(marsModuleArt(m.module), m.name, copy.marsRover.milestone.chip, done ? 'ready' : 'locked', [
+      el('ul', { class: 'ms-benefits' }, ...m.benefits.map((x) => el('li', { text: x }))),
+      el('div', { class: `ms-status ${done ? 'ready' : 'locked'}`, text: done ? m.unlocked : m.unlock }),
+    ]);
   }
   /** The helium 3 milestone's row (helium3.ts). What it unlocks, the fusion plant, only once it's earned: a secret till
    *  then. */

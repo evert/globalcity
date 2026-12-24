@@ -1,7 +1,23 @@
 // The monster (server/src/monster.ts): it goes for the worst pollution, wrecks what it walks over,
 // goes home and is gone, and never comes by itself; at the border it follows the tornado's rule (tornadoborder.test.ts). On a made-up city of 4 x 4 plots.
 import { describe, it, expect, afterEach } from 'vitest';
-import { BULLBIT, BURNBIT, CHUNK, COALSMOKE1, DIRT, Disaster, LOMASK, RIVER, ROADS, RUBBLE, chunkKey, isWater } from '@globalcity/shared';
+import {
+  BULLBIT,
+  BURNBIT,
+  CHUNK,
+  COALSMOKE1,
+  DIRT,
+  Disaster,
+  LOMASK,
+  NUCLEAR,
+  RADTILE,
+  ZONEBIT,
+  RIVER,
+  ROADS,
+  RUBBLE,
+  chunkKey,
+  isWater,
+} from '@globalcity/shared';
 import { Disasters } from '../src/disasters.ts';
 import { MONSTER_MAX_STEPS } from '../src/monster.ts';
 import { config, resetConfig } from '../src/config.ts';
@@ -29,11 +45,12 @@ function city(opts: { water?: boolean; coal?: boolean; hazards?: number } = {}) 
     W,
     H: W,
     CX: N,
+    buildings: { at: () => undefined },
     tiles,
     get: (x: number, y: number) => tiles[y * W + x],
     set: (x: number, y: number, v: number) => void (tiles[y * W + x] = v),
   };
-  const players = { players: new Map([[p.id, p]]), claims, dirty: false };
+  const players = { players: new Map([[p.id, p]]), claims, fallout: new Map(), dirty: false };
   const d = new Disasters(world as never, players as never, new Uint8Array(N * N).fill(opts.hazards ?? 0), { at: () => 5 } as never, {
     ignite: () => false,
     isFrozen: () => false,
@@ -151,6 +168,33 @@ describe('a monster at the border', () => {
       expect(c.rubbleNextDoor()).toBe(0);
       expect(c.d.takeToasts()).toEqual([]);
     }
+  });
+
+  it('melts a nuclear plant down in the next city too, that city alone', () => {
+    let melted = 0;
+    for (let k = 0; k < 20; k++) {
+      const c = twoCities();
+      // a wall of plants just over the border, across its way
+      const centres: number[] = [];
+      for (let y = CHUNK + 1; y + 2 < 5 * CHUNK; y += 4) {
+        const x = BORDER + 9;
+        for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) c.tiles[(y + dy) * W + x + dx] = (NUCLEAR - 5 + (dy + 1) * 4 + dx + 1) | BULLBIT;
+        c.tiles[y * W + x] = NUCLEAR | BULLBIT | ZONEBIT;
+        centres.push(y * W + x);
+      }
+      c.start();
+      const owners = new Set<string>();
+      while (c.d.active().some((a) => a.kind === Disaster.Monster)) {
+        c.step(true);
+        for (const a of c.d.active()) if (a.kind === Disaster.Meltdown) owners.add(a.ownerId);
+      }
+      const down = centres.some((i) => (c.tiles[i] & LOMASK) !== NUCLEAR);
+      expect(owners.has('b'), 'a plant down is a meltdown').toBe(down);
+      expect(owners.has('a')).toBe(false);
+      c.tiles.forEach((v, i) => (v & LOMASK) === RADTILE && expect(i % W, 'fallout').toBeGreaterThanOrEqual(BORDER));
+      if (down) melted++;
+    }
+    expect(melted).toBeGreaterThan(0);
   });
 
   it('turns back at the border when the mayor next door leaves as it comes', () => {

@@ -16,6 +16,7 @@ export const moonModules = {
     offForNight: 'Off for the night',
     // a fuel plant standing still: nowhere to put its methane
     tanksFull: 'Tanks full',
+    idle: 'Idle',
     switchedOff: 'Switched off',
     // a hydroponics bay standing still
     notEnoughWater: 'Not enough water',
@@ -34,6 +35,7 @@ export const moonModules = {
     hourEach: (labSciencePerResearcher: number) => `${n(labSciencePerResearcher)} an hour each`,
     runsPlant: 'runs the plant',
     drivesRover: 'drives the rover',
+    tonnesHour: (t: number) => `${t} t an hour`,
   },
   workLine: {
     nobodyWorksHere: 'Nobody works here',
@@ -195,6 +197,7 @@ export const moonModules = {
   },
   storeStatus: {
     holdsBaseHas: (holds: string, holdsText: string) => `Holds ${holds}: the base has ${holdsText}`,
+    empty: 'Empty: pick what it holds',
   },
   troubleWords: {
     dark: 'unpowered',

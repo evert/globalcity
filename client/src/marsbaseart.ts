@@ -18,9 +18,10 @@ import {
   type Dir,
   type MarsBaseInfo,
   type MarsWreck,
-  type ModuleId,
+  type ShopId,
+  wrapX,
 } from '@globalcity/shared';
-import { drawAloft, flame, liftOf, partsOf } from './landings.ts';
+import { FLAME, drawAloft, liftOf, onDevice, partsOf } from './landings.ts';
 import type { RoverView } from './rovers.ts';
 
 /** A lander's footprint (tiles a side): on its pad's middle, or on the bare ground. */
@@ -263,18 +264,21 @@ export interface BaseGhosts {
 /** A blueprint of mine to draw: its module, as the sprite `image`, its footprint's top-left; lit while a rover of mine
  *  holding a crate of it faces it. */
 export interface PlanGhost {
-  id: ModuleId;
+  id: ShopId;
   image: string;
   x: number;
   y: number;
   lit: boolean;
+  /** the workshop's: how much of it is made, 0..1 */
+  done?: number;
 }
 
 /** The blueprint colour: a pale blue line. */
 const PLAN = '#a8d0ff';
 /** A blueprint on the footprint from device px (x0, y0), w x h, `s` device px an art px: the module's sprite (`im`,
  *  standing on the footprint's bottom edge), faint; a dashed line round it. Lit (a rover faces it holding a crate for
- *  it): the sprite plainer, the line solid white. The Mars map's and the Rover Test Yard's. */
+ *  it): the sprite plainer, the line solid white. `done` (0..1): that much of it stands, from the ground up, the edge
+ *  it has got to in the line's colour. The Mars map's and the Rover Test Yard's. */
 export function drawPlan(
   g: CanvasRenderingContext2D,
   im: CanvasImageSource | null,
@@ -284,6 +288,7 @@ export function drawPlan(
   h: number,
   s: number,
   lit: boolean,
+  done = 0,
 ): void {
   if (im) {
     const iw = (im as { width: number }).width,
@@ -292,6 +297,17 @@ export function drawPlan(
     g.imageSmoothingEnabled = false;
     g.drawImage(im, x0, y0 + h - Math.round(ih * s), Math.round(iw * s), Math.round(ih * s));
     g.globalAlpha = 1;
+    const rows = Math.round(ih * done),
+      dh = Math.round(rows * s);
+    if (rows > 0) {
+      g.drawImage(im, 0, ih - rows, iw, rows, x0, y0 + h - dh, Math.round(iw * s), dh);
+      if (rows < ih) {
+        g.fillStyle = PLAN;
+        g.globalAlpha = 0.6;
+        g.fillRect(x0, y0 + h - dh, Math.round(w), Math.max(1, Math.round(s)));
+        g.globalAlpha = 1;
+      }
+    }
   }
   const t = Math.max(1, Math.round(s)),
     d = 2 * t;
@@ -314,6 +330,29 @@ export function drawPlan(
   }
 }
 
+/** A tile of power cable to be laid: a dashed line through its middle, the way its line goes. */
+function drawCablePlan(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number, plans: readonly PlanGhost[], q: PlanGhost, s: number): void {
+  const at = (dx: number, dy: number): boolean => plans.some((p) => p.id === 'cable' && wrapX(p.x) === wrapX(q.x + dx) && p.y === q.y + dy);
+  const down = at(0, -1) || at(0, 1),
+    across = at(-1, 0) || at(1, 0) || !down;
+  const x0 = Math.round(v.dx(x)),
+    y0 = Math.round(v.dy(y)),
+    n = Math.round(v.dx(x + 1)) - x0,
+    t = Math.max(1, Math.round(s)),
+    mid = Math.floor((n - t) / 2);
+  for (const [c, o] of [
+    [SHADOW, t],
+    [PLAN, 0],
+  ] as const) {
+    g.fillStyle = c;
+    for (let k = t; k < n; k += 4 * t) {
+      const len = Math.min(2 * t, n - k);
+      if (across) g.fillRect(x0 + k, y0 + mid + o, len, t);
+      if (down) g.fillRect(x0 + mid + o, y0 + k, t, len);
+    }
+  }
+}
+
 /** The landers in view: parked on the bases' pads, and coming down. Returns ms till one coming down needs drawing again
  *  (Infinity: none). */
 export function drawMarsBases(
@@ -332,7 +371,9 @@ export function drawMarsBases(
   for (const b of bases) {
     const p = plotOf(b.site);
     const px = near(p.x, v);
-    if (!inView(px - 4, p.y - 4, p.w + 8, p.h + 8, v)) continue;
+    // (its landers in the air are up and to the right of it)
+    const air = b.leaving?.length ? CLIMB_PX / 16 : b.coming?.length ? 13 : 0;
+    if (!inView(px - 4, p.y - 4 - air, p.w + 8 + air, p.h + 8 + air, v)) continue;
     const dxw = px - p.x;
     const list: { y: number; f: () => void }[] = [];
     if (close) {
@@ -356,7 +397,7 @@ export function drawMarsBases(
       next = 0;
       list.push({ y: c.y + LANDER, f: () => drawDescent(g, v, img, c.crew ? 'crew' : 'cargo', c.x + dxw, c.y, { down: 1 - left / CARGO_LANDING_MS }) });
     }
-    // landers lifting off: the way down backwards, for LANDER_UP_MS
+    // landers lifting off, for LANDER_UP_MS
     for (const q of b.leaving ?? []) {
       const l = liftoffNow(q, now);
       if (!l) continue;
@@ -368,12 +409,17 @@ export function drawMarsBases(
   }
   // my own: my blueprints (their sprites only close up), where my lander is to land
   for (const q of plans) {
+    if (q.id === 'cable') {
+      const x = near(q.x, v);
+      if (inView(x, q.y, 1, 1, v)) drawCablePlan(g, v, x, q.y, plans, q, Math.max(u, 0.5));
+      continue;
+    }
     const d = defOf(q.id, MARS_BASE),
       x = near(q.x, v);
     if (!inView(x, q.y, d.w, d.h, v)) continue;
     const x0 = Math.round(v.dx(x)),
       y0 = Math.round(v.dy(q.y));
-    drawPlan(g, close ? img(q.image) : null, x0, y0, Math.round(v.dx(x + d.w)) - x0, Math.round(v.dy(q.y + d.h)) - y0, Math.max(u, 0.5), q.lit);
+    drawPlan(g, close ? img(q.image) : null, x0, y0, Math.round(v.dx(x + d.w)) - x0, Math.round(v.dy(q.y + d.h)) - y0, Math.max(u, 0.5), q.lit, q.done);
   }
   // (not once my lander is on its way down there: it is drawn itself)
   const down = (l: { x: number; y: number }): boolean =>
@@ -415,21 +461,46 @@ function dust(g: CanvasRenderingContext2D, v: RoverView, img: Img, kind: LanderK
   g.drawImage(im, f * DUST.w, 0, DUST.w, DUST.h, left, top, Math.round(ox + (DUST.w - DUST.gx) * u) - left, Math.round(oy + (DUST.h - DUST.gy) * u) - top);
   g.globalAlpha = 1;
 }
-/** A lander's flame (landings.ts flame) `n` art px long, drawn once: its bell at (n + 1, 1). */
+/** A lander's flame `n` art px long, straight down as the landers stand, drawn once: its bell at (2, 0). */
 const flames = new Map<number, HTMLCanvasElement>();
 function flameImage(n: number): HTMLCanvasElement {
   let c = flames.get(n);
   if (c) return c;
-  const [cv, g] = canvas(n + 3, n + 3);
-  flame((ax, ay, col) => px(g, col, ax, ay), 0, Math.max(0, n - 7) * 70, n, { x: n + 1, y: 1 });
+  const [cv, g] = canvas(5, Math.max(1, n));
+  for (let i = 0; i < n; i++) {
+    const half = i < 1 ? 1 : i < n * 0.6 ? 2 : i < n - 1 ? 1 : 0;
+    for (let k = -half; k <= half; k++) px(g, Math.abs(k) === 2 ? '#ff7f00' : FLAME[Math.floor((i / n) * FLAME.length)], 2 + k, i);
+  }
   flames.set(n, (c = cv));
   return c;
 }
+/** The crew lander alone, lifting off, its middle at (x, y) (device px), `s` device px to an art px: followed between the
+ *  map and the space view. `t` (ms): its flame flickers. */
+export function drawCrewLanderFar(g: CanvasRenderingContext2D, im: HTMLImageElement, x: number, y: number, s: number, t: number): void {
+  const { craft } = partsOf(im),
+    f = flameImage(flameLength(t)),
+    e = ENGINE.crew.bells[0];
+  const x0 = Math.round(x - (craft.width * s) / 2),
+    y0 = Math.round(y - (craft.height * s) / 2);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(f, x0 + Math.round((e.x - 2) * s), y0 + Math.round(e.y * s), Math.round(f.width * s), Math.round(f.height * s));
+  g.drawImage(craft, x0, y0, Math.round(craft.width * s), Math.round(craft.height * s));
+}
+/** A flame's length at `t` (ms; art px): it flickers. */
+const flameLength = (t: number): number => 9 + (Math.floor(t / 70) % 3) * 2;
 /** How high a lander coming down is (art px), `left` of its way still to go (1 .. 0): as the Moon's (landings.ts). */
 export const descentLift = (left: number): number => liftOf(1 - left);
 /** How far a lander coming down is drawn from its spot (tiles): up the oblique view's up, to the right. */
 export const descentOffset = (left: number): { x: number; y: number } => ({ x: descentLift(left) / 16, y: -descentLift(left) / 16 });
-/** A lander on its way down or up: `down` of its way down done (0 .. 1); `up`: lifting off, the way down backwards
+/** How high a lander lifting off is (art px), a share `s` of LANDER_UP_MS after its engines light: faster and faster, its
+ *  tanks emptying. */
+const CLIMB_PX = 420;
+const climbLift = (s: number): number => CLIMB_PX * s ** 2.2;
+/** How far it is drawn from its spot (tiles), as descentOffset. */
+export const climbOffset = (s: number): { x: number; y: number } => ({ x: climbLift(s) / 16, y: -climbLift(s) / 16 });
+/** How high lander `l` is (art px), on its way down or up. */
+const aloftLift = (l: Aloft): number => (l.up ? climbLift(1 - l.down) : liftOf(l.down));
+/** A lander on its way down or up: `down` of its way down done (0 .. 1); `up`: lifting off
  *  (`down` then the share of its way up still to go), `age` ms since it lit its engines. As the Moon's LanderNow. */
 type Aloft = { down: number; up?: true; age?: number };
 /** Lander q of a base lifting off, at `now`: on its way up, or null (not yet, or gone). */
@@ -445,7 +516,7 @@ export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img,
   const im = img(LANDER_IMAGE[kind]);
   if (!im) return;
   const u = v.tile / 16,
-    up = liftOf(l.down);
+    up = onDevice(aloftLift(l), u);
   const dusty =
     up < DUST_PX ? () => dust(g, v, img, kind, x, y, up > 24 ? 0 : up > 10 ? 1 : up > 3 ? 2 : 3, Math.min(1, (DUST_PX - up) / 10, up / 3)) : undefined;
   // (it comes into view, not out of nothing; lifting off, it goes out of it)
@@ -454,7 +525,7 @@ export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img,
 /** The flames of lander `kind` over the 3x3 from (x, y), on its way down or up (`l`: drawDescent), on its engine all
  *  the way: bright by night too (drawn over the night's shade, as the Moon's). `t` (ms): they flicker. */
 function flamesOf(g: CanvasRenderingContext2D, v: RoverView, kind: LanderKind, x: number, y: number, l: Aloft, t: number): void {
-  const up = liftOf(l.down);
+  const up = onDevice(aloftLift(l), v.tile / 16);
   // (lifting off: lit a moment after, from as it stood)
   if (l.up ? (l.age ?? 0) < 100 : up <= 0) return;
   const u = v.tile / 16,
@@ -465,9 +536,15 @@ function flamesOf(g: CanvasRenderingContext2D, v: RoverView, kind: LanderKind, x
   // (each flickers its own way; never past the ground)
   const e = ENGINE[kind];
   for (const [k, bell] of e.bells.entries()) {
-    const n = Math.min(up + e.ground.y - bell.y, 7 + (Math.floor((t + k * 110) / 70) % 3)),
+    const n = Math.min(Math.ceil(up) + e.ground.y - bell.y, flameLength(t + k * 110)),
       f = flameImage(n);
-    g.drawImage(f, x0 + Math.round((bell.x + up - n - 1) * u), y0 + Math.round((bell.y - up - 1) * u), Math.round(f.width * u), Math.round(f.height * u));
+    g.drawImage(
+      f,
+      x0 + Math.round(up * u) + Math.round((bell.x - 2) * u),
+      y0 - Math.round(up * u) + Math.round(bell.y * u),
+      Math.round(f.width * u),
+      Math.round(f.height * u),
+    );
   }
   g.globalAlpha = 1;
 }
@@ -580,7 +657,7 @@ export function drawMarsLit(
     for (const q of b.leaving ?? []) {
       const l = liftoffNow(q, now);
       const x = near(q.x, v);
-      if (!l || !inView(x, q.y - 13, LANDER + 13, LANDER + 13, v)) continue;
+      if (!l || !inView(x, q.y - CLIMB_PX / 16, LANDER + CLIMB_PX / 16, LANDER + CLIMB_PX / 16, v)) continue;
       flamesOf(g, v, q.crew ? 'crew' : 'cargo', x, q.y, l, now);
       next = 0;
     }
@@ -631,7 +708,7 @@ function corners(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number
 export const aheadTile = (x: number, y: number, dir: Dir): { x: number; y: number } => ({ x: x + DX[dir], y: y + DY[dir] });
 
 /** A thumbnail of a machine, the cable or a supply a cargo rocket carries, for its manifest (moonui.ts; a module's
- *  own: moonui.ts thumb): 32 x 32 art px, the rover sprite's first frame, a coil of cable, a crate. */
+ *  own: moonui.ts thumb): 32 x 32 art px, the rover sprite's first frame, a coil of cable, steel, glass, a crate. */
 export function cargoThumb(id: string): HTMLCanvasElement {
   const [c, g] = canvas(32, 32);
   c.className = 'mb-thumb';
@@ -655,6 +732,24 @@ export function cargoThumb(id: string): HTMLCanvasElement {
     px(g, YELLOW, 8, 16, 16, 2);
     px(g, GREY, 6, 9, 2, 16);
     px(g, GREY, 24, 9, 2, 16);
+  } else if (id === 'steel') {
+    // two coils, side on
+    for (const x of [2, 16]) {
+      px(g, SHADOW, x + 2, 24, 14, 3);
+      px(g, '#96a0b0', x + 2, 10, 10, 14);
+      px(g, '#96a0b0', x, 12, 14, 10);
+      px(g, '#dee4ec', x + 2, 10, 10, 2);
+      px(g, '#6c7484', x + 4, 14, 6, 6);
+      px(g, '#1c1c1c', x + 5, 15, 4, 4);
+    }
+  } else if (id === 'glass') {
+    // panes in a timber rack
+    px(g, SHADOW, 6, 24, 24, 3);
+    px(g, '#78bec4', 5, 8, 22, 14);
+    px(g, '#cef0f0', 5, 8, 22, 2);
+    for (const x of [8, 18]) for (let i = 0; i < 4; i++) px(g, '#cef0f0', x + i * 2, 18 - i * 2, 2, 2);
+    for (const x of [3, 15, 27]) px(g, '#966c46', x, 6, 2, 18);
+    px(g, '#966c46', 3, 22, 26, 2);
   } else fit(own().crate, 0, 0, 16, 16);
   return c;
 }

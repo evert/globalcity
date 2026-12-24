@@ -29,7 +29,7 @@ for k in range(4):
 # (a city without any keeps Micropolis' own, FIRESTBASE 761)
 for k in range(1, 4):
     ADDITIONS.append((1552 + 9 * (k - 1), 3, f'art/prototype/venus/firestation/fire_{k}.png'))
-ART_KINDS = 1616  # shared/src/tiles.ts: the sheet holds this many kinds (Micropolis' 1024, parks, bike lanes, roundabouts, fire stations, buried lines, diagonal track)
+ART_KINDS = 1680  # shared/src/tiles.ts: the sheet holds this many kinds (Micropolis' 1024, parks, bike lanes, roundabouts, fire stations, buried lines, diagonal track, a free row, sinkholes)
 # Roads with bike lanes (BIKE_GREEN_BASE 1056, BIKE_ORANGE_BASE 1200, BIKE_BLUE_BASE 1344): each a copy of the road kinds
 # 64..206 (art/prototype/roads/bikeroads.py writes them 16 a row, tile k = kind base + k)
 BIKE_SETS = [(1056, 'art/prototype/roads/bike_green.png'), (1200, 'art/prototype/roads/bike_orange.png'),
@@ -138,6 +138,12 @@ im = Image.open(os.path.join(ROOT, 'art/prototype/roads/diagonal_rail.png')).con
 for k in range(12):
     tid = RAIL_DIAGONAL_BASE + k
     sheet.paste(im.crop((k * T, 0, k * T + T, T)), ((tid % COLS) * T, (tid // COLS) * T))
+# Sinkholes (SINKHOLEBASE 1632, 47 shapes): art/prototype/terrain/sinkhole.py
+SINKHOLEBASE = 1632
+im = Image.open(os.path.join(ROOT, 'art/prototype/terrain/sinkhole.png')).convert('RGB')
+for m in range(47):
+    tid = SINKHOLEBASE + m
+    sheet.paste(im.crop((m * T, 0, m * T + T, T)), ((tid % COLS) * T, (tid // COLS) * T))
 count = max(count, ART_KINDS)
 assert count <= ART_KINDS, f'{count} tiles: grow ART_KINDS here and in shared/src/tiles.ts'
 sheet.save(OUT)

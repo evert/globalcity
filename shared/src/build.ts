@@ -45,6 +45,9 @@ import {
   BURIEDBASE,
   isBuried,
   isBuriedId,
+  isSinkhole,
+  SINKHOLEBASE,
+  SINKHOLE_SHAPES,
   LHPOWER,
   LVPOWER,
   LVPOWER10,
@@ -94,6 +97,7 @@ import { discoveryFor, discoveryUnlock } from './discover.ts';
 import { crateOfKind, moduleOfKind, MOONBASE_MILESTONE } from './lunar.ts';
 import { MARSBASE_MILESTONE } from './marsmilestone.ts';
 import { DEPOTS_MAX } from './depot.ts';
+import { SINKHOLE_FILL_COST } from './sinkhole.ts';
 import { TERMINAL_KINDS, terminalKindAt } from './terminal.ts';
 import { chunkOf, inWorld } from './geo.ts';
 import { roadPiece, trafficTile } from './animation.ts';
@@ -188,6 +192,9 @@ export interface BuildOpts {
   blocked?: (x: number, y: number) => boolean;
   fill?: boolean;
   variant?: number;
+  /** the bulldozer: the most this tile may cost, the price the mayor said yes to. A sinkhole is filled in only with one that
+   *  covers it; anything else dearer than it by now (it changed meanwhile) is left as it is. */
+  max?: number;
 }
 
 /** `already`: what the tool lays is there already (a drag over a stretch of road): nothing to do, nothing to say. */
@@ -360,6 +367,25 @@ export function fixStationTrack(world: BuildWorld, b: { kind: string; x: number;
   if (def?.railRow !== undefined) for (let dx = 0; dx < def.w; dx++) fixZone(world, b.x + dx, b.y + def.railRow);
 }
 
+/** The sinkhole piece for (x, y): its shape from the hole's tiles around it, corners too (SINKHOLE_SHAPES). */
+function sinkholePiece(world: BuildWorld, x: number, y: number): number {
+  let m = neighbourMask(world, x, y, isSinkhole);
+  for (const [k, sides, dx, dy] of [
+    [16, 3, 1, -1],
+    [32, 6, 1, 1],
+    [64, 12, -1, 1],
+    [128, 9, -1, -1],
+  ])
+    if ((m & sides) === sides && isSinkhole(world.get(x + dx, y + dy))) m |= k;
+  return SINKHOLEBASE + SINKHOLE_SHAPES.indexOf(m);
+}
+/** (x, y) became part of a sinkhole, or was filled in: the tiles beside it take their shape, the hole's at the corners too. */
+export function fixSinkhole(world: BuildWorld, x: number, y: number): void {
+  fixZone(world, x, y);
+  for (const dx of [-1, 1])
+    for (const dy of [-1, 1]) if (inWorld(x + dx, y + dy, world.W, world.H) && isSinkhole(world.get(x + dx, y + dy))) fixTile(world, x + dx, y + dy);
+}
+
 /** Re-table a plain road/rail/wire tile from its same-kind neighbours (Micropolis fixSingle). */
 export function fixTile(world: BuildWorld, x: number, y: number): void {
   if (!inWorld(x, y, world.W, world.H)) return;
@@ -382,6 +408,9 @@ export function fixTile(world: BuildWorld, x: number, y: number): void {
   } else if (isBuriedId(id)) {
     const b = buriedPiece(world, x, y);
     if (b !== id) world.set(x, y, b | flags);
+  } else if (isSinkhole(v)) {
+    const h = sinkholePiece(world, x, y);
+    if (h !== id) world.set(x, y, h | flags);
   }
 }
 
@@ -644,7 +673,7 @@ export function applyBuildRules(
 
   switch (toolId) {
     case 'bulldozer':
-      return bulldoze(world, p, x, y, rng);
+      return bulldoze(world, p, x, y, rng, opts.max);
     case 'road':
       return layRoad(world, p, x, y);
     case 'bikelane':
@@ -689,9 +718,10 @@ export function applyBuildRules(
   }
 }
 
-function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: BuildRng): BuildResult {
+function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: BuildRng, max?: number): BuildResult {
   const v = world.get(x, y);
   const id = v & LOMASK;
+  if (max !== undefined && max < 1) return fail(copy.buildRules.bulldoze.nothingBulldoze, 'info'); // (nothing was there to pay for)
   const inside = world.buildings.at(x, y);
   if (inside && !isCustomTile(v)) {
     // a building's rail row: the track belongs to the building and is kept when the building goes
@@ -706,6 +736,7 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
       return { ok: true, cost: 1 };
     }
     const cost = z.w * z.h;
+    if (cost > (max ?? Infinity)) return fail(copy.buildRules.bulldoze.cantBulldozeThat, 'info');
     if (p.funds < cost) return fail(copy.buildRules.bulldoze.notEnoughFunds);
     const offshore = isOffshoreTile(world.get(z.cx, z.cy));
     clearFootprint(world, z, () => (offshore ? RIVER : (RUBBLE + rng(3)) | BULLBIT));
@@ -727,6 +758,12 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
   if (isDirt(v)) return fail(copy.buildRules.bulldoze.nothingBulldoze, 'info');
   if (id >= FIRE && id <= LASTFIRE) return fail(copy.buildRules.bulldoze.cantBulldozeFire, 'info');
   if (id === RADTILE) return fail(copy.buildRules.bulldoze.cantBulldozeRadiation, 'info');
+  if (isSinkhole(v) && SINKHOLE_FILL_COST !== null && (max ?? 0) >= SINKHOLE_FILL_COST) {
+    if (p.funds < SINKHOLE_FILL_COST) return fail(copy.buildRules.bulldoze.notEnoughFunds);
+    world.set(x, y, DIRT);
+    fixSinkhole(world, x, y);
+    return { ok: true, cost: SINKHOLE_FILL_COST };
+  }
   if (isWater(v)) {
     // Shoreline edges are bulldozable: landfill. Open water is not.
     if (id >= FIRSTRIVEDGE && id <= LASTRIVEDGE && v & BULLBIT) {

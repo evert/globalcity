@@ -252,10 +252,10 @@ export class Launches {
     return this.flights.some((f) => f.ownerId === id && f.kind === kind && f.arrived);
   }
   /** Mayor `id`'s flight of this kind in progress, if any: one still on its way up, or with crew aboard (a satellite at
-   *  work or a probe beeping in orbit doesn't count). Other kinds may fly at the same time:
+   *  work or a probe beeping in orbit doesn't count, nor a crew flying home from Mars). Other kinds may fly at the same time:
    *  what depends on a mission waits for it to be done anyway. */
   private flying(id: string, kind: LaunchKind): FlightRec | undefined {
-    return this.flights.find((f) => f.ownerId === id && f.kind === kind && (!f.arrived || MISSIONS[f.kind].crew > 0));
+    return this.flights.find((f) => f.ownerId === id && f.kind === kind && !f.marsUp && (!f.arrived || MISSIONS[f.kind].crew > 0));
   }
 
   /** The research mission `kind` still waits for (its name), or null. */
@@ -290,9 +290,12 @@ export class Launches {
     // Mars base milestone)
     if (kind === 'marscargo') return !!this.mars?.claimedSite(p.id);
     if (kind === 'marscrew') return !!this.mars?.surveyDone(p.id);
-    // (the research probes: open once Deep space probes are researched and the city's Mars and Venus probes have got
-    // there; shown locked till then to a mayor who has found both planets, as what they wait for names them)
-    if (MISSIONS[kind].researchOnly && !(isDeepSpaceTarget(kind) && (this.deepSpace(p) || (this.found(p, 'mars') && this.found(p, 'venus'))))) return false;
+    // (the research probes: a secret till the world has researched Deep space probes; from then on locked till the city's
+    // Mars and Venus probes have got there, for a mayor who has found both planets, as what they wait for names them)
+    if (MISSIONS[kind].researchOnly) {
+      if (!isDeepSpaceTarget(kind) || this.waitsFor(kind)) return false;
+      if (!this.deepSpace(p) && !(this.found(p, 'mars') && this.found(p, 'venus'))) return false;
+    }
     return !isPlanetKind(kind) || this.found(p, planetOf(kind));
   }
   /** Mayor `id`'s rover on its way to Mars (when it gets there), or in orbit there; null: neither. */
@@ -303,8 +306,24 @@ export class Launches {
   /** Mayor `id`'s cargo rockets on their way to Mars, or in orbit there. */
   marsCargoFlights(id: string): { id: string; arriveAt: number; arrived: boolean }[] {
     return this.flights
-      .filter((x) => x.ownerId === id && (x.kind === 'marscargo' || x.kind === 'marscrew'))
+      .filter((x) => x.ownerId === id && !x.marsUp && (x.kind === 'marscargo' || x.kind === 'marscrew'))
       .map((f) => ({ id: f.id, arriveAt: f.arriveAt, arrived: !!f.arrived }));
+  }
+  /** `crew` of mayor `id`'s lifted off from their Mars base at `from` (the lander's top-left tile), to be home at `endAt`:
+   *  their flight, for everyone to see. Its id. */
+  marsHome(id: string, crew: number, from: { x: number; y: number }, now: number, endAt: number): string {
+    const p = this.players.players.get(id),
+      pad = p && this.site?.padOf?.(p);
+    const fid = crypto.randomUUID();
+    const splash = pad && this.site?.splashFor?.(pad, fid, endAt);
+    this.store.add({
+      ...{ id: fid, kind: 'marscrew', ownerId: id, crew, marsUp: { ...from } },
+      ...{ launchAt: now, arriveAt: now, leaveAt: now, endAt, arrived: true, left: true },
+      ...(splash ? { splash } : {}),
+    });
+    this.hooks.changed();
+    this.hooks.changedFor(id);
+    return fid;
   }
   /** Cargo flight `fid` touched down on Mars, or was sent Land: everyone hears of its flight. */
   marsCargoLanded(fid: string, over: boolean): void {
@@ -608,8 +627,9 @@ export class Launches {
   private ended(f: FlightRec): void {
     const id = f.ownerId!;
     this.hooks.changedFor(id);
-    const first = !this.hasDone(id, f.kind);
-    const sci = this.succeeded(id, f.kind);
+    const home = !!f.marsUp,
+      first = !home && !this.hasDone(id, f.kind);
+    const sci = home ? '' : this.succeeded(id, f.kind);
     this.save();
     const at = f.splash;
     if (at) {
@@ -624,6 +644,8 @@ export class Launches {
         msg,
         ...flightNews(f),
       });
+    // (a crew home from Mars; an empty lander: no news)
+    if (home) return void (f.crew && toast(copy.marsBase.news.home(f.crew), true));
     // (what the first crew opens, said once)
     toast(copy.launchEvents.ended.splashdownYourAstronautsHome(first ? ` ${this.afterCrewed()}` : '', sci), true);
     toast(copy.launchEvents.ended.sAstronautsSplashedDown(this.cityOf(id)), false);

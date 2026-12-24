@@ -39,6 +39,7 @@ export const marsBase = {
     noCrew: 'No crew on Mars',
     // blueprints: at most this many waiting
     plans: (max: number) => `At most ${max} blueprints`,
+    cablePlans: (max: number) => `At most ${max} tiles of power cable to build`,
     // the base site can't be moved once a base is on it
     baseThere: 'Your base is there',
   },
@@ -86,6 +87,7 @@ export const marsBase = {
     onlyModules: 'Only the base’s modules can be built on Mars',
   },
   // the base in the Mars panel
+  landerSeats: (seats: number) => `Seats ${seats} crew for the trip home`,
   panel: {
     // the Mars panel's title once the city has a base
     title: 'Mars base',
@@ -146,6 +148,23 @@ export const marsBase = {
     },
     // its news, to the mayor
     news: (name: string) => `🔴 Mars milestone: ${name}`,
+  },
+  // the milestones after it, by the people living at the base at once : the lock on what each
+  // unlocks ("🔒 8 people on Mars"), and what earns it
+  people: {
+    lock: (k: number) => `${n(k)} people on Mars`,
+    unlock: (k: number) => `${n(k)} people at your Mars base at once, each with a bed in a powered habitat`,
+    // everyone else's news of it
+    sNews: (cityName: string, name: string, k: number) => `🔴 ${cityName} (${name}) has ${n(k)} people living on Mars`,
+    // the first: the workshop. Its name, what it does, its row once unlocked, and its news to the mayor
+    workshop: {
+      name: 'Mars workshop',
+      builds: 'Builds modules and power lines on Mars',
+      materials: 'Uses steel and glass',
+      crew: (k: number) => `Needs power and ${n(k)} crew`,
+      unlocked: 'Unlocked: pack it on a Mars rocket',
+      news: (k: number) => `🔴 ${n(k)} people live on Mars! You unlocked the workshop.`,
+    },
   },
   manifest: {
     // the supplies a crew brings along, in days

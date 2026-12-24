@@ -5,6 +5,8 @@ import { CHUNK } from './constants.ts';
 import { landerDown, landerUp, type MoonBaseInfo } from './lunar.ts';
 import { LIFTOFF_MS, PAD_COUNTDOWN_MS } from './liftoff.ts';
 import type { FlightInfo } from './missions.ts';
+import { LANDER_UP_MS } from './marsbase.ts';
+import { homeFromMars } from './marshome.ts';
 import { capsuleDown } from './splash.ts';
 import { DROP_FALL_MS } from './venusdrop.ts';
 
@@ -30,6 +32,7 @@ export function groundLegs(f: FlightInfo): GroundLeg[] {
   const mars = f.marsLand;
   if (mars) return [{ world: 'mars', way: 'down', x: mars.x + 0.5, y: mars.y + 0.5, from: mars.at, to: mars.down }];
   const out: GroundLeg[] = [];
+  if (homeFromMars(f)) out.push({ world: 'mars', way: 'up', x: f.marsUp.x + 0.5, y: f.marsUp.y + 0.5, from: f.launchAt, to: f.launchAt + LANDER_UP_MS });
   // (from its countdown on the pad, before its ignition at launchAt)
   if (f.pad && !f.home) out.push({ world: 'earth', way: 'up', ...f.pad, from: f.launchAt - PAD_COUNTDOWN_MS, to: f.launchAt + LIFTOFF_MS });
   // (a lander stands on two tiles by two, a capsule floats on one)
