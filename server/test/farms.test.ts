@@ -4,10 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  copy,
+  DIRT,
   CHUNK,
   FARM_START_MONEY,
   LOT_W,
   RESBASE,
+  RIVER,
   TREEBASE,
   ZONEBIT,
   chunkKey,
@@ -88,6 +91,29 @@ describe('a random plot for a farm', () => {
   it('is nowhere when all the land is woods', () => {
     world.tiles.fill(TREEBASE);
     expect(farms.findRandom()).toBeNull();
+  });
+});
+
+describe('a place where a farm would fail', () => {
+  it('is refused: the far north, and the desert unless there is water by the farm', () => {
+    const big = new World(256 * CHUNK, 128 * CHUNK),
+      all = new Players(big, new Places()),
+      on = new Farms(path.join(dir, `farms${n++}.json`), big, all, () => 0.5);
+    big.tiles.fill(DIRT);
+    const at = (lat: number, lon: number): FarmOp & { op: 'found' } => ({
+      op: 'found',
+      x: Math.floor(((lon + 180) / 360) * big.W),
+      y: Math.floor(((90 - lat) / 180) * big.H),
+    });
+    const yakutsk = at(62, 129.7),
+      sahara = at(23, 10),
+      norwich = at(52.6, 1.3),
+      C = copy.farm.cant;
+    expect(on.act(all.create(), yakutsk)).toMatchObject({ ok: false, msg: C.cold });
+    expect(on.act(all.create(), sahara)).toMatchObject({ ok: false, msg: C.dry });
+    expect(on.act(all.create(), norwich)).toEqual({ ok: true });
+    for (let y = sahara.y - 32; y < sahara.y + 32; y++) big.tiles[y * big.W + sahara.x] = RIVER;
+    expect(on.act(all.create(), sahara)).toEqual({ ok: true });
   });
 });
 

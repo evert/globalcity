@@ -21,6 +21,7 @@ import {
   TRACKBASE,
   bytes64,
   describeField,
+  farmFails,
   farmPlace,
   farmStart,
   fieldTile,
@@ -87,6 +88,15 @@ describe('a year on a farm', () => {
     expect(f.s.fields[0].log.length).toBeLessThanOrEqual(6);
     expect(f.s.tractors[0].trail.length).toBeLessThan(200);
     expect(f.s.tractors[0].way.length).toBeLessThan(200);
+  });
+
+  it('can last anywhere but in the cold, and in a desert only by water', () => {
+    expect(farmFails(place, false)).toBe(null);
+    expect(farmFails(farmPlace(26, 60, 25), false)).toBe(null); // Helsinki
+    for (const pump of [false, true]) expect(farmFails(farmPlace(27, 65, 130), pump)).toBe('cold');
+    const sahara = farmPlace(4, 25, 10);
+    expect(farmFails(sahara, false)).toBe('dry');
+    expect(farmFails(sahara, true)).toBe(null);
   });
 
   it('has its summer half a year later south of the equator', () => {

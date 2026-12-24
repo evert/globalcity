@@ -88,6 +88,8 @@ export const farm = {
     noFarm: 'You have no farm.',
     taken: 'That land is taken.',
     noLand: 'Not enough land for a farm here.',
+    cold: 'Too cold to farm here.',
+    dry: 'Too dry to farm here.',
     farmLand: 'That land is a farm.',
     lot: 'You can’t buy that land.',
     adjacent: 'Your city must border the farm.',

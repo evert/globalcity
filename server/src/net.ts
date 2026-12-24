@@ -1413,7 +1413,9 @@ export class Net {
         const spot =
           msg.t === 'findFree'
             ? this.players.findFree(msg.cx, msg.cy)
-            : (msg.farm && this.game.farms.findRandom()) || this.players.findRandom((cx, cy) => this.sim.shipping.touchesOcean(cx, cy));
+            : msg.farm
+              ? this.game.farms.findRandom()
+              : this.players.findRandom((cx, cy) => this.sim.shipping.touchesOcean(cx, cy));
         this.send(client, spot ? { t: 'freeSpot', cx: spot.cx, cy: spot.cy } : { t: 'freeSpot', cx: null, cy: null });
         return;
       }

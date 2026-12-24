@@ -14,7 +14,7 @@ and is played in the same client with other tools.
 ## Rules
 
 - **Plot.** `players.farms` reserves it; it is no claim, so the cities' simulation doesn't see it. A city can't claim it or
-  build on it. One farm a player. The farm starts with one lot of 16x8 tiles and buys more next to its own.
+  build on it, nor where every crop would fail: too cold, or a desert with no water by the farm (farmFails). One farm a player. The farm starts with one lot of 16x8 tiles and buys more next to its own.
 - **Time.** A day of the farm with each step of the game (`TICK_MS`), 360 a year, whether the farmer is there or not. South
   of the equator the farm's year is half a year on.
 - **Weather.** Made from the climate of the place (`farmclimate.ts`, baked by `tools/src/gen-farmclimate.ts`), snow

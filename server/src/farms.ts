@@ -25,6 +25,7 @@ import {
   Farm,
   FarmTiles,
   MAX_CHUNKS_PER_PLAYER,
+  PUMP_SHORE,
   applyBuildRules,
   bytes64,
   chunkKey,
@@ -34,6 +35,7 @@ import {
   copy,
   dryAround,
   farmCover,
+  farmFails,
   farmGround,
   farmPlace,
   farmStart,
@@ -568,9 +570,15 @@ export class Farms {
       cover = this.coverOf(cx, cy);
     const start = farmStart(ground, cover, x - x0, y - y0);
     if (!start) return no(C.noLand);
+    const place = this.placeOf(cx, cy),
+      fails = farmFails(
+        place,
+        lotTiles([start.lot]).some((i) => !ground.wet[i] && ground.shore[i] <= PUMP_SHORE),
+      );
+    if (fails) return no(C[fails]);
     const money = Math.max(FARM_START_MONEY, Math.round(this.purses.get(p.id) ?? 0));
     this.purses.delete(p.id);
-    const { s, t } = newFarm(ground, this.placeOf(cx, cy), start.lot, start.home, this.today(), Math.floor(this.rand() * 2 ** 31), money);
+    const { s, t } = newFarm(ground, place, start.lot, start.home, this.today(), Math.floor(this.rand() * 2 ** 31), money);
     // (a name that calls them a mayor, unless they are one or chose it)
     const code = p.name.slice(-4);
     if (!p.chunks.length && p.name === copy.mayors.create.mayor(code)) players.rename(p, copy.farm.farmer(code));

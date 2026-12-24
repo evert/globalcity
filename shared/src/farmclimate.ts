@@ -1,7 +1,7 @@
 // A farm's climate, anywhere on Earth: each month's normal temperature and rain, worked out from the place's
 // Koppen-Geiger class (tools/src/gen-farmclimate.ts packs the classes, one a plot, in server/src/koppen.ts) and its latitude. A class says how warm its
 // warmest and coldest months are and when it rains; within a class, places nearer the pole are colder, in winter most.
-import type { FarmPlace } from './farm.ts';
+import { FARM_MONTH, type FarmPlace } from './farm.ts';
 
 /** [typical latitude, warmest and coldest month there (degC), rain a year (mm), when it falls (-1 all in winter, 1 all in
  *  summer), share of days with rain] of Koppen classes 1-30 (Beck et al. 2023: 1 Af ... 30 EF) */
@@ -42,6 +42,13 @@ const COLDER = 0.95,
 export function goodFarmClimate(p: FarmPlace): boolean {
   const warm = p.rain.filter((_, m) => p.temp[m] >= 10);
   return Math.max(...p.temp) >= 22 && warm.reduce((a, b) => a + b, 0) >= 60 * warm.length;
+}
+
+/** Why no farm can last here, null where one can. Too cold: under 1000 degree-days above 5 degC no crop makes up for a
+ *  year's upkeep, on any plan. Too dry: in a desert, unless a pump can stand on its land (`pump`). */
+export function farmFails(p: FarmPlace, pump: boolean): 'cold' | 'dry' | null {
+  if (p.temp.reduce((n, t) => n + Math.max(0, t - 5) * FARM_MONTH, 0) < 1000) return 'cold';
+  return !pump && p.rain.reduce((a, b) => a + b, 0) < 200 ? 'dry' : null;
 }
 
 /** `dry`: how much of the land around is desert or steppe (0-1): a wetter climate at its edge gets less rain. */
