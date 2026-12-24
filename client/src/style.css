@@ -6360,3 +6360,8 @@ form.farm-offer input {
     top: calc(var(--overlay-top, 56px) + 44px);
   }
 }
+.start-farm {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

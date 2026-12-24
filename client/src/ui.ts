@@ -2653,7 +2653,7 @@ export class UI {
       this.saveMayor();
     };
 
-    const startFarm = el('button', { class: 'btn', type: 'button' }, uiIcon('farm', 1), copy.farm.bar.start);
+    const startFarm = el('button', { class: 'btn start-farm', type: 'button' }, uiIcon('farm', 1), copy.farm.bar.start);
     startFarm.onclick = () => {
       this.panels.close(this.mayorPanel);
       this.setStartAs('farm');
