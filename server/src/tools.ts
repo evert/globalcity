@@ -65,6 +65,7 @@ import {
   isWater,
   isTree,
   isRubble,
+  isSinkhole,
   isRoad,
   isRail,
   isWire,
@@ -329,6 +330,7 @@ function terrainName(v: number, base: number): string {
   if (isRubble(v)) return copy.queryServer.terrainName.rubble;
   if (id >= FLOOD && id <= LASTFLOOD) return copy.queryServer.terrainName.flood;
   if (id === RADTILE) return copy.queryServer.terrainName.radioactiveWaste;
+  if (isSinkhole(v)) return copy.queryServer.terrainName.sinkhole;
   if (id >= FIRE && id <= LASTFIRE) return copy.queryServer.terrainName.fire;
   if (id === HBRIDGE || id === VBRIDGE) return copy.queryServer.terrainName.bridge;
   if (id === BRWH || id === BRWV || (id >= HBRDG0 && id <= HBRDG3) || (id >= VBRDG0 && id <= VBRDG3)) return copy.queryServer.terrainName.drawbridgeOpenForShip;

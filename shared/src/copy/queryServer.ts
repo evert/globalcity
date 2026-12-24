@@ -71,6 +71,7 @@ export const queryServer = {
     rubble: 'Rubble',
     flood: 'Flood',
     radioactiveWaste: 'Radioactive waste',
+    sinkhole: 'Sinkhole',
     fire: 'Fire',
     bridge: 'Bridge',
     drawbridgeOpenForShip: 'Drawbridge (open for a ship)',

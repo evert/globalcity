@@ -81,6 +81,7 @@ import {
 } from '@globalcity/shared';
 import { DX, DY, MARS_BASE, moduleKind, planAt } from '@globalcity/shared';
 import type { SpriteSheet, Minimap } from './assets.ts';
+import { drawSinkDust } from './sinkdust.ts';
 import type { TileSkins } from './skins.ts';
 import { mapBase } from './address.ts';
 import { TradeLayer, type Terminal } from './tradecraft.ts';
@@ -1397,6 +1398,9 @@ export class Renderer extends Emitter<RendererEvents> {
         if (!snow) g.stroke();
         g.restore();
         if (!still) animate = true;
+      } else if (kind === Disaster.Sinkhole) {
+        if (still || x < -tp * 6 || y < -tp * 6 || x > W + tp * 6 || y > H + tp * 6) continue;
+        if (drawSinkDust(g, x + tp / 2, y + tp / 2, tp, e.d.until)) animate = true;
       } else if (kind === Disaster.Meltdown) {
         // a sickly green glow over the fallout, pulsing
         const span = MELTDOWN_RADIUS * tp;
