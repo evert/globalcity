@@ -53,7 +53,8 @@ export function formatSuggestions({ head, list }: Suggestions): string {
   return `${out.join('\n')}\n`;
 }
 
-export const readSuggestions = (): Suggestions => parseSuggestions(fs.existsSync(SUGGESTIONS) ? fs.readFileSync(SUGGESTIONS, 'utf8') : '');
+export const readSuggestions = (): Suggestions =>
+  parseSuggestions(fs.existsSync(SUGGESTIONS) ? fs.readFileSync(SUGGESTIONS, 'utf8') : '');
 export const writeSuggestions = (s: Suggestions): void => fs.writeFileSync(SUGGESTIONS, formatSuggestions(s));
 
 /**
@@ -73,11 +74,7 @@ export function unfit(s: Suggestion, text: string | undefined): string {
  * The old suggestions, which had no base: kept only when the text still reads as it did when they were written
  * (`then`, from the code at that time, where known) and they still fit it; the current text becomes their base.
  */
-export function migrate(
-  list: Map<string, Suggestion>,
-  now: Map<string, string>,
-  then?: Map<string, string>,
-): { kept: Map<string, Suggestion>; dropped: [key: string, why: string][] } {
+export function migrate(list: Map<string, Suggestion>, now: Map<string, string>, then?: Map<string, string>): { kept: Map<string, Suggestion>; dropped: [key: string, why: string][] } {
   const kept = new Map<string, Suggestion>();
   const dropped: [string, string][] = [];
   for (const [key, s] of list) {
