@@ -1,7 +1,8 @@
 # Farm art
 
 Everything is generated; run a script again after changing it (`python3 art/prototype/farm/<name>.py`, needs Pillow).
-Output: `client/public/assets/farm/`. Pictures to look at: `options.png`, `fields_preview.png`, `scenes/`.
+Output: `client/public/assets/farm/`. This is the map's set, 16 px a tile; the set for playing the farm is
+`client/public/assets/farm32/`, 32 px a tile (below). Pictures to look at: `scenes/`, `hires/`, `options.png`, `cows_options.png`.
 `scene.py` shows how each sheet is put together (`lay_field`, `scene`).
 
 | File | Size | Cells |
@@ -18,7 +19,7 @@ Output: `client/public/assets/farm/`. Pictures to look at: `options.png`, `field
 | silo | 32x32 | 2x2 tiles |
 | pump | 64x16 | 1x1 tile, four frames (the wheel) |
 | vehicles.png | 256x160 | 32x32, columns `dirFrame` (0 north, clockwise). Rows: tractor, with seed drill, with harvester, truck empty, truck loaded |
-| cows.png | 192x20 | 12x10. Rows: black-and-white, brown. Columns: walk E 0-3, graze E 4-5, walk W 6-9, graze W 10-11, walk S 12-13, walk N 14-15 |
+| cows.png | 96x360 | 12x12, columns `dirFrame`. Row: animal * 6 + pose. Animals: four black-and-white, one red-brown. Poses: graze, graze with the head turned, lie, stand, walk, walk (other step). The cow stands on the middle of its frame |
 
 Buildings also have `-snow.png` and, where something is lit, `-night.png` (as `nightlights.ts` reads them; the silo has none).
 
@@ -30,9 +31,27 @@ Buildings also have `-snow.png` and, where something is lit, `-night.png` (as `n
 - **Winter:** the `-snow` pictures, with the boreal swap.
 - **Half zoom:** crops are drawn in 2x2 blocks, because half zoom keeps one pixel of every two and which one varies.
 
-## 32 px trial (`hires/`)
+## The 32 px set (`hires/`, output `client/public/assets/farm32/`)
 
-One summer scene redrawn at 32 px a tile, for when the farm is played; the art above stays as the map's.
-`python3 art/prototype/farm/hires/scene32.py` writes the pictures there. `land32.py`: ground, woods, shore, road, track,
-pasture, fields. `things32.py`: buildings, vehicles, cows. `city32.py`: how the city's 16 px art is fitted beside it.
-Nothing of it is in `client/public/assets` yet.
+Same cells in the same order as the 16 px sheets, everything twice the size, unless noted. `hires/scene32.py` shows how
+it goes together and writes `hires/scenes/`.
+
+| File | Size | Cells |
+| --- | --- | --- |
+| fields.png, soil.png | 768x3072, 896x128 | 128x128, as above |
+| edge.png, ruts.png | 640x32, 512x64 | 32x32, as above |
+| track.png | 640x128 | 32x32, as above; rows 2, 3 are rows 0, 1 again with other grass, for tiles where x + y is odd |
+| pasture.png, fence.png | 192x64, 768x32 | as above |
+| yard_red, cowbarn, silo, pump | 128x96, 96x64, 64x64, 128x32 | as above, with `-snow`; `-night` for all but the silo |
+| vehicles.png | 576x360 | **72x72** (not 64: the harvester needs it), rows and columns as above, middle on the vehicle |
+| cows.png | 192x720 | 24x24, as above |
+| tiles.png | 512x3360 | 32x32: every kind of `micropolis/tiles.png` in its own place. Ground, woods, water, shores and straight roads are redrawn; the rest is the 16 px art smoothed, its lot's ground matched |
+| ground.png | 128x128 | 4x4 tiles of bare ground, use (x & 3, y & 3) instead of kind 0 |
+| buildings/*.png | twice the original | the city's own buildings from `assets/buildings/`, smoothed |
+| colours.json | | biome swaps: [part][biome] = {from: to}. Parts: ground (kinds 0-1), shore (2-20), woods (21-43), parks, other, fields (also edge), track, fence, pasture, buildings. `ice`: add for frozen water |
+
+- Use colours.json, not biomeart.ts: this art has a few in-between colours of its own (deep leaf, wet bank, shallows).
+- City night lights: `tiles-night.png` drawn at twice its size.
+- Scripts: `fields32.py`; `pieces32.py` (edge to fence, vehicles); `things32.py` (buildings; the models of the vehicles,
+  which the 16 px sheet uses too); `tiles32.py` (tiles, ground, buildings/, colours); `land32.py`, `city32.py` (helpers).
+  Cows: `../herd.py`, both sizes (its `options` argument draws the three takes; the first is used).

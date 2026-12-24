@@ -154,7 +154,7 @@ def options():
     takes = [('1  AS THE VEHICLES', 'model'), ('2  FROM ABOVE', 'above'), ('3  DARK AND PLAIN', 'plain')]
     view = (276, 344, 276 + 246, 344 + 200)  # the cow barn, the track, the pasture
     old = S.scene('temperate', 'summer', stock=False)
-    big_ = R.scene32(old, 'settled', stock=False)
+    big_ = R.scene(vehicles=False)
     cw, ch = 246 * 2, 200 * 2
     out = Image.new('RGBA', (3 * cw + 2 * 8, 18 + 2 * (ch + 8) + 288), R.BG)
     words = []

@@ -469,7 +469,7 @@ def render(name, heading, F=72, top=20, half=False):
             else:
                 all_ = [seen((x + (i + 0.5) / 5 - F / 2) * 2, (y + (j + 0.5) / 5 - F / 2) * 2 - 2) for j in range(5) for i in range(5)]
                 solid = [q for q in all_ if q and q != 'shade']
-                c = max(sorted(set(solid)), key=solid.count) if len(solid) > 11 else 'shade' if len(solid) + all_.count('shade') > 12 else None
+                c = YELLOW if solid.count(YELLOW) > 5 else max(sorted(set(solid)), key=solid.count) if len(solid) > 11 else 'shade' if len(solid) + all_.count('shade') > 12 else None
             if c == 'shade':
                 im.putpixel((x, y), (0, 0, 0, 90))
             elif c:
