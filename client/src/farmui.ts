@@ -273,9 +273,8 @@ export class FarmUi {
     const { s } = f.farm;
     this.cash.textContent = money(s.money);
     this.cash.classList.toggle('bad', s.money < 0);
-    const news = s.news[0]?.day > s.day - 30 ? ` · ${C.news[s.news[0].what]}` : '';
-    this.sky.textContent = `${Math.round(s.temp)} °C${news}`;
-    this.sky.classList.toggle('bad', !!news);
+    const news = s.news[0]?.day > s.day - 10 ? elc('span', 'bad', ` ${C.news[s.news[0].what]}`) : '';
+    this.sky.replaceChildren(`${Math.round(s.temp)} °C`, news);
     this.cityBtn.classList.toggle('hidden', !state.hasCity);
     const added = s.fields.find((q) => !this.known.has(q.id));
     if (this.known.size + 1 === s.fields.length && added) this.pick(added.id);
