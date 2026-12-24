@@ -90,7 +90,11 @@ export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>, m
     case 'dark':
       return { icon: '⚠', text: copy.moonModules.moduleStatus.noPower, level: 'bad' };
     case 'dry':
-      return { icon: '⚠', text: copy.moonModules.moduleStatus.notEnoughWater, level: 'bad' };
+      return {
+        icon: '⚠',
+        text: m.id === 'airplant' ? copy.moonModules.moduleStatus.noSpareOxygen : copy.moonModules.moduleStatus.notEnoughWater,
+        level: 'bad',
+      };
     case 'storm':
       return { icon: '☀', text: copy.moonModules.moduleStatus.sheltering, level: 'idle' };
     case 'full':

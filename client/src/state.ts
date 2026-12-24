@@ -492,6 +492,13 @@ export class AppState extends Emitter<StateEvents> {
     this.clock.heard(now);
     this.emit('moon', undefined);
   }
+  /** my dome being edited (its panel open): its glass is off, its rooms are in the toolbar */
+  domeOpen: { x: number; y: number } | null = null;
+  setDomeOpen(at: { x: number; y: number } | null): void {
+    if (this.domeOpen?.x === at?.x && this.domeOpen?.y === at?.y) return;
+    this.domeOpen = at;
+    this.emit('tool', this.tool);
+  }
   setTool(t: ToolId): void {
     if (this.tool !== t) {
       this.tool = t;

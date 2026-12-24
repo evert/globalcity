@@ -293,6 +293,22 @@ export const moonPanel = {
     remove: (name: string) => `Remove ${name}`,
     show: (name: string) => `Show ${name}`,
     cable: (tiles: number) => `Power cable, ${tiles} ${tiles === 1 ? 'tile' : 'tiles'}`,
+    track: (tiles: number) => `Track, ${tiles} ${tiles === 1 ? 'tile' : 'tiles'}`,
+  },
+  // a dome on Mars, its air plants and its freight train
+  dome: {
+    people: 'People',
+    beds: (people: number, beds: number) => `${people} / ${beds} beds`,
+    workers: 'Greenhouse workers',
+    of: (have: number, all: number) => `${have} / ${all}`,
+    stock: { air: 'Air', water: 'Water', food: 'Food' },
+    holds: (kg: string, holds: string) => `${kg} / ${holds} kg`,
+    day: (made: string, used: string) => `+${made} −${used} kg a day`,
+    days: (d: string) => `${d} days left`,
+    filling: 'Filling with air',
+    makes: (kg: string) => `${kg} kg a day`,
+    train: 'Train',
+    stops: (domes: number) => (domes ? `${domes} ${domes === 1 ? 'dome' : 'domes'}` : 'No track to a dome'),
   },
   canister: {
     bases: (canisterNameName: string) => 'The base’s ' + canisterNameName,

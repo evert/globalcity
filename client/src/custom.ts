@@ -1,6 +1,8 @@
 // Custom-building layer: buildings of any width x height drawn as one image over their footprint (the
 // world only holds generic fill tiles there). The server sends the full list on connect and every
 // add/remove after that. A predicted build (predict.ts) adds or hides one ahead of the server, until settled.
+import { DOME_IMAGES } from './marsdome.ts';
+import { MARS_TRACK, MARS_TRAIN } from './marsfreight.ts';
 import { CUSTOM_BUILDINGS, workImage, type CustomBuilding, type PlantMakes } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { CREW_WALK, SOLAR_CLEANER } from './cleaner.ts';
@@ -102,7 +104,16 @@ export class CustomLayer {
       img.src = versioned(`/assets/buildings/${name}.png`);
       this.images.set(name, img);
     }
+    // (Mars' domes, their trains and track)
+    for (const [name, dir] of [...DOME_IMAGES.map((n: string) => [n, 'buildings']), [MARS_TRAIN, 'vehicles'], [MARS_TRACK, 'vehicles']]) {
+      const img = new Image();
+      img.onload = () => (name === MARS_TRACK && this.onTrack(), this.onChange());
+      img.src = versioned(`/assets/${dir}/${name}.png`);
+      this.images.set(name, img);
+    }
   }
+  /** Mars' track is here: it is drawn in the tiles */
+  onTrack: () => void = () => {};
   set(list: CustomBuilding[]): void {
     this.byKey.clear();
     for (const b of list) if (CUSTOM_BUILDINGS[b.kind]) this.byKey.set(`${b.x},${b.y}`, b);

@@ -1,6 +1,22 @@
 // Game-level actions shared by the UI and the input handler.
 import type { GoodsStock, ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode, ScrapInto, StoreHolds, TankHolds, SandboxMap } from '@globalcity/shared';
-import { AHEAD, CHUNK, CHUNKS_X, CHUNKS_Y, clamp, groundAt, inWorld, planAt, moduleOfKind, TOOLS } from '@globalcity/shared';
+import {
+  AHEAD,
+  CHUNK,
+  CHUNKS_X,
+  CHUNKS_Y,
+  clamp,
+  groundAt,
+  inWorld,
+  planAt,
+  moduleOfKind,
+  TOOLS,
+  isDomeId,
+  roomOfTool,
+  cantRoom,
+  footprintOrigin,
+  isRoomId,
+} from '@globalcity/shared';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
@@ -19,12 +35,26 @@ export class Actions {
     const rules = (): void => {
       const mars = state.here.world === 'mars';
       this.predictor.moonBase = state.here.world === 'moon' || mars;
+      this.predictor.track = mars;
       // (my blueprints too: nothing else goes on them)
       this.predictor.blocked = mars ? (x, y) => groundAt(renderer.marsHeights, x, y) !== AHEAD.clear || !!planAt(state.myBase?.plans, x, y) : undefined;
     };
     rules();
     state.on('world', rules);
-    renderer.canPlace = (tool, x, y) => this.predictor.canPlace(tool, x, y);
+    renderer.canPlace = (tool, x, y) => (roomOfTool(tool) ? this.canRoom(tool, x, y) : this.predictor.canPlace(tool, x, y));
+  }
+
+  /** Does room `tool` fit in my dome at (x, y), beside those there and those to come? */
+  private canRoom(tool: ToolId, x: number, y: number): boolean {
+    const o = footprintOrigin(TOOLS[tool], x, y),
+      at = this.renderer.customs.at(x, y),
+      base = this.state.myBase,
+      d = at && base?.domes?.find((q) => q.x === at.x && q.y === at.y);
+    if (!d) return false;
+    const plans = (base!.plans ?? []).flatMap((p) =>
+      isRoomId(p.id) && at.x <= p.x && p.x < at.x + at.w && at.y <= p.y && p.y < at.y + at.h ? [{ id: p.id, x: p.x - at.x, y: p.y - at.y }] : [],
+    );
+    return !cantRoom(d.id, [...d.rooms, ...plans], roomOfTool(tool)!, o.x0 - at.x, o.y0 - at.y);
   }
 
   flyToChunk(cx: number, cy: number, zoom = 1, ms = 700): void {
@@ -62,8 +92,11 @@ export class Actions {
     // ahead)
     const base = this.state.here.world === 'mars' ? this.state.myBase : null;
     // (with none of it in stock: an outline for the workshop, the same)
+    // (and Pick up on a dome takes a room in it, or none at all)
     const id = tool === 'wire' ? 'cable' : moduleOfKind(TOOLS[tool].custom ?? '');
-    if (base && (!base.crew || (id && !base.stock[id]) || (tool === 'bulldozer' && (planAt(base.plans, x, y) || this.wreckAt(x, y))))) return true;
+    const outline = tool === 'rail' || !!roomOfTool(tool) || (id && !base?.stock[id]);
+    const dome = (): boolean => isDomeId(moduleOfKind(this.renderer.customs.at(x, y)?.kind ?? ''));
+    if (base && (!base.crew || outline || (tool === 'bulldozer' && (planAt(base.plans, x, y) || this.wreckAt(x, y) || dome())))) return true;
     this.predictor.predict(seq, tool, x, y, opts);
     return true;
   }

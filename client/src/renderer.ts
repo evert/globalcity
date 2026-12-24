@@ -68,7 +68,20 @@ import {
   shopTonnes,
   AHEAD,
   groundAt,
+  type DomeSeen,
+  LHPOWER,
+  LVPOWER,
+  RAILHPOWERV,
+  RAILVPOWERH,
+  isDomeId,
+  isLineId,
+  isRail,
+  isRoomId,
+  moduleOfKind,
+  roomOfTool,
 } from '@globalcity/shared';
+import { domeLayers, roomImage, type DomeLayer } from './marsdome.ts';
+import { MARS_TRACK, MARS_TRAIN, drawFreight, trackFrame } from './marsfreight.ts';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
 import {
   BURST_MS,
@@ -682,6 +695,10 @@ export class Renderer extends Emitter<RendererEvents> {
       this.nightLights = null;
     }
     this.customs.onChange = () => this.invalidate();
+    this.customs.onTrack = () => {
+      if (this.state.here.world === 'mars') for (const key of this.chunkCanvases.keys()) this.redraw(key);
+      this.building = null;
+    };
     onReducedMotionChange(() => this.invalidate());
     // low graphics switched: the night, the auroras and the clouds drawn anew (their versions move on)
     onLowGraphics(() => {
@@ -1855,6 +1872,7 @@ export class Renderer extends Emitter<RendererEvents> {
       const life = this.state.baseHere?.life ?? null;
       const mods = life ? new Map(life.modules.map((m) => [`${m.x},${m.y}`, m])) : null;
       this.terminalsAtWork.length = 0;
+      const domes: (() => void)[] = [];
       for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
         const at = stopped && (`${b.x},${b.y}` as const);
         const look = at && b.kind === 'moon_solar' ? dusty.get(at) : undefined;
@@ -1929,10 +1947,18 @@ export class Renderer extends Emitter<RendererEvents> {
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
         // (a pad's lander coming down now is drawn over it, not its ghost)
-        if (mod && !(mod.lander === 'coming' && landings.some((l) => l.x === b.x + 1 && l.y === b.y + 1)))
+        if (mod && !isDomeId(mod.id) && !(mod.lander === 'coming' && landings.some((l) => l.x === b.x + 1 && l.y === b.y + 1)))
           this.drawModuleState(g, mod, img, x0, y0, x1, y1, life!);
         // (another base's module standing still: greyed as mine are, without the chip that says why)
         else if (!mod && still && img) g.drawImage(this.dimmedImage(artOf(b.kind, this.state.here.world), img), x0, y0, x1 - x0, y1 - y0);
+        if (onMars && isDomeId(moduleOfKind(b.kind))) {
+          // (over the trains and what stands north of it)
+          domes.push(() => {
+            this.drawDome(g, b);
+            if (mod) this.drawModuleState(g, mod, null, x0, y0, x1, y1, life!);
+          });
+          continue;
+        }
         const cv = this.map.get(b.x + 1, b.y + 1);
         if (
           !def?.noPower &&
@@ -1945,6 +1971,8 @@ export class Renderer extends Emitter<RendererEvents> {
           drawTile(g, this.sheet, LIGHTNINGBOLT, this.dx(b.x + 1), this.dy(b.y + 1), t, t);
         }
       }
+      if (onMars) customAnimMs = Math.min(customAnimMs, this.drawFreight(g, bases!, stopped, v));
+      for (const f of domes) f();
     }
     // the repair depots' crews out (crews.ts): driving, or at work where they stopped; zoomed in only, those in view
     if (this.crews.any && this.isTileMode()) {
@@ -2046,6 +2074,18 @@ export class Renderer extends Emitter<RendererEvents> {
             blinkMs = Math.min(blinkMs, def.nightFrameMs - (Date.now() % def.nightFrameMs) + 5);
           }
           this.drawNightImage(g, frames[f], this.dx(b.x), this.dy(b.y), this.dx(b.x + b.w) - this.dx(b.x), this.dy(b.y + b.h) - this.dy(b.y));
+          for (const l of this.domeOf(b)) {
+            const lit = l.image.endsWith('-square') ? null : lights.forCustom(`/assets/buildings/${l.image}.png`);
+            if (lit)
+              this.drawNightImage(
+                g,
+                lit[0],
+                this.dx(b.x + l.x),
+                this.dy(b.y + l.y),
+                this.dx(b.x + l.x + l.w) - this.dx(b.x + l.x),
+                this.dy(b.y + l.y + l.h) - this.dy(b.y + l.y),
+              );
+          }
         }
         if (blinkMs < Infinity && this.animated && !this.blinkTimer) {
           this.blinkTimer = setTimeout(() => {
@@ -2993,6 +3033,58 @@ export class Renderer extends Emitter<RendererEvents> {
     for (let i = 0; i < c.length; i += 2) cleared.add(c[i + 1] * MARS_W + c[i]);
     this.marsRocks.setCleared(cleared);
   }
+  /** Every dome's rooms by "x,y", as the bases' news has them. */
+  private domesFrom: { bases: readonly MoonBaseInfo[]; mine: unknown; rooms: Map<string, DomeSeen> } | null = null;
+  private domeAt(x: number, y: number): DomeSeen | undefined {
+    const bases = this.state.marsBases,
+      mine = this.state.myBase;
+    if (this.domesFrom?.bases !== bases || this.domesFrom.mine !== mine) {
+      const list = (this.marsBasesHere() as MarsBaseInfo[]).flatMap((b) => b.domes ?? []);
+      this.domesFrom = { bases, mine, rooms: new Map(list.map((d) => [`${d.x},${d.y}`, d])) };
+    }
+    return this.domesFrom.rooms.get(`${x},${y}`);
+  }
+  /** What stands over the floor of building `b`, if it is a dome; no glass while its mayor edits it. */
+  private domeOf(b: CustomBuilding): DomeLayer[] {
+    const id = this.state.here.world === 'mars' ? moduleOfKind(b.kind) : null;
+    if (!isDomeId(id)) return [];
+    const open = this.state.domeOpen,
+      mine = this.state.myBase?.domes?.some((d) => d.x === b.x && d.y === b.y);
+    const edited = mine && ((open?.x === b.x && open.y === b.y) || !!roomOfTool(this.state.tool));
+    return domeLayers(id, this.domeAt(b.x, b.y)?.rooms ?? [], !edited);
+  }
+  private drawDome(g: CanvasRenderingContext2D, b: CustomBuilding): void {
+    for (const l of this.domeOf(b)) {
+      const img = this.customs.ready(l.image);
+      if (!img) continue;
+      const x = this.dx(b.x + l.x),
+        y = this.dy(b.y + l.y);
+      g.drawImage(img, x, y, this.dx(b.x + l.x + l.w) - x, this.dy(b.y + l.y + l.h) - y);
+    }
+  }
+  /** The bases' freight trains in view; ms till the next frame. */
+  private drawFreight(
+    g: CanvasRenderingContext2D,
+    bases: readonly MoonBaseInfo[],
+    stopped: ReadonlySet<string> | null,
+    v: { x0: number; y0: number; x1: number; y1: number },
+  ): number {
+    const lines = (bases as readonly MarsBaseInfo[]).flatMap((b) => b.freight ?? []);
+    const img = lines.length && this.isTileMode() ? this.customs.ready(MARS_TRAIN) : null;
+    if (!img) return Infinity;
+    const to = (tx: number, ty: number): { x: number; y: number } | null =>
+      tx < v.x0 - 1 || tx > v.x1 + 1 || ty < v.y0 - 1 || ty > v.y1 + 1 ? null : { x: this.dx(tx), y: this.dy(ty) };
+    const ms = drawFreight(g, img, lines, Date.now() + this.state.serverOffset, stopped, to, this.tilePx() * this.dpr);
+    return this.animated ? ms : Infinity;
+  }
+  /** Mars' own track for the rail tile `v`, drawn as `frameId`; null: none, or not loaded yet. */
+  private marsTrack(v: number, frameId: number): { img: HTMLImageElement; x: number; y: number } | null {
+    if (!isRail(v) || this.state.here.world !== 'mars') return null;
+    const at = trackFrame(frameId),
+      img = at && this.customs.ready(MARS_TRACK);
+    return img ? { img, ...at! } : null;
+  }
+
   /** The Mars bases (marsbaseart.ts): under the machines; again while a lander comes down. */
   private drawMarsBases(g: CanvasRenderingContext2D): void {
     const bases = this.state.marsBases;
@@ -3044,7 +3136,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const ahead = this.state.marsRovers.flatMap((r) => (r.ownerId === me && r.carry ? [{ id: r.carry, x: r.x + DX[r.dir], y: r.y + DY[r.dir] }] : []));
     return plans.map((q) => ({
       id: q.id,
-      image: q.id === 'cable' ? '' : artOf(MARS_BASE.kinds[q.id] ?? moduleKind(q.id), 'mars'),
+      image: isLineId(q.id) ? '' : isRoomId(q.id) ? roomImage(q.id) : artOf(MARS_BASE.kinds[q.id] ?? moduleKind(q.id), 'mars'),
       ...(q.shop ? { done: (q.done ?? 0) / shopTonnes(q.id, MARS_BASE) } : {}),
       x: q.x,
       y: q.y,
@@ -3174,6 +3266,13 @@ export class Renderer extends Emitter<RendererEvents> {
     // the tile in its look; the plain sheet without a landscape. A custom building's tiles show the bare ground of
     // their biome: its image is drawn on top, and where the image is transparent (the Christmas tree's grounds) the
     // local sand, grass or snow shows through.
+    const track = this.marsTrack(v, frameId);
+    if (track) {
+      // (Mars' ground, the power line it crosses, then the track)
+      const id = v & LOMASK;
+      v = id === RAILHPOWERV ? LVPOWER : id === RAILVPOWERH ? LHPOWER : DIRT;
+      frameId = v;
+    }
     const custom = isCustomTile(v),
       kind = custom ? DIRT : frameId;
     const terrain = this.skins ? this.map.terrain.get(cc.key) : undefined;
@@ -3183,6 +3282,7 @@ export class Renderer extends Emitter<RendererEvents> {
     } else drawTile(cc.g, this.sheet, artKind(kind), tx, ty, r, r);
     // (a custom building's bolt is the custom layer's, which knows the ones that need no power: a Moon module's
     // see-through art would show this one)
+    if (track) cc.g.drawImage(track.img, track.x * 16, track.y * 16, 16, 16, tx, ty, r, r);
     if (!custom && this.shouldBolt(v, own)) drawTile(cc.g, this.sheet, LIGHTNINGBOLT, tx, ty, r, r);
   }
 
@@ -3198,6 +3298,7 @@ export class Renderer extends Emitter<RendererEvents> {
     o: number,
     stride: number,
   ): boolean {
+    if (this.marsTrack(v, frameId)) return false;
     const custom = isCustomTile(v),
       kind = artKind(custom ? DIRT : frameId);
     if (terrain) {

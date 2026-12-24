@@ -118,6 +118,9 @@ export const moonBuildings = {
   cable: {
     name: 'Power line',
   },
+  track: {
+    name: 'Track',
+  },
   moonbaseMilestone: {
     name: 'Moon base',
     unlock: 'Place a habitat, research lab, hydroponics bay and a solar array on the Moon',

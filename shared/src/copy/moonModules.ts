@@ -16,6 +16,7 @@ export const moonModules = {
     offForNight: 'Off for the night',
     // a fuel plant standing still: nowhere to put its methane
     tanksFull: 'Tanks full',
+    noSpareOxygen: 'No spare oxygen',
     idle: 'Idle',
     switchedOff: 'Switched off',
     // a hydroponics bay standing still

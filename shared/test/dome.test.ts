@@ -1,10 +1,8 @@
 // Domes (dome.ts): the floor, what fits on it, and what the rooms hold and use.
 import { describe, expect, it } from 'vitest';
 import {
-  DOMES,
   HABITAT_ROOM,
   MARS_BASE,
-  ROOMS,
   cantRoom,
   cleanRooms,
   defOf,

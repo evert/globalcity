@@ -13,8 +13,11 @@ import {
   MARS_CREW_LANDER_KIND,
   MARS_LANDER_KIND,
   MARS_W,
-  defOf,
+  isLineId,
+  isRoomId,
+  planRect,
   plotOf,
+  type RoomId,
   type Dir,
   type MarsBaseInfo,
   type MarsWreck,
@@ -22,6 +25,7 @@ import {
   wrapX,
 } from '@globalcity/shared';
 import { drawAloft, flame, liftOf, partsOf } from './landings.ts';
+import { roomLayer } from './marsdome.ts';
 import type { RoverView } from './rovers.ts';
 
 /** A lander's footprint (tiles a side): on its pad's middle, or on the bare ground. */
@@ -330,16 +334,17 @@ export function drawPlan(
   }
 }
 
-/** A tile of power cable to be laid: a dashed line through its middle, the way its line goes. */
-function drawCablePlan(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number, plans: readonly PlanGhost[], q: PlanGhost, s: number): void {
-  const at = (dx: number, dy: number): boolean => plans.some((p) => p.id === 'cable' && wrapX(p.x) === wrapX(q.x + dx) && p.y === q.y + dy);
+/** A tile of power cable to be laid: a dashed line through its middle, the way its line goes; of track: two. */
+function drawLinePlan(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number, plans: readonly PlanGhost[], q: PlanGhost, s: number): void {
+  const at = (dx: number, dy: number): boolean => plans.some((p) => p.id === q.id && wrapX(p.x) === wrapX(q.x + dx) && p.y === q.y + dy);
   const down = at(0, -1) || at(0, 1),
     across = at(-1, 0) || at(1, 0) || !down;
   const x0 = Math.round(v.dx(x)),
     y0 = Math.round(v.dy(y)),
     n = Math.round(v.dx(x + 1)) - x0,
     t = Math.max(1, Math.round(s)),
-    mid = Math.floor((n - t) / 2);
+    mid = Math.floor((n - t) / 2),
+    rails = q.id === 'track' ? [-2 * t, 2 * t] : [0];
   for (const [c, o] of [
     [SHADOW, t],
     [PLAN, 0],
@@ -347,8 +352,10 @@ function drawCablePlan(g: CanvasRenderingContext2D, v: RoverView, x: number, y: 
     g.fillStyle = c;
     for (let k = t; k < n; k += 4 * t) {
       const len = Math.min(2 * t, n - k);
-      if (across) g.fillRect(x0 + k, y0 + mid + o, len, t);
-      if (down) g.fillRect(x0 + mid + o, y0 + k, t, len);
+      for (const s of rails) {
+        if (across) g.fillRect(x0 + k, y0 + mid + s + o, len, t);
+        if (down) g.fillRect(x0 + mid + s + o, y0 + k, t, len);
+      }
     }
   }
 }
@@ -407,17 +414,45 @@ export function drawMarsBases(
   }
   // my own: my blueprints (their sprites only close up), where my lander is to land
   for (const q of plans) {
-    if (q.id === 'cable') {
+    if (isLineId(q.id)) {
       const x = near(q.x, v);
-      if (inView(x, q.y, 1, 1, v)) drawCablePlan(g, v, x, q.y, plans, q, Math.max(u, 0.5));
+      if (inView(x, q.y, 1, 1, v)) drawLinePlan(g, v, x, q.y, plans, q, Math.max(u, 0.5));
       continue;
     }
-    const d = defOf(q.id, MARS_BASE),
+    const d = planRect(q),
       x = near(q.x, v);
     if (!inView(x, q.y, d.w, d.h, v)) continue;
     const x0 = Math.round(v.dx(x)),
       y0 = Math.round(v.dy(q.y));
-    drawPlan(g, close ? img(q.image) : null, x0, y0, Math.round(v.dx(x + d.w)) - x0, Math.round(v.dy(q.y + d.h)) - y0, Math.max(u, 0.5), q.lit, q.done);
+    const w = Math.round(v.dx(x + d.w)) - x0,
+      h = Math.round(v.dy(q.y + d.h)) - y0;
+    // (a room's picture stands out past its floor: marsdome.ts)
+    const room = isRoomId(q.id) && close ? img(q.image) : null;
+    if (room) {
+      const l = roomLayer({ id: q.id as RoomId, x: 0, y: 0 }),
+        done = Math.round(room.naturalHeight * (q.done ?? 0));
+      g.imageSmoothingEnabled = false;
+      const at = (from: number, rows: number, a: number): void => {
+        if (rows <= 0) return;
+        const y1 = Math.round(v.dy(q.y + l.y) + from * u);
+        g.globalAlpha = a;
+        g.drawImage(
+          room,
+          0,
+          from,
+          room.naturalWidth,
+          rows,
+          Math.round(v.dx(x + l.x)),
+          y1,
+          Math.round(room.naturalWidth * u),
+          Math.round(v.dy(q.y + l.y) + (from + rows) * u) - y1,
+        );
+        g.globalAlpha = 1;
+      };
+      at(0, room.naturalHeight - done, 0.35);
+      at(room.naturalHeight - done, done, 1);
+    }
+    drawPlan(g, close && !room ? img(q.image) : null, x0, y0, w, h, Math.max(u, 0.5), q.lit, q.done);
   }
   // (not once my lander is on its way down there: it is drawn itself)
   const down = (l: { x: number; y: number }): boolean =>

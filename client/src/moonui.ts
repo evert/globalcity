@@ -124,7 +124,22 @@ import {
   cargoIdsOf,
   defOf,
   isModuleId,
+  isDomeId,
+  isLineId,
+  isRoomId,
+  roomOfTool,
+  roomTool,
+  ROOM_IDS,
+  DOME_STOCKS,
+  DOMES_MAX,
+  STATIONS_MAX,
+  domeBeds,
+  domeJobs,
+  roomFits,
+  type DomeInfo,
 } from '@globalcity/shared';
+import { versioned } from './assets.ts';
+import { roomImage } from './marsdome.ts';
 import { afterPress } from './afterpress.ts';
 import { cargoThumb } from './marsbaseart.ts';
 import { craftPic, planet, rocketPic, SPIN_MS, spinPlanets } from './launchart.ts';
@@ -208,6 +223,8 @@ export function cargoLabel(id: string): string {
   if (isModuleId(id)) return cargoName(id);
   if (id === 'rover') return copy.marsBase.items.rover;
   if (id === 'cable') return CABLE.name;
+  if (id === 'track') return copy.moonBuildings.track.name;
+  if (isRoomId(id)) return copy.moonBuildings.rooms[id].name;
   return isGoodId(id) ? GOODS[id].name : id;
 }
 /** "$2.4M", "$800k" */
@@ -242,7 +259,13 @@ function cableThumb(): HTMLElement {
 }
 /** A Mars cargo item's picture, small: a module's own art, on Mars's ground (style.css; the toolbar's icons have the
  *  Moon's painted in). */
-function marsThumb(id: CargoId): HTMLElement {
+function marsThumb(id: CargoId | ShopId): HTMLElement {
+  if (isRoomId(id)) return el('img', { class: 'mb-thumb', src: `/assets/buildings/${roomImage(id)}.png`, alt: '' });
+  if (id === 'track') {
+    const c = el('canvas', { class: 'mb-thumb', 'aria-hidden': 'true' });
+    paintTrackIcon(c);
+    return c;
+  }
   if (!isModuleId(id)) return cargoThumb(id);
   const kind = (MARS_BASE.kinds as Partial<Record<ModuleId, string>>)[id] ?? moduleKind(id),
     art = artOf(kind, 'mars');
@@ -251,11 +274,29 @@ function marsThumb(id: CargoId): HTMLElement {
   return el('img', { class: 'mb-thumb', src: src ?? '', alt: '' });
 }
 
+/** Track's picture: a straight tile of it, on Mars's ground if `ground`. */
+function paintTrackIcon(c: HTMLCanvasElement, ground?: string): void {
+  c.width = c.height = 32;
+  const img = new Image();
+  img.onload = () => {
+    const g = c.getContext('2d')!;
+    g.imageSmoothingEnabled = false;
+    if (ground) {
+      g.fillStyle = ground;
+      g.fillRect(0, 0, 32, 32);
+    }
+    g.drawImage(img, 10 * 16, 0, 16, 16, 0, 0, 32, 32);
+  };
+  img.src = versioned('/assets/vehicles/marstrack.png');
+}
+
 /** A cargo item's picture, small, on world W. */
 const cargoPic = (id: CargoId, W: BaseWorld): HTMLElement => (W.id === 'mars' ? marsThumb(id) : id === 'cable' ? cableThumb() : thumb(id as ModuleId));
 
 /** What a city keeps of good `id` on the Earth, as its stats say. */
 const cityStock = (stats: PlayerStats | null | undefined, id: GoodId): number => (id === 'he3' ? (stats?.he3?.kg ?? 0) : (stats?.made?.[id]?.t ?? 0));
+/** A dome's supply that lasts fewer days than this is shown in red. */
+const DOME_LOW_DAYS = 3;
 /** Power cable packs this many tiles at a time. */
 const CABLE_STEP = 10;
 
@@ -2137,7 +2178,16 @@ export class ModulePanel {
       this.sub,
       this.body,
     );
-    this.panels.register(this.root, { onClose: () => (this.at = null) });
+    this.panels.register(this.root, {
+      onClose: () => {
+        this.at = null;
+        // (still editing with one of its rooms to place)
+        if (!roomOfTool(this.state.tool)) this.state.setDomeOpen(null);
+      },
+    });
+    state.on('tool', (t) => {
+      if (!this.at && !roomOfTool(t)) this.state.setDomeOpen(null);
+    });
     // (never between a press and its click: the button would be gone)
     this.redraw = afterPress(this.root, () => this.render());
     state.on('moon', this.redraw);
@@ -2157,6 +2207,8 @@ export class ModulePanel {
     this.emptySure = false;
     this.hopSure = null;
     this.at = { id, kind, x, y, whose };
+    const mine = this.state.here.world === 'mars' && this.state.myBase?.domes?.some((d) => d.x === x && d.y === y);
+    this.state.setDomeOpen(mine ? { x, y } : null);
     this.panels.open(this.root);
     this.render();
     // (the countdowns; the server sends the base again as its life goes on)
@@ -2195,6 +2247,7 @@ export class ModulePanel {
       ...this.canister(m, life),
       ...this.workers(m, life),
       ...this.workshop(m),
+      ...this.dome(m),
       ...this.power(m, life),
       ...this.stores(m, life),
       ...this.rover(m, life),
@@ -2371,6 +2424,39 @@ export class ModulePanel {
     ];
   }
 
+  /** A dome: its people and beds, and each supply: held, made and used a day, how long it lasts. An air plant's air; a
+   *  freight station's line. */
+  private dome(m: MoonModuleInfo): HTMLElement[] {
+    const b = this.state.here.world === 'mars' ? this.state.myBase : null,
+      T = copy.moonPanel.dome;
+    const kg = (v: number): string => Math.round(v).toLocaleString('en-US');
+    const row = (name: string, text: string, bad = false): HTMLElement =>
+      el('div', { class: 'mb-fuel' }, el('span', { text: name }), el('span', { class: bad ? 'short' : '', text }));
+    const bar = (have: number, holds: number): HTMLElement =>
+      el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${holds > 0 ? Math.min(100, (have / holds) * 100).toFixed(1) : 0}%` }));
+    if (!b) return [];
+    if (m.id === 'airplant' && b.air)
+      return [sect(T.stock.air), row(T.makes(kg(b.air.made)), T.holds(kg(b.air.kg), kg(b.air.holds))), bar(b.air.kg, b.air.holds)];
+    if (m.id === 'freight') return [row(T.train, T.stops((b.freight?.find((l) => l.stops[0].id === `${m.x},${m.y}`)?.stops.length ?? 1) - 1))];
+    const d: DomeInfo | undefined = b.domeLife?.find((q) => q.x === m.x && q.y === m.y);
+    if (!d) return [];
+    const jobs = domeJobs(d.rooms);
+    return [
+      ...(d.open ? [] : [el('p', { class: 'mb-line', text: T.filling })]),
+      row(T.people, T.beds(d.people, domeBeds(d.rooms))),
+      ...(jobs ? [row(T.workers, T.of(d.workers, jobs))] : []),
+      ...DOME_STOCKS.flatMap((k) => {
+        const s = d.stocks[k],
+          low = s.days !== null && s.days < DOME_LOW_DAYS;
+        return [
+          sect(T.stock[k], s.days === null ? '' : T.days(s.days < 10 ? s.days.toFixed(1) : kg(s.days))),
+          bar(s.kg, s.holds),
+          row(T.holds(kg(s.kg), kg(s.holds)), T.day(kg(s.made), kg(s.used)), low),
+        ];
+      }),
+    ];
+  }
+
   /** A workshop: the base's steel and glass (against what the queue still needs), and the queue: the outlines on the
    *  map, in order. */
   private workshop(m: MoonModuleInfo): HTMLElement[] {
@@ -2398,7 +2484,7 @@ export class ModulePanel {
     const rows = shopRows(plans).map((tiles) => {
       const { id, done } = tiles[0],
         r = planRect(tiles[tiles.length >> 1]),
-        name = id === 'cable' ? T.cable(tiles.length) : cargoLabel(id);
+        name = id === 'cable' ? T.cable(tiles.length) : id === 'track' ? T.track(tiles.length) : cargoLabel(id);
       const x = el('button', { class: 'btn small', type: 'button', 'aria-label': T.remove(name), title: T.remove(name) }, '×');
       x.onclick = () => tiles.forEach((t) => this.actions.build('bulldozer', t.x, t.y));
       const about = el('span', { class: 'mb-about' }, ...shopCost(id, W, left, tiles.length));
@@ -2415,7 +2501,7 @@ export class ModulePanel {
           'span',
           { class: 'mb-what' },
           el('span', { class: 'mb-name', text: name }),
-          done === undefined || id === 'cable' ? about : el('span', { class: 'mb-bar' }, el('span', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
+          done === undefined || isLineId(id) ? about : el('span', { class: 'mb-bar' }, el('span', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
         ),
       );
       go.onclick = () => this.actions.showTile(r.x + r.w / 2, r.y + r.h / 2);
@@ -2999,6 +3085,13 @@ function sect(title: string, note = ''): HTMLElement {
 const workersText = (n: number, min = 1): string =>
   n === 0 ? '' : n === 1 ? copy.moonPanel.workersText.n1Worker : min > 1 ? copy.moonPanel.workersText.workers(min, n) : copy.moonPanel.workersText.n1Workers(n);
 
+/** What the workshop makes with tool `id`: a module, a room, power cable or track; null: none. */
+const shopToolId = (id: ToolId): ShopId | null => moduleOfKind(TOOLS[id].custom ?? '') ?? (id === 'wire' ? 'cable' : id === 'rail' ? 'track' : roomOfTool(id));
+const toolName = (id: ToolId): string => {
+  const make = shopToolId(id);
+  return make && !isModuleId(make) ? cargoLabel(make) : moonToolName(id);
+};
+
 /** On the Moon, for an Earth mayor: a toolbar with what has landed, and the top bar's Land here. (Going to the
  *  base and its panel are the dock's: My base, Base.) */
 export class MoonToolbar {
@@ -3032,6 +3125,8 @@ export class MoonToolbar {
       'query',
       'bulldozer',
       'wire',
+      'rail',
+      ...ROOM_IDS.map(roomTool),
       ...MODULE_IDS.filter((m) => m !== 'canister').map(moduleTool),
       ...MARS_BASE.modules.filter((m) => m !== 'canister' && !MODULE_IDS.includes(m)).map(moduleTool),
       'mars_pad',
@@ -3040,19 +3135,23 @@ export class MoonToolbar {
       const icon = el('canvas', { class: 'icon' });
       const mod = moduleOfKind(TOOLS[id].custom ?? '');
       this.toolIcons.set(id, icon); // (painted for the world shown: refresh)
-      const title = mod
-        ? `${cargoName(mod)}: ${MODULES[mod].blurb}`
-        : id === 'wire'
-          ? copy.moonPanel.moonToolbar.connectsModulesThatDontTouch(CABLE.name, TOOLS.wire.hotkey.toUpperCase())
-          : moonToolName(id);
+      const make = shopToolId(id);
+      const title =
+        make && make !== 'cable' && !mod
+          ? cargoLabel(make)
+          : mod
+            ? `${cargoName(mod)}: ${MODULES[mod].blurb}`
+            : id === 'wire'
+              ? copy.moonPanel.moonToolbar.connectsModulesThatDontTouch(CABLE.name, TOOLS.wire.hotkey.toUpperCase())
+              : moonToolName(id);
       const btn = el(
         'button',
-        { class: 'tool', 'data-tool': id, 'aria-label': id === 'wire' ? CABLE.name : moonToolName(id), title },
+        { class: 'tool', 'data-tool': id, 'aria-label': toolName(id), title },
         icon,
-        el('span', { class: 'label', text: id === 'wire' ? CABLE.name : moonToolName(id) }),
+        el('span', { class: 'label', text: toolName(id) }),
         el('span', { class: 'cost', text: id === 'bulldozer' ? copy.moonPanel.moonToolbar.returnsCargo : '' }),
         // (how many: on a phone, where the toolbar is only its icons)
-        ...(mod || id === 'wire' ? [el('span', { class: 'mb-count', 'aria-hidden': 'true' })] : []),
+        ...(make ? [el('span', { class: 'mb-count', 'aria-hidden': 'true' })] : []),
       );
       btn.onclick = () => this.state.setTool(id);
       this.buttons.set(id, btn);
@@ -3075,6 +3174,9 @@ export class MoonToolbar {
     const kind = TOOLS[id].custom ?? '';
     const art = artOf(kind, world);
     const mod = moduleOfKind(kind);
+    const room = roomOfTool(id);
+    if (room) return paintArtIcon(icon, roomImage(room), undefined, ICON_GROUND);
+    if (id === 'rail') return paintTrackIcon(icon, ICON_GROUND);
     if (world === 'mars' && (art !== kind || kind.startsWith('mars_') || (mod && !MODULE_IDS.includes(mod))))
       return paintArtIcon(icon, art !== kind ? art : (CUSTOM_BUILDINGS[kind]?.image.match(/([^/]+)\.png$/)?.[1] ?? kind), undefined, ICON_GROUND);
     const own = moduleOfKind(kind) ?? id;
@@ -3098,7 +3200,7 @@ export class MoonToolbar {
     const left = new Map<ModuleId, number>();
     for (const [k, n] of Object.entries(b.stock)) if (isModuleId(k) && n) left.set(k, n);
     for (const m of b.machines) if (!m.lost && m.carry && isModuleId(m.carry)) left.set(m.carry, (left.get(m.carry) ?? 0) + 1);
-    for (const q of b.plans ?? []) if (!q.shop && q.id !== 'cable') left.set(q.id, (left.get(q.id) ?? 0) - 1);
+    for (const q of b.plans ?? []) if (!q.shop && isModuleId(q.id)) left.set(q.id, (left.get(q.id) ?? 0) - 1);
     return left;
   }
   /** What my base's workshop builds where I click, with none of it in stock (on Mars, a workshop there): its outlines,
@@ -3113,8 +3215,16 @@ export class MoonToolbar {
       left: shopLeft(queue, b.goods, MARS_BASE),
       count,
       can: (id) => {
-        if (!MARS_BASE.recipes[id]) return false;
-        if (id === 'cable') return b.crew > 0;
+        if (!MARS_BASE.recipes[id] || marsModuleLock(id, this.state.stats?.unlocked ?? [])) return false;
+        if (isLineId(id)) return b.crew > 0;
+        // (in the dome being edited, while there is room for one)
+        if (isRoomId(id)) {
+          const at = this.state.domeOpen,
+            d = at && b.domes?.find((q) => q.x === at.x && q.y === at.y);
+          return !!d && roomFits(d.id, d.rooms, id);
+        }
+        const most = isDomeId(id) ? DOMES_MAX : id === 'freight' ? STATIONS_MAX : Infinity;
+        if (count(id) + placed.filter((m) => m.id === id).length >= most) return false;
         return !defOf(id, MARS_BASE).unique || !(count(id) || placed.some((m) => m.id === id));
       },
     };
@@ -3135,7 +3245,12 @@ export class MoonToolbar {
     const have = (mod: ModuleId): number => (plans ? Math.max(0, plans.get(mod) ?? 0) : (b.stock[mod] ?? 0));
     const sel = moduleOfKind(TOOLS[this.state.tool]?.custom ?? '');
     const shop = this.shop();
-    if ((sel && !have(sel) && !shop?.can(sel)) || (this.state.tool === 'wire' && (plans || !(b.stock.cable ?? 0)) && !shop?.can('cable'))) {
+    const other = shopToolId(this.state.tool);
+    if (
+      (sel && !have(sel) && !shop?.can(sel)) ||
+      (other && !isModuleId(other) && other !== 'cable' && !shop?.can(other)) ||
+      (this.state.tool === 'wire' && (plans || !(b.stock.cable ?? 0)) && !shop?.can('cable'))
+    ) {
       this.state.setTool('query'); // (refreshes again)
       return;
     }
@@ -3144,23 +3259,23 @@ export class MoonToolbar {
       btn.classList.toggle('selected', this.state.tool === id);
       if (id === 'bulldozer') btn.querySelector('.cost')!.textContent = plans || shop ? '' : copy.moonPanel.moonToolbar.returnsCargo;
       const mod = moduleOfKind(TOOLS[id].custom ?? '');
-      if (!mod && id !== 'wire') continue;
+      const make = shopToolId(id);
+      if (!make) continue;
       // (blueprints: no power lines, no landers)
-      const n = plans && (!mod || mod === 'lander') ? 0 : ((mod ? have(mod) : b.stock.cable) ?? 0);
+      const n = plans && (!mod || mod === 'lander') ? 0 : ((mod ? have(mod) : make === 'cable' ? b.stock.cable : 0) ?? 0);
       // (each world's own lander and pad tools)
       const other = mod && (mod === 'lander' || mod === 'pad') && id.startsWith('mars_') !== !!world;
-      const make = mod ?? 'cable',
-        makes = n <= 0 && !!shop?.can(make);
+      const makes = n <= 0 && !!shop?.can(make);
       btn.classList.toggle('hidden', (n <= 0 && !makes) || !!other);
       if (world) {
         const T = copy.moonPanel.moonToolbar,
           being = shop?.count(make) ?? 0;
         const cost = btn.querySelector('.cost')!;
         const what = makes ? shopCost(make, world, shop!.left) : [el('span', { text: mod ? T.inStock(n) : T.tilesLeft(n) })];
-        if (makes && !mod) what[0].textContent = T.aTile(what[0].textContent!);
+        if (makes && isLineId(make)) what[0].textContent = T.aTile(what[0].textContent!);
         cost.replaceChildren(...what, ...(being ? [el('span', { class: 'mb-being', text: T.building(being) })] : []));
         btn.querySelector('.mb-count')!.textContent = makes ? '' : String(n);
-        btn.setAttribute('aria-label', `${mod ? cargoName(mod) : CABLE.name}: ${[...cost.children].map((q) => q.textContent).join(', ')}`);
+        btn.setAttribute('aria-label', `${toolName(id)}: ${[...cost.children].map((q) => q.textContent).join(', ')}`);
         continue;
       }
       btn.querySelector('.cost')!.textContent = mod ? copy.moonPanel.moonToolbar.landed(n) : copy.moonPanel.moonToolbar.tilesLeft(n);

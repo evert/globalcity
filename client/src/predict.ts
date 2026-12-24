@@ -154,6 +154,8 @@ export class Predictor {
    */
   /** a Moon base is built here (lunar.ts): only its modules */
   moonBase = false;
+  /** ...and track (Mars) */
+  track = false;
   /** ground no base module goes on (Mars' rocks and sand) */
   blocked: ((x: number, y: number) => boolean) | undefined = undefined;
   private rules(world: ScratchWorld, tool: ToolId, x: number, y: number, opts: BuildOpts, rng: BuildRng): BuildResult {
@@ -163,7 +165,15 @@ export class Predictor {
       const mods = this.state.baseHere?.life?.modules;
       return parkLanderRules(world, p, x, y, (pad) => mods?.find((m) => m.x === pad.x && m.y === pad.y)?.lander);
     }
-    return applyBuildRules(world, p, tool, x, y, this.moonBase ? { ...opts, moonBase: true, ...(this.blocked ? { blocked: this.blocked } : {}) } : opts, rng);
+    return applyBuildRules(
+      world,
+      p,
+      tool,
+      x,
+      y,
+      this.moonBase ? { ...opts, moonBase: true, ...(this.track ? { track: true } : {}), ...(this.blocked ? { blocked: this.blocked } : {}) } : opts,
+      rng,
+    );
   }
   canPlace(tool: ToolId, x: number, y: number, opts: BuildOpts = {}): boolean | null {
     const key = `${tool}|${x}|${y}|${opts.variant ?? ''}|${this.map.revision}|${this.state.funds}|${this.pending.length}|${this.state.stats?.unlocked?.length ?? 0}|${this.state.baseHere?.life?.padsFree ?? 0}`;
