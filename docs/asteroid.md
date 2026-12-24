@@ -18,11 +18,11 @@ It never comes by itself. The admin sends one:
   faster missions). $1.5M, 12 t of steel and a
   small rocket's hydrogen (1,000 kg). How many it takes: one for each city that can send one,
   2 to 6. One of a city's under way at a time; then it can send
-  the next.
+  the next, as many as it likes.
 - **The hit**: the standard rocket all the way from its pad, into the rock's near side as the flight arrives; a burst there,
   and the news with it. One that gets there once the asteroid is off its way flies on past.
 - **Enough of them**: it bends off and passes the Earth at the moment it would have hit, 45,000 km from its middle
-  (`ASTEROID_MISS_KM`), on the side away from the Moon. Then it leaves: an escape orbit (a parabola) round the sun, out past
+  (`ASTEROID_MISS_KM`), on the side away from the Moon, with a line of news for everyone. Then it leaves: an escape orbit (a parabola) round the sun, out past
   Neptune, about 1.1 AU a day, slow at first. There in 30 days (`ASTEROID_OUT_MS`; a real one takes some 13 years), it is
   gone for good at 33 AU. At most 5 are on their way out (`ASTEROIDS_LEAVING`), the oldest dropped; they hold up nothing:
   another can come meanwhile. Science for each rocket that hit it, and each city whose rocket did may build

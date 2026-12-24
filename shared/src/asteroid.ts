@@ -73,6 +73,8 @@ export interface AsteroidInfo {
   /** when it was pushed off its way, and when it is out past the last planet */
   pushedAt?: number;
   goneAt?: number;
+  /** it went by the Earth, and everyone was told */
+  passed?: boolean;
 }
 export const asteroidHits = (a: AsteroidInfo): number => a.hits.reduce((n, h) => n + h.n, 0);
 /** Is it still going to hit? */

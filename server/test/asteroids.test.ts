@@ -177,6 +177,37 @@ describe('an asteroid on its way', () => {
     expect(again.impacts).toEqual([]);
   });
 
+  it('is told of to everyone as it passes the Earth, once: also with a new one on its way, or the server down', () => {
+    const s = setup(),
+      told = (x: typeof s): number => x.toasts.filter((t) => t === copy.asteroid.news.passing).length;
+    pushed(s);
+    const { hitsAt } = s.ast.now!;
+    s.ast.find(s.b, T0 + DAY + 1);
+    s.ast.tick(hitsAt - 1);
+    expect(told(s)).toBe(0);
+    s.ast.tick(hitsAt);
+    s.ast.tick(hitsAt + 5000);
+    expect(told(s)).toBe(1);
+    s.stop();
+    const again = setup(s.dir, false);
+    again.ast.tick(hitsAt + 10_000);
+    expect(told(again), 'after a restart').toBe(0);
+    again.stop();
+    // down as it went by: told if just now, not long after
+    for (const [late, n] of [
+      [60_000, 1],
+      [ASTEROID_SHOWN_MS, 0],
+    ]) {
+      const one = setup();
+      pushed(one);
+      one.stop();
+      const back = setup(one.dir, false);
+      back.ast.tick(hitsAt + late);
+      expect(told(back)).toBe(n);
+      back.stop();
+    }
+  });
+
   it('leaves room for the next: a new one while old ones leave, a few of them kept', () => {
     const s = setup();
     pushed(s);

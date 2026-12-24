@@ -172,7 +172,15 @@ export class Asteroids {
 
   /** What is due at `now` (after the flights' steps: a rocket that got there first counts). */
   tick(now: number): void {
-    const a = this.s.asteroid;
+    const a = this.s.asteroid,
+      passing = [...this.s.leaving, ...(a?.end === 'missed' ? [a] : [])].filter((x) => !x.passed);
+    for (const x of passing) {
+      if (now < x.hitsAt) continue;
+      x.passed = true;
+      this.save();
+      // (not when the server was down as it went by, and long after)
+      if (now < x.hitsAt + ASTEROID_SHOWN_MS) this.hooks.toast({ playerId: '*', kind: 'info', msg: copy.asteroid.news.passing, big: true });
+    }
     if (this.s.leaving.some((x) => now >= x.goneAt!)) {
       this.s.leaving = this.s.leaving.filter((x) => now < x.goneAt!);
       this.save();
@@ -190,12 +198,14 @@ export class Asteroids {
       this.letGo();
       this.save();
       this.hooks.changed();
-    } else if (a && !a.end && a.hitsAt - now < TICK_MS * 1.5 && !this.due) {
-      // (to the moment, as everyone sees it fall: not at the next tick)
+    }
+    const next = Math.min(...[...passing, ...(a && !a.end ? [a] : [])].map((x) => x.hitsAt).filter((t) => t > now));
+    if (next - now < TICK_MS * 1.5 && !this.due) {
+      // (to the moment, as everyone sees it fall or go by: not at the next tick)
       this.due = setTimeout(() => {
         this.due = null;
         this.tick(Date.now());
-      }, a.hitsAt - now).unref();
+      }, next - now).unref();
     }
   }
 
