@@ -15,11 +15,12 @@
 // none of its own migrations (growOldModules, capWorkers, dropControl, the canisters) ever sees the old ones.
 import fs from 'node:fs';
 import path from 'node:path';
-import { CHUNK, DIRT, MOONBASE_MILESTONE, applyBuildRules, chunkKey, clearFootprint, moduleOfKind, type BuildPlayer, copy } from '@globalcity/shared';
+import { CHUNK, DIRT, MOONBASE_MILESTONE, clearFootprint, moduleOfKind, copy } from '@globalcity/shared';
 import { addToInbox } from './inbox.ts';
 import { earn, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
 import type { Notify, PushNotice } from './notify.ts';
 import { atomicWrite, type Persist } from './persist.ts';
+import { buildingToPark } from './topark.ts';
 import type { World } from './world.ts';
 import { log, warn } from './util.ts';
 
@@ -117,22 +118,7 @@ function museumsToParks(world: World, players: Players): Map<string, number> {
     const b = world.buildings.at(m.x, m.y)!;
     const owner = players.ownerOf(Math.floor((b.x + 1) / CHUNK), Math.floor((b.y + 1) / CHUNK));
     out.set(owner?.id ?? '', (out.get(owner?.id ?? '') ?? 0) + 1);
-    const mine = new Set<string>();
-    for (let dy = 0; dy < b.h; dy++) for (let dx = 0; dx < b.w; dx++) mine.add(chunkKey(Math.floor((b.x + dx) / CHUNK), Math.floor((b.y + dy) / CHUNK)));
-    clearFootprint(world, { cx: b.x + 1, cy: b.y + 1, w: b.w, h: b.h }, () => DIRT);
-    const builder: BuildPlayer = {
-      funds: Number.MAX_SAFE_INTEGER,
-      ownsChunk: (cx, cy) => mine.has(chunkKey(cx, cy)),
-      unlocked: () => [],
-      inSeason: () => true,
-      railLinked: false,
-      countMilestone: () => 0,
-      countCustom: () => 0,
-      sciencePool: 0,
-    };
-    let laid = 0;
-    for (let dy = 0; dy < b.h; dy++)
-      for (let dx = 0; dx < b.w; dx++) if (applyBuildRules(world, builder, 'park', b.x + dx, b.y + dy, { fill: true }).ok) laid++;
+    const laid = buildingToPark(world, b.x, b.y);
     log(`Moon reset: the Moon rock museum at ${b.x},${b.y} (${owner ? `${owner.cityName} (${owner.name})` : 'no city'}) is a park: ${laid} tiles`);
   }
   return out;

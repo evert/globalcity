@@ -3,7 +3,18 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, MARS_STEPS, copy, scienceNews, type FlareInfo, type FlareWorld, type WorldId } from '@globalcity/shared';
+import {
+  BUDGET_YEARS_SENT,
+  CHUNK,
+  COMMS_INCOME_BONUS,
+  MARS_STEPS,
+  copy,
+  scienceNews,
+  treesComeDown,
+  type FlareInfo,
+  type FlareWorld,
+  type WorldId,
+} from '@globalcity/shared';
 import { settings } from './settings.ts';
 import type { WorldMap } from './worldmap.ts';
 import { Players, grantMarsBase, grantMarsPeople, grantMarsStep } from './players.ts';
@@ -23,6 +34,7 @@ import { SpaceFlights } from './spaceflights.ts';
 import type { StormResult } from './admin.ts';
 import { Flares, stormsFrom } from './flares.ts';
 import { moonReset } from './moonreset.ts';
+import { buildingToPark } from './topark.ts';
 import { missionNotice, type Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
 import { config, resetConfig } from './config.ts';
@@ -375,6 +387,7 @@ export class Game {
     try {
       this.net.afterTick(this.sim.tick());
       this.newIceMonth();
+      this.treesToParks();
     } catch (e) {
       warn(`tick #${this.sim.tickCount} failed:`, e);
     }
@@ -440,6 +453,16 @@ export class Game {
     this.sim.shipping.refreshWater();
     this.net.resendChunks(this.earth, chunks);
     log(`Seasonal ice: month ${this.earth.world.iceMonth + 1}, ${chunks.size} chunk(s) froze or thawed (${(performance.now() - t).toFixed(0)} ms)`);
+  }
+
+  /** After the holidays every Christmas tree on the Earth becomes a park (a test server's SEASON_MONTH=1: all January). */
+  private treesToParks(): void {
+    if (config.seasonMonth !== null ? config.seasonMonth !== 1 : !treesComeDown(Date.now())) return;
+    const { world } = this.earth;
+    const trees = world.buildings.list().filter((b) => b.kind === 'christmastree');
+    if (!trees.length) return;
+    for (const b of trees) buildingToPark(world, b.x, b.y);
+    log(`Christmas is over: ${trees.length} Christmas tree(s) became parks`);
   }
 
   /** The zoomed-out maps catch up with what was built. */
