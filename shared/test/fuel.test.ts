@@ -32,6 +32,7 @@ describe('a city’s hydrogen', () => {
   it('fills 25 t, 50 t with a container terminal', () => {
     expect([cityHolds('hydrogen', {}), cityHolds('hydrogen', { terminal: 1 })]).toEqual([25_000, 50_000]);
     expect(madeDay('hydrogen', 1000)).toBe(2000);
+    expect(madeDay('steel', 1000), 'and steel').toBe(40);
   });
   it('shows by the kg, and by the tonne from one up', () => {
     expect([950, 1000, 12_100, 24_990].map(GOODS.hydrogen.fmt)).toEqual(['950 kg', '1 t', '12.1 t', '24.9 t']);

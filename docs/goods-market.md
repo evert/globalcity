@@ -30,8 +30,8 @@ nothing, and they aren't sold there. Off the Earth they are a base's supplies.
 
 `shared/src/steel.ts`, sold by the tonne.
 
-- **Made** by every city's industry: `STEEL_DAY_PER_IND` tonnes a real day for each unit (`stats.indPop`), 20 t a day per
-  1,000, also while its mayor is away, until the city is full (500 t, 1,500 t with a container terminal; what it has on
+- **Made** by every city's industry: `STEEL_DAY_PER_IND` tonnes a real day for each unit (`stats.indPop`), 40 t a day per
+  1,000, also while its mayor is away, until the city is full (500 t, 1,500 t with a container terminal; the rate doubled for now, Dec 23, was 20 t; what it has on
   offer or on its way counts).
 - **Used** by every rocket, by its size: 10, 25 or 50 t (`ROCKET_STEEL_T`, docs/rockets.md; the server's `LAUNCH_STEEL`
   sets one amount for all), a failed launch's too.

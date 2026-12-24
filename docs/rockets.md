@@ -431,8 +431,8 @@ Rounded in one place (`launchFuelKg`) to 100 kg, or 10 under a tonne.
 ## Launch places
 
 `shared/src/launchplaces.ts` is one table of where rockets go: the region (tab) and body, a load to pack (its payload,
-seats, goods and modules) or a fixed mission, price, rocket size and delta-v, and
-who is told of it. The price, steel, fuel, the panel and the server's checks read it.
+seats, goods and modules) or a fixed mission, price, rocket size and delta-v, and who is told of it. The price, steel,
+fuel, the panel and the server's checks read it.
 
 ## The Launch panel
 

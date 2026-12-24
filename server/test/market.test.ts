@@ -300,7 +300,7 @@ describe('steel', () => {
     b.stats.indPop = 0;
     run(m, T0, 24 * HOUR);
     expect(a.goods!.steel).toBeCloseTo(steelDay(1200), 1);
-    expect(a.stats.made!.steel!.day).toBe(24);
+    expect(a.stats.made!.steel!.day).toBe(steelDay(1200));
     expect(b.goods?.steel ?? 0).toBe(0);
     a.goods = { steel: GOODS.steel.cityMax - 1 };
     m.offer(a, 'steel', 400, 100);
