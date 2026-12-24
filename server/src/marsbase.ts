@@ -1539,19 +1539,23 @@ export class MarsBases extends BaseCore<MarsRec> {
     const runs = new Set(f.running.map((i) => lb.keys[i]));
     const plants = lb.keys.filter((_, i) => lb.modules[i].id === 'airplant');
     const airs = this.plantAir(b, plants);
-    for (const k of plants) {
-      if (!runs.has(k)) continue;
-      const was = this.spare(b, 'oxygen'),
-        r = airMade(was, 1, Math.max(0, AIR_PLANT.holds - airs[k].kg), hours);
-      this.spent(b, 'oxygen', was, r.oxygen);
-      airs[k] = addKept(airs[k], r.air);
-    }
     delete b.air;
     if (plants.length) b.airs = airs;
     else delete b.airs;
     const domes = Object.entries(b.domes ?? {});
+    // (once; with AIR_SPEED, again and again till that much is made: a plant holds no more than AIR_PLANT.holds)
+    const full = (AIR_PLANT.holds / AIR_PLANT.airDay) * 24;
+    for (let left = hours * config.airSpeed; left > 1e-9; left -= full) {
+      for (const k of plants) {
+        if (!runs.has(k)) continue;
+        const was = this.spare(b, 'oxygen'),
+          r = airMade(was, 1, Math.max(0, AIR_PLANT.holds - b.airs![k].kg), Math.min(left, full));
+        this.spent(b, 'oxygen', was, r.oxygen);
+        b.airs![k] = addKept(b.airs![k], r.air);
+      }
+      if (domes.length) this.flowPipes(b);
+    }
     if (!domes.length) return;
-    this.flowPipes(b);
     for (const l of this.linesOf(b)) {
       if (!runs.has(l.stops[0].id)) continue;
       const rounds = freightRounds(l, from, to),
@@ -2309,7 +2313,7 @@ export class MarsBases extends BaseCore<MarsRec> {
               ...at(k),
               kg: airs[k].kg,
               holds: AIR_PLANT.holds,
-              made: runs.has(k) ? AIR_PLANT.airDay : 0,
+              made: runs.has(k) ? AIR_PLANT.airDay * config.airSpeed : 0,
               domes: new Set(pieces.filter((p) => p.plants.includes(k)).flatMap((p) => p.domes)).size,
             })),
           }

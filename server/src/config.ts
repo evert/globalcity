@@ -17,6 +17,7 @@
 //   MISSION_SPEED          launches to the Moon (lunar.ts) fly this many times faster than Apollo 11 (default MISSION_SPEED: 10, about 10 hours)
 //   TRADE_SPEED            goods bought on the market travel this many times faster (default 1)
 //   SHOP_SPEED             workshops on Mars build this many times faster (default 1; for test servers)
+//   AIR_SPEED              air plants on Mars make this many times the air (default 1; for test servers)
 //   LANDER_MINUTE_MS       a minute of a Venus lander's run takes this long (default LANDER_MINUTE_MS: 750 ms)
 //   BARE_CRASH_ODDS        the chance a lander with no pad to land on crashes (lunar.ts BARE_CRASH_ODDS: 0.25)
 //   COUNTDOWN_MS           how long a rocket counts down on its pad before ignition (PAD_COUNTDOWN_MS); 0 in the tests
@@ -56,6 +57,8 @@ export interface Config {
   tradeSpeed: number;
   /** workshops on Mars build this many times faster (a test server's) */
   shopSpeed: number;
+  /** air plants on Mars make this many times the air (a test server's) */
+  airSpeed: number;
   /** the least time (ms) a flight from the Earth takes, whatever the pace: its rocket seen to leave the pad first (liftoff.ts) */
   liftoffMs: number;
   /** a rocket stands this long on its pad, counting down, from the press of Launch to its ignition (liftoff.ts) */
@@ -103,6 +106,7 @@ export function configFromEnv(): Config {
     missionSpeed: envNum('MISSION_SPEED', MISSION_SPEED),
     tradeSpeed: envNum('TRADE_SPEED', 1),
     shopSpeed: envNum('SHOP_SPEED', 1),
+    airSpeed: envNum('AIR_SPEED', 1),
     liftoffMs: envZeroOk('LIFTOFF_MS', FLIGHT_LEAST_MS),
     countdownMs: envZeroOk('COUNTDOWN_MS', PAD_COUNTDOWN_MS),
     landerMinuteMs: envNum('LANDER_MINUTE_MS', LANDER_MINUTE_MS),

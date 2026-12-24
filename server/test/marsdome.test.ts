@@ -30,6 +30,7 @@ import {
   type ModuleId,
 } from '@globalcity/shared';
 import type { MarsRec } from '../src/marsbase.ts';
+import { config } from '../src/config.ts';
 import { MarsRovers } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
 import { World } from '../src/world.ts';
@@ -222,6 +223,20 @@ describe('the first dome', () => {
     // (they live on the dome's own)
     expect(w.life().rates).toMatchObject({ food: 0 });
     expect(w.dome()!.stocks.food.used).toBeGreaterThan(5);
+  });
+
+  it('fills AIR_SPEED times faster on a test server', () => {
+    const w = setup();
+    w.withTrain();
+    const was = config.airSpeed;
+    config.airSpeed = 300;
+    try {
+      w.run(1);
+      expect(w.dome()!.stocks.air.kg).toBeGreaterThan(4_900);
+      expect(w.base.mine(w.p, w.now())!.air![0].kg).toBeLessThanOrEqual(1_000);
+    } finally {
+      config.airSpeed = was;
+    }
   });
 
   it('gets no air or water without a pipe, whatever its train; its air plant fills up and stops', () => {

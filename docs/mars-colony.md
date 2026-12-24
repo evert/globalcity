@@ -224,7 +224,8 @@ A test server with `DEV_HOOKS=1 MISSION_SPEED=8640 LAUNCH_FAILS=0 ROCKET_WAIT=0 
 `npx tsx tools/src/mars-cities.ts <server> <the page's address> [city names]`: a city each with its base built and powered,
 its tanks full, two crews of eight on Mars with a lander each, and a link to play it. It takes seconds a city, five
 cities at most a save. Flights to Mars and home take about five minutes. `devBase` (net.ts) sets a base's `stock` and how
-many minutes its flights `home` take. `SHOP_SPEED=60` has workshops build that many times faster.
+many minutes its flights `home` take. `SHOP_SPEED=60` has workshops build that many times faster, and `AIR_SPEED=300` has air plants fill a dome in
+about 20 minutes.
 
 ## Stage 4: the workshop
 
