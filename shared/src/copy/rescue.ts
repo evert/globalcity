@@ -3,7 +3,7 @@ const crewOf = (n: number): string => `${n} crew`;
 
 export const rescue = {
   // why not
-  suppliesOnly: 'A rescue carries supplies only',
+  suppliesOnly: 'A rescue ship can only carry supplies',
   noOneStranded: 'No crew is stranded there',
   yourOwnBase: 'That’s your own base',
   tooLate: 'It would get there too late',

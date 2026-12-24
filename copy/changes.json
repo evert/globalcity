@@ -2,9 +2,5 @@
   "moonPanel.power.notNow": {
     "text": "Idle",
     "comment": "check how this is used"
-  },
-  "rescue.suppliesOnly": {
-    "text": "A rescue carries supplies only",
-    "new": "A rescue ship can only carry supplies"
   }
 }

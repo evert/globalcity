@@ -17,7 +17,7 @@ export const market = {
   pricePer: (unit: string) => `Price per ${unit} ($)`,
   // a launch's steel and hydrogen
   launchNeedsSteel: (needs: string) => `A launch needs ${needs} of steel`,
-  launchNeedsHydrogen: (needs: string) => `A launch like this needs ${needs} of hydrogen`,
+  launchNeedsHydrogen: (needs: string) => `This launch needs ${needs} hydrogen`,
   total: (cost: string) => `Total ${cost}`,
   travel: (time: string) => `${time} away`,
   // the network
