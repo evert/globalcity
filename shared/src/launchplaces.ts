@@ -1,6 +1,5 @@
 // The places a city launches to, one table for the Launch panel and the server's checks: what a rocket there costs in
-// money, steel and hydrogen, what it carries, and where it shows. A new one (a yard in orbit, a rock to mine) is a row
-// here, and its region if that is new.
+// money, steel and hydrogen, what it carries, and where it shows.
 import { MARS_BASE, MOON_BASE, type BaseWorld } from './baseworld.ts';
 import { copy } from './copy/index.ts';
 import { fuelKg } from './fuel.ts';
@@ -8,9 +7,6 @@ import { manifestTonnes, type Manifest } from './lunar.ts';
 import { isDeepSpaceTarget, isPlanetKind, MISSION_KINDS, MISSIONS, missionsShown, planetOf, type MissionKind, type SpaceProgram } from './missions.ts';
 import { BODIES, BODY, type BodyId } from './solar.ts';
 import { ROCKET_STEEL_T, type RocketSize } from './steel.ts';
-
-/** Where rockets start: their steel and hydrogen are its stock, and the way is from there. */
-export type LaunchFrom = 'city';
 
 /** A tab of the Launch panel. */
 export interface LaunchRegion {
@@ -36,8 +32,8 @@ export interface LaunchPlace {
   weightT: number;
   price: number;
   size: RocketSize;
-  /** km/s from Earth orbit, by where it starts */
-  dv: Record<LaunchFrom, number>;
+  /** km/s from Earth orbit */
+  dv: number;
   /** is its mayor told of it (why it can't go now, if so: SpaceProgram.cant)? */
   shown(space: SpaceProgram | null): boolean;
   /** a load: can it be packed yet (else it shows among the missions, locked)? */
@@ -75,7 +71,7 @@ function fixed(k: MissionKind): LaunchPlace {
     weightT: WEIGHT_T[k] ?? 1,
     price: m.price,
     size: m.earthOrbit ? 'small' : 'medium',
-    dv: { city: m.earthOrbit ? 0 : k === 'marsrover' ? TO_MARS : (TO_ORBIT[body] ?? TO_ORBIT[BODY[body].parent!] ?? 0) },
+    dv: m.earthOrbit ? 0 : k === 'marsrover' ? TO_MARS : (TO_ORBIT[body] ?? TO_ORBIT[BODY[body].parent!] ?? 0),
     shown: (space) => missionsShown(space).includes(k),
     open: () => true,
   };
@@ -94,13 +90,13 @@ export const LAUNCH_PLACES: LaunchPlace[] = [
     id: 'moonbase',
     region: 'moon',
     body: 'moon',
-    name: copy.moonPanel.launchPanel.moonBase,
+    name: copy.moonPanel.launchPanel.yourBase,
     flies: () => 'lander',
     pack: MOON_BASE,
     weightT: 0,
     price: MISSIONS.lander.price,
     size: 'heavy',
-    dv: { city: TO_MOON },
+    dv: TO_MOON,
     shown: (space) => missionsShown(space).includes('lander'),
     open: (space) => (!MISSIONS.lander.needs || !!space?.done.includes(MISSIONS.lander.needs)) && !space?.research?.lander,
   },
@@ -108,14 +104,14 @@ export const LAUNCH_PLACES: LaunchPlace[] = [
     id: 'marsbase',
     region: 'mars',
     body: 'mars',
-    name: copy.marsBase.panel.title,
+    name: copy.moonPanel.launchPanel.yourBase,
     // (no crew aboard: a cargo rocket, which its saves and rules hang on)
     flies: (crew) => (crew ? 'marscrew' : 'marscargo'),
     pack: MARS_BASE,
     weightT: 0,
     price: MISSIONS.marscargo.price,
     size: 'heavy',
-    dv: { city: TO_MARS },
+    dv: TO_MARS,
     shown: (space) => !!space && 'marscargo' in space.cant,
     open: () => true,
   },
@@ -132,12 +128,11 @@ export const placesIn = (id: string, space: SpaceProgram | null): LaunchPlace[] 
 export const regionsFor = (space: SpaceProgram | null): LaunchRegion[] => LAUNCH_REGIONS.filter((r) => placesIn(r.id, space).length > 0);
 
 /** The hydrogen a rocket to `p` burns for what it carries, kg. */
-export const placeFuelKg = (p: LaunchPlace, load: Manifest = {}, crew = 0, from: LaunchFrom = 'city'): number =>
-  fuelKg(p.pack ? manifestTonnes(load, crew, p.pack) : p.weightT, p.dv[from]);
-/** All a launch to `p` takes from the stock where it starts, what it carries of them too: steel (t), hydrogen (kg). */
-export const launchTakes = (p: LaunchPlace, load: Manifest = {}, crew = 0, from: LaunchFrom = 'city'): { steel: number; hydrogen: number } => ({
-  steel: ROCKET_STEEL_T[p.size] + (load.steel ?? 0),
-  hydrogen: placeFuelKg(p, load, crew, from) + (load.hydrogen ?? 0),
+export const placeFuelKg = (p: LaunchPlace, load: Manifest = {}, crew = 0): number => fuelKg(p.pack ? manifestTonnes(load, crew, p.pack) : p.weightT, p.dv);
+/** All a launch to `p` takes from its city's stock: steel (t), hydrogen (kg; what it carries too). */
+export const launchTakes = (p: LaunchPlace, load: Manifest = {}, crew = 0): { steel: number; hydrogen: number } => ({
+  steel: ROCKET_STEEL_T[p.size],
+  hydrogen: placeFuelKg(p, load, crew) + (load.hydrogen ?? 0),
 });
 /** May a rocket to `p` fail on its climb? The big ones never do. */
 export const placeMayFail = (p: LaunchPlace): boolean => p.size !== 'heavy';

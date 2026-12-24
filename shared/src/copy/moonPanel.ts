@@ -8,7 +8,7 @@ export const moonPanel = {
     // the destinations
     places: { orbit: 'Earth orbit', moon: 'Moon', mars: 'Mars', venus: 'Venus', deep: 'Deep space' },
     // the places at one of them: my base, the missions
-    moonBase: 'Moon base',
+    yourBase: 'Your base',
     missions: 'Missions',
     starterLoad: (i: number) => `Starter load ${i}`,
     astronauts: 'Astronauts',

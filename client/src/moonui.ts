@@ -1142,7 +1142,7 @@ export class LaunchPanel {
           { class: 'lm-cost' },
           el('b', { class: this.state.funds < price ? 'bad' : '', text: shortMoney(price) }),
           uses(B.steel(GOODS.steel.fmt(steel)), GOODS.steel.fmt(stock), stock < steel),
-          ...(!f.place.dv.city && !hydrogen ? [] : [uses(B.hydrogen(GOODS.hydrogen.fmt(hydrogen)), GOODS.hydrogen.fmt(held), held < hydrogen)]),
+          ...(!f.place.dv && !hydrogen ? [] : [uses(B.hydrogen(GOODS.hydrogen.fmt(hydrogen)), GOODS.hydrogen.fmt(held), held < hydrogen)]),
           ...facts.map((text) => el('div', { class: 'muted', text })),
         ),
         go,

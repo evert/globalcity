@@ -431,8 +431,8 @@ Rounded in one place (`launchFuelKg`) to 100 kg, or 10 under a tonne.
 ## Launch places
 
 `shared/src/launchplaces.ts` is one table of where rockets go: the region (tab) and body, a load to pack (its payload,
-seats, goods and modules) or a fixed mission, price, rocket size and delta-v by where it starts (only the city so far),
-who is told of it. The price, steel, fuel, the panel and the server's checks read it. A new destination is a row.
+seats, goods and modules) or a fixed mission, price, rocket size and delta-v, and
+who is told of it. The price, steel, fuel, the panel and the server's checks read it.
 
 ## The Launch panel
 
@@ -440,9 +440,9 @@ The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) has two tab
 the satellites at work. **Launch**:
 
 1. The regions: Earth orbit, the Moon, Mars, Venus, deep space. One shows once its mayor is told of a place there; deep
-   space wears the face of a body they have found. More than fit scroll sideways. The planets are drawn by
+   space wears the face of a body they have found. The planets are drawn by
    `art/ui/planets/strip.mjs`.
-2. The places there, when there are two or more (Mars base, Missions). Then a mission to pick, each with what it brings and its science, or why it is locked; or, for the Moon
+2. The places there, when there are two or more (Your base, Missions). Then a mission to pick, each with what it brings and its science, or why it is locked; or, for the Moon
    and Mars bases, one packing list of crew, supplies and modules. Stranded crews show at the top of the Moon's.
 3. One foot for every launch: the payload, what stops it, the price, steel and hydrogen against the city's stock, the
    flight time, the chance it fails, and Launch. The hydrogen changes as you pack.

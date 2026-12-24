@@ -449,9 +449,6 @@ export const MOONBASE_MILESTONE = {
   ],
 } as const;
 
-/** What a manifest for `world` may hold: every world's cargo, and goods only it takes. */
-const weighed = (world?: CargoWorld): readonly CargoId[] =>
-  world ? [...ALL_CARGO_IDS, ...world.goods.filter((id) => !ALL_CARGO_IDS.includes(id))] : CARGO_IDS;
 /** How many of each module, and kg of each good, packed on a lander or waiting on the Moon. */
 export type Manifest = Partial<Record<CargoId, number>>;
 /** Before supplies were goods (Dec 21), a manifest had them by the packed unit: this many kg each on the Moon (Mars:
@@ -466,8 +463,9 @@ export function manifestFromUnits(m: Manifest, unitKg = OLD_SUPPLY_UNIT_KG): Man
 }
 /** What a lander packed with `m` and `crew` aboard weighs, tonnes. */
 export const manifestTonnes = (m: Manifest, crew = 0, world?: CargoWorld): number =>
-  Math.round(weighed(world).reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id, world), crew * (world?.seatT ?? CREW_TONNES)) * 100) / 100;
-export const manifestCount = (m: Manifest, world?: CargoWorld): number => weighed(world).reduce((n, id) => n + (m[id] ?? 0), 0);
+  Math.round((world ? ALL_CARGO_IDS : CARGO_IDS).reduce((t, id) => t + (m[id] ?? 0) * cargoTonnes(id, world), crew * (world?.seatT ?? CREW_TONNES)) * 100) /
+  100;
+export const manifestCount = (m: Manifest, world?: CargoWorld): number => (world ? ALL_CARGO_IDS : CARGO_IDS).reduce((n, id) => n + (m[id] ?? 0), 0);
 export function addManifest(a: Manifest, b: Manifest, sign = 1): Manifest {
   const out: Manifest = { ...a };
   for (const id of ALL_CARGO_IDS) {
