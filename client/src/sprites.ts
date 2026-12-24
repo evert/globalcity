@@ -129,6 +129,8 @@ export class SpriteEngine {
   needScan = true;
   /** the buildings, for the stations' tracks (shared railJoined) */
   buildings: RailMap['buildings'] = { at: () => undefined };
+  /** do trains go round on the track of this map? (Earth's; on Mars only a base's freight train, marsfreight.ts) */
+  trains: () => boolean = () => true;
 
   constructor(
     readonly map: TileMap,
@@ -193,8 +195,9 @@ export class SpriteEngine {
           if (x < x0 || x >= x1 || y < y0 || y >= y1) continue;
           const v = tiles[i],
             id = v & LOMASK;
-          if (isRail(v)) s.rails.push(x, y);
-          else if (id >= PORTBASE && id <= LASTPORT) s.ports.push(x, y);
+          if (isRail(v)) {
+            if (this.trains()) s.rails.push(x, y);
+          } else if (id >= PORTBASE && id <= LASTPORT) s.ports.push(x, y);
           else if (id >= AIRPORTBASE && id <= LASTAIRPORT) s.airports.push(x, y);
           else if (isWater(v)) s.water.push(x, y);
         }
