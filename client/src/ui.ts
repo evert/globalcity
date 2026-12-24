@@ -4547,6 +4547,11 @@ export class UI {
       this.hideQuery();
       return;
     }
+    // an outline on my Mars base opens its dialog: how its building comes along
+    if (!mod && this.modulePanel.openPlan(info.x, info.y)) {
+      this.hideQuery();
+      return;
+    }
     // my rover test yard opens its practice panel (others' show their card)
     if (mod?.kind === 'roveryard' && info.owner && info.owner.id === this.state.me?.id) {
       this.hideQuery();

@@ -236,6 +236,8 @@ as a crate, like the others.
   it in stock, an outline goes there (`MarsPlan.shop`), and the workshop fills it in. What is in stock is used first.
 - The outlines are its queue, in the order placed. Its panel lists them: the one being made with its progress and time
   left, then the rest with what they take, short figures red. A row flies the map to its outline; its × removes it.
+- Query on an outline opens its panel: being built, its place in the queue or what holds it up, when it's done, its
+  materials, and buttons to the workshop and to remove it.
 - An outline holds its ground, and does nothing till it's done: no power, storage or links.
 - It takes its materials from the dry stores as it starts, or straight off a lander. The first one waits while they
   aren't all there. Removed, it gives back what was taken.

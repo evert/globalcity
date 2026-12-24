@@ -53,7 +53,10 @@ import {
   CABLE,
   MATERIAL_IDS,
   SHOP_TONNES_H,
+  planAt,
+  placedKind,
   planRect,
+  type MarsPlan,
   shopLeft,
   shopMade,
   shopPlans,
@@ -183,6 +186,7 @@ import {
   workLine,
   workOutput,
   type ModuleRow,
+  outlineNow,
 } from './moonwork.ts';
 import { baseSupply } from './baseenergy.ts';
 import { el, kw } from './dom.ts';
@@ -2099,6 +2103,8 @@ export class ModulePanel {
   private readonly body: HTMLElement;
   /** the module shown: its kind, top-left tile, and whose base it's on (someone else's) */
   private at: { id: ModuleId; kind: string; x: number; y: number; whose: string } | null = null;
+  /** ... or the outline shown, on my Mars base: by its first tile */
+  private plan: MarsPlan | null = null;
   /** crew picked for a parked lander's flight home */
   private homeCrew = 0;
   /** the helium 3 to fly home, kg; null: what the base's mines dug */
@@ -2137,7 +2143,7 @@ export class ModulePanel {
       this.sub,
       this.body,
     );
-    this.panels.register(this.root, { onClose: () => (this.at = null) });
+    this.panels.register(this.root, { onClose: () => (this.at = this.plan = null) });
     // (never between a press and its click: the button would be gone)
     this.redraw = afterPress(this.root, () => this.render());
     state.on('moon', this.redraw);
@@ -2156,7 +2162,23 @@ export class ModulePanel {
     this.scrapSure = false;
     this.emptySure = false;
     this.hopSure = null;
+    this.plan = null;
     this.at = { id, kind, x, y, whose };
+    this.show();
+    return true;
+  }
+
+  /** Open the dialog of the outline over tile (x, y) of my Mars base: how its building comes along; false: none there. */
+  openPlan(x: number, y: number): boolean {
+    const plan = this.state.here.world === 'mars' ? planAt(this.state.myBase?.plans, x, y) : undefined;
+    if (!plan) return false;
+    this.at = null;
+    this.plan = plan;
+    this.show();
+    return true;
+  }
+
+  private show(): void {
     this.panels.open(this.root);
     this.render();
     // (the countdowns; the server sends the base again as its life goes on)
@@ -2166,10 +2188,76 @@ export class ModulePanel {
         this.timer = null;
       } else this.redraw();
     }, 15_000);
-    return true;
+  }
+
+  /** The outline's dialog. Built since: its module's; gone: none. */
+  private renderPlan(was: MarsPlan): void {
+    const b = this.state.myBase,
+      plan = b?.plans?.find((q) => q.id === was.id && q.x === was.x && q.y === was.y);
+    if (!b || !plan) {
+      const m = b?.life?.modules.find((q) => q.id === was.id && q.x === was.x && q.y === was.y);
+      if (!m || !this.open(placedKind(m), m.x, m.y)) this.panels.close(this.root);
+      return;
+    }
+    const T = copy.moonPanel.workshop,
+      O = T.outline,
+      shops = b.life?.modules.filter((q) => q.id === 'workshop') ?? [];
+    const now = outlineNow(plan, b.plans!, b.goods, { all: shops.length, running: shops.filter((q) => q.state === 'running').length }, MARS_BASE);
+    this.pic.src = (marsThumb(plan.id) as HTMLImageElement).src ?? '';
+    this.title.textContent = plan.id === 'cable' ? T.cable(now.tiles.length) : cargoLabel(plan.id);
+    this.sub.textContent = plan.id === 'cable' ? '' : defOf(plan.id, MARS_BASE).blurb;
+    const [icon, text, level] = {
+      building: ['🔨', O.building, 'ok'],
+      queued: ['⏳', O.queued(now.place, now.of), 'idle'],
+      short: ['⚠', O.short, 'warn'],
+      stopped: ['⚠', O.stopped, 'warn'],
+      noShop: ['⚠', O.noShop, 'warn'],
+      blocked: ['⚠', O.blocked, 'warn'],
+      rover: ['📦', O.rover, 'idle'],
+    }[now.state];
+    const started = now.done > 0 || plan.done !== undefined,
+      pct = now.all ? (now.done / now.all) * 100 : 0;
+    const button = (label: string, press: () => void): HTMLElement => {
+      const x = el('button', { class: 'btn mb-toggle', type: 'button' }, label);
+      x.onclick = press;
+      return x;
+    };
+    const shop = shops[0];
+    this.body.replaceChildren(
+      el('p', { class: `mb-verdict ${level}`, text: `${icon} ${text}` }),
+      ...(now.state !== 'queued' && now.of > 1 ? [el('p', { class: 'mb-line muted', text: O.queued(now.place, now.of) })] : []),
+      ...(now.ms === null ? [] : [el('p', { class: 'mb-line', text: O.doneIn(fmtDuration(now.ms)) })]),
+      ...(started
+        ? [
+            sect(O.progress, O.made(shopT(now.done), shopT(now.all))),
+            el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
+          ]
+        : plan.shop
+          ? [
+              sect(T.materials),
+              ...MATERIAL_IDS.filter((k) => MARS_BASE.recipes[plan.id]?.[k]).map((k) => {
+                const need = MARS_BASE.recipes[plan.id]![k] * now.tiles.length,
+                  has = Math.max(0, now.left[k]);
+                return el(
+                  'div',
+                  { class: 'mb-fuel' },
+                  el('span', { text: GOODS[k].name }),
+                  el('span', { class: has < need - 1e-6 ? 'short' : '', text: `${shopT(has)} / ${shopT(need)} t` }),
+                );
+              }),
+            ]
+          : []),
+      el(
+        'div',
+        { class: 'mb-switches' },
+        ...(plan.shop && shop ? [button(O.workshop, () => this.open(placedKind(shop), shop.x, shop.y))] : []),
+        button(O.remove, () => now.tiles.forEach((t) => this.actions.build('bulldozer', t.x, t.y))),
+      ),
+    );
   }
 
   private render(): void {
+    if (this.plan && !this.root.classList.contains('hidden')) return this.renderPlan(this.plan);
     const at = this.at;
     if (!at || this.root.classList.contains('hidden')) return;
     const def = defOf(at.id, baseWorldHere(this.state));
@@ -2942,7 +3030,10 @@ export class ModulePanel {
         this.actions.moonScrap(m.x, m.y, into);
         this.panels.close(this.root);
       };
-      b.disabled = !!m.aboard;
+      if (m.aboard) {
+        b.disabled = true;
+        b.title = T.loaded;
+      }
       return b;
     };
     if (W.scrap.length === 1) return [sect(T.scrap, T.gives), el('div', { class: 'mb-switches' }, button(sure ? T.lastLander : T.scrapLander))];
@@ -2956,7 +3047,11 @@ export class ModulePanel {
         { class: 'mb-switches' },
         ...W.scrap.map((into) => {
           const b = button(into === 'steel' ? T.into.steel(GOODS.steel.fmt(LANDER_STEEL)) : T.into[into], into);
-          if (into === 'steel' && steel.cap - steel.have < LANDER_STEEL - 1e-9) b.disabled = true;
+          const free = Math.max(0, steel.cap - steel.have);
+          if (into === 'steel' && !m.aboard && free < LANDER_STEEL - 1e-9) {
+            b.disabled = true;
+            b.title = T.noRoom(`${shopT(Math.floor(free * 100) / 100)} t`, GOODS.steel.fmt(LANDER_STEEL));
+          }
           return b;
         }),
       ),
