@@ -58,12 +58,11 @@ export const marsRover = {
     // the city's first base site drilled is its claimed one
     claimed: 'Your Mars base site is claimed.',
     // (with the Moon base it opens base building: the Base Building rockets, and with a yard its base levels)
-    claimedOpen:
-      'Your Mars base site is claimed. You can now send rockets to build your base. The Rover Test yard has new levels covering remote base building.',
+    claimedOpen: 'Your Mars base site is claimed. You can now send rockets to build your base.',
     claimedYard:
       'Your Mars base site is claimed. You can now send rockets to build your base. The Rover Test yard has new levels covering remote base building.',
     // (the Moon base done after the claim)
-    open: 'Your Mars base site is claimed. You can now send rockets to build your base. The Rover Test yard has new levels covering remote base building.',
+    open: 'Your Mars base site is claimed. You can now send rockets to build your base.',
     openYard: 'Your Mars base site is claimed. You can now send rockets to build your base. The Rover Test yard has new levels covering remote base building.',
     sClaimed: (city: string) => `${city} has claimed a base site on Mars.`,
   },
