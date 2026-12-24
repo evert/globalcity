@@ -369,6 +369,38 @@ buildings agreed Dec 19, by purpose:
 Machines stay outside: only what people need goes under the glass. Homes and jobs come from the buildings, as in the
 prototype (branch mars-colony-proto, its README has every figure).
 
+### Life support: the dome's challenge
+
+Decided by the user (Dec 24): the challenge of a dome is making its life support sustainable, so building what makes its
+oxygen and the rest is part of the first dome. Domes connect only by train for now, no tubes. Surviving Mars is an
+inspiration, not a model to copy. The rest of this section is a proposal.
+
+**The problem in our numbers.** One fuel plant makes 16 t of oxygen a sol and one ice mine digs 10 t of water; a person
+breathes 0.84 kg and drinks 0.5 kg a day. Breathing alone would never be a challenge. So a dome needs **air**, which is
+mostly nitrogen and argon, not the tanks' pure oxygen, and it needs a lot of it.
+
+| Need  | Made by                                 | The catch                                                                 |
+| ----- | --------------------------------------- | ------------------------------------------------------------------------- |
+| Air   | Air plant (new, outside)                | takes power, and oxygen the crew's fuel home needs too                    |
+| Water | Ice mine                                | the fuel plant, the air plant's oxygen and the greenhouses all draw on it |
+| Food  | Greenhouse, in a dome                   | takes the floor of two quarters: a full living dome can't feed itself     |
+| Power | Solar arrays and batteries, on the grid | a dome needs it every night                                               |
+
+1. **Filling.** A finished dome is empty. It takes 5 t of air before anyone can live in it. Its gauge fills as air comes.
+2. **Leaking.** It loses 2% of its air a day (100 kg), people or not, so it is never finished with.
+3. **Its own stores.** Each dome keeps some air, water and food. The train tops them up; they are what it lives on when the
+   train or a plant stops.
+4. **The balance.** The dome's panel shows, for each need, made and used a day and how long the store lasts. Numbers only.
+5. **Falling short.** Low air, water or food: nobody new moves in, then people move to free beds elsewhere in the base,
+   then the base's own rules (evacuation). No new way to die.
+6. **Sustained.** A dome that lives 5 sols on what Mars makes, with nothing from Earth used, earns a milestone. The next
+   dome size needs it as well as the people.
+
+**The order for the first dome:** air plant, station and track; the dome; fill it with air; water and food in store;
+quarters; people.
+
+Later: dust storms that dim the sun for days, wear and spare parts.
+
 ### Trains
 
 - Each dome has its own stores of oxygen, water and food, and its people use them up.
@@ -387,8 +419,9 @@ show on Mars' night side.
 One step at a time, each playable by itself:
 
 1. **Workshop** (built Dec 22): the module, the materials as goods in the Mars cargo list, recipes for today's modules.
-2. **First dome**: the 16-people milestone, the 7x7 built by the workshop, editing inside, quarters and greenhouse.
-3. **Trains**: track, ports, a store in each dome. Goes live together with step 2.
+2. **First dome**: the 16-people milestone, the 7x7 built by the workshop, quarters and greenhouse, and its life support:
+   the air plant, filling, leaking, the dome's own stores.
+3. **Trains**: track, stations, ports. Goes live together with step 2, as a dome gets everything by train.
 4. **Local glass, then steel**: soil mine, glassworks, smelter. The base is self-sustaining.
 5. **Growth**: 11x11 and up, new plots, the other buildings inside.
 6. **Colony ship**: docs/shipyard.md.
@@ -397,7 +430,6 @@ One step at a time, each playable by itself:
 ## Open questions
 
 1. **Milestones and plots.** The people counts above, and is a new plot tied to the same milestones as the domes?
-2. **Tubes.** Do domes also link by tube for people, as in the prototype, or only by train?
 3. **Colonists.** Only by rocket and ship, or births too? Do they pay taxes into the Earth city's budget?
 4. **Running out.** Does a dome out of air lose people as in the prototype, or fly them home as the base does?
 5. **Limits.** Domes, people and trains a colony, with about a dozen colonies running for months.
