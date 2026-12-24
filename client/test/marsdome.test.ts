@@ -12,10 +12,10 @@ const names = (r: DomeRoom[], glass: boolean): string[] => domeLayers('dome7', r
 
 describe('a dome on the map', () => {
   it('draws its rooms north to south, then the glass, then the ports', () => {
-    expect(names(rooms, true)).toEqual([roomImage('greenhouse'), roomImage('quarters'), 'mars_dome7-glass', 'mars_dome7-gates']);
+    expect(names(rooms, true)).toEqual(['mars_dome7-back', roomImage('greenhouse'), roomImage('quarters'), 'mars_dome7-glass', 'mars_dome7-front']);
   });
   it('has no glass while edited, and its square while nothing stands there', () => {
-    expect(names([], false)).toEqual(['mars_dome7-square', 'mars_dome7-gates']);
+    expect(names([], false)).toEqual(['mars_dome7-back', 'mars_dome7-square', 'mars_dome7-front']);
   });
   it('has every picture, 16 px a tile', () => {
     const built = domeBuild('dome7');

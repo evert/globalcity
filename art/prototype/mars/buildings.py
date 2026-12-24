@@ -19,6 +19,7 @@ WARM = (255, 214, 120)          # window light (the Moon modules' night colours)
 BRIGHT = (255, 230, 168)
 GROW = (255, 236, 250)          # grow lights (moon_hydroponics-night)
 GROW2 = (236, 150, 230)
+GROW3 = (178, 100, 176)         # ... their light on the glass
 FLOOR = darken(SAND, 0.8)       # the dome's soil floor (domes2)
 
 
@@ -280,7 +281,7 @@ def gym(sc, bx, by, night=False):
 
 def greenhouse(sc, bx, by, night=False):
     """4x2 tiles (64x32 px): two glass houses of crops joined by a short glass link: ridge-and-furrow glass (light
-    ridges east-west) over green rows by day, pink grow light by night; seedling beds and a water tank north."""
+    ridges east-west) over green rows by day, by night dark but for the grow lamps over the beds; seedling beds and a water tank north."""
     rect(sc, bx + 4, by + 3, bx + 24, by + 6, K(FOREST, night, 0.35))         # seedling beds north of the west house
     for i in range(bx + 5, bx + 24, 3): px(sc, i, by + 4, K(GRASS, night, 0.35))
     sphere(sc, bx + 52, by + 5, 3, night, band=WATER)                          # a water tank
@@ -295,25 +296,25 @@ def greenhouse(sc, bx, by, night=False):
                 else: c = GRASS if (i * 3 + j) % 7 else FOREST                     # crops through the glass
                 if night:
                     c = darken(LIGHT, 0.45) if row == 0 else darken(FOREST, 0.4) if row == 3 else \
-                        (GROW if (i + j) % 2 else GROW2)
+                        GROW2 if row == 1 and (i - x) % 6 == 3 else darken(FOREST, 0.35)
                 px(sc, i, j, c)
         line(sc, [(x, y), (x, y + d - 1)], K(WHITE, night)); line(sc, [(x + gw - 1, y), (x + gw - 1, y + d - 1)], K(MID, night))
         for v in range(1, h):                                                   # the south glass wall: green through
             for u in range(0, gw):
                 c = LIGHT if u % 5 == 0 else (GRASS if v < 3 else FOREST)
-                if night: c = darken(LIGHT, 0.45) if u % 5 == 0 else (GROW2 if v < 4 else darken(GROW2, 0.6))
+                if night: c = darken(LIGHT, 0.45) if u % 5 == 0 else (GROW3 if v == 3 and u % 5 in (2, 3) else darken(FOREST, 0.35))
                 swin(sc, x, y, d, u, v, c)
         for u in range(0, d - 1):
             for v in range(1, h):
                 c = WHITE if u % 5 == 0 else GRASS
-                if night: c = darken(LIGHT, 0.45) if u % 5 == 0 else GROW
+                if night: c = darken(LIGHT, 0.45) if u % 5 == 0 else (GROW3 if v == 3 and u % 5 in (2, 3) else darken(FOREST, 0.35))
                 wwin(sc, x, y, u, v, c)
     # the link between them: a short glass corridor
     x, y = blk(sc, bx + 27, by + 16, 10, 7, 5, roof=LIGHT, west=WHITE, south=MID, night=night)
     for i in range(x, x + 10):
         for j in range(y + 1, y + 6):
-            px(sc, i, j, (WHITE if (i - x) % 3 == 0 else LIGHT) if not night else (darken(LIGHT, 0.5) if (i - x) % 3 == 0 else GROW))
-    for u in range(0, 10, 2): swin(sc, x, y, 7, u, 2, K(DARK, night) if not night else GROW2)
+            px(sc, i, j, (WHITE if (i - x) % 3 == 0 else LIGHT) if not night else darken(LIGHT, 0.5 if (i - x) % 3 == 0 else 0.42))
+    for u in range(0, 10, 2): swin(sc, x, y, 7, u, 2, K(DARK, night) if not night else (GROW3 if u % 4 == 0 else darken(MID, 0.4)))
 
 
 def park(sc, bx, by, night=False):

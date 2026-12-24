@@ -170,10 +170,11 @@ def frame(sc, i):
     if i >= 3 and i < STEEL: stacks(sc, STEEL - i if i > 3 else 4, 'steel')
     g = (i - STEEL + 1) / (GLASS + 1)
     if i >= STEEL: stacks(sc, math.ceil((1 - g) * 4), 'glass')
+    if i >= 3: G.gates(sc, False, G.BACK)
     h = H if i >= STEEL else (0, 0, 0, 0, .32, .58, .82, 1)[i] * H
     if i >= STEEL: glass_on(sc, g)
     if h: ribs(sc, h)
-    if i >= 3: G.gates(sc, False)
+    if i >= 3: G.gates(sc, False, G.FRONT)
     if i >= 4 and i < STEEL: crane(sc, (0, 0, 0, 0, 200, 320, 60, 150)[i], H + 14)
     if i >= STEEL:
         crane(sc, 20 + 50 * (i - STEEL), H + 14)

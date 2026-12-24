@@ -6,7 +6,8 @@ python3 art/prototype/mars/dome.py sheet    # and review sheets, into $SHEETS
 mars_dome7.png is the floor and its footing ring, just the footprint: the building's own image. The rest stands on a
 canvas with room round the footprint, (LEFT, TOP) px to its top-left corner: heights go up-right past it.
   mars_dome7-glass.png    the shell and the ground's shadow
-  mars_dome7-gates.png    the four square ports, closed
+  mars_dome7-back.png     the two square ports behind its rooms (north, east), closed
+  mars_dome7-front.png    the two before them (south, west)
   mars_dome7-square.png   the tree and benches in the middle, for a dome with nothing there
   mars_room_<id>.png      a room, on its own footprint
 Each has a -night.png with only its lights, as every building's (the game dims the day picture).
@@ -24,6 +25,8 @@ SHEETS = os.environ.get('SHEETS', '.')
 LEFT, TOP, RIGHT, BOTTOM = 8, 32, 32, 8
 D = 7
 # (the quarters' densest look: 24 beds)
+# (things lean up-right: the ports at the north and the east stand behind the rooms)
+BACK, FRONT = 'NE', 'SW'
 ROOMS = {'quarters': (2, 2, 3), 'greenhouse': (4, 2, 0)}
 
 
@@ -79,8 +82,9 @@ def glass(sc, night):
     if night: D2.rim_lamps(sc, LEFT, TOP, D)
 
 
-def gates(sc, night):
-    for (side, k) in D2.ports_for(D): D2.gate(sc, LEFT, TOP, D, side, k, 'closed', night)
+def gates(sc, night, sides='NESW'):
+    for (side, k) in D2.ports_for(D):
+        if side in sides: D2.gate(sc, LEFT, TOP, D, side, k, 'closed', night)
 
 
 def square(sc, night):
@@ -92,7 +96,7 @@ def square(sc, night):
 def pictures():
     S = canvas_size(D, D); F = (D * T, D * T)
     out = {}
-    for name, size, fn in [('dome7', F, floor), ('dome7-glass', S, glass), ('dome7-gates', S, gates), ('dome7-square', S, square)]:
+    for name, size, fn in [('dome7', F, floor), ('dome7-glass', S, glass), ('dome7-back', S, lambda sc, n: gates(sc, n, BACK)), ('dome7-front', S, lambda sc, n: gates(sc, n, FRONT)), ('dome7-square', S, square)]:
         out[name] = [matte(*size, lambda sc, n=n: fn(sc, n)) for n in (False, True)]
     for kind, (w, h, step) in ROOMS.items():
         out['room_' + kind] = [matte(*canvas_size(w, h), lambda sc, n=n: B.draw_building(sc, kind, LEFT, TOP, step, n)) for n in (False, True)]
@@ -100,16 +104,17 @@ def pictures():
 
 
 def shown(pics, rooms, glass_on, night, up=1.0):
-    """A dome as the game is to draw it: the floor, the square, the rooms north to south, the glass, the ports; by night
+    """A dome as the game is to draw it: the floor, the ports at the back, the square, the rooms north to south, the glass, the ports in front; by night
     dimmed as the map is, the lights on top. `up`: built this far, from the ground up."""
     im = Image.new('RGBA', canvas_size(D, D)); lit = Image.new('RGBA', im.size)
     def put(name, x, y):
         im.alpha_composite(pics[name][0], (x, y)); lit.alpha_composite(pics[name][1], (x, y))
     put('dome7', LEFT, TOP)
+    put('dome7-back', 0, 0)
     if not any(x <= 3 < x + ROOMS[k][0] and y <= 3 < y + ROOMS[k][1] for k, x, y in rooms): put('dome7-square', 0, 0)
     for k, x, y in sorted(rooms, key=lambda r: (r[2] + ROOMS[r[0]][1], -r[1])): put('room_' + k, x * T, y * T)
     if glass_on: put('dome7-glass', 0, 0)
-    put('dome7-gates', 0, 0)
+    put('dome7-front', 0, 0)
     if up < 1:
         ghost = im.copy(); ghost.putalpha(im.getchannel('A').point(lambda a: a * 2 // 5))
         cut = round(im.height * (1 - up)); ghost.paste(im.crop((0, cut, im.width, im.height)), (0, cut)); im = ghost
