@@ -38,6 +38,9 @@ export function farmCover(v: number): Cover {
   return id === DIRT || id === 1 || isFieldId(id) || isBuried(v) ? Cover.Open : Cover.Other;
 }
 
+/** pests eat visible holes in a crop from here on; fewer show in the Pests view and its health */
+const PESTS_SHOW = 0.65;
+
 /** The kind of field tile i, now `was` (soil dries and wets with some play, so that it doesn't change with every
  *  shower); `holds`: the water its ground holds. */
 export function fieldTile(t: FarmTiles, i: number, holds: number, was: number): number {
@@ -47,7 +50,7 @@ export function fieldTile(t: FarmTiles, i: number, holds: number, was: number): 
   if (c) {
     let stage = 0;
     while (stage < CROP_STAGES - 1 && t.grown[i] >= STAGE_AT[stage]) stage++;
-    const state = t.dead[i] ? 3 : t.pests[c - 1][i] > 0.35 ? 2 : t.health[i] < 0.6 ? 1 : 0;
+    const state = t.dead[i] ? 3 : t.pests[c - 1][i] > PESTS_SHOW ? 2 : t.health[i] < 0.6 ? 1 : 0;
     look = FIELD_SOILS + ((c - 1) * CROP_STAGES + stage) * CROP_STATES + state;
   } else if (t.stubble[i]) look = t.stubble[i] - 1 === CORN ? 3 : 2;
   else {

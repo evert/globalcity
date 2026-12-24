@@ -610,7 +610,9 @@ export class Farm {
     s.warm = this.bell() * 0.8;
     for (const f of s.fields) {
       const tiles = this.tiles(f);
-      f.log.unshift({ year, crop: f.plan[f.at], perHa: f.got / (tiles.length * FARM_HA || 1) });
+      // (a field laid out too late to be sown has no year to show)
+      if (f.plan[f.at] === 'rest' || f.cutTiles || tiles.some((i) => t.crop[i]))
+        f.log.unshift({ year, crop: f.plan[f.at], perHa: f.got / (tiles.length * FARM_HA || 1) });
       f.log.length = Math.min(f.log.length, 6);
       f.at = (f.at + 1) % f.plan.length;
       f.got = 0;
