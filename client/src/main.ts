@@ -250,7 +250,7 @@ async function boot(): Promise<void> {
         cargo: renderer.tradeLayer.shipsAt(),
       }),
       flares: () => ({ list: state.flares, offset: state.flaresOffset }),
-      asteroid: () => ({ a: state.asteroid, offset: state.asteroidOffset }),
+      asteroid: () => ({ a: state.asteroid, leaving: state.asteroidsLeaving, offset: state.asteroidOffset }),
       sunWatch: () => watchesSun(state),
       followed: (key) => journey.followed(key),
       // (my lander in Mars orbit: its panel, on Mars' map)

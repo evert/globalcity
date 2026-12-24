@@ -112,7 +112,9 @@ import {
   dropPath,
   type DropPath,
   type AsteroidInfo,
-  asteroidAt,
+  type AsteroidPath,
+  type BodyDef,
+  asteroidPath,
   type FlareInfo,
   eclipticDir,
   flareFront,
@@ -135,7 +137,8 @@ import {
   FLIGHT_SPEED,
   SHIP_SPEED,
 } from '@globalcity/shared';
-import { BLAST_MS, drawRock } from './asteroidview.ts';
+import { BLAST_MS } from './asteroidview.ts';
+import { ROCK_TURN_MS, hitPoint, isRock, itHits, lastWay, rockDef, rockFrame, rockGround, rockId, unpushed } from './rockflight.ts';
 import { perfEnd, perfNow } from './perf.ts';
 import { versioned } from './assets.ts';
 import { fmtDuration } from './moonui.ts';
@@ -266,6 +269,15 @@ const GROUND_K = 2;
 /** A world's map view marks what is too small to see on it from this size of it on (its radius, CSS px). */
 const VIEW_SMALL_FROM = 60;
 const SPACE = '#03040a';
+/** Without an asteroid. */
+const NO_ROCKS: { list: AsteroidInfo[]; offset: number } = { list: [], offset: 0 };
+/** A rocket that flew past an asteroid still shows this long (ms). */
+const PAST_MS = 6000;
+/** A body, an asteroid too. */
+const defOf = (id: BodyId): BodyDef => BODY[id] ?? rockDef(id);
+/** How big an asteroid is drawn (radius, CSS px) from `dist` km, `real` px as it is: never so small that it is lost, nor
+ *  bigger than the Moon would be there. `f`: the focal length. */
+const rockSize = (f: number, dist: number, real: number): number => Math.max(real, Math.min(12, Math.max(3.2, (0.6 * f * BODY.moon.r) / dist)));
 /** A solar flare's flash on the Sun: ms it lasts, and ms it takes to flare up. */
 const FLASH_MS = 90_000,
   FLASH_UP_MS = 3000;
@@ -493,8 +505,9 @@ export interface GlobeHost {
   traffic?(): { planes: readonly Craft[]; ships: readonly Craft[]; cargo: readonly Craft[] };
   /** the solar flares that have flashed and still show (flares.ts), the server's clock less ours */
   flares?(): { list: readonly FlareInfo[]; offset: number };
-  /** the asteroid on its way to the Earth, or just over (asteroid.ts), the server's clock less ours */
-  asteroid?(): { a: AsteroidInfo | null; offset: number };
+  /** the asteroid on its way to the Earth, or just over, those that went by, on their way out (asteroid.ts), the server's
+   *  clock less ours */
+  asteroid?(): { a: AsteroidInfo | null; leaving?: readonly AsteroidInfo[]; offset: number };
   /** has this city's solar watch probe got to its place (sunwatch.ts)? Only then a flare's cone shows */
   sunWatch?(): boolean;
   /** a body of the solar system found for the first time (double-clicked: flown to) */
@@ -788,7 +801,7 @@ export class GlobeView {
     this.show(WORLD_W / 2, WORLD_H / 2);
     if (id === this.home) return;
     this.camNow = null; // (no flight: there at once)
-    this.sys = solarSystem(sunNow()); // (where it is, to face its lit side)
+    this.sys = this.skyNow(sunNow()); // (where it is, to face its lit side)
     this.setFocus({ kind: 'body', id }, true);
   }
 
@@ -849,7 +862,7 @@ export class GlobeView {
   }
   /** The tile of this world straight under flight `key` now; null once it is over. */
   craftTile(key: string): { x: number; y: number } | null {
-    this.sys = solarSystem(sunNow());
+    this.sys = this.skyNow(sunNow());
     const l = this.flightNow(key),
       b = this.sys.get(this.home);
     if (!l || !b) return null;
@@ -974,7 +987,7 @@ export class GlobeView {
     if (focus.kind === 'body') {
       const b = this.sys.get(focus.id);
       if (!b) return null;
-      const F = this.frameOf(focus.id, ms);
+      const F = this.cameraFrame(focus.id, ms);
       const k = applyFrame(F, unitOf({ lat: (this.lat * 180) / Math.PI, lon: (this.lon * 180) / Math.PI }), true);
       return { target: b.pos, k, up: applyFrame(F, [0, 1, 0], true), dist: this.dist };
     }
@@ -1057,6 +1070,7 @@ export class GlobeView {
 
   /** The camera this frame: the focus's, or on the way to it. Fills this.cam. */
   private placeCamera(w: number, h: number, now: number): boolean {
+    this.stayAtRock(now);
     let c = this.camFor(this.focus, now) ?? this.heldCam();
     if (!c) {
       // (the flight it followed is over: back round this world)
@@ -1120,6 +1134,26 @@ export class GlobeView {
     this.camNow = c;
     return true;
   }
+  /** The rocket followed hit its asteroid: the camera stays where it is, round that. */
+  private stayAtRock(now: number): void {
+    const t = this.focus.kind === 'flight' ? this.toRock.get(this.focus.key) : undefined,
+      a = t && this.rockOf(t.f),
+      c = this.camNow;
+    if (!t || !a || !c || Date.now() + this.host.asteroid!().offset < t.f.arriveAt || !itHits(t.f, a) || !this.sys.has(rockId(a))) return;
+    const id = rockId(a),
+      v = applyFrame(this.cameraFrame(id, now), unitVec(c.k));
+    this.focus = { kind: 'body', id };
+    this.lon = Math.atan2(v[0], v[2]);
+    this.lat = Math.asin(Math.max(-1, Math.min(1, v[1])));
+    this.dist = c.dist;
+    this.distTo = null;
+    this.fly = { from: { ...c }, at: performance.now() }; // (level again, as it goes)
+    if (this.picked?.kind === 'flight') this.select(null);
+    queueMicrotask(() => {
+      this.onFocus?.(id);
+      this.host.followed?.(null);
+    });
+  }
   /** The flight followed is over: the camera as it last was, if its way goes on on a flat map. */
   private heldCam(): Cam | null {
     const f = this.focus;
@@ -1154,14 +1188,14 @@ export class GlobeView {
     const { w, h } = this.host.cssSize();
     const side = Math.min(w, h);
     if (f.kind === 'body') {
-      const def = BODY[f.id];
+      const def = defOf(f.id);
       const ext = def.rings ? def.rings[1] / def.r : 1;
       this.dist = this.distForRadius((side * START_RADIUS) / ext, def.r);
       // turned to show it mostly lit, a little from above
       const b = this.sys.get(f.id);
       if (b) {
         const toSun = unitVec(b.pos.map((v) => -v));
-        const s = applyFrame(this.frameOf(f.id, sunNow()), f.id === 'sun' && this.camNow ? this.camNow.k : toSun);
+        const s = applyFrame(this.cameraFrame(f.id, sunNow()), f.id === 'sun' && this.camNow ? this.camNow.k : toSun);
         this.lon = Math.atan2(s[0], s[2]) + (f.id === 'sun' ? 0 : 0.55);
         this.lat = 0.3;
       }
@@ -1169,7 +1203,7 @@ export class GlobeView {
       this.yaw = -0.2;
       this.pitch = 0.25;
       // (just opened, from the flat map: nothing placed yet to tell how far off to look from)
-      this.sys = solarSystem(sunNow());
+      this.sys = this.skyNow(sunNow());
       const l = this.flightNow(f.key);
       const going = this.host.flights?.().list.find((x) => x.id === f.key);
       this.drawnIn = 1;
@@ -1180,9 +1214,13 @@ export class GlobeView {
     this.invalidate();
   }
 
+  /** The axes the camera goes round a body in: its own, but an asteroid turns under it. */
+  private cameraFrame(id: BodyId, ms: number): number[] {
+    return isRock(id) ? rockFrame() : this.frameOf(id, ms);
+  }
   /** A body's axes at `ms` (J2000 -> its own). */
   private frameOf(id: BodyId, ms: number): number[] {
-    return bodyFrame(id, ms, this.sys);
+    return isRock(id) ? rockFrame(this.calm?.matches ? 0 : ms) : bodyFrame(id, ms, this.sys);
   }
 
   /** Where a point (km from the sun) is on screen (CSS px) and how far from the camera; null when behind the camera,
@@ -1260,7 +1298,7 @@ export class GlobeView {
       this.canvas.height = H;
     }
     const now = sunNow();
-    this.sys = solarSystem(now);
+    this.sys = this.skyNow(now);
     if (this.stepGlide(performance.now())) return;
     if (this.ground?.down && performance.now() - this.ground.at >= this.ground.ms) {
       // (straight over it at the flat map's scale: the flat map's turn, as stepGlide)
@@ -1282,13 +1320,15 @@ export class GlobeView {
     this.nameAsks = [];
     this.solids = [];
     this.bodyNames = [];
+    this.rockNames = [];
     this.orbiterHits = [];
     this.drawNames(top, dpr);
     // (no city yet: no flights, no paths, no arrows to give space away)
     if (this.host.noCity?.()) this.flightHits = [];
     else {
-      this.drawAsteroid(top, dpr);
+      this.drawAsteroids(top, dpr);
       this.drawFlights(top, dpr);
+      this.drawRockEnds(top, dpr);
     }
     // (every craft's name asked for above: placed now, over all the sprites)
     this.placeNames(top, dpr);
@@ -1416,6 +1456,12 @@ export class GlobeView {
       const def = p.b.def;
       if (!(p.r > 0)) continue;
       const focused = this.focus.kind === 'body' && this.focus.id === def.id;
+      if (isRock(def.id) && Number.isFinite(p.r)) {
+        // (by the Earth, once it stands apart from it, as a craft)
+        const earth = this.sys.get('earth')!;
+        if (!focused && !this.apart(earth, len(sub(p.b.pos, earth.pos)))) continue;
+        p.r = rockSize(f, p.dist, p.r);
+      }
       if (p.r < 1) {
         // too small for its map: a dot as bright as it is from here; a moon only once it stands apart from its planet
         if (def.parent && !focused) {
@@ -1463,9 +1509,16 @@ export class GlobeView {
         colour: rgbOf(def.colour),
         alpha: 1,
       };
-      const mode = def.kind === 'star' ? 2 : def.world ? 1 : 0;
+      const mode = isRock(def.id) ? 4 : def.kind === 'star' ? 2 : def.world ? 1 : 0;
       const pxR = Math.min(4096, p.r) * dpr;
-      const tex = !this.maps ? undefined : def.world ? this.maps.worldTextures(def.world, pxR) : this.maps.bodyTexture(def.id, pxR, nowMs);
+      const tex = !this.maps
+        ? undefined
+        : mode === 4
+          ? { day: this.maps.rock() }
+          : def.world
+            ? this.maps.worldTextures(def.world, pxR)
+            : this.maps.bodyTexture(def.id, pxR, nowMs);
+      if (mode === 4 && !tex?.day) continue; // (its shape is still being worked out)
       const view = tex && def.id === this.home ? this.viewOn(pxR) : null;
       if (tex && view) tex.view = view;
       if (p.dist / def.r > DISC_FROM && p.v[2] < 0) {
@@ -1893,6 +1946,7 @@ export class GlobeView {
       if (taken.some((r) => x < r.x + r.w && x + tw > r.x && Math.abs(y - r.y) < 12 * dpr)) continue;
       taken.push({ x, y, w: tw, h: 12 * dpr });
       this.bodyNames.push({ x: x - 3 * dpr, y, w: tw + 6 * dpr, h: 14 * dpr });
+      if (isRock(def.id)) this.rockNames.push({ id: def.id, x: x / dpr, y: y / dpr, w: tw / dpr });
       g.fillStyle = 'rgba(3,4,10,0.55)';
       g.fillRect(x - 3 * dpr, y - 7 * dpr, tw + 6 * dpr, 14 * dpr);
       g.fillStyle = def.colour;
@@ -1986,11 +2040,19 @@ export class GlobeView {
    *  null once it is over. */
   private flightNow(key: string): { pos: number[]; near: number[]; pole: number[]; out?: number[]; up?: number[] } | null {
     const fs = this.host.flights?.();
+    // (past an asteroid it missed: on its way still, a moment)
+    const past = this.toRock.get(key),
+      rockNow = Date.now() + (this.host.asteroid?.().offset ?? 0);
+    if (past && rockNow >= past.f.arriveAt) {
+      const earth = this.sys.get('earth')!.pos;
+      return { pos: add(earth, this.flownPast(past.f, past.plan, rockNow)), near: earth, pole: this.earthPole() };
+    }
     // (lost on its climb: where it was then, while its pieces fall)
     const lost = fs?.bursts?.find((b) => b.f.id === key);
     const f = lost ? lost.f : fs?.list.find((x) => x.id === key);
     if (!f || (lost && Date.now() + fs!.offset >= lost.at + BURST_MS)) return null;
     const serverNow = lost ? lost.at : Date.now() + fs!.offset;
+    if (f.kind === 'asteroid' && !lost) return this.placeNow(f, Date.now() + (this.host.asteroid?.().offset ?? 0), this.host.asteroid?.().offset ?? 0);
     const moon = this.sys.get('moon')?.pos;
     if (f.kind === 'lander') {
       if (missionFlight(f, serverNow).phase === 'landed') return null;
@@ -2338,6 +2400,7 @@ export class GlobeView {
     g.save();
     g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
     g.textBaseline = 'middle';
+    const rockOffset = this.host.asteroid?.().offset ?? offset; // (the one clock for a rocket and its asteroid: they close in fast)
     for (const f of fs.list) {
       let hit: Hit | null = null;
       if (f.kind === 'lander') {
@@ -2346,6 +2409,7 @@ export class GlobeView {
         if (f.drop) hit = this.drawDrop(g, dpr, f, serverNow, offset);
         else if (homeFromMars(f)) hit = this.drawMarsHome(g, dpr, f, serverNow, offset);
         else if (toPlanet(f) && serverNow >= cruiseStart(f)) hit = this.drawPlanetFlight(g, dpr, f, serverNow, offset);
+        else if (f.kind === 'asteroid') hit = this.drawOrbiter(g, dpr, f, Date.now() + rockOffset, rockOffset);
         else hit = this.drawOrbiter(g, dpr, f, serverNow, offset);
       }
       if (hit) this.flightHits.push({ ...hit, key: f.id, f });
@@ -2796,6 +2860,10 @@ export class GlobeView {
     const stage = flightStage(f, serverNow);
     if (stage === 'over' || (stage === 'home' && f.leaveAt === null)) return null;
     const plan = this.orbitPlanOf(f, offset);
+    if (f.kind === 'asteroid') {
+      this.toRock.set(f.id, { f, plan });
+      if (stage !== 'up') return null; // (drawRockEnds)
+    }
     const st = orbitAt(f, plan, serverNow);
     if (!this.apart(earth, len(st.pos))) return null;
     if (stage !== 'there') this.invalidate(); // (moving fast: every frame)
@@ -2829,6 +2897,7 @@ export class GlobeView {
       this.nameIfHovered(g, dpr, f, lp.x * dpr, lp.y * dpr, sheet.nose * 0.75 * k * dpr, lp.dist);
       return { x: lp.x, y: lp.y, r: 6 * k, at };
     }
+    if (f.kind === 'asteroid') return this.drawToRock(g, dpr, f, plan, serverNow, st, k, earth.pos);
     // there, round and round, or still on its way out to there: what the rocket carried
     const lp = this.place(at);
     if (!lp) return null;
@@ -2861,6 +2930,43 @@ export class GlobeView {
     this.nameIfHovered(g, dpr, f, x, y, off, lp.dist);
     return { x: lp.x, y: lp.y, r: 4 * k, at };
   }
+  /** A rocket on its way to an asteroid: the whole of it, all the way. It is drawn with its nose where it is, not its middle,
+   *  the nearer it gets, and on the ground of the rock as that is drawn (far off, bigger than it is), so that the two
+   *  touch on the screen as they do in space. */
+  private drawToRock(
+    g: CanvasRenderingContext2D,
+    dpr: number,
+    f: FlightInfo,
+    plan: OrbitPlan,
+    now: number,
+    st: { pos: number[]; burning: boolean },
+    k: number,
+    earth: readonly number[],
+  ): Hit | null {
+    const a = this.rockOf(f),
+      b = a && this.sys.get(rockId(a)),
+      way = lastWay(f, plan),
+      sheet = this.sheetOf(f.kind);
+    let at = add(earth, st.pos);
+    const share = (now - climbEnd(f)) / Math.max(1, f.arriveAt - climbEnd(f));
+    if (b && itHits(f, a)) {
+      const km = (sheet.nose * k * len(sub(at, this.cam.pos))) / this.cam.f,
+        more =
+          this.rockEdge(b, way) -
+          rockGround(
+            way.map((v) => -v),
+            sunNow(),
+          );
+      at = add(at, way, -(km + more) * Math.max(0, share) ** 3);
+    }
+    const next = add(earth, orbitAt(f, plan, now + Math.max(50, (f.arriveAt - f.launchAt) * 0.004)).pos),
+      ahead = share > 0.9 ? add(at, way, NOSE_KM) : next;
+    const lp = this.place(at);
+    if (!lp || !this.drawRocket(g, dpr, at, ahead, st.burning, k, '#ffe2a8', f.id, sheet)) return null;
+    this.nameIfHovered(g, dpr, f, lp.x * dpr, lp.y * dpr, LANDER_CELL * 0.42 * k * dpr, lp.dist);
+    return { x: lp.x, y: lp.y, r: 6 * k, at };
+  }
+
   /** Can a craft `km` from the middle of world `b` be told from it: the world big enough on the screen (25 px
    *  radius), or the craft far enough out from it (40 px)? By how far out we are, not by what is on the screen:
    *  turning the view never hides it. */
@@ -3421,57 +3527,168 @@ export class GlobeView {
     const { w, h } = this.mapSize('earth');
     return applyFrame(this.frameOf('earth', sunAt(t - offset)), unitOf(tileToLonLat(tile.x + 0.5, tile.y + 0.5, w, h)), true);
   }
-  /** Where asteroid `a` is at server time `t` (km from the Earth's centre). */
-  private asteroidPos(a: AsteroidInfo, t: number, offset: number): number[] {
-    return asteroidAt(a, this.earthTileAt(a, a.hitsAt, offset), this.earthPole(), t);
+  /** The asteroids that show, and the server's clock less ours: the one on its way (or just over) and those that went by.
+   *  None without a city or an observatory. */
+  private rocks(): { list: AsteroidInfo[]; offset: number } {
+    const h = this.host.asteroid?.();
+    if (!h || (!h.a && !h.leaving?.length) || this.host.noCity?.() || this.host.spaceLocked?.(false)) return NO_ROCKS;
+    return { list: [...(h.leaving ?? []), ...(h.a && h.a.end !== 'hit' ? [h.a] : [])], offset: h.offset };
   }
-  /** The asteroid on its way in (asteroid.ts), the way it goes, and its flash where it hits. */
-  private drawAsteroid(g: CanvasRenderingContext2D, dpr: number): void {
-    const h = this.host.asteroid?.(),
-      a = h?.a,
-      earth = this.sys.get('earth');
-    if (!h || !a || !earth || this.host.spaceLocked?.(false)) return;
-    const now = Date.now() + h.offset;
-    const W = (p: readonly number[]): number[] => add(earth.pos, p);
-    if (a.end === 'hit') {
-      const t = now - a.hitsAt;
-      if (t > BLAST_MS) return;
-      const at = this.place(W(this.earthTileAt(a, now, h.offset).map((v) => v * EARTH_KM * 1.001)));
-      this.invalidate();
-      if (!at) return;
-      const x = at.x * dpr,
-        y = at.y * dpr,
-        k = 1 - t / BLAST_MS,
-        r = (10 + 34 * (1 - k ** 3)) * dpr;
-      const glow = g.createRadialGradient(x, y, 0, x, y, r);
-      glow.addColorStop(0, `rgba(255,255,235,${k})`);
-      glow.addColorStop(0.35, `rgba(255,190,80,${0.8 * k})`);
-      glow.addColorStop(1, 'rgba(255,90,20,0)');
-      g.fillStyle = glow;
-      g.fillRect(x - r, y - r, r * 2, r * 2);
-      return;
+  /** Every body now, the asteroids among them. */
+  private skyNow(ms: number): Map<BodyId, BodyState> {
+    const sys = solarSystem(ms),
+      { list, offset } = this.rocks(),
+      earth = sys.get('earth')!.pos;
+    for (const a of list) {
+      const now = Date.now() + offset;
+      if (a.goneAt !== undefined && now >= a.goneAt) continue;
+      const p = this.rockPath(a, offset).at(now, earth),
+        id = rockId(a);
+      sys.set(id, { def: rockDef(id), pos: [p[0], p[1], p[2]] });
     }
-    const pos = this.asteroidPos(a, now, h.offset);
-    if (!this.apart(earth, len(pos))) return;
-    // the way ahead: down to where it hits, or on past the Earth
-    const last = a.end ? a.hitsAt + (a.hitsAt - a.foundAt) * 0.15 : a.hitsAt;
-    const way = Array.from({ length: 65 }, (_, i) => W(this.asteroidPos(a, now + ((last - now) * i) / 64, h.offset)));
-    const place = (p: readonly number[]) => this.place(p);
-    if (now < last) this.dashed(g, dpr, place, way, a.end ? 'rgba(150,220,150,0.6)' : 'rgba(255,110,80,0.75)');
-    const p = this.place(W(pos));
-    if (!p) return;
-    const s = Math.max(1, Math.round(dpr)),
-      x = p.x * dpr,
-      y = p.y * dpr;
-    drawRock(g, x, y, s, now);
-    this.solid(x, y, x, y, 12 * s, 'asteroid');
-    g.save();
-    g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
-    this.nameBeside(g, dpr, 'asteroid', x, y, 15 * s, copy.asteroid.space.name, NAME_TINT, undefined, { dist: p.dist });
-    g.restore();
-    // (it turns: a frame of it at a time)
+    return sys;
+  }
+  /** Asteroid `a`'s way, worked out again once it changes or the clocks drift apart. */
+  private rockPath(a: AsteroidInfo, offset: number): AsteroidPath {
+    const had = this.rockPaths.get(a.id);
+    if (had && had.pushedAt === a.pushedAt && had.goneAt === a.goneAt && had.hitsAt === a.hitsAt && Math.abs(had.offset - offset) < 1000) return had.path;
+    if (this.rockPaths.size > 16) this.rockPaths.clear(); // (bounded)
+    const path = asteroidPath(a, (t) => sunAt(t - offset));
+    this.rockPaths.set(a.id, { pushedAt: a.pushedAt, goneAt: a.goneAt, hitsAt: a.hitsAt, offset, path });
+    return path;
+  }
+  private readonly rockPaths = new Map<number, { pushedAt?: number; goneAt?: number; hitsAt: number; offset: number; path: AsteroidPath }>();
+
+  /** The asteroids' ways (themselves, they are drawn with the bodies: placeBodies), and the flash of one that hits. */
+  private drawAsteroids(g: CanvasRenderingContext2D, dpr: number): void {
+    const { list, offset } = this.rocks(),
+      earth = this.sys.get('earth'),
+      hit = this.host.asteroid?.().a;
+    if (!earth) return;
+    if (hit?.end === 'hit' && !this.host.spaceLocked?.(false)) this.drawImpact(g, dpr, hit, Date.now() + this.host.asteroid!().offset, earth.pos);
+    const now = Date.now() + offset;
+    for (const a of list) {
+      const path = this.rockPath(a, offset),
+        gone = a.goneAt;
+      // the way ahead: down to where it hits; or on past the Earth and out, its points closer together by the Earth
+      const ts: number[] = [];
+      for (let i = 0; i <= 48 && now < a.hitsAt; i++) ts.push(now + ((a.hitsAt - now) * i) / 48);
+      const from = Math.max(now, a.hitsAt);
+      if (gone !== undefined) for (let i = ts.length ? 1 : 0; i <= 120; i++) ts.push(from + (gone - from) * (i / 120) ** 3);
+      this.dashed(
+        g,
+        dpr,
+        (p) => this.place(p, true, 2000),
+        ts.map((t) => path.at(t, earth.pos)),
+        a.end ? 'rgba(150,220,150,0.6)' : 'rgba(255,110,80,0.75)',
+      );
+      // (it turns, and goes on its way: drawn again as either has moved a pixel or so)
+      const q = this.placed.find((x) => x.b.def.id === rockId(a));
+      if (!q) continue;
+      const wait = Math.max(lowGraphics() ? 250 : 33, Math.min(750, ROCK_TURN_MS / (2 * Math.PI * Math.max(1, q.r * dpr))));
+      this.rockWait = Math.min(this.rockWait, wait);
+    }
     clearTimeout(this.asteroidTimer);
-    this.asteroidTimer = setTimeout(() => this.invalidate(), 9000 / 12);
+    if (this.rockWait < Infinity) this.asteroidTimer = setTimeout(() => this.invalidate(), this.rockWait);
+    this.rockWait = Infinity;
+  }
+  private rockWait = Infinity;
+  /** Where one hit the Earth: its flash. */
+  private drawImpact(g: CanvasRenderingContext2D, dpr: number, a: AsteroidInfo, now: number, earth: readonly number[]): void {
+    const t = now - a.hitsAt;
+    if (t > BLAST_MS) return;
+    const at = this.place(
+      add(
+        earth,
+        this.earthTileAt(a, now, this.host.asteroid!().offset).map((v) => v * EARTH_KM * 1.001),
+      ),
+    );
+    this.invalidate();
+    if (!at) return;
+    const x = at.x * dpr,
+      y = at.y * dpr,
+      k = 1 - t / BLAST_MS,
+      r = (10 + 34 * (1 - k ** 3)) * dpr;
+    const glow = g.createRadialGradient(x, y, 0, x, y, r);
+    glow.addColorStop(0, `rgba(255,255,235,${k})`);
+    glow.addColorStop(0.35, `rgba(255,190,80,${0.8 * k})`);
+    glow.addColorStop(1, 'rgba(255,90,20,0)');
+    g.fillStyle = glow;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+
+  /** The rockets on their way to an asteroid, from when they were last seen flying: at arriveAt each is in its ground (a
+   *  burst there), or flies on past it, whenever the server's news of it comes. */
+  private readonly toRock = new Map<string, { f: FlightInfo; plan: OrbitPlan }>();
+  private rockOf(f: FlightInfo): AsteroidInfo | undefined {
+    const h = this.host.asteroid?.();
+    return f.rock === undefined ? (h?.a ?? undefined) : ([h?.a, ...(h?.leaving ?? [])].find((a) => a?.id === f.rock) ?? undefined);
+  }
+  /** Rocket `f`, on past an asteroid that was off its way already: km from the Earth's centre. */
+  private flownPast(f: FlightInfo, plan: OrbitPlan, now: number): number[] {
+    const dt = (f.arriveAt - f.launchAt) * 0.01,
+      a = orbitAt(f, plan, f.arriveAt - dt).pos,
+      b = orbitAt(f, plan, f.arriveAt).pos;
+    return b.map((v, i) => v + ((v - a[i]) * (now - f.arriveAt)) / dt);
+  }
+  private drawRockEnds(g: CanvasRenderingContext2D, dpr: number): void {
+    if (!this.toRock.size) return;
+    const now = Date.now() + (this.host.asteroid?.().offset ?? 0),
+      earth = this.sys.get('earth');
+    for (const [id, { f, plan }] of this.toRock) {
+      const t = now - f.arriveAt;
+      if (t < 0 || !earth) {
+        // (gone before it got there: its city is)
+        if (!this.host.flights?.().list.some((x) => x.id === id) && t < -1000) this.toRock.delete(id);
+        continue;
+      }
+      const a = this.rockOf(f),
+        hits = itHits(f, a);
+      if (t > (hits ? BURST_MS : PAST_MS)) {
+        this.toRock.delete(id);
+        continue;
+      }
+      this.invalidate();
+      const way = lastWay(f, plan);
+      if (!hits) {
+        const at = add(earth.pos, this.flownPast(f, plan, now));
+        g.globalAlpha = Math.min(1, (PAST_MS - t) / 1500);
+        this.drawRocket(
+          g,
+          dpr,
+          at,
+          add(at, way, NOSE_KM),
+          false,
+          this.focus.kind === 'flight' && this.focus.key === id ? this.followedSize() : 2,
+          '#ffe2a8',
+          id,
+        );
+        g.globalAlpha = 1;
+        continue;
+      }
+      // in its ground, on the side it came from: as big as it is drawn, and with it as it goes on
+      const b = a && this.sys.get(rockId(a)),
+        at = b && this.place(add(b.pos, way, -this.rockEdge(b, way)), false);
+      if (!at) continue;
+      const on = this.place(add(b.pos, way, 1), false),
+        mid = this.place(b.pos, false);
+      // (its pieces off back the way it came)
+      const angle = on && mid ? Math.atan2(on.y - mid.y, mid.x - on.x) : 0;
+      if (this.hidden(sub(b.pos, this.cam.pos), len(sub(b.pos, this.cam.pos)), b.def.id)) continue;
+      drawBurst(g, id, at.x * dpr, at.y * dpr, dpr * Math.max(1, Math.min(3, (this.placed.find((q) => q.b === b)?.r ?? 0) / 60)), t, angle, false);
+    }
+  }
+  /** From the middle of asteroid `b` out to its ground on the side a rocket going `way` comes from, km: as it is drawn (far
+   *  off, bigger than it is: rockSize). */
+  private rockEdge(b: BodyState, way: readonly number[]): number {
+    const dist = len(sub(b.pos, this.cam.pos)),
+      real = this.cam.f / Math.max(1e-6, dist / b.def.r);
+    return (
+      rockGround(
+        way.map((v) => -v),
+        sunNow(),
+      ) * Math.max(1, rockSize(this.cam.f, dist, real) / real)
+    );
   }
   private asteroidTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -3497,9 +3714,12 @@ export class GlobeView {
     const over =
       f.kind === 'comms' && spot ? { at: this.earthTileAt(spot, f.arriveAt, offset), hourLater: this.earthTileAt(spot, f.arriveAt + 3_600_000, offset) } : null;
     const plan = orbitPlan(f, P, pad, splash, over);
-    // (a rocket to the asteroid: where the two meet)
-    const a = f.kind === 'asteroid' ? this.host.asteroid?.().a : null;
-    if (a) plan.meet = this.asteroidPos({ ...a, end: undefined, pushedAt: undefined }, f.arriveAt, offset);
+    // (a rocket to an asteroid: where it hits it)
+    const a = f.kind === 'asteroid' ? this.rockOf(f) : null;
+    if (a) {
+      const clock = (t: number): number => sunAt(t - offset);
+      plan.meet = hitPoint(f, plan, unpushed(a, clock), clock);
+    }
     return plan;
   }
   /**
@@ -3640,6 +3860,8 @@ export class GlobeView {
   private nameAsks: NameAsk[] = [];
   private solids: Solid[] = [];
   private bodyNames: Box[] = [];
+  /** the asteroids' names (CSS px): they click as the body, so small */
+  private rockNames: { id: BodyId; x: number; y: number; w: number }[] = [];
   /** the craft named last frame, and the side of each; those not named but clear, since when (performance.now) */
   private nameSides = new Map<string, NameSide>();
   private nameClearSince = new Map<string, number>();
@@ -3786,6 +4008,7 @@ export class GlobeView {
   private bodyAt(x: number, y: number, touch: boolean): BodyId | null {
     const spare = touch ? PICK_PX_TOUCH : PICK_PX;
     for (const p of this.placed) if (Number.isFinite(p.x) && Math.hypot(x - p.x, y - p.y) <= p.r + (p.dot || p.r < 6 ? spare : 0)) return p.b.def.id;
+    for (const n of this.rockNames) if (x >= n.x - 4 && x <= n.x + n.w + 4 && Math.abs(y - n.y) <= (touch ? 14 : 8)) return n.id;
     return null;
   }
 
@@ -3857,7 +4080,7 @@ export class GlobeView {
    *  orbit (bodiesseen.ts), and a message says so. */
   /** Found already: the world on the screen always is. */
   private found(id: BodyId): boolean {
-    return id === this.home || hasSeen(id);
+    return id === this.home || isRock(id) || hasSeen(id);
   }
   private discover(id: BodyId): void {
     if (this.found(id) || !see(id)) return;
@@ -4032,6 +4255,13 @@ export class GlobeView {
       if (!b) return;
       const def = b.def;
       title(def.name, def.colour);
+      if (isRock(def.id)) {
+        const earth = this.sys.get('earth')!;
+        line(copy.space.card.kmAcross(roughly(def.r * 2)));
+        line(copy.space.card.fromEarth(distanceText(Math.max(0, len(sub(b.pos, earth.pos)) - earth.def.r))));
+        if (!(this.focus.kind === 'body' && this.focus.id === def.id)) line(copy.space.card.doubleClickFlyThere, true);
+        return;
+      }
       line(
         def.kind === 'star'
           ? copy.space.card.starG2vYellowMainSequence
@@ -4276,7 +4506,7 @@ export class GlobeView {
   /** A frame of the glide; true when it handed over to the flat map (nothing more to draw). */
   private stepGlide(now: number): boolean {
     if (this.distTo === null) return false;
-    const R = this.focus.kind === 'body' ? BODY[this.focus.id].r : 0;
+    const R = this.focus.kind === 'body' ? defOf(this.focus.id).r : 0;
     const dt = Math.min(100, now - this.glideAt);
     this.glideAt = now;
     const alt = Math.max(1e-3, this.dist - R),
@@ -4343,7 +4573,7 @@ export class GlobeView {
     }
     // towards the ground or away from it: by the height above it, so that close by it slows down (gliding there;
     // past the hand-over, on this world, the flat map takes over: stepGlide)
-    const R = BODY[this.focus.id].r;
+    const R = defOf(this.focus.id).r;
     const page = this.atHome;
     const alt = Math.max(R * MIN_ALT * (page ? 0.01 : 1), (base - R) / f);
     this.distTo = Math.min(MAX_DIST_KM, R + alt);
@@ -4410,7 +4640,7 @@ export class GlobeView {
         return;
       }
       // round the body: by its size on screen (zoomed far out, as at a fifth of the screen, not wildly faster)
-      const r = Math.max(this.radiusAt(this.dist, BODY[this.focus.id].r), side * 0.2);
+      const r = Math.max(this.radiusAt(this.dist, defOf(this.focus.id).r), side * 0.2);
       this.lon -= dx / r;
       this.lat = Math.max(-1.45, Math.min(1.45, this.lat + dy / r));
       this.invalidate();

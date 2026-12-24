@@ -1673,7 +1673,7 @@ export class Net {
     this.sendMap(client, map);
     if (map.id !== 'moon' && this.moonBases) this.send(client, this.moonBasesMsg());
     this.send(client, this.flaresMsg());
-    if (this.game.asteroids.now) this.send(client, this.asteroidMsg());
+    if (this.game.asteroids.now || this.game.asteroids.leaving.length) this.send(client, this.asteroidMsg());
     if (this.admin.version) this.send(client, { t: 'version', version: this.admin.version });
     if (p) this.welcomeMayor(client, p, map);
     const ann = this.admin.active();
@@ -2088,7 +2088,8 @@ export class Net {
     return { t: 'myMoonBase', base, cantLaunch, cantRescue, space, now: Date.now() };
   }
   private asteroidMsg(): ServerMsg {
-    return { t: 'asteroid', asteroid: this.game.asteroids.now, now: Date.now() };
+    const { now: asteroid, leaving } = this.game.asteroids;
+    return { t: 'asteroid', asteroid, ...(leaving.length ? { leaving: [...leaving] } : {}), now: Date.now() };
   }
   /** One was found, a rocket hit it, or it is over: everyone hears, and their Launch panels (it comes and goes there). */
   asteroidChanged(): void {

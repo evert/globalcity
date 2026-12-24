@@ -257,8 +257,11 @@ export class AppState extends Emitter<StateEvents> {
   /** the asteroid on its way to a city, or just over (asteroid.ts), and the server's clock less ours as it came */
   asteroid: AsteroidInfo | null = null;
   asteroidOffset = 0;
-  setAsteroid(a: AsteroidInfo | null, now: number): void {
+  /** those that went by, on their way out of the solar system */
+  asteroidsLeaving: readonly AsteroidInfo[] = [];
+  setAsteroid(a: AsteroidInfo | null, now: number, leaving: readonly AsteroidInfo[] = []): void {
     this.asteroid = a;
+    this.asteroidsLeaving = leaving;
     this.asteroidOffset = now - Date.now();
     this.emit('asteroid', undefined);
   }

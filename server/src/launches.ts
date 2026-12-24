@@ -457,6 +457,7 @@ export class Launches {
       endAt: leaveAt === null ? null : leaveAt + pace(m.homeMs),
     };
     if (kind === 'marscrew') f.crew = crew;
+    if (kind === 'asteroid') f.rock = this.asteroids!.now!.id;
     // (a Mars base's starter loads always make it: Dec 23, the user)
     if (config.launchFails && mayFail(kind) && !(m.moonBase && this.marsLoad(p) !== null) && this.rand() < this.failChance(p.id)) f.fails = true;
     const pad = this.site?.padOf?.(p);
@@ -620,7 +621,7 @@ export class Launches {
       // (it hits the rock: nothing of it is left)
       this.store.drop(f);
       const o = this.players.players.get(id),
-        r = o && this.asteroids?.struck(o, f.arriveAt);
+        r = o && this.asteroids?.struck(o, f.arriveAt, f.rock);
       if (r) {
         const N = copy.asteroid.news,
           sci = this.succeeded(id, 'asteroid');

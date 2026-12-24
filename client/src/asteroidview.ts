@@ -1,7 +1,7 @@
 // An asteroid (docs/asteroid.md) on the flat map: while it is on its way, a ring round what it will hit; the last
 // seconds, the rock burning up as it comes down out of the north-east; then the blast, whose dust hides the ground
 // changing under it. In art pixels and the smoke of the rockets. Nothing is drawn, nor any time spent, without one.
-import { IMPACT, TILE_PX, type AsteroidInfo } from '@globalcity/shared';
+import { IMPACT, type AsteroidInfo } from '@globalcity/shared';
 import { hash, puffSprite } from './rockets.ts';
 import { versioned } from './assets.ts';
 

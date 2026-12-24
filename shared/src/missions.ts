@@ -643,6 +643,8 @@ export interface FlightInfo {
   splash?: { x: number; y: number };
   /** the communications satellite's place in the geostationary ring (longitude, degrees; geoSlot), picked at launch */
   slot?: number;
+  /** the asteroid it was sent to (asteroid.ts) */
+  rock?: number;
   // ---- a Moon base lander's ----
   /** flying home from its base, to splash down at sea at arriveAt (lunar.ts flightHomeAt) */
   home?: boolean;

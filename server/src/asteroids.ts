@@ -1,11 +1,23 @@
 // An asteroid on its way to a city (shared/src/asteroid.ts, docs/asteroid.md): one at a time, found days ahead, with the
 // rockets that hit it so far. Enough of them push it off its way; else it comes down where it was going to (the damage:
 // disasters.ts impact). The rockets are launches like any (launches.ts, mission 'asteroid'), which tells of each that
-// got there (struck). Each city whose rocket hit one that then misses may build the monument. Kept in DATA_DIR/asteroid.json, so a restart goes on where it was; one that was to hit while the
+// got there (struck). One that misses goes on past the Earth and out of the solar system (`leaving`; where it is
+// follows from its numbers and the time: asteroid.ts asteroidPath), a few at most, while another may come. Each city whose rocket hit one that then misses may build the monument. Kept in DATA_DIR/asteroid.json, so a restart goes on where it was; one that was to hit while the
 // server was down hits as it is back. None comes by itself: the admin sends one (POST /admin/asteroid, admin.sh asteroid; on a test server also net.ts
 // devAsteroid and the disaster dialog).
 import fs from 'node:fs';
-import { ASTEROID_SHOWN_MS, TICK_MS, asteroidComing, asteroidLimit, asteroidHits, asteroidNeed, copy, type AsteroidInfo } from '@globalcity/shared';
+import {
+  ASTEROIDS_LEAVING,
+  ASTEROID_SHOWN_MS,
+  TICK_MS,
+  asteroidComing,
+  asteroidLimit,
+  asteroidHits,
+  asteroidNeed,
+  asteroidOutMs,
+  copy,
+  type AsteroidInfo,
+} from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
 import type { PlayerRecord } from './players.ts';
@@ -14,6 +26,8 @@ import { log, warn } from './util.ts';
 
 interface Saved {
   asteroid: AsteroidInfo | null;
+  /** those that went by, on their way out, the oldest first */
+  leaving: AsteroidInfo[];
   nextId: number;
 }
 export interface AsteroidHooks {
@@ -41,7 +55,7 @@ export function inWords(ms: number): string {
 }
 
 export class Asteroids {
-  private s: Saved = { asteroid: null, nextId: 1 };
+  private s: Saved = { asteroid: null, leaving: [], nextId: 1 };
   private due: NodeJS.Timeout | null = null;
   /** the mayors to tell of the monument (missNews) */
   private rewarded: string[] = [];
@@ -64,7 +78,9 @@ export class Asteroids {
       warn(`Could not load ${file}: ${(e as Error).message}`);
     }
     // (one saved before flights got shorter as it comes closer)
-    if (this.s.asteroid) this.s.asteroid.lastAt ??= lastAt(this.s.asteroid.hitsAt);
+    const a = this.s.asteroid;
+    if (a) a.lastAt ??= lastAt(a.hitsAt);
+    if (a?.end === 'missed') a.goneAt ??= goneAt(a.hitsAt);
   }
   private save(): void {
     if (this.file) atomicWrite(this.file, JSON.stringify(this.s));
@@ -73,6 +89,10 @@ export class Asteroids {
   /** The one on its way, or just over; null: none. */
   get now(): AsteroidInfo | null {
     return this.s.asteroid;
+  }
+  /** Those that went by, on their way out of the solar system. */
+  get leaving(): readonly AsteroidInfo[] {
+    return this.s.leaving;
   }
   /** The one still to hit at `now`. */
   coming(now: number): AsteroidInfo | null {
@@ -85,6 +105,7 @@ export class Asteroids {
     if (this.s.asteroid && !this.s.asteroid.end) return false;
     const at = this.hooks.spot(p);
     if (!at) return false;
+    this.letGo();
     const a: AsteroidInfo = {
       id: this.s.nextId++,
       foundAt: now,
@@ -104,10 +125,18 @@ export class Asteroids {
     return true;
   }
 
-  /** A rocket of p's got to it: how many have now, and how many it takes; null when it is off its way already (or down). */
-  struck(p: PlayerRecord, now: number): { hits: number; need: number } | null {
+  /** The one that is over makes room for the next: one that went by is on its way out. */
+  private letGo(): void {
+    const a = this.s.asteroid;
+    this.s.asteroid = null;
+    if (a?.end === 'missed') this.s.leaving = [...this.s.leaving, a].slice(-ASTEROIDS_LEAVING);
+  }
+
+  /** A rocket of p's, sent to asteroid `id` (absent: from before they were told apart), got to it: how many have now, and
+   *  how many it takes; null when it is off its way already (or down). */
+  struck(p: PlayerRecord, now: number, id?: number): { hits: number; need: number } | null {
     const a = this.coming(now);
-    if (!a) return null;
+    if (!a || (id !== undefined && id !== a.id)) return null;
     const mine = a.hits.find((h) => h.ownerId === p.id);
     if (mine) mine.n++;
     else a.hits.push({ ownerId: p.id, city: cityOf(p), n: 1 });
@@ -115,6 +144,7 @@ export class Asteroids {
     if (hits >= a.need) {
       a.end = 'missed';
       a.pushedAt = now;
+      a.goneAt = goneAt(a.hitsAt);
       log(`The asteroid is off its way (${a.hits.map((h) => `${h.city} ${h.n}`).join(', ')})`);
       // (saved before the asteroid is: after a crash between the two, its last rocket gets there again)
       this.rewarded = a.hits.map((h) => h.ownerId).filter((id) => this.hooks.reward(id));
@@ -143,6 +173,11 @@ export class Asteroids {
   /** What is due at `now` (after the flights' steps: a rocket that got there first counts). */
   tick(now: number): void {
     const a = this.s.asteroid;
+    if (this.s.leaving.some((x) => now >= x.goneAt!)) {
+      this.s.leaving = this.s.leaving.filter((x) => now < x.goneAt!);
+      this.save();
+      this.hooks.changed();
+    }
     if (a && !a.end && now >= a.hitsAt) {
       a.end = 'hit';
       log(`The asteroid came down on ${a.city} (${a.x},${a.y})`);
@@ -152,7 +187,7 @@ export class Asteroids {
       this.save();
       this.hooks.changed();
     } else if (a?.end && now >= a.hitsAt + ASTEROID_SHOWN_MS) {
-      this.s.asteroid = null;
+      this.letGo();
       this.save();
       this.hooks.changed();
     } else if (a && !a.end && a.hitsAt - now < TICK_MS * 1.5 && !this.due) {
@@ -172,9 +207,10 @@ export class Asteroids {
   /** devReset. */
   reset(): void {
     this.stop();
-    this.s = { asteroid: null, nextId: 1 };
+    this.s = { asteroid: null, leaving: [], nextId: 1 };
     if (this.file) fs.rmSync(this.file, { force: true });
   }
 }
 const lastAt = (hitsAt: number): number => hitsAt - asteroidLimit(config.missionSpeed, config.liftoffMs);
+const goneAt = (hitsAt: number): number => hitsAt + asteroidOutMs(config.missionSpeed);
 const cityOf = (p: PlayerRecord): string => p.cityName || copy.launchEvents.cityOf.mayorSCity(p.name);

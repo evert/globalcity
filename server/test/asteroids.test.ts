@@ -7,6 +7,8 @@ import { describe, it, expect } from 'vitest';
 import {
   ASTEROID_LAST_MS,
   ASTEROID_NEED,
+  ASTEROIDS_LEAVING,
+  ASTEROID_OUT_MS,
   ASTEROID_SHOWN_MS,
   ASTEROID_WARN_MS,
   CHUNK,
@@ -143,6 +145,57 @@ describe('an asteroid on its way', () => {
     s.run(T0 + ASTEROID_WARN_MS + ASTEROID_SHOWN_MS + 1);
     expect(s.impacts).toEqual([]);
     expect(s.ast.now).toBeNull();
+    expect(s.ast.leaving).toHaveLength(1);
+  });
+
+  /** One is found at `now` and pushed off its way a day later. */
+  const pushed = (s: ReturnType<typeof setup>): void => {
+    s.ast.find(s.a, s.clock.now, ASTEROID_WARN_MS, 1);
+    s.ast.struck(s.a, s.clock.now + DAY);
+  };
+
+  it('that missed goes on its way out, and is gone for good past the last planet', () => {
+    const s = setup();
+    pushed(s);
+    const { hitsAt, id } = s.ast.now!;
+    expect(s.ast.now!.goneAt).toBe(hitsAt + ASTEROID_OUT_MS);
+    s.run(hitsAt + ASTEROID_SHOWN_MS + 1);
+    expect(s.ast.now).toBeNull();
+    expect(s.ast.leaving.map((a) => a.id)).toEqual([id]);
+    // (not one to be stopped any more)
+    expect(s.ast.coming(s.clock.now)).toBeNull();
+    expect(s.l.knows(s.a, 'asteroid')).toBe(false);
+    // the server restarts on its way: as it was
+    s.stop();
+    const again = setup(s.dir, false);
+    expect(again.ast.leaving).toEqual(s.ast.leaving);
+    again.clock.now = s.clock.now;
+    again.run(hitsAt + ASTEROID_OUT_MS - 1, DAY);
+    expect(again.ast.leaving).toHaveLength(1);
+    again.run(hitsAt + ASTEROID_OUT_MS);
+    expect(again.ast.leaving).toEqual([]);
+    expect(again.impacts).toEqual([]);
+  });
+
+  it('leaves room for the next: a new one while old ones leave, a few of them kept', () => {
+    const s = setup();
+    pushed(s);
+    // (still telling of its miss)
+    expect(s.ast.find(s.b, T0 + DAY + 1), 'the next one, at once').toBe(true);
+    expect(s.ast.leaving.map((a) => a.id)).toEqual([1]);
+    expect(s.ast.coming(T0 + DAY + 1)!.id).toBe(2);
+    expect(s.l.knows(s.a, 'asteroid')).toBe(true);
+    // a rocket sent to the first flies past: it is no hit on the second
+    expect(s.ast.struck(s.a, T0 + DAY + 2, 1)).toBeNull();
+    expect(asteroidHits(s.ast.now!)).toBe(0);
+    expect(s.ast.struck(s.a, T0 + DAY + 3, 2)).toMatchObject({ hits: 1 });
+    s.ast.struck(s.a, T0 + DAY + 4, 2);
+    for (let n = 0; n < 7; n++) {
+      s.clock.now += ASTEROID_WARN_MS;
+      pushed(s);
+    }
+    expect(s.ast.leaving).toHaveLength(ASTEROIDS_LEAVING);
+    expect(s.ast.leaving.map((a) => a.id)).toEqual([4, 5, 6, 7, 8]);
   });
 
   it('hits, once, with too few rockets', () => {
@@ -157,6 +210,7 @@ describe('an asteroid on its way', () => {
     s.run(T0 + ASTEROID_WARN_MS + ASTEROID_SHOWN_MS + 1);
     expect(s.impacts).toHaveLength(1);
     expect(s.ast.now).toBeNull();
+    expect(s.ast.leaving, 'nothing goes on').toEqual([]);
   });
 
   /** `c`'s rocket launched at `now`: when its engines light and it gets there; or why not. */
@@ -401,7 +455,7 @@ describe('an asteroid on a city', () => {
     expect((await A.build('coal', x + 10, y + 1)).ok).toBe(true);
     A.sendRaw({ t: 'devScience', amount: Math.max(...TECHS.map((t) => t.cost)) });
     A.sendRaw({ t: 'devSpace', done: ['probe'] });
-    A.sendRaw({ t: 'devConfig', missionSpeed: 200_000 });
+    A.sendRaw({ t: 'devConfig', missionSpeed: 200_000, launchFails: false });
     const stone = copy.buildRules.applyBuildRules;
     expect(
       (await A.build('asteroidstone', x, y + 12)).toasts.map((t) => t.msg),
