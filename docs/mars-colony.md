@@ -329,16 +329,16 @@ record. Chosen over buildings inside a building's footprint:
 - One owner a tile stays true: pick up, clicks, wrecks, outlines and the map's updates need no new case.
 - Taking a dome down can't leave a room behind, and its rooms move with its record.
 - Bigger domes are another entry in `DOMES`; more kinds of rooms, entries in `ROOMS`.
-- Trains link to the dome's ports and fill its store, whatever is inside. `domeUse` works out each dome's use by itself.
+- Trains link to the dome's ports and fill its store, whatever is inside. `domeFlows` works out each dome's use by itself.
 
 The life engine sees a dome and its rooms as modules on the dome's power grid. A room is outlined and built by the
 workshop as a module is, its outline naming its dome.
 
-| What       | Tiles | Steel | Glass | Power | Does                                                                    |
-| ---------- | ----- | ----- | ----- | ----- | ----------------------------------------------------------------------- |
-| Dome       | 7x7   | 20 t  | 40 t  | 3 kW  | a round floor of 21 tiles; at most 4 a base                             |
-| Quarters   | 2x2   | 3 t   | 1 t   | 3 kW  | 24 beds                                                                 |
-| Greenhouse | 4x2   | 3 t   | 5 t   | 8 kW  | 4 workers, food for 48 people and 28 kg of oxygen a day for 60 kg water |
+| What       | Tiles | Steel | Glass | Power | Does                                                                 |
+| ---------- | ----- | ----- | ----- | ----- | -------------------------------------------------------------------- |
+| Dome       | 7x7   | 20 t  | 40 t  | 3 kW  | a round floor of 21 tiles; at most 4 a base                          |
+| Quarters   | 2x2   | 3 t   | 1 t   | 3 kW  | 24 beds                                                              |
+| Greenhouse | 4x2   | 3 t   | 5 t   | 8 kW  | 4 workers, food for 48 people and 28 kg of air a day for 60 kg water |
 
 The floor takes four quarters, or a greenhouse and one quarters. Against habitats, once full:
 
@@ -401,13 +401,75 @@ quarters; people.
 
 Later: dust storms that dim the sun for days, wear and spare parts.
 
+#### The rules (`shared/src/domelife.ts`, not wired in yet; every number a default to confirm)
+
+- **Air** is one number, 5 t when full. A dome opens when it is full. Under 90% nobody new moves in; under 80% everyone
+  goes, till it is full again. A person breathes 0.84 kg a day out of it.
+- **The air plant**: 3x3, 9 t of steel, 30 kW, no workers. At full power it makes 1,200 kg a day, a quarter of it oxygen
+  from the base's tanks, and holds 1 t for the train. Full, it stands still and draws nothing.
+- **Water**: a dome holds 3 t. A person there uses **10 kg** a day (see below), a greenhouse 60 kg. People drink first.
+- **Food**: a dome holds 1 t. A greenhouse stops when there is no room.
+- **Falling short**: under 2 days of water or food nobody new moves in; under 1 day as many leave as leaves the rest a
+  day. With no bed elsewhere they stay, and the base's own rules hold.
+- **Mars-made or not**: every stock carries one more number, how much of it came from the Earth. What Mars made is used
+  first. So a reserve flown in and left alone costs nothing, and a dome has used the Earth's goods only when it had to.
+  Air made of the Earth's oxygen, and food grown on its water, count as the Earth's.
+- **Sustained**: 5 sols with people there, open, nothing short and nothing of the Earth's used. Any of those starts it over.
+
+#### Is it a real job? (Dec 24, worked out with the game's Mars sun, at 20 degrees north)
+
+One dome, a day. Power is for the dome, its rooms, the station and the air plant; batteries carry the night.
+
+|                                 | 24 people, a greenhouse | 48 people        | 96 people       |
+| ------------------------------- | ----------------------- | ---------------- | --------------- |
+| Air lost and breathed           | 120 kg, 28 made inside  | 140 kg           | 181 kg          |
+| Air plants, once full           | 8% of one               | 12% of one       | 15% of one      |
+| Water                           | 300 kg                  | 480 kg           | 960 kg          |
+| Food: needed / grown            | 43 / 86 kg              | 86 / 0 kg        | 173 / 0 kg      |
+| Dome and rooms                  | 72 t                    | 68 t             | 76 t            |
+| Air plant, station, 20 of track | 15 t                    | 15 t             | 15 t            |
+| Arrays and batteries to live    | 5 and 2 (13.5 t)        | 5 and 1 (10.5 t) | 6 and 2 (15 t)  |
+| ... to fill it night and day    | 14 and 3 (30 t)         | 12 and 3 (27 t)  | 14 and 4 (33 t) |
+| **Rockets of 30 t**             | **4**                   | **4**            | **4**           |
+| All from the Earth, for 30 days | 10 t                    | 18 t             | 35 t            |
+| With no train, first to run out | water, 10 days          | water, 6 days    | water, 3 days   |
+
+- **Filling** takes 4 days with one plant at full power, 2 with two, about 10 by daylight alone.
+- **Reachable with 16 people**: it needs 6 of them (2 in the workshop, 4 in the greenhouse), 4 rockets of materials and
+  about 50 hours of workshop time.
+- **Food is what decides**: only a dome with a greenhouse feeds itself, and has 43 kg over for 24 more. A full dome of 96
+  needs two greenhouses' worth from other domes or 8 hydroponics bays.
+- **Farther north it is harder**: at 40 degrees an array gives under a third as much in winter as in summer.
+
+Where the first numbers failed, and what is proposed:
+
+1. **Water** at the crew's 0.5 kg a day was nothing beside an ice mine's 10 t a sol. At 10 kg (drinking and washing) a full
+   dome takes 960 kg, all that is left of one mine beside a fuel plant at full power (973 kg). In the rules; the habitats'
+   crew still use 0.5.
+2. **Oxygen** isn't a catch: the air takes at most 45 kg a day, of the 16 t a fuel plant makes. Left as it is: the plant's
+   price is its power, and air made of it needs the fuel plant and the ice mine to be there.
+
 ### Trains
 
-- Each dome has its own stores of oxygen, water and food, and its people use them up.
-- Robot trains bring them on track from the ice mine, the oxygen source, the greenhouses and the landing pads to the
-  dome's port. The prototype sent water and oxygen by pipe and goods by rail; here trains carry it all.
-- The workshop's materials and dome parts go by train too.
+- Each dome has its own stores of air, water and food, and its people use them up.
+- Robot trains bring them on track to the dome's port. The prototype sent water and oxygen by pipe and goods by rail; here
+  trains carry it all.
+- The workshop's materials and dome parts go by train too. (Not in the rules yet: the workshop builds on the spot.)
 - A dome cut off from its trains lives on its stores until they run out.
+
+How (`shared/src/marsfreight.ts`, not wired in yet; to confirm):
+
+- **The mayor lays the track** by hand, as on the Earth: 0.1 t of steel a tile, at most 200 tiles. It links itself up.
+- **Trains run by themselves.** A freight station (3x2, 4 t of steel, 2 kW, its train with it, at most 2 a base) loads from
+  the base's stores and its air plants, so those need no track. Its train goes to every dome on its piece of track, the
+  nearest next, and back. One train a piece of track.
+- **Track ends at a dome's port**: the tile outside the middle of each side. The station's stop is the tile south of its
+  middle.
+- **What a round brings**: up to 500 kg of air, 500 of water and 250 of food, shared by the room each dome has. Food comes
+  up to 60% of a dome's store; what it grows over 80% goes back to the base.
+- **Where a train is** follows from its line and the server's clock, as the Earth's passenger trains (`trainround.ts`, the
+  same code), and what it brought from the rounds it has done. Its way along the track is theirs too (`trackline.ts`).
+  In a branch shorter than the train it backs out past the points.
 
 ### In the Earth city
 
@@ -430,10 +492,10 @@ One step at a time, each playable by itself:
 ## Open questions
 
 1. **Milestones and plots.** The people counts above, and is a new plot tied to the same milestones as the domes?
-3. **Colonists.** Only by rocket and ship, or births too? Do they pay taxes into the Earth city's budget?
-4. **Running out.** Does a dome out of air lose people as in the prototype, or fly them home as the base does?
-5. **Limits.** Domes, people and trains a colony, with about a dozen colonies running for months.
-6. **Abandoned city.** What happens to its colony?
+2. **Colonists.** Only by rocket and ship, or births too? Do they pay taxes into the Earth city's budget?
+3. **Running out.** Does a dome out of air lose people as in the prototype, or fly them home as the base does?
+4. **Limits.** Domes, people and trains a colony, with about a dozen colonies running for months.
+5. **Abandoned city.** What happens to its colony?
 
 ## Ideas not picked
 
