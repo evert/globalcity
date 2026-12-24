@@ -1,9 +1,7 @@
 // Domes (dome.ts): the floor, what fits on it, and what the rooms hold and use.
 import { describe, expect, it } from 'vitest';
 import {
-  CREW_FOOD_KG_DAY,
   DOMES,
-  GREENHOUSE_FEEDS,
   HABITAT_ROOM,
   MARS_BASE,
   ROOMS,
@@ -13,7 +11,6 @@ import {
   domeBeds,
   domeFloor,
   domeKw,
-  domeUse,
   roomAt,
   roomFits,
   shopTonnes,
@@ -66,11 +63,5 @@ describe('what the rooms do', () => {
     expect(tonnes / beds).toBeLessThan((shopTonnes('habitat', MARS_BASE) / HABITAT_ROOM) * 0.85);
     expect(beds / 49).toBeGreaterThan((HABITAT_ROOM / (hab.w * hab.h)) * 1.5);
     expect(domeKw('dome7', four) / beds).toBeLessThan(hab.kw / HABITAT_ROOM);
-  });
-  it('use supplies by the person, and grow food by the worker', () => {
-    expect(domeUse(four, 10, 0)).toEqual({ water: 5, oxygen: 8.4, food: 18 });
-    expect(domeUse(mixed, GREENHOUSE_FEEDS, 4).food).toBeCloseTo(0, 9);
-    expect(domeUse(mixed, 0, 2).food).toBeCloseTo((-GREENHOUSE_FEEDS * CREW_FOOD_KG_DAY) / 2, 9);
-    expect(domeUse(mixed, 0, 9)).toEqual(domeUse(mixed, 0, 4));
   });
 });

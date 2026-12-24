@@ -15,6 +15,7 @@ import {
   TRANSFER_MS,
   copy,
   shipmentArrives,
+  railLine,
   shipmentAt,
   shipmentSpot,
   shipmentCraft,
@@ -28,7 +29,7 @@ import {
   type Shipment,
   type ShipmentLeg,
 } from '@globalcity/shared';
-import { railLine, waysFrom, type NetWorld, type Station } from '../src/goodsnet.ts';
+import { waysFrom, type NetWorld, type Station } from '../src/goodsnet.ts';
 import { GoodsMarket, legsAt } from '../src/market.ts';
 import { MoonBases } from '../src/moonbases.ts';
 import type { Launches } from '../src/launches.ts';

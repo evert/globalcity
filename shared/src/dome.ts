@@ -1,8 +1,8 @@
 // Domes on Mars (docs/mars-colony.md, stage 5): round, in fixed sizes. A dome is one building on the map; the rooms its
 // mayor puts up inside stand anywhere on its floor and are a list the dome keeps (DomeRoom, tiles from its top-left),
-// so the map knows only the dome and a room can't outlive it. Pure: what fits where, what the rooms hold and use. Every
+// so the map knows only the dome and a room can't outlive it. Pure: what fits where, what the rooms hold and use; how a dome lives is domelife.ts. Every
 // number a default to confirm.
-import { CREW_FOOD_KG_DAY, CREW_O2_KG_DAY, CREW_WATER_KG_DAY } from './lunarlife.ts';
+import { CREW_FOOD_KG_DAY } from './lunarlife.ts';
 
 export type DomeId = 'dome7';
 export type RoomId = 'quarters' | 'greenhouse';
@@ -16,8 +16,10 @@ export interface DomeDef {
   /** tiles across */
   size: number;
   cost: DomeCost;
-  /** its air and heat */
+  /** its heat, light and fans */
   kw: number;
+  /** its air when full, and its own stores, kg (domelife.ts) */
+  holds: Record<'air' | 'water' | 'food', number>;
 }
 export interface RoomDef {
   id: RoomId;
@@ -29,7 +31,7 @@ export interface RoomDef {
   workers: number;
   /** what it makes and takes a day with all its workers, kg */
   food: number;
-  oxygen: number;
+  air: number;
   water: number;
 }
 /** A room in a dome: its top-left tile, from the dome's. */
@@ -40,12 +42,12 @@ export interface DomeRoom {
 }
 
 export const DOMES: Record<DomeId, DomeDef> = {
-  dome7: { id: 'dome7', size: 7, cost: { steel: 20, glass: 40 }, kw: 3 },
+  dome7: { id: 'dome7', size: 7, cost: { steel: 20, glass: 40 }, kw: 3, holds: { air: 5_000, water: 3_000, food: 1_000 } },
 };
 /** People a greenhouse grows food for, fully staffed. */
 export const GREENHOUSE_FEEDS = 48;
 export const ROOMS: Record<RoomId, RoomDef> = {
-  quarters: { id: 'quarters', w: 2, h: 2, cost: { steel: 3, glass: 1 }, kw: 3, beds: 24, workers: 0, food: 0, oxygen: 0, water: 0 },
+  quarters: { id: 'quarters', w: 2, h: 2, cost: { steel: 3, glass: 1 }, kw: 3, beds: 24, workers: 0, food: 0, air: 0, water: 0 },
   greenhouse: {
     id: 'greenhouse',
     w: 4,
@@ -55,7 +57,7 @@ export const ROOMS: Record<RoomId, RoomDef> = {
     beds: 0,
     workers: 4,
     food: GREENHOUSE_FEEDS * CREW_FOOD_KG_DAY,
-    oxygen: 28,
+    air: 28,
     water: 60,
   },
 };
@@ -109,16 +111,3 @@ export const domeBeds = (rooms: readonly DomeRoom[]): number => rooms.reduce((n,
 export const domeJobs = (rooms: readonly DomeRoom[]): number => rooms.reduce((n, r) => n + ROOMS[r.id].workers, 0);
 /** What it draws, kW, its rooms' too. */
 export const domeKw = (dome: DomeId, rooms: readonly DomeRoom[]): number => rooms.reduce((n, r) => n + ROOMS[r.id].kw, DOMES[dome].kw);
-
-/** What a dome takes of each supply a day, kg (less than none: it gives), with `people` living there and `workers` in its
- *  greenhouses. Its own, apart from the base's: with trains (step 3) it comes out of the dome's store. */
-export function domeUse(rooms: readonly DomeRoom[], people: number, workers: number): Record<'water' | 'oxygen' | 'food', number> {
-  const jobs = domeJobs(rooms),
-    at = jobs ? Math.min(1, workers / jobs) : 0;
-  const made = (k: 'food' | 'oxygen' | 'water'): number => at * rooms.reduce((n, r) => n + ROOMS[r.id][k], 0);
-  return {
-    water: people * CREW_WATER_KG_DAY + made('water'),
-    oxygen: people * CREW_O2_KG_DAY - made('oxygen'),
-    food: people * CREW_FOOD_KG_DAY - made('food'),
-  };
-}
