@@ -2,6 +2,7 @@
 // variable, else the game's own value, so production and the dev servers behave as they always did:
 //
 //   SEASON_MONTH           1..12: pretend it is this month for seasonal buildings; default the real month (UTC)
+//   NEW_YEAR_SKEW_MS       the New Year's fireworks (newyear.ts) go by a clock this far ahead (default 0)
 //   ABANDON_DAY_MS         length of an abandonment "day" in ms (default 86400000)
 //   CITY_FREEZE_MS         a city freezes once its mayor has been away this long (default CITY_FREEZE_MS)
 //   RADIATION_MEAN_MS      a radiation tile fades after this long on average (default RADIATION_MEAN_MS)
@@ -40,6 +41,8 @@ import {
 export interface Config {
   /** 1..12, or null for the real month */
   seasonMonth: number | null;
+  /** New Year goes by a clock this far ahead (ms) */
+  newYearSkewMs: number;
   abandonDayMs: number;
   cityFreezeMs: number;
   /** a radiation tile fades after this long on average (RADIATION_MEAN_MS) */
@@ -88,6 +91,7 @@ const envZeroOk = (name: string, dflt: number): number => {
 export function configFromEnv(): Config {
   return {
     seasonMonth: envMonth(),
+    newYearSkewMs: envNum('NEW_YEAR_SKEW_MS', 0),
     abandonDayMs: envNum('ABANDON_DAY_MS', 86_400_000),
     cityFreezeMs: envNum('CITY_FREEZE_MS', CITY_FREEZE_MS),
     radiationMeanMs: envNum('RADIATION_MEAN_MS', RADIATION_MEAN_MS),

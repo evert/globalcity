@@ -7,6 +7,7 @@ import type { ToolId } from './tools.ts';
 import type { ScienceInfo } from './science.ts';
 import type { AirportInfo } from './flights.ts';
 import type { SantaTree } from './santa.ts';
+import type { NewYearCity } from './newyear.ts';
 import type { PortInfo, SeaRoute } from './ships.ts';
 import type { CustomBuilding } from './tools.ts';
 import type { FuelCellMode, Manifest, MoonBaseInfo, MyMoonBase, ScrapInto, StoreHolds, TankHolds } from './lunar.ts';
@@ -590,6 +591,7 @@ export type ServerMsg =
   | { t: 'leaderboard'; entries: LeaderboardEntry[]; me?: { rank: number; population: number }; monuments?: MonumentEntry[] } // top cities (and monuments, absent from old servers); also pushed periodically
   | { t: 'presence'; players: Presence[] } // every PRESENCE_INTERVAL_MS, online players except the receiver
   | { t: 'santa'; trees: SantaTree[]; now: number } // Christmas trees Santa visits: empty outside his season (inSantaSeason) or below SANTA_MIN_TREES; `now` = server clock ms
+  | { t: 'newYear'; cities: NewYearCity[]; now: number } // cities with New Year's fireworks now or within NEW_YEAR_AHEAD_MS (sent when they change); `now` = server clock ms
   | { t: 'airports'; airports: AirportInfo[]; now: number } // powered airports (sent on welcome and when the set changes); `now` = server clock ms, for flight sync
   | { t: 'unclaim'; cx: number; cy: number } // a chunk was released (abandoned); what was built there stays for the next claimant
   | { t: 'version'; version: string } // current client build on the server (on welcome and whenever a new build lands)

@@ -35,6 +35,7 @@ const MAP_MSGS: ReadonlySet<ServerMsg['t']> = new Set<ServerMsg['t']>([
   'fireHelis',
   'airports',
   'santa',
+  'newYear',
   'shipping',
 ]);
 /** What we send about a place on it, which doesn't say either. */

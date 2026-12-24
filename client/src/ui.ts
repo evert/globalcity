@@ -209,6 +209,7 @@ import { uiIcon, type UiIcon } from './uiicons.ts';
 import { precipMmH } from './weather.ts';
 import { PushBell } from './pushbell.ts';
 import { lowGraphics, lowGraphicsSwitch, onLowGraphics } from './lowgfx.ts';
+import { soundSwitch } from './sound.ts';
 import { appKind } from './push.ts';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
@@ -2612,6 +2613,7 @@ export class UI {
       el('h2', { text: copy.mayorPanel.mayor.mayor }),
       form,
       this.mayorStart,
+      soundSwitch(),
       lowGraphicsSwitch(),
     );
     this.panels.register(this.mayorPanel);

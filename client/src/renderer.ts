@@ -103,6 +103,8 @@ import type { SpriteEngine } from './sprites.ts';
 import { FireHeliLayer, drawFireHeli, drawSteam } from './firehelis.ts';
 import { FlightLayer, ShipLayer, SantaLayer } from './flights.ts';
 import { drawBurst } from './burst.ts';
+import { Fireworks, RISE_S, type FireworkHeard } from './fireworks.ts';
+import { fireworkSounds } from './sound.ts';
 import { LANDING_REACH_TILES, LandingLayer, drawLanderFar, drawLanding } from './landings.ts';
 import { SplashLayer, drawCapsuleDown, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels, drawToSea } from './capsule.ts';
@@ -488,6 +490,8 @@ export class Renderer extends Emitter<RendererEvents> {
   private readonly openWater = (x: number, y: number): boolean => isWater(this.map.get(x, y) ?? 0);
   /** Santa's sleigh in December (see shared/santa.ts) and its sprite */
   readonly santaLayer = new SantaLayer();
+  /** New Year's fireworks over the celebrating cities */
+  readonly fireworks = new Fireworks();
   /** capsules floating at sea after their splashdown (the Earth's map) */
   readonly splashLayer = new SplashLayer();
   /** the fire stations' helicopters, out to a fire (firehelis.ts) */
@@ -1228,6 +1232,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.tradeLayer.clear();
     this.passengerLayer.clear();
     this.santaLayer.set([], Date.now());
+    this.fireworks.set([], Date.now());
     this.splashLayer.set([], [], 0);
     this.fireHelis.set([], Date.now(), true);
     this.crews.set([], Date.now(), true);
@@ -1559,7 +1564,17 @@ export class Renderer extends Emitter<RendererEvents> {
     const capsules = this.splashLayer.now(this.wall);
     const helis = this.isTileMode() && this.fireHelis.any;
     this.bursts = this.bursts.filter((b) => this.wall < b.at + BURST_MS);
-    if (!flights.length && !ships.length && !sleigh && !capsules.length && !helis && !this.bursts.length && !trade && !this.passengerLayer.lines.length) {
+    if (
+      !flights.length &&
+      !ships.length &&
+      !sleigh &&
+      !capsules.length &&
+      !helis &&
+      !this.bursts.length &&
+      !trade &&
+      !this.passengerLayer.lines.length &&
+      !this.fireworks.any
+    ) {
       if (this.flightLayer.interCity || this.shipLayer.routes.length || this.santaLayer.active || this.splashLayer.any) this.scheduleFlights(2000);
       return;
     }
@@ -1704,11 +1719,45 @@ export class Renderer extends Emitter<RendererEvents> {
         );
       if (sleigh) this.drawSleigh(g, sleigh, toPx, Math.round(30 * d));
     }
+    if (this.fireworks.any && this.animated) visible += this.drawFireworks(g, toPx);
     if (visible > 0) {
       if (tile) this.invalidateMoving();
       else this.scheduleFlights(100);
     } else this.scheduleFlights(1000);
   }
+
+  /** New Year's fireworks (fireworks.ts), above everything else that moves. Returns how much of it is on the screen. */
+  private drawFireworks(g: CanvasRenderingContext2D, toPx: (tx: number, ty: number) => { x: number; y: number } | null): number {
+    const d = this.dpr;
+    if (!this.isTileMode()) return this.fireworks.drawFar(g, this.wall, Math.max(1, Math.round(d)), toPx);
+    // (a plot below the view, too: its shells burst up in it)
+    const r = this.visibleChunkRect(1),
+      plots: { cx: number; cy: number; owner: string }[] = [];
+    for (let cy = r.cy0; cy <= r.cy1; cy++)
+      for (let cx = r.cx0; cx <= r.cx1; cx++) {
+        const owner = this.state.here.claimAt(cx, cy)?.ownerId;
+        if (owner) plots.push({ cx, cy, owner });
+      }
+    return this.fireworks.drawNear(
+      g,
+      plots,
+      this.wall,
+      Math.max(1, this.cam.zoom) * d,
+      (tx, ty) => ({ x: this.dx(tx), y: this.dy(ty) }),
+      this.viewRect(),
+      this.fireworkHeard,
+    );
+  }
+  /** A shell sounds from where it is on the screen: softer (and a touch later) away from the middle and further out. */
+  private readonly fireworkHeard: FireworkHeard = (what, x, y, crackles) => {
+    const sounds = fireworkSounds();
+    if (!sounds) return;
+    const across = (2 * x) / this.canvas.width - 1,
+      far = Math.hypot(across, (2 * y) / this.canvas.height - 1);
+    const gain = Math.min(1, 0.45 + 0.35 * this.cam.zoom) / (1 + far * far);
+    if (what === 'launch') sounds.launch({ pan: across * 0.7, gain, late: far * 0.12 }, RISE_S);
+    else sounds.burst({ pan: across * 0.7, gain, late: far * 0.12 }, crackles);
+  };
 
   /** Santa's sleigh, `w` device px wide, flying over its position (it faces west, the way it always flies), fading
    *  in and out as it arrives and leaves. At night the lead reindeer's nose glows red. */

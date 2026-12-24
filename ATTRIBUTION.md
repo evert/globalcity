@@ -122,6 +122,10 @@ Venus (under its clouds), Uranus and Neptune have no public-domain map worth wea
 
 - Clouds, rain and snow come from the NOAA Global Forecast System (GFS, 0.25 degree), National Centers for Environmental Prediction, fetched each hour from the NOAA Open Data Dissemination program on AWS (https://registry.opendata.aws/noaa-gfs-bdp-pds/). US government work, public domain.
 
+## Time zones
+
+- Time zones by place (New Year): @photostructure/tz-lookup (https://github.com/photostructure/tz-lookup), CC0 1.0.
+
 ## Trademarks and non-affiliation
 
 "SimCity" is a trademark of Electronic Arts Inc. GlobalCity is not affiliated with, sponsored by, or endorsed by Electronic Arts, Maxis, Will Wright or Don Hopkins. In line with the Micropolis additional terms, this project does not use the SimCity name, and modified versions must not be presented as the original program.

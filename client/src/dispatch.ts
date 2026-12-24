@@ -193,6 +193,10 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
       renderer.santaLayer.set(msg.trees, msg.now);
       renderer.invalidate();
       break;
+    case 'newYear':
+      renderer.fireworks.set(msg.cities, msg.now);
+      renderer.invalidate();
+      break;
     case 'shipping':
       renderer.shipLayer.set(msg.ports, msg.routes, msg.now);
       renderer.invalidate();

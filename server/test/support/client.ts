@@ -25,6 +25,7 @@ import {
   type Presence,
   type QueryInfo,
   type SantaTree,
+  type NewYearCity,
   type ServerMsg,
   type ToolId,
 } from '@globalcity/shared';
@@ -91,6 +92,7 @@ export function waitFor<T>(pred: () => T | null | undefined | false, label: stri
 /** Settings the tests change (server/src/config.ts). */
 export interface TestConfig {
   seasonMonth: number | null;
+  newYearSkewMs: number;
   abandonDayMs: number;
   cityFreezeMs: number;
   radiationMeanMs: number;
@@ -222,6 +224,7 @@ export class TestClient {
   disasters: ActiveDisaster[] | null = null;
   airports: AirportInfo[] | null = null;
   santa: { trees: SantaTree[]; now: number }[] = [];
+  newYear: NewYearCity[] = [];
   leaderboard: Extract<ServerMsg, { t: 'leaderboard' }> | null = null;
   worldStats: Extract<ServerMsg, { t: 'worldStats' }>['stats'] | null = null;
   cityHistory: Extract<ServerMsg, { t: 'cityHistory' }> | null = null;
@@ -337,6 +340,9 @@ export class TestClient {
         break;
       case 'airports':
         this.airports = m.airports;
+        break;
+      case 'newYear':
+        this.newYear = m.cities;
         break;
       case 'santa':
         this.santa.push({ trees: m.trees, now: m.now });

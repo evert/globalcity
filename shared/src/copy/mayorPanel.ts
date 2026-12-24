@@ -52,6 +52,7 @@ export const mayorPanel = {
     mayor: '🎩 Mayor',
     // (a checkbox at the bottom, for this device: no clouds, auroras or soft dusk)
     lowGraphics: 'Low graphics',
+    sound: 'Sound',
   },
   saveMayor: {
     yourMayorNeedsName: 'Your mayor needs a name',

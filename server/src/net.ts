@@ -65,6 +65,7 @@ import {
   type ToolId,
   type Presence,
   type SantaTree,
+  type NewYearCity,
   inSantaSeason,
   SANTA_MIN_TREES,
   LIFELINE_AMOUNT,
@@ -119,6 +120,7 @@ import { WorldStatsCounter } from './worldstats.ts';
 import type { ChunkIndex } from './world.ts';
 import type { Game } from './game.ts';
 import type { WorldMap } from './worldmap.ts';
+import { NewYear } from './newyear.ts';
 import {
   type Players,
   NAMES_LOCKED_MSG,
@@ -339,6 +341,8 @@ export interface NetOptions {
 
 /** The news of a research breakthrough: one text everywhere (the toast, a mayor who was away, the inbox), and the
  *  push notification is the same in two parts (breakthroughTitle, breakthroughNews). */
+/** The New Year's news names this many cities, the biggest; the rest it counts. */
+const NEW_YEAR_NAMES = 6;
 function breakthroughText(tech: TechDef): string {
   return `${breakthroughTitle(tech)}! ${breakthroughNews(tech)}`;
 }
@@ -504,6 +508,9 @@ export class Net {
     this.admin.announcement = null;
     this.airportsJson = '[]';
     this.santaJson = '[]';
+    this.newYear = new NewYear(Date.now());
+    this.newYearJson = '[]';
+    this.newYearCities = [];
     this.shippingVersion = -1;
     this.scienceTicks = 0;
     for (const c of [...this.clients, ...this.yardPages]) {
@@ -1755,6 +1762,7 @@ export class Net {
       if (crews.length) this.send(client, { t: 'crews', legs: crews, now: Date.now(), all: true });
       this.send(client, this.airportsMsg());
       this.send(client, this.santaMsg());
+      if (this.newYearCities.length) this.send(client, this.newYearMsg());
       this.send(client, this.shippingMsg());
       this.send(client, this.shipmentsMsg());
       if (this.game.passengers?.lines.length) this.send(client, this.passengersMsg());
@@ -2541,6 +2549,35 @@ export class Net {
     }
     return byCity.size >= SANTA_MIN_TREES ? [...byCity.values()] : [];
   }
+  /** New Year's fireworks (newyear.ts): the celebrating cities, to those watching the Earth when they change; and as
+   *  midnight strikes, who celebrates, to everyone (a click goes to the player's own city, or the biggest). */
+  private newYear = new NewYear(Date.now() + config.newYearSkewMs);
+  private newYearJson = '[]';
+  private newYearCities: NewYearCity[] = [];
+  private newYearMsg(): ServerMsg {
+    return { t: 'newYear', cities: this.newYearCities, now: Date.now() };
+  }
+  private newYearStep(): void {
+    const skew = config.newYearSkewMs,
+      now = Date.now() + skew;
+    const list = this.newYear.celebrations(this.players, now);
+    // (the pages go by the real clock)
+    this.newYearCities = list.map(({ city }) => ({ ...city, at: city.at - skew }));
+    const json = JSON.stringify(this.newYearCities);
+    if (json !== this.newYearJson) {
+      this.newYearJson = json;
+      this.toWatchers('earth', this.newYearMsg());
+    }
+    for (const cities of this.newYear.struck(list, now)) {
+      const named = cities.slice(0, NEW_YEAR_NAMES).map((c) => c.name);
+      const msg = copy.cityEvents.newYear.happyNewYearIn(named, cities.length - named.length);
+      log(`New Year: ${cities.map((c) => c.name).join(', ')}`);
+      for (const c of this.greeted()) {
+        const { x, y } = (cities.find((q) => q.city.id === c.player?.id) ?? cities[0]).city;
+        this.toast(c, msg, 'success', { world: 'earth', x, y }, true);
+      }
+    }
+  }
   private santaJson = '[]';
   private santaMsg(): ServerMsg {
     return { t: 'santa', trees: this.santaTrees(), now: Date.now() };
@@ -2641,6 +2678,7 @@ export class Net {
       this.santaJson = sj;
       this.toWatchers('earth', sm);
     }
+    this.newYearStep();
     if (this.sim.shipping.version !== this.shippingVersion) {
       this.shippingVersion = this.sim.shipping.version;
       this.toWatchers('earth', this.shippingMsg());

@@ -8,6 +8,7 @@ export * from './roundabout.ts';
 export * from './raildiagonal.ts';
 export * from './flights.ts';
 export * from './santa.ts';
+export * from './newyear.ts';
 export * from './overview.ts';
 export * from './pollution.ts';
 export * from './ships.ts';
