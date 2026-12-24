@@ -1899,7 +1899,12 @@ export class UI {
     for (const e of [this.baseBtn, this.baseItem]) {
       e.classList.toggle('mb-warn', v.level === 'warn');
       e.classList.toggle('mb-bad', v.level === 'bad');
-      e.title = (mars ? copy.topbar.baseBtn.yourMarsBase : copy.topbar.baseBtn.yourMoonBase)(v.text.replace(/^\P{L}+/u, ''));
+      const { baseBtn, topBar } = copy.topbar;
+      e.title = v.text
+        ? (mars ? baseBtn.yourMarsBase : baseBtn.yourMoonBase)(v.text.replace(/^\P{L}+/u, ''))
+        : mars
+          ? topBar.yourMarsBase
+          : topBar.yourMoonBase;
     }
   }
   /** My city's landers on Venus, while its map is open to us and on the screen. */

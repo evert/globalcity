@@ -1551,7 +1551,7 @@ const kwNum = (n: number): string => `${+n.toFixed(1)}`;
 /** "2 modules without power" */
 const unpowered = (n: number): string => copy.moonPanel.unpowered.moduleSWithoutPower(n);
 
-/** How the base is doing, in a line: the panel's headline and the top bar button's badge. */
+/** How the base is doing, in a line: the panel's headline and the top bar button's badge. All well: no text. */
 export function baseVerdict(
   life: MoonLife | null,
   stranded: { resource: Resource; until: number } | null,
@@ -1570,7 +1570,7 @@ export function baseVerdict(
     // (no crisis, but crew living in a lander can't work)
     const lander = landerLine(life);
     if (lander) return { text: `⚠ ${lander.text}`, level: 'warn' };
-    return { text: copy.moonPanel.baseVerdict.suppliesOk, level: 'ok' };
+    return { text: '', level: 'ok' };
   }
   const left = r.at - now;
   const seats = life.seats ?? life.landers * LANDER_SEATS;
@@ -1666,7 +1666,7 @@ export class BasePanel {
     const now = this.now();
     const mars = this.state.here.world === 'mars';
     const v = baseVerdict(life, b.stranded, now, !mars);
-    const parts: HTMLElement[] = [el('p', { class: `mb-verdict ${v.level}`, text: v.text })];
+    const parts: HTMLElement[] = v.text ? [el('p', { class: `mb-verdict ${v.level}`, text: v.text })] : [];
     const sun = life.sunChange;
     const P = copy.moonPanel.basePanel;
     parts.push(
@@ -2059,7 +2059,7 @@ export class MoonHud {
     const supply = baseSupply(life, baseWorldHere(this.state));
     const storm = life.crew > 0 ? stormLine(this.state, mars ? 'mars' : 'earth') : null;
     this.box.replaceChildren(
-      el('div', { class: `mb-hud-verdict ${v.level}`, text: v.text }),
+      ...(v.text ? [el('div', { class: `mb-hud-verdict ${v.level}`, text: v.text })] : []),
       ...(storm ? [el('div', { class: `mb-hud-storm${storm.on ? ' on' : ''}`, text: storm.text })] : []),
       ...(storm?.on ? stormCrew(life, true).map((text) => el('div', { class: 'mb-hud-dose', text })) : []),
       ...(life.grounded ? [el('div', { class: 'mb-hud-idle', text: copy.moonPanel.basePanel.grounded(life.grounded) })] : []),
@@ -2090,9 +2090,8 @@ export class MoonHud {
       // (the verdict says it when nothing worse is coming: then just what to do)
       ...(lander && landerSays(lander, v.text) ? [el('div', { class: 'mb-hud-lander', text: `🚀 ${landerSays(lander, v.text)}` })] : []),
       ...(bays ? [el('div', { class: 'mb-hud-lander', text: `💧 ${bays}` })] : []),
-      ...(life.idle
-        ? [el('div', { class: 'mb-hud-idle', text: (b.cleaning ? copy.moonPanel.moonHud.crewCleaning : copy.moonPanel.moonHud.crewIdle)(life.idle) })]
-        : []),
+      // (out cleaning the arrays: seen on the map)
+      ...(life.idle && !b.cleaning ? [el('div', { class: 'mb-hud-idle', text: copy.moonPanel.moonHud.crewIdle(life.idle) })] : []),
       ...(dark ? [el('div', { class: 'mb-hud-idle', text: `⚡ ${unpowered(dark)}` })] : []),
       ...b.homeward.map((h) =>
         el('div', {

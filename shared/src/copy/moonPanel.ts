@@ -137,7 +137,6 @@ export const moonPanel = {
     out: (resource: string, until: string) => `🚨 Out of ${resource}. Stranded crew need a lander within ${until}`,
     notLandedYet: 'Not landed yet',
     onStandby: 'On standby, no crew',
-    suppliesOk: '✅ Supplies OK for now',
     runs: (resource: string) => `${resource} runs`,
     outIn: (what: string, left: string, noSeat: number) => `⚠ ${what} out in ${left}${noSeat > 0 ? `, and ${noSeat} crew won’t have a seat home` : ''}`,
   },
@@ -239,7 +238,6 @@ export const moonPanel = {
     // (as the Earth's: in use / there to use, Dec 22, the user: "a consistent design for the power usage and demand")
     used: (load: string, supply: string) => `⚡ ${load} / ${supply} kW`,
     crewIdle: (idle: number) => `👷 ${idle} crew idle`,
-    crewCleaning: (idle: number) => `👷 ${idle} crew cleaning arrays`,
     splashdownAtSeaIn: (phase: string, arriveAt: string) => `${phase}: splashdown at sea in ${arriveAt}`,
     crewLanderEmptyLanderWith: (crew: number, he3: undefined | number, he3Text: string, arriveAt: string) =>
       `🌊 ${crew ? `${crew} crew` : he3 ? 'Lander' : 'Empty lander'}${he3 ? ` with ${he3Text} of helium 3` : ''} home in ${arriveAt}`,
