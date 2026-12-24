@@ -11,6 +11,7 @@ import {
   ASTEROID_OUT_MS,
   ASTEROID_SHOWN_MS,
   ASTEROID_WARN_MS,
+  BULLBIT,
   CHUNK,
   CUSTOMCENTRE,
   DISASTER_COUNT,
@@ -19,12 +20,15 @@ import {
   IMPACT,
   LOMASK,
   MISSION_SPEED,
+  RIVER,
+  ROADS,
   TECHS,
   asteroidAt,
   asteroidHits,
   asteroidLimit,
   asteroidNeed,
   asteroidTrip,
+  chunkKey,
   climbEnd,
   copy,
   orbitAt,
@@ -546,5 +550,36 @@ describe('an asteroid on a city', () => {
     await waitFor(() => A.log.some((m) => m.t === 'asteroid' && m.asteroid?.need === 4), 'everyone hears');
     expect((await admin({ city: 'Bullseye' })).status, 'one at a time').toBe(400);
     A.close();
+  });
+});
+
+describe('its crater', () => {
+  /** A city of one plot, roads all over but for the sea left of x = `sea`; hit at (x, y). */
+  const hit = (sea: number, x: number, y: number) => {
+    const W = CHUNK,
+      tiles = Array.from({ length: W * W }, (_, i) => (i % W < sea ? RIVER : ROADS | BULLBIT));
+    const p = { id: 'a', name: 'A', cityName: 'Hitville', chunks: [chunkKey(0, 0)], stats: {} };
+    const added: { kind: string; x: number; y: number }[] = [];
+    const world = {
+      W,
+      H: W,
+      CX: 1,
+      tiles,
+      get: (tx: number, ty: number) => tiles[ty * W + tx],
+      set: (tx: number, ty: number, v: number) => void (tiles[ty * W + tx] = v),
+      unbury: () => {},
+      buildings: { at: () => undefined, add: (kind: string, cx: number, cy: number) => void added.push({ kind, x: cx, y: cy }) },
+    };
+    const players = { players: new Map([[p.id, p]]), claims: new Map([[p.chunks[0], p.id]]), dirty: false };
+    const d = new Disasters(world as never, players as never, new Uint8Array(1), { at: () => 5 } as never, { ignite: () => false, isFrozen: () => false });
+    expect(d.impact(x, y, 1)).toBe(true);
+    return added;
+  };
+  const h = Math.floor(IMPACT.crater / 2);
+
+  it('is round where it hit', () => expect(hit(0, 30, 30)).toEqual([{ kind: 'crater', x: 30 - h, y: 30 - h }]));
+  it('moves over where the sea or the border is in the way', () => {
+    expect(hit(20, 20, 30)).toEqual([{ kind: 'crater', x: 20, y: 30 - h }]);
+    expect(hit(0, 30, CHUNK - 1)).toEqual([{ kind: 'crater', x: 30 - h, y: CHUNK - IMPACT.crater }]);
   });
 });

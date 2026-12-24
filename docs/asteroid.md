@@ -27,8 +27,8 @@ It never comes by itself. The admin sends one:
   gone for good at 33 AU. At most 5 are on their way out (`ASTEROIDS_LEAVING`), the oldest dropped; they hold up nothing:
   another can come meanwhile. Science for each rocket that hit it, and each city whose rocket did may build
   the asteroid monument (`asteroidstone`, 2x2, one per city, $5,000), for the city's life. None if it falls.
-- **Too few**: it comes down. All is rubble round it, less and less further out, with fires; in the city it hits alone
-  (`IMPACT.crossesCities`). The rest can be rebuilt; the crater (3x3) is there for good (`IMPACT.craterClears`).
+- **Too few**: it comes down. All is rubble within 12 tiles, less and less out to 36, with fires; in the city it hits alone
+  (`IMPACT.crossesCities`). The rest can be rebuilt; the crater (5x5) is there for good (`IMPACT.craterClears`).
   An abandoned city's crater stays for whoever claims the plot; an admin city reset puts the landscape back, crater too.
 
 Code: `shared/src/asteroid.ts` (the numbers; `asteroidPath`, where it is at any time, from those alone),

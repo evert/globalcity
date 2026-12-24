@@ -44,10 +44,10 @@ export const asteroidOutMs = (speed: number): number => Math.round((ASTEROID_OUT
 /** What it does to the ground, in tiles from where it hits. */
 export const IMPACT = {
   /** all is gone within `core`, less and less out to `reach` */
-  core: 4,
-  reach: 12,
+  core: 12,
+  reach: 36,
   /** its crater (a custom building, tools.ts), this many tiles a side: there for good, nothing is built on it */
-  crater: 3,
+  crater: 5,
   /** does it wreck the cities next to the one it hits too? */
   crossesCities: false,
   /** can the crater be bulldozed? (Dec 24, the user: no) */

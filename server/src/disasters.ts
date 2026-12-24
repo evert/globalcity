@@ -514,6 +514,24 @@ export class Disasters {
     return true;
   }
 
+  /** The top left corner of the crater of a hit on (x, y): round it, or as near as there is room with (x, y) still in it. */
+  private craterSpot(p: PlayerRecord, x: number, y: number): { x: number; y: number } | null {
+    const n = IMPACT.crater,
+      h = Math.floor(n / 2);
+    let best: { x: number; y: number } | null = null,
+      bestD = Infinity;
+    for (let dy = -h; dy <= h; dy++)
+      for (let dx = -h; dx <= h; dx++) {
+        const d = dx * dx + dy * dy,
+          at = { x: x + dx - h, y: y + dy - h };
+        if (d >= bestD || !this.craterFits(p, x + dx, y + dy)) continue;
+        let clear = true;
+        for (let k = 0; k < n * n && clear; k++) clear = !isBuildingTile(this.world.get(at.x + (k % n), at.y + Math.floor(k / n)));
+        if (clear) [best, bestD] = [at, d];
+      }
+    return best;
+  }
+
   /** An asteroid comes down on (x, y) (asteroids.ts): all is gone in the middle, less and less further out, some of it on
    *  fire, and a crater is left for good; in the city there alone, unless IMPACT.crossesCities. False when it is nobody's land. */
   impact(x0: number, y0: number, now: number): boolean {
@@ -529,16 +547,15 @@ export class Disasters {
         if (!o || o.monument || (o !== p && !IMPACT.crossesCities)) continue;
         if (d <= IMPACT.core || rand() < 0.7 || !this.hooks.ignite(x, y)) this.smash(o, x, y, true);
       }
-    const n = IMPACT.crater,
-      cx = x0 - Math.floor(n / 2),
-      cy = y0 - Math.floor(n / 2);
+    const n = IMPACT.crater;
     // (its own crater, half saved or whole, from before a crash: made anew)
     const own = w.buildings.at(x0, y0);
-    if (own?.kind === 'crater' && own.x === cx && own.y === cy) w.buildings.remove(own);
-    for (let y = cy; y < cy + n; y++) for (let x = cx; x < cx + n; x++) if (isCustomTile(w.get(x, y)) && !w.buildings.at(x, y)) w.set(x, y, DIRT);
-    let clear = this.craterFits(p, x0, y0);
-    for (let y = cy; y < cy + n && clear; y++) for (let x = cx; x < cx + n && clear; x++) clear = !isBuildingTile(w.get(x, y));
-    if (clear) {
+    if (own?.kind === 'crater') w.buildings.remove(own);
+    for (let y = y0 - n + 1; y < y0 + n; y++)
+      for (let x = x0 - n + 1; x < x0 + n; x++) if (this.inCity(p, x, y) && isCustomTile(w.get(x, y)) && !w.buildings.at(x, y)) w.set(x, y, DIRT);
+    const spot = this.craterSpot(p, x0, y0);
+    if (spot) {
+      const { x: cx, y: cy } = spot;
       // (no BULLBIT nor BURNBIT: no fire, flood or other disaster takes it away either)
       for (let y = cy; y < cy + n; y++)
         for (let x = cx; x < cx + n; x++) {

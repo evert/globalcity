@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""An asteroid (docs/asteroid.md): its crater on the map (assets/buildings/crater.png, 3x3 tiles) and the rock itself,
+"""An asteroid (docs/asteroid.md): its crater on the map (assets/buildings/crater.png, 5x5 tiles) and the rock itself,
 tumbling (assets/asteroid.png, FRAMES frames of ROCK px, for the space view and its fall). Both from a height field lit
 from the north-west as the rest of the art, in the Micropolis colours and a few browns between.
 
@@ -13,7 +13,7 @@ from pathlib import Path
 from PIL import Image
 
 OUT = Path(__file__).resolve().parents[3] / 'client/public/assets'
-N = 48
+N = 80
 DIRT = (0xCC, 0x7F, 0x66)
 # from the shade to the light: scorched earth, the bare ground in the middle
 EARTH = [(0x1A, 0x14, 0x12), (0x3F, 0x3F, 0x3F), (0x5C, 0x3C, 0x30), (0x7F, 0x4C, 0x3A), (0xA6, 0x63, 0x4E), DIRT, (0xE2, 0x9E, 0x82), (0xF2, 0xBE, 0xA2)]
@@ -45,7 +45,8 @@ def pick(ramp, v, x, y, dither=0.55):
 
 def crater():
     n1, n2, n3 = noise(5), noise(9), noise(21)
-    cx, cy, R = 23.5, 23, 17.5
+    cx, cy, R = 39.5, 39, 30
+    S = R / 17.5  # (as deep for its size as a small one)
 
     def polar(x, y):
         dx, dy = x - cx, (y - cy) * 1.08
@@ -56,11 +57,11 @@ def crater():
     def height(x, y):
         d, _ = polar(x, y)
         if d < 1:
-            h = -8.5 * (1 - d ** 2.6) + 3.4 * d**8
-            h += 1.8 * math.exp(-((d / 0.17) ** 2))  # the little peak in the middle
-            h += 0.35 * math.sin(d * 14) * (0.35 < d < 0.95)  # terraces down its wall
+            h = S * (-8.5 * (1 - d ** 2.6) + 3.4 * d**8)
+            h += S * 1.8 * math.exp(-((d / 0.17) ** 2))  # the little peak in the middle
+            h += S * 0.35 * math.sin(d * 14) * (0.35 < d < 0.95)  # terraces down its wall
         else:
-            h = 3.4 * math.exp(-(d - 1) * 5)
+            h = S * 3.4 * math.exp(-(d - 1) * 5)
         return h + 0.55 * n1(x / 5, y / 5) + 0.3 * n2(x / 2.5, y / 2.5)
 
     im = Image.new('RGB', (N, N), DIRT)
@@ -86,9 +87,9 @@ def crater():
                 v -= 0.2 * (1 - d**3)  # scorched towards the middle
             px[x, y] = pick(EARTH, v, x, y)
     # stones thrown about, each with its shadow
-    for _ in range(16):
+    for _ in range(34):
         a, r = rnd.uniform(0, 7), R * rnd.uniform(1.1, 1.3)
-        x, y, s = int(cx + math.cos(a) * r), int(cy + math.sin(a) * r / 1.08), rnd.choice([1, 1, 2])
+        x, y, s = int(cx + math.cos(a) * r), int(cy + math.sin(a) * r / 1.08), rnd.choice([1, 1, 2, 2, 3])
         if not (2 <= x < N - 5 and 2 <= y < N - 5):
             continue
         for j in range(s):
@@ -161,11 +162,11 @@ if __name__ == '__main__':
     c.save(OUT / 'buildings/crater.png')
     r.save(OUT / 'asteroid.png')
     if len(sys.argv) > 1:
-        p = Image.new('RGB', (808, N * 12 + ROCK * 8 + 40), DIRT)
+        p = Image.new('RGB', (1250, N * 12 + ROCK * 8 + 40), DIRT)
         p.paste(c.resize((N * 12, N * 12), 0), (20, 0))
         big = r.crop((0, 0, ROCK * 6, ROCK)).resize((ROCK * 24, ROCK * 4), 0)
         p.paste((8, 10, 20), (0, N * 12 + 20, p.width, p.height))
-        p.paste(c, (650, 60))
+        p.paste(c, (1040, 60))
         p.paste(big, (20, N * 12 + 40), big)
         p.paste(r, (20, N * 12 + 40 + ROCK * 4 + 20), r)
         p.save(sys.argv[1])
