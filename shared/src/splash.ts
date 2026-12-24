@@ -3,10 +3,10 @@
 // toast, the space view and the flat map all agree; then it keeps the splashdown in a short list for everyone. The last
 // of the way down, under its parachutes (capsuleDown), is worked out from the flight itself.
 import { ENTRY_H, HOME_H } from './lunar.ts';
-import { homeEntryMs, homeFromMars } from './marshome.ts';
 import type { FlightInfo } from './missions.ts';
 import { ENTRY_STEPS } from './orbits.ts';
 import { splashOf } from './places.ts';
+import { byRoute, earthEntryMs } from './routetimes.ts';
 
 /** A capsule floats this long after its splashdown (real ms, whatever the missions' pace), then it's picked up. */
 export const FLOAT_MS = 10 * 60_000;
@@ -45,7 +45,7 @@ export function capsuleDown(f: Pick<FlightInfo, 'kind' | 'from' | 'to' | 'back' 
     entry = f.endAt - f.leaveAt;
   } else {
     at = f.arriveAt;
-    entry = homeFromMars(f) ? homeEntryMs(f) : ((f.arriveAt - f.launchAt) * ENTRY_H) / HOME_H;
+    entry = byRoute(f) ? earthEntryMs(f) : ((f.arriveAt - f.launchAt) * ENTRY_H) / HOME_H;
   }
   return { x: sea.x, y: sea.y, opens: at - entry * (1 - ENTRY_STEPS.chutes), at };
 }

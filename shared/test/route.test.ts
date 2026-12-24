@@ -13,7 +13,6 @@ import {
   onGround,
   parkKm,
   planRoute,
-  routePath,
   WORLD_IDS,
   type BodyId,
   type FlightPlace,
@@ -86,7 +85,7 @@ for (const span of [60_000, 5 * 60_000, 3 * 86_400_000])
             was = p;
           }
           expect(most, `${what}: a leap`).toBeLessThan(Math.max(all * 0.2, 3000));
-          const path = routePath(r, NOW + span * 0.4, 40);
+          const path = r.path(NOW + span * 0.4);
           expect(path.flown.length && path.ahead.length, what).toBeTruthy();
         }
       });

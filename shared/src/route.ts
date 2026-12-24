@@ -7,12 +7,11 @@
 // round: the sun between planets, a planet between its moons, or between one of them and the planet itself.
 //
 // Positions are km from `centre` (J2000 axes), itself moving; times the server's (ms epoch), `clock` the sky's time then.
-import { CLIMB_LEAST_MS, LIFTOFF_MS } from './liftoff.ts';
-import { arcPoint, hermite, makeTrack, trackAt, type Arc, type Track } from './flightplan.ts';
+import { arcPoint, hermite, makeTrack, trackAt, trackPath, type Arc, type Track } from './flightplan.ts';
 import { EARTH_KM } from './lunar.ts';
-import { LANDER_UP_MS } from './marsbase.ts';
 import { ENTRY_RAD, entryAt } from './orbits.ts';
 import { bodyOf, onGround, type Landfall, type FlightPlace, type Trip } from './places.ts';
+import { endsOf } from './routetimes.ts';
 import { BODY, bodyAt, type BodyId } from './solar.ts';
 
 type Vec3 = readonly number[];
@@ -38,20 +37,10 @@ export const bodyKm = (id: BodyId): number => (id === 'earth' ? EARTH_KM : BODY[
 /** How high a craft goes round a body before it leaves it, or once there (km up; the others: a fifth of its size). */
 const PARK_KM: Partial<Record<BodyId, number>> = { earth: 300, moon: 111, mars: 400, venus: 400 };
 export const parkKm = (id: BodyId): number => PARK_KM[id] ?? Math.max(5, bodyKm(id) * 0.2);
-/** How long a world's flat map shows a craft lift off (ms, real time), and come down. */
-const MAP_UP_MS: Partial<Record<BodyId, number>> = { earth: LIFTOFF_MS };
-export const mapUpMs = (id: BodyId): number => MAP_UP_MS[id] ?? LANDER_UP_MS;
-const MAP_DOWN_MS = 30_000;
-/** From there into orbit, and out of it down to there (ms), how high the flat map loses it (km), and how far round its
- *  world it goes in that time (radians). */
-const RISE_MS = 15_000,
-  SINK_MS = 15_000,
-  MAP_KM = 7,
+/** How high a flat map loses a craft, and has one coming down (km), and how far round its world one goes between there and
+ *  its orbit (radians). */
+const MAP_KM = 7,
   RISE_RAD = 0.35;
-/** The Earth's way down (orbits.ts entryAt) takes this share of a flight, as a climb from there does, or the least. */
-const EARTH_DOWN = 10 / (30 * 24 * 60);
-/** The ends take no more than this share of a flight between them, however short. */
-const ENDS_MOST = 0.6;
 /** Off its arc, into the way round a world, over this far at the most (km), and this share of the way across; near a
  *  world the way moves with it, out to this many times as far. */
 const SWING_KM = 500_000,
@@ -84,6 +73,8 @@ export interface Route {
   /** when it leaves its first orbit for the other world */
   leaves: number;
   at(t: number): RoutePoint;
+  /** as drawn at `now`: the way flown and the way ahead, through the craft, by what each stretch is from the middle of */
+  path(now: number): { flown: RouteStretch[]; ahead: RouteStretch[] };
   /** its last part, for one coming down on the Earth: from where (km from its middle) and to where (unit) */
   entry: { from: number[]; to: number[] } | null;
 }
@@ -93,17 +84,6 @@ export function between(a: BodyId, b: BodyId): BodyId {
   const up = (id: BodyId): BodyId => BODY[id].parent ?? 'sun';
   return up(a) === b ? b : up(b) === a ? a : up(a) === up(b) ? up(a) : 'sun';
 }
-
-/** When a flight of `span` ms is in orbit, and when it leaves it to come down (ms after its liftoff). */
-function endsOf(from: FlightPlace, to: FlightPlace, span: number): { up: number; down: number } {
-  const down = (id: BodyId): number => (id === 'earth' ? Math.max(span * EARTH_DOWN, CLIMB_LEAST_MS) : SINK_MS + MAP_DOWN_MS);
-  const a = onGround(from) ? mapUpMs(from.on) + RISE_MS : 0,
-    b = onGround(to) ? down(to.on) : 0,
-    k = Math.min(1, (span * ENDS_MOST) / Math.max(1, a + b));
-  return { up: a * k, down: b * k };
-}
-/** How long the last of the way to the Earth takes, through its air (ms), in a flight of `span` ms. */
-export const earthEntryMs = (f: Trip & { launchAt: number; arriveAt: number }): number => endsOf(f.from, f.to, f.arriveAt - f.launchAt).down;
 
 /** A craft where it leaves an orbit, or comes into it: from its body's middle (km), the way it goes (unit), the pole it
  *  goes round. */
@@ -142,6 +122,8 @@ interface Crossing {
   a: OrbitEnd;
   b: OrbitEnd;
   track: Track;
+  /** the worlds it moves with (makeTrack's `by`) at server time `t` */
+  worlds: (t: number) => number[][];
 }
 /** Across from body `A` at `t0` to body `B` at `t1`: from over `spotA` (or wherever suits) to over `spotB`. */
 function crossing(A: BodyId, B: BodyId, t0: number, t1: number, spotA: Vec3 | null, spotB: Vec3 | null, clock: (t: number) => number): Crossing {
@@ -237,7 +219,7 @@ function crossing(A: BodyId, B: BodyId, t0: number, t1: number, spotA: Vec3 | nu
     ...(centre === A ? [] : [{ w: near(pa, A, end), at: (tt: number) => of(A, tt) }]),
     ...(centre === B ? [] : [{ w: near(pb, B, start), at: (tt: number) => of(B, tt) }]),
   ];
-  return { centre, a, b, track: makeTrack(pts, t, by) };
+  return { centre, a, b, track: makeTrack(pts, t, by), worlds: (tt) => by.map((w) => w.at(tt)) };
 }
 /** How far round its world a craft goes on its way down (radians). */
 const entryRad = (id: BodyId): number => (id === 'earth' ? ENTRY_RAD : RISE_RAD);
@@ -260,15 +242,13 @@ export function planRoute(f: Trip & { launchAt: number; arriveAt: number }, env:
       pole = poleOf(a, b),
       apart = Math.atan2(len(cross(a, b)), dot(a, b)),
       top = hopTop(A, apart);
-    return {
-      ...{ from, to, t: [T0, T0, T1, T1], leaves: T0, entry: null },
-      at: (t) => {
-        const s = Math.max(0, Math.min(1, (t - T0) / span));
-        return { leg: 'hop', centre: A, p: scale(turn(a, pole, apart * s), bodyKm(A) + 4 * top * s * (1 - s)), burning: s < 0.1 || s > 0.9 };
-      },
+    const at = (t: number): RoutePoint => {
+      const s = Math.max(0, Math.min(1, (t - T0) / span));
+      return { leg: 'hop', centre: A, p: scale(turn(a, pole, apart * s), bodyKm(A) + 4 * top * s * (1 - s)), burning: s < 0.1 || s > 0.9 };
     };
+    return { from, to, t: [T0, T0, T1, T1], leaves: T0, entry: null, at, path: pathOf(at, [T0, T1], 48, null, T0) };
   }
-  const { up, down } = endsOf(from, to, span),
+  const { map: mapUp, up, down, mapDown } = endsOf(from, to, span),
     t0 = T0 + up,
     t1 = T1 - down;
   let a: OrbitEnd,
@@ -293,68 +273,66 @@ export function planRoute(f: Trip & { launchAt: number; arriveAt: number }, env:
     a = x.a;
     b = x.b;
   }
-  const mapUp = up * (mapUpMs(A) / (mapUpMs(A) + RISE_MS)),
-    mapDown = down * (MAP_DOWN_MS / (MAP_DOWN_MS + SINK_MS));
   const groundB = spotB ? norm(spotB) : onGround(to) ? turn(norm(b.p), b.pole, entryRad(B)) : null,
     groundA = spotA ? norm(spotA) : onGround(from) ? turn(norm(a.p), a.pole, -RISE_RAD) : null;
   const entry = B === 'earth' && groundB ? { from: b.p, to: groundB } : null;
   /** Up from over `g` to `e`, share `u` of the way after the flat map: faster and faster, bending over. */
   const rise = (id: BodyId, g: Vec3, e: OrbitEnd, sign: 1 | -1, u: number): number[] =>
     scale(turn(g, e.pole, sign * RISE_RAD * u * u), bodyKm(id) + MAP_KM + (parkKm(id) - MAP_KM) * (1 - (1 - u) ** 2) * u ** 0.5);
-  return {
-    ...{ from, to, t: [T0, t0, t1, T1], leaves, entry },
-    at: (t) => {
-      if (t < t0 && groundA) {
-        const s = t - T0 - mapUp;
-        if (s <= 0) return { leg: 'climb', centre: A, p: scale(groundA, bodyKm(A) + MAP_KM * Math.max(0, (t - T0) / mapUp) ** 2), burning: t >= T0 };
-        return { leg: 'climb', centre: A, p: rise(A, groundA, a, 1, s / (up - mapUp)), burning: true };
+  const at = (t: number): RoutePoint => {
+    if (t < t0 && groundA) {
+      const s = t - T0 - mapUp;
+      if (s <= 0) return { leg: 'climb', centre: A, p: scale(groundA, bodyKm(A) + MAP_KM * Math.max(0, (t - T0) / mapUp) ** 2), burning: t >= T0 };
+      return { leg: 'climb', centre: A, p: rise(A, groundA, a, 1, s / (up - mapUp)), burning: true };
+    }
+    if (t < t1) {
+      if (x) {
+        if (t < leaves) return { leg: 'orbit', centre: A, p: turn(a.p, a.pole, waits * (Math.max(t, t0) - leaves)), burning: false };
+        const w = Math.min(60_000, (t1 - leaves) * 0.03);
+        return { leg: 'cross', centre: x.centre, p: trackAt(x.track, t), burning: t < leaves + w || t > t1 - w };
       }
-      if (t < t1) {
-        if (x) {
-          if (t < leaves) return { leg: 'orbit', centre: A, p: turn(a.p, a.pole, waits * (Math.max(t, t0) - leaves)), burning: false };
-          const w = Math.min(60_000, (t1 - leaves) * 0.03);
-          return { leg: 'cross', centre: x.centre, p: trackAt(x.track, t), burning: t < leaves + w || t > t1 - w };
-        }
-        return { leg: 'orbit', centre: A, p: turn(a.p, a.pole, orbitRate(A) * (Math.max(t, t0) - t0)), burning: false };
-      }
-      if (!groundB) return { leg: 'orbit', centre: B, p: turn(b.p, b.pole, orbitRate(B) * (t - t1)), burning: false };
-      const s = Math.min(1, (t - t1) / Math.max(1, down));
-      if (entry) return { leg: 'descent', centre: B, p: entryAt(entry.from, entry.to, s).pos, burning: false };
-      const left = T1 - t - mapDown;
-      if (left > 0) return { leg: 'descent', centre: B, p: rise(B, groundB, b, -1, left / (down - mapDown)), burning: true };
-      return { leg: 'descent', centre: B, p: scale(groundB, bodyKm(B) + MAP_KM * Math.max(0, (T1 - t) / mapDown)), burning: t < T1 };
-    },
+      return { leg: 'orbit', centre: A, p: turn(a.p, a.pole, orbitRate(A) * (Math.max(t, t0) - t0)), burning: false };
+    }
+    if (!groundB) return { leg: 'orbit', centre: B, p: turn(b.p, b.pole, orbitRate(B) * (t - t1)), burning: false };
+    const s = Math.min(1, (t - t1) / Math.max(1, down));
+    if (entry) return { leg: 'descent', centre: B, p: entryAt(entry.from, entry.to, s).pos, burning: false };
+    const left = T1 - t - mapDown;
+    if (left > 0) return { leg: 'descent', centre: B, p: rise(B, groundB, b, -1, left / (down - mapDown)), burning: true };
+    return { leg: 'descent', centre: B, p: scale(groundB, bodyKm(B) + MAP_KM * Math.max(0, (T1 - t) / mapDown)), burning: t < T1 };
   };
+  return { from, to, t: [T0, t0, t1, T1], leaves, entry, at, path: pathOf(at, [T0, t0, leaves, t1, T1], 64, x, leaves) };
 }
 
-/** Route `r` as drawn at `now`, `n` points each: the way flown and the way ahead, through the craft, by what each stretch
- *  is from the middle of. */
-export function routePath(r: Route, now: number, n = 160): { flown: RouteStretch[]; ahead: RouteStretch[] } {
-  const [T0, t0, t1, T1] = r.t;
-  const parts = [
-    [T0, t0],
-    [t0, r.leaves],
-    [r.leaves, t1],
-    [t1, T1],
-  ].filter(([a, b]) => b > a);
-  const stretch = (a: number, b: number): RouteStretch => {
-    // (closer together at its ends, where it bends)
-    const pts = Array.from({ length: n + 1 }, (_, i) => r.at(a + (b - a - 1e-3) * ((1 - Math.cos((Math.PI * i) / n)) / 2)));
-    return { centre: pts[0].centre, pts: pts.map((q) => q.p) };
-  };
-  const flown: RouteStretch[] = [],
-    ahead: RouteStretch[] = [];
-  for (const [a, b] of parts) {
-    if (b <= now) flown.push(stretch(a, b));
-    else if (a >= now) ahead.push(stretch(a, b));
-    else {
-      flown.push(stretch(a, now));
-      ahead.push(stretch(now, b));
-    }
-  }
-  return { flown, ahead };
-}
 export interface RouteStretch {
   centre: BodyId;
   pts: number[][];
+}
+
+/** A route's path (Route.path): its parts between `times`, `n` points each, the crossing's (which starts at `leaves`) its
+ *  track's own. */
+function pathOf(at: Route['at'], times: readonly number[], n: number, x: Crossing | null, leaves: number): Route['path'] {
+  return (now) => {
+    const flown: RouteStretch[] = [],
+      ahead: RouteStretch[] = [];
+    const stretch = (a: number, b: number): RouteStretch => {
+      const pts = Array.from({ length: n + 1 }, (_, i) => at(a + ((b - a - 1e-3) * i) / n));
+      return { centre: pts[0].centre, pts: pts.map((q) => q.p) };
+    };
+    for (let i = 0; i + 1 < times.length; i++) {
+      const a = times[i],
+        b = times[i + 1];
+      if (b <= a) continue;
+      if (x && a === leaves) {
+        const v = trackPath(x.track, now, x.worlds(now));
+        if (v.flown.length > 1) flown.push({ centre: x.centre, pts: v.flown });
+        if (v.ahead.length > 1) ahead.push({ centre: x.centre, pts: v.ahead });
+      } else if (b <= now) flown.push(stretch(a, b));
+      else if (a >= now) ahead.push(stretch(a, b));
+      else {
+        flown.push(stretch(a, now));
+        ahead.push(stretch(now, b));
+      }
+    }
+    return { flown, ahead };
+  };
 }

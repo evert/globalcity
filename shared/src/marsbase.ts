@@ -7,6 +7,7 @@
 // Once the tanks hold the fuel to fly a crew home and a powered habitat has room, the crew rocket (`marscrew`) unlocks;
 // with crew there, the mayor builds by click as on the Moon, with no delay. The rules here are pure: the server runs
 // them (server/src/marsbase.ts), pages show them.
+import { LANDER_UP_MS } from './liftoff.ts';
 import type { Kit, Op } from './rovervm.ts';
 import { MARS_W, marsPlotKey, offMap, wrapX } from './marsground.ts';
 import { CHUNK } from './constants.ts';
@@ -123,8 +124,6 @@ export interface MarsBaseInfo extends MoonBaseInfo {
 }
 /** A lander's way down, from Land reaching Mars to touchdown. */
 export const CARGO_LANDING_MS = 30_000;
-/** A lander lifting off, seen from its engines lighting till it's gone from sight. */
-export const LANDER_UP_MS = 14_000;
 /** A cargo rocket of mine (MyMarsBase): on its way, in orbit waiting for Land, coming down (Land sent: it reaches Mars
  *  `arrives`, is down `down`), and what it carries. */
 export interface MyCargo {

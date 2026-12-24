@@ -35,6 +35,7 @@ import {
   splashOf,
   tripOf,
   type FlightPlace,
+  type Landfall,
   type Spot,
   type WorldId,
 } from '@globalcity/shared';
@@ -244,6 +245,13 @@ export class SpaceFlights {
   add(f: FlightRec): void {
     this.flights.push(f);
     this.save();
+  }
+  /** Lander `f` lifts off from `from` for home, to splash down at `sea` at its arriveAt (either spot unknown: left out):
+   *  the one way home, from a base on any world. */
+  flyHome(f: Omit<FlightRec, 'id' | 'from' | 'to' | 'leaveAt' | 'endAt'>, from: Landfall, sea?: Spot | null): FlightRec {
+    const rec: FlightRec = { id: crypto.randomUUID(), ...f, from, to: { on: 'earth', ...(sea ? { at: sea } : {}) }, leaveAt: null, endAt: null };
+    this.add(rec);
+    return rec;
   }
   /** Flight `f` is over (or lost). */
   drop(f: FlightRec): void {

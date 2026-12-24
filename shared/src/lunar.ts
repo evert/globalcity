@@ -18,6 +18,7 @@ import type { LifeStocks, Resource } from './lunarlife.ts';
 import type { IceFind, RoverInfo, SurveyInfo } from './rover.ts';
 import type { BaseWorld } from './baseworld.ts';
 import { homeward, hops, spotOn } from './places.ts';
+import { byRoute, mapUpMs } from './routetimes.ts';
 
 /** What a launch costs. */
 export const LAUNCH_COST = 2_400_000; // (Dec 15: every mission 20% cheaper; was 3,000,000)
@@ -854,6 +855,7 @@ const hopShown = (f: Pick<FlightInfo, 'launchAt' | 'arriveAt'>): number =>
 export function landerUp(f: Pick<FlightInfo, 'kind' | 'launchAt' | 'arriveAt' | 'from' | 'to'>): { x: number; y: number; from: number; at: number } | null {
   const up = spotOn(f.from, 'moon');
   if (!up) return null;
+  if (byRoute(f) && !hops(f)) return { ...up, from: f.launchAt, at: f.launchAt + mapUpMs('moon') };
   if (hops(f)) return { ...up, from: f.launchAt, at: f.launchAt + hopShown(f) };
   const ascent = ((f.arriveAt - f.launchAt) * (FLIGHT_H.land - FLIGHT_H.descent)) / HOME_H;
   return { ...up, from: f.launchAt, at: f.launchAt + ascent * LANDING_SHOWN };

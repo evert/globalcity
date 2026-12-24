@@ -314,22 +314,21 @@ export class MoonBases extends BaseCore<BaseRec> {
     if (he3 > own) b.goods = addGood(b.goods, 'he3', own - he3);
     const flight = this.tripOf(b, HOME_MS, now);
     const splash = (pad && this.splashFor(pad, `${b.id}:${now}`, now + flight.ms)) ?? undefined;
-    this.flights.add({
-      id: crypto.randomUUID(),
-      kind: 'lander',
-      ownerId: b.ownerId,
-      base: b.id,
-      from: { on: 'moon', ...(liftoff ? { at: liftoff } : {}) },
-      to: { on: 'earth', ...(splash ? { at: splash } : {}) },
-      launchAt: now,
-      arriveAt: now + flight.ms,
-      leaveAt: null,
-      endAt: null,
-      ...(flight.trip ? { trip: flight.trip } : {}),
-      n: l.n ?? 0,
-      crew,
-      ...(he3 > 0 ? { goods: { he3 }, ...(he3 > own ? { fromEarth: { he3: he3 - own } } : {}) } : {}),
-    });
+    this.flights.flyHome(
+      {
+        kind: 'lander',
+        ownerId: b.ownerId,
+        base: b.id,
+        launchAt: now,
+        arriveAt: now + flight.ms,
+        ...(flight.trip ? { trip: flight.trip } : {}),
+        n: l.n ?? 0,
+        crew,
+        ...(he3 > 0 ? { goods: { he3 }, ...(he3 > own ? { fromEarth: { he3: he3 - own } } : {}) } : {}),
+      },
+      { on: 'moon', ...(liftoff ? { at: liftoff } : {}) },
+      splash,
+    );
   }
 
   /** Workers over what a module takes now (the ice mine went back to 3, Dec 14) are freed, to be put to work again. */
