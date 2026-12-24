@@ -42,12 +42,13 @@ Decided by the user Dec 20 2026:
 9. **Robot-assisted building** uses the rover's VM, light delay, battery and wear, plus new instructions: GRAB, DROP,
    CABLE. After the first cargo touches down, every machine also gets SMASH (break the rock ahead) and FILL (fill the
    sand ahead). The rover test yard has levels for them (hidden from players without a city on /rovers), locked till
-   the city can build on Mars (16, Dec 22), told by the news of whichever comes last.
+   the city can build on Mars (27), told by the news of whichever comes last.
 10. **Cleared rocks and sand are everyone's.** Every city's map and machines see a cleared tile as clear. Machines
     can clear anywhere they can drive, even outside their plot, within a cap per city and in all.
 11. **Fuel pace.** A modest first base fills a crew's fuel home in about a day. Every site fills at the same speed:
     the ice's depth is shown, but it doesn't change the yield, because no city can survey for a better site.
-12. **Prices kept**: the cargo rocket $4M plus what it carries; a first useful base costs about $13.5M.
+12. **Prices kept**: the cargo rocket $4M plus what it carries; a first useful base costs about $13.5M. (Since Dec 23:
+    $6M, and what it carries is free.)
 13. **The crew stage is built now** (below).
 14. **Plots.** Mars is tiled like the Earth and the Moon (64x64 plots). The plot holding the claimed site's middle is
     the city's first Mars plot. Landers land, robots DROP and lay CABLE, and the crew build by click only inside it.
@@ -99,11 +100,12 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 ### The mayor's way, survey to crew
 
 1. The rover's survey is complete; its claimed site sets the city's first Mars plot (outlined in the city's colour).
-2. The Launch panel's Mars base opens as soon as the rover has claimed a base site (its survey complete or not; launching
-   pins the site). The first two rockets carry the starter loads (`MARS_BASE.kits`), as they are: a rover, ice mine, fuel
-   plant, solar arrays and tanks; then a rover, battery, habitat, solar arrays, cable, water, oxygen and food. After
-   them the mayor packs up to 30 t of crew, supplies, modules and rovers (docs/rockets.md, What a launch costs). One down
-   before the survey is complete starts the base; the survey rover joins it once its survey is complete.
+2. The Launch panel's Mars base opens as soon as the rover has claimed a base site (its survey complete or not;
+   launching pins the site). The first two rockets carry the starter loads (`MARS_BASE.kits`), as they are: a rover, ice
+   mine, fuel plant, solar arrays and tanks; then a rover, battery, habitat, solar arrays, cable, water, oxygen and
+   food. After them the mayor packs up to 30 t of crew, supplies, modules, steel, glass and rovers (docs/rockets.md,
+   What a launch costs). One down before the survey is complete starts the base; the survey rover joins it once its
+   survey is complete.
 3. The rocket flies to Mars and waits in orbit. The Mars panel's base block shows it in orbit; the mayor picks the
    spot on the map and sends Land. Land reaches it a light time later, then the lander comes down over 30 s, drawn on
    everyone's map. The first comes down on the bare ground there; the rest on the free landing pad nearest the spot
@@ -202,7 +204,7 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 | Storage tank        | water 5 t, oxygen 8 t or methane 2 t                                                                         |
 | Dry store           | food 3 t, steel 20 t or glass 20 t                                                                           |
 | Supplies            | water, oxygen, food (goods.ts): by the kg, 1 t a step, free, at most 10 t of each a rocket (Dec 22)          |
-| Crew rocket         | $8M, up to 8 seats, 14 days of supplies for those aboard, 10 t of cargo                                      |
+| Crew rocket         | $6M, up to 8 seats at 2.5 t each of the 30 t (all 8 leave 10 t), 14 days of supplies for those aboard        |
 | Fuel home           | 500 kg methane + 1,750 kg oxygen a person; the way home takes as long as the flight out                      |
 | Evacuation          | at 3 days of any supply left, one lander of up to 4 at a time, as far as the fuel goes                       |
 | Machine grid charge | 60 Wh every 10 minutes on or next to a live grid                                                             |
@@ -239,18 +241,18 @@ as a crate, like the others.
 - Two workshops work on the one queue, twice as fast.
 - A small loader drives from it to what it builds and back: only a look, drawn by the page (`marsloader.ts`).
 - Steel and glass come out of the city's stock when a cargo or crew rocket is packed, by the whole tonne. Packed steel
-  comes on top of the 50 t the launch takes. The rocket needs no room for them at the base.
-- Finished modules can still be imported, at the same price, as crates.
+  comes on top of the 50 t the rocket takes. The rocket needs no room for them at the base.
+- Finished modules can still be imported, free as all a rocket carries, as crates.
 
 Defaults to confirm (Dec 22):
 
-| What        | Default                                                                            |
-| ----------- | ---------------------------------------------------------------------------------- |
-| Workshop    | 4x4, 12 t, $3M, 30 kW, 2 workers, both needed; shut down first when power is short |
-| Pace        | 2 t an hour                                                                        |
-| Outlines    | 24 modules (with the rovers' blueprints), 100 tiles of cable                       |
-| One a base  | the lab: one outlined counts                                                       |
-| Solar storm | its crew are indoors                                                               |
+| What        | Default                                                                       |
+| ----------- | ----------------------------------------------------------------------------- |
+| Workshop    | 4x4, 12 t, 30 kW, 2 workers, both needed; shut down first when power is short |
+| Pace        | 2 t an hour                                                                   |
+| Outlines    | 24 modules (with the rovers' blueprints), 100 tiles of cable                  |
+| One a base  | the lab: one outlined counts                                                  |
+| Solar storm | its crew are indoors                                                          |
 
 What each takes, tonnes (defaults to confirm). The steel and glass weigh what the item weighs:
 
@@ -274,12 +276,14 @@ and it is put up on its spot, filling in as they arrive.
 
 ### Why build one before there are local materials
 
-Materials weigh about what the finished module weighs, so importing them saves no rockets. The workshop pays off
-through:
+Materials weigh about what the finished module weighs, so importing them saves no rockets. Nor money: since Dec 23 all
+a rocket carries is free, a finished module too, while steel and glass come out of the city's stock. The workshop pays
+off through:
 
 1. Buildings that can't be imported: domes first of all.
-2. Price: the city's industry makes the materials, so they cost nothing to pack. The rocket costs the same.
-3. Later, materials that need no rocket.
+2. Later, materials that need no rocket.
+
+Until the first dome, that is nothing but building on the spot with no rover or crate.
 
 ### Materials
 
@@ -291,9 +295,9 @@ Two, steel and glass (the user, Dec 22):
 | Glass    | domes, greenhouses, solar | the city's own | Glassworks: sand, power                       |                       |
 
 **What importing feels like.** With the prototype's glass figures and 30 t a rocket, the glass alone is 2 rockets for
-a 7x7 dome (40 t), 4 for an 11x11 (100 t), 8 for a 15x15 (220 t) and 13 for a 19x19 (380 t). Each rocket costs $4M and
-50 t of steel, flies for days, and at most 3 are on their way at once. The first dome can be done on imports; the big
-ones push the mayor to local glass and steel.
+a 7x7 dome (40 t), 4 for an 11x11 (100 t), 8 for a 15x15 (220 t) and 13 for a 19x19 (380 t). Each rocket costs $6M, 50
+t of steel and its hydrogen, flies for days, and at most 3 are on their way at once. The first dome can be done on
+imports; the big ones push the mayor to local glass and steel.
 
 ### Local sources
 

@@ -1,8 +1,8 @@
 # Goods market
 
-Mayors sell goods to each other on the Earth. The goods: helium 3, steel, glass and hydrogen; `shared/src/goods.ts` lists them
-all, with water, oxygen and food, which are free on the Earth (`free`): no city keeps them, a launch packs them for
-nothing, and they aren't sold there. Off the Earth they are a base's supplies.
+Mayors sell goods to each other on the Earth. The goods: helium 3, steel, glass and hydrogen; `shared/src/goods.ts`
+lists them all, with water, oxygen and food, which are free on the Earth (`free`): no city keeps them, a launch packs
+them for nothing, and they aren't sold there. Off the Earth they are a base's supplies.
 
 - **Opening it**: click your own seaport, Grand Central or container terminal. Tabs: Market, Network, In transit.
 - **Who you see**: cities a train or ship can reach from yours, directly or through others (`server/src/goodsnet.ts`).
@@ -37,14 +37,15 @@ nothing, and they aren't sold there. Off the Earth they are a base's supplies.
   sets one amount for all), a failed launch's too.
 - **At the start** (Dec 21 2026) every city with a spaceport got 500 t, once (`market.json` `steel`, now `stocked`).
 - **In space**: only to Mars, for a base's workshop (docs/mars-colony.md), on top of what the rocket itself takes.
-- **Looks**: flat wagons with coils, and coils in the terminal's yard from 100 t (`stacksOf`, half of the strip's frames).
+- **Looks**: flat wagons with coils, and coils in the terminal's yard from 100 t (`stacksOf`, half of the
+  strip's frames).
 
 ## Glass
 
 Made like steel, by the tonne (`GOODS.glass`). Defaults to confirm (Dec 22):
 
-- **Made** by every city's industry: 10 t a real day for each 1,000 (`GLASS_DAY_PER_IND`), half of steel, until the city
-  holds 250 t (750 t with a container terminal).
+- **Made** by every city's industry: 10 t a real day for each 1,000 (`GLASS_DAY_PER_IND`), a tenth of steel (half, till
+  steel went up five times on Dec 23), until the city holds 250 t (750 t with a container terminal).
 - **Used** when packed on a Mars rocket, for the base's workshop. A launch itself takes none.
 - **At the start** a city has none.
 - **Looks**: flat wagons with racks of panes, and racks in the terminal's yard from 50 t.

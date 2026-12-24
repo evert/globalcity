@@ -2493,6 +2493,9 @@ a.btn {
   padding: 8px 10px;
   margin-bottom: 8px;
 }
+#launchPanel .mb-foot .mb-go {
+  margin-bottom: 10px;
+}
 /* Launch | Active (the flights under way), the Active tab's count, and its cards that follow their craft */
 #launchPanel .mb-tabs {
   margin: 6px 0 8px;

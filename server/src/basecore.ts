@@ -1676,7 +1676,7 @@ export abstract class BaseCore<B extends CoreRec> {
         const why = this.cantClear(b, key(at.x, at.y), now);
         if (why) return { ok: false, msg: why, kind: 'info' };
       }
-      const full = at && mod ? this.wouldLose(b, key(at.x, at.y)) : null;
+      const full = !gone && at && mod ? this.wouldLose(b, key(at.x, at.y)) : null;
       if (full) return { ok: false, msg: full, kind: 'info' };
       const cable = !at && Number.isInteger(x) && Number.isInteger(y) && (world.get(x, y) & CONDBIT) !== 0;
       // (as on the Earth, anything can be taken up: what it cuts off just has no power, and the mayor is told)
