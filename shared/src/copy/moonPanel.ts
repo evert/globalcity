@@ -24,7 +24,7 @@ export const moonPanel = {
     // (over Launch, and a flight under way)
     noFreePad: (n: number) => `⚠ No free landing pad: 1 in ${n} landings crash`,
     // (Launch, pressed once)
-    sure: '⚠ No free landing pad. Launch?',
+    sure: 'Launch anyway?',
     missionNotifications: 'Mission notifications',
     spaceport: 'Spaceport',
     askingMissionControl: 'Asking mission control…',
