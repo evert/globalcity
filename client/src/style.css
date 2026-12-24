@@ -1090,7 +1090,7 @@ a {
   display: none;
 }
 /* a world where no city can be (worlddefs.ts home): none of the building, claiming, founding or running a city (its
-   tools, demand, plots, map views, the mayor's dialog); the plots there are no city's (the world population) */
+   tools, demand, plots, map views, the mayor's dialog); the plots there are no city's (the World panel's population) */
 #ui:not([data-home='city']) #toolbar,
 #ui:not([data-home='city']) #rci,
 #ui:not([data-home='city']) #claimBtn,
@@ -1098,7 +1098,6 @@ a {
 #ui:not([data-home='city']) #plots,
 #ui:not([data-home='city']) #nameBtn,
 #ui:not([data-home='city']) #cityNameBtn,
-#ui:not([data-home='city']) .world-pop,
 #ui:not([data-home='city']) .lb-world,
 #ui:not([data-home='city']) #welcome,
 #ui:not([data-home='city']) #discordInvite,
@@ -1110,6 +1109,13 @@ a {
 #ui:not([data-home='city'], .has-city) #dock,
 #ui:not([data-home='city'], .has-city) #menuBtn {
   display: none !important;
+}
+/* (another world's planet, in place of the 🌍: level with its number) */
+#topbar .world-pop .ico canvas {
+  display: block;
+}
+#topbar .world-pop:has(.ico canvas) {
+  align-items: center;
 }
 /* space (the globe and the rest of the solar system, UI.setGlobeShown): nothing to build or jump to from out there */
 .in-space #toolbar,
