@@ -2194,7 +2194,8 @@ export class ModulePanel {
       },
     });
     state.on('tool', (t) => {
-      if (!this.at && !roomOfTool(t)) this.state.setDomeOpen(null);
+      // (a tool for the ground outside, by its key: out of the dome)
+      if (!roomOfTool(t) && (!this.at || !inDomeTool(t))) this.state.setDomeOpen(null);
       // (on a phone the panel is over the dome: out of the way of a room to place)
       if (this.at && roomOfTool(t) && window.matchMedia('(max-width: 700px)').matches) this.panels.close(this.root, false);
     });
@@ -3206,6 +3207,8 @@ const workersText = (n: number, min = 1): string =>
 
 /** What the workshop makes with tool `id`: a module, a room, power cable or track; null: none. */
 const shopToolId = (id: ToolId): ShopId | null => moduleOfKind(TOOLS[id].custom ?? '') ?? (id === 'wire' ? 'cable' : id === 'rail' ? 'track' : roomOfTool(id));
+/** The tools of a dome being edited: its rooms', and looking and picking up. */
+const inDomeTool = (id: ToolId): boolean => id === 'query' || id === 'bulldozer' || !!roomOfTool(id);
 const toolName = (id: ToolId): string => {
   const make = shopToolId(id);
   return make && !isModuleId(make) ? cargoLabel(make) : moonToolName(id);
@@ -3374,8 +3377,15 @@ export class MoonToolbar {
       return;
     }
     const world = this.state.here.world === 'mars' ? MARS_BASE : null;
+    const at = this.state.domeOpen,
+      inDome = !!world && !!at && !!this.state.myBase?.domes?.some((d) => d.x === at.x && d.y === at.y);
     for (const [id, btn] of this.buttons) {
       btn.classList.toggle('selected', this.state.tool === id);
+      // (a dome open: only what goes inside it)
+      if (inDome && !inDomeTool(id)) {
+        btn.classList.add('hidden');
+        continue;
+      }
       if (id === 'bulldozer') btn.querySelector('.cost')!.textContent = plans || shop ? '' : copy.moonPanel.moonToolbar.returnsCargo;
       const mod = moduleOfKind(TOOLS[id].custom ?? '');
       const make = shopToolId(id);
