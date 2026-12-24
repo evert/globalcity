@@ -454,8 +454,9 @@ the satellites at work. **Launch**:
 3. One foot for every launch: the payload, what stops it, the price, steel and hydrogen against the city's stock, the
    flight time, the chance it fails, and Launch. The hydrogen changes as you pack.
 
-While the spaceport waits for its next rocket the foot says when it arrives. Deep space bodies found before their probes
-are open show locked, with what they wait for, to a mayor who has found Mars and Venus.
+While the spaceport waits for its next rocket the foot says when it arrives. Deep space shows once the world has
+researched Deep space probes (Dec 24); its bodies are locked, with what they wait for, till the city's own Mars and Venus
+probes have got there. The solar watch probe is among the Earth's missions: it keeps between the Sun and the Earth.
 
 ## The code
 

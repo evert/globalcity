@@ -61,10 +61,11 @@ const WEIGHT_T: Partial<Record<MissionKind, number>> = { mars: 2, marsrover: 4, 
 function fixed(k: MissionKind): LaunchPlace {
   const m = MISSIONS[k],
     body: BodyId = m.earthOrbit ? 'earth' : isPlanetKind(k) ? planetOf(k) : 'sun';
-  const deep = k === 'sunprobe' || isDeepSpaceTarget(k);
+  const deep = isDeepSpaceTarget(k);
   return {
     id: k,
-    region: m.earthOrbit ? 'orbit' : deep ? 'deep' : body === 'mars' || body === 'venus' ? body : null,
+    // (the solar watch probe with the Earth's: it keeps between the Sun and the Earth, a million miles out)
+    region: m.earthOrbit || k === 'sunprobe' ? 'orbit' : deep ? 'deep' : body === 'mars' || body === 'venus' ? body : null,
     body,
     name: deep ? BODY[body].name : m.name,
     flies: () => k,
