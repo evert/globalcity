@@ -13,9 +13,12 @@ import {
   nextLanding,
   onPad,
   type FlightInfo,
+  tripOf,
 } from '../src/index.ts';
 
-const T = Date.UTC(2026, 11, 15);
+const T = Date.UTC(2026, 11, 15),
+  SPOT = onPad({ x: 200, y: 260 });
+const HOMEWARD: Partial<FlightInfo> = { from: { on: 'moon', at: SPOT }, to: { on: 'earth' } };
 const lander = (o: Partial<FlightInfo> = {}, speed = 10): FlightInfo => ({
   id: 'l',
   kind: 'lander',
@@ -30,7 +33,8 @@ const lander = (o: Partial<FlightInfo> = {}, speed = 10): FlightInfo => ({
   endAt: null,
   cx: 3,
   cy: 4,
-  land: onPad({ x: 200, y: 260 }),
+  from: { on: 'earth' },
+  to: { on: 'moon', at: SPOT },
   ...o,
 });
 
@@ -59,7 +63,7 @@ describe('a lander coming down on the Moon’s map', () => {
   });
 
   it('never for one with no place to land yet, flying home, or not a lander', () => {
-    const others = [lander({ land: undefined, cx: null, cy: null }), lander({ home: true }), lander({ kind: 'crewed' })];
+    const others = [lander({ to: { on: 'moon' }, cx: null, cy: null }), lander(HOMEWARD), lander({ kind: 'crewed', ...tripOf('crewed') })];
     for (const f of others) expect(landerDown(f)).toBeNull();
     expect(landersNow(others, T + FLIGHT_MS / 10 + 1)).toEqual([]);
     expect(nextLanding(others, T)).toBeNull();
@@ -67,7 +71,7 @@ describe('a lander coming down on the Moon’s map', () => {
 });
 
 describe('a lander lifting off the Moon for home', () => {
-  const home = (o: Partial<FlightInfo> = {}): FlightInfo => lander({ home: true, arriveAt: T + HOME_MS / 10, ...o });
+  const home = (o: Partial<FlightInfo> = {}): FlightInfo => lander({ ...HOMEWARD, arriveAt: T + HOME_MS / 10, ...o });
   it('climbs from where it stood, the way down backwards, as long as one comes down', () => {
     const f = home(),
       u = landerUp(f)!;
@@ -81,7 +85,7 @@ describe('a lander lifting off the Moon for home', () => {
     expect(landersNow([f], f.arriveAt + 5000)).toEqual([]);
   });
   it('isn’t shown when where it stood isn’t known, nor flying out', () => {
-    expect(landerUp(home({ land: undefined }))).toBeNull();
+    expect(landerUp(home({ from: { on: 'moon' } }))).toBeNull();
     expect(landerUp(lander())).toBeNull();
   });
 });

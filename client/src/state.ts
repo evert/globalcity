@@ -1,7 +1,18 @@
 // The game's state, shared by net, renderer, input and ui: the mayor, their city and base, the date, the research, the
 // flights, the same whichever world is on the screen. What only that world's map has is in `here` (worldview.ts).
 import type { ClaimInfo, FlareInfo, GameTime, LeaderboardEntry, MonumentEntry, PlayerPublic, PlayerStats, Presence, ToolId, WorldId } from '@globalcity/shared';
-import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING_FUNDS, START_YEAR, WORLD_IDS, copy, groundLegAt } from '@globalcity/shared';
+import {
+  ABANDON_IDLE_DAYS,
+  ABANDON_FREE_DAYS,
+  chunkKey,
+  parseChunkKey,
+  STARTING_FUNDS,
+  START_YEAR,
+  WORLD_IDS,
+  copy,
+  groundLegAt,
+  homeward,
+} from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
 import { WorldView } from './worldview.ts';
 import { WORLD_DEFS } from './worlddefs.ts';
@@ -462,7 +473,7 @@ export class AppState extends Emitter<StateEvents> {
   }
   /** How many landers are on their way to base `b`. */
   landersTo(b: MoonBaseInfo): number {
-    return this.flights.filter((f) => f.kind === 'lander' && !f.home && f.cx === b.cx && f.cy === b.cy).length;
+    return this.flights.filter((f) => f.kind === 'lander' && !homeward(f) && f.cx === b.cx && f.cy === b.cy).length;
   }
   hasMoonBase(): boolean {
     if (this.myMoonBase) return this.myMoonBase.cx !== null;

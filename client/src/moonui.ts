@@ -127,6 +127,7 @@ import {
   cargoIdsOf,
   defOf,
   isModuleId,
+  homeward,
 } from '@globalcity/shared';
 import { afterPress } from './afterpress.ts';
 import { cargoThumb } from './marsbaseart.ts';
@@ -314,7 +315,7 @@ const flightBar = (pct: number): HTMLElement[] =>
 const LAUNCH_HEARD_MS = 10_000;
 /** My flight that wasn't there `before`, on its way out (not a crew's way home, which starts by itself); none: undefined. */
 export const launchedFlight = (flights: readonly FlightInfo[], me: string | undefined, before: ReadonlySet<string>): FlightInfo | undefined =>
-  flights.find((f) => !!me && f.ownerId === me && !f.home && !before.has(f.id));
+  flights.find((f) => !!me && f.ownerId === me && !homeward(f) && !before.has(f.id));
 
 /** The spaceport's Launch panel (the dock's Missions, on every world's page): a destination (launchplaces.ts), what to
  *  send there (a mission, or a rocket to pack for my base, or for a stranded one), and one foot for every launch; and
@@ -1328,8 +1329,8 @@ export class LaunchPanel {
       head = f.kind === 'probe' ? copy.moonPanel.flightCard.inOrbitBeeping : copy.moonPanel.flightCard.inOrbitOnly;
       line = f.kind === 'probe' ? copy.moonPanel.flightCard.burnsUpIn(fmtDuration(to - now)) : copy.moonPanel.flightCard.leavesForHomeIn(fmtDuration(to - now));
     } else {
-      from = f.leaveAt ?? f.arriveAt;
-      to = f.endAt ?? from;
+      from = f.leaveAt ?? f.launchAt;
+      to = f.endAt ?? f.arriveAt;
       head = copy.moonPanel.flightCard.comingHome;
       line = copy.moonPanel.flightCard.splashdownIn(fmtDuration(to - now));
     }
@@ -1359,8 +1360,8 @@ export class LaunchPanel {
     const now = this.now();
     const f = missionFlight(m, now);
     const pct = Math.max(0, Math.min(100, ((now - m.launchAt) / Math.max(1, m.arriveAt - m.launchAt)) * 100));
-    const waiting = !m.home && awaitingSite(m, now);
-    if (m.home)
+    const waiting = !homeward(m) && awaitingSite(m, now);
+    if (homeward(m))
       return el(
         'div',
         { class: 'mb-flight home' },

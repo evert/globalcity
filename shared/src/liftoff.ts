@@ -41,3 +41,6 @@ export function climbAt(t: number, climb: number, alt: number): { km: number; al
   const u = Math.min(1, (t - LIFTOFF_MS) / rest);
   return { km: high + (alt - high) * (1 - (1 - u) ** 3), along: u * u * (3 - 2 * u) - (2 * rest * u * u * (1 - u)) / (rest + LIFTOFF_MS) };
 }
+
+/** A lander lifting off, seen from its engines lighting till it's gone from sight. */
+export const LANDER_UP_MS = 14_000;

@@ -1283,16 +1283,14 @@ describe('the crew', () => {
     const down = crewDown(w, a, 4, t);
     const b = rec(w, 'a');
     // (three days and a bit of food left)
+    const flown: number[] = [];
+    w.r.base.marsHooks.flyHome = (_id, crew) => (flown.push(crew), 'h1');
     w.r.base.devStock('a', { food: 4 * 1.2 * 2.5 });
     w.r.tick(down + 20 * MIN);
     expect(b.crew).toBe(0);
-    expect(b.home).toHaveLength(1);
+    expect(flown).toEqual([4]);
     expect(b.stocks.methane).toBeCloseTo(2000, 0);
     expect(w.news.find((n) => n.msg === copy.marsBase.news.evac(4))?.at, 'at the base').toMatchObject({ world: 'mars' });
-    // (home a flight later)
-    w.r.tick(down + 20 * MIN + 30 * DAY + MIN);
-    expect(b.home).toHaveLength(0);
-    expect(w.news.some((n) => n.msg === copy.marsBase.news.home(4))).toBe(true);
   });
 
   it('gives a crew flying home a flight in space, whose splashdown says they are home', () => {
@@ -1305,13 +1303,24 @@ describe('the crew', () => {
     const b = rec(w, 'a');
     const { x, y } = b.leaving![0];
     expect(flown).toEqual([{ id: 'a', crew: 4, from: { x, y }, ms: 30 * DAY }]);
-    expect(w.r.base.mine(a)!.home).toEqual([{ n: 4, at: expect.any(Number) }]);
-    w.r.tick(down + 20 * MIN + 30 * DAY + MIN);
-    expect(b.home).toHaveLength(0);
-    expect(
-      w.news.some((n) => n.msg === copy.marsBase.news.home(4)),
-      'said by its flight',
-    ).toBe(false);
+    w.r.base.marsHooks.homeward = () => [{ n: 4, at: t }];
+    expect(w.r.base.mine(a)!.home).toEqual([{ n: 4, at: t }]);
+  });
+
+  it('gives crews on their way home in an older save flights of their own, once', () => {
+    const { w, a, t } = crewBase(8);
+    const down = crewDown(w, a, 4, t);
+    const flown: unknown[] = [];
+    w.r.base.marsHooks.flyHome = (id, crew, from, now, at) => (flown.push({ id, crew, from, now, at }), 'h1');
+    const b = rec(w, 'a');
+    b.home = [
+      { n: 4, at: down + DAY },
+      { n: 8, at: down + DAY, flight: 'has-one' },
+    ];
+    w.r.tick(down + MIN);
+    w.r.tick(down + 2 * MIN);
+    expect(flown).toEqual([{ id: 'a', crew: 4, from: undefined, now: expect.any(Number), at: down + DAY }]);
+    expect(b.home).toBeUndefined();
   });
 
   it('gives a lander sent home empty its flight too, with no news of a crew', () => {

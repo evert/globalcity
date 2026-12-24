@@ -17,6 +17,7 @@ import {
   type FlightInfo,
   type MissionKind,
   type SpaceProgram,
+  tripOf,
 } from '@globalcity/shared';
 import { launchedFlight } from '../src/moonui.ts';
 
@@ -125,7 +126,8 @@ describe('the Custom missions tab', () => {
 
 describe('the rocket just launched', () => {
   it('is my new flight on its way out, and no one else’s', () => {
-    const f = (id: string, ownerId: string, home?: true): FlightInfo => ({ id, ownerId, kind: 'lander', ...(home ? { home } : {}) }) as FlightInfo;
+    const f = (id: string, ownerId: string, home?: true): FlightInfo =>
+      ({ id, ownerId, kind: 'lander', ...(home ? { from: { on: 'moon' }, to: { on: 'earth' } } : tripOf('lander')) }) as FlightInfo;
     const before = new Set(['old']);
     expect(launchedFlight([f('old', 'me'), f('theirs', 'you'), f('crew', 'me', true)], 'me', before)).toBeUndefined();
     expect(launchedFlight([f('old', 'me'), f('theirs', 'you'), f('new', 'me')], 'me', before)?.id).toBe('new');

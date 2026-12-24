@@ -24,6 +24,7 @@ import {
   orbitSeed,
   type FlightInfo,
   type PlanetKind,
+  tripOf,
 } from '../src/index.ts';
 
 const len = (v: readonly number[]): number => Math.hypot(v[0], v[1], v[2]);
@@ -56,6 +57,7 @@ for (const kind of ['mars', 'venusprobe', 'venus'] as const) {
       const f: FlightInfo & { kind: PlanetKind } = {
         id: 'mars-1',
         kind,
+        ...tripOf(kind),
         ownerId: 'o',
         cityName: 'KeyTown',
         mayor: 'Mayor',
@@ -142,6 +144,7 @@ describe('each flight its own orbit round the planet', () => {
   const flight = (id: string, kind: PlanetKind, launchAt = Date.UTC(2026, 11, 14)): FlightInfo & { kind: PlanetKind } => ({
     id,
     kind,
+    ...tripOf(kind),
     ownerId: 'o',
     cityName: 'KeyTown',
     mayor: 'Mayor',
@@ -208,7 +211,7 @@ describe('the research probes', () => {
         const ms = flightMsAt(kind, launchAt) / MISSION_SPEED;
         expect(ms / 86_400_000).toBeGreaterThan(0.2);
         expect(ms / 86_400_000).toBeLessThan(18);
-        const f = { id: 'p1', kind, ownerId: 'o', launchAt, arriveAt: launchAt + ms, leaveAt: null, endAt: null };
+        const f = { id: 'p1', kind, ...tripOf(kind), ownerId: 'o', launchAt, arriveAt: launchAt + ms, leaveAt: null, endAt: null };
         const plan = orbitPlan(f, P, pad);
         const tr = planetTransfer(f, plan, clock);
         const t0 = cruiseStart(f);

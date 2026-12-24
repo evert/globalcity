@@ -87,7 +87,7 @@ const DEMO_LANDERS: FlightInfo[] =
           n: 1,
           crew: home ? 3 : 0,
           bare: false,
-          home: !!home,
+          ...(home ? { from: { on: 'moon' as const }, to: { on: 'earth' as const } } : { from: { on: 'earth' as const }, to: { on: 'moon' as const } }),
           launchAt,
           arriveAt: launchAt + (home ? HOME_MS : FLIGHT_MS),
           leaveAt: null,
