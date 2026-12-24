@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { cityHolds, FIRST_FUEL_KG, GOODS, launchFuelKg, launchHydrogenKg, madeDay, MARS_BASE, MISSION_KINDS, MISSIONS, withFirstFuel } from '../src/index.ts';
+import {
+  cityHolds,
+  FIRST_FUEL_KG,
+  GOODS,
+  launchFuelKg,
+  launchHydrogenKg,
+  launchSteelT,
+  madeDay,
+  MARS_BASE,
+  MISSION_KINDS,
+  MISSIONS,
+  withFirstFuel,
+} from '../src/index.ts';
 
 describe('rocket fuel', () => {
   it('goes by the weight and the way: none to Earth orbit, a full Moon lander 12.1 t, a full Mars rocket 7.4 t', () => {
@@ -31,11 +43,14 @@ describe('rocket fuel', () => {
 describe('a city’s hydrogen', () => {
   it('fills 25 t, 50 t with a container terminal', () => {
     expect([cityHolds('hydrogen', {}), cityHolds('hydrogen', { terminal: 1 })]).toEqual([25_000, 50_000]);
-    expect(madeDay('hydrogen', 1000)).toBe(2000);
-    expect(madeDay('steel', 1000), 'and steel').toBe(40);
   });
   it('shows by the kg, and by the tonne from one up', () => {
     expect([950, 1000, 12_100, 24_990].map(GOODS.hydrogen.fmt)).toEqual(['950 kg', '1 t', '12.1 t', '24.9 t']);
+  });
+  it('and its steel last a city of a million (about 1,500 of industry) 3 full Moon landers a day, together', () => {
+    const full = { habitat: 3 };
+    const landers = [madeDay('steel', 1500) / launchSteelT('lander'), madeDay('hydrogen', 1500) / launchFuelKg('lander', full)];
+    for (const n of landers) expect(n).toBeCloseTo(3, 1);
   });
   it('is topped up, never down', () => {
     expect(withFirstFuel(undefined)).toEqual({ hydrogen: FIRST_FUEL_KG });

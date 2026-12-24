@@ -423,8 +423,8 @@ Rounded in one place (`launchFuelKg`) to 100 kg, or 10 under a tonne.
 
 - Hydrogen packed for a base comes out of the same stock: fuel and cargo together must fit it.
 - Flights home, hops between bases and the fuel made on Mars stay as they were.
-- **Stock**: 25 t a city, 50 t with a container terminal (`GOODS.hydrogen`). Industry makes 2 t a real day for each
-  1,000. A city with a spaceport is topped up to 12 t once (`FIRST_FUEL_KG`, `PlayerRecord.fuelled`): at the first boot
+- **Stock**: 25 t a city, 50 t with a container terminal (`GOODS.hydrogen`). Industry makes 24 t a real day for each
+  1,000, and 100 t of steel: about 3 full Moon landers a day in a city of a million (1,500 of industry). A city with a spaceport is topped up to 12 t once (`FIRST_FUEL_KG`, `PlayerRecord.fuelled`): at the first boot
   with this in it, or with its first spaceport.
 - `LAUNCH_FUEL=0` turns it off for tests, as `LAUNCH_STEEL=0` does the steel.
 

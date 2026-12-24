@@ -85,7 +85,8 @@ export const GOODS: Record<GoodId, GoodDef> = {
     fmt: (t) => `${Math.floor(t + 1e-6).toLocaleString('en-US')} t`,
   },
   // (rocket fuel, fuel.ts, and for the fuel cells, which burn it with 8 times its weight of oxygen. Made by industry as
-  // steel is: 2 t a day for each 1,000 of industry; a city keeps two full Moon launches' worth (Dec 23). Till rockets
+  // steel is: 24 t a day for each 1,000 of industry, so a city of a million makes about 3 full Moon landers' worth, as
+  // of steel; it keeps two (Dec 23). Till rockets
   // burned it: 50 kg a day, 1 t kept)
   hydrogen: {
     id: 'hydrogen',
@@ -95,7 +96,7 @@ export const GOODS: Record<GoodId, GoodDef> = {
     step: 1,
     cityMax: 25_000,
     terminalMax: 50_000,
-    perInd: 2,
+    perInd: 24,
     landerMax: 100,
     packStep: 100,
     supply: true,

@@ -30,8 +30,8 @@ nothing, and they aren't sold there. Off the Earth they are a base's supplies.
 
 `shared/src/steel.ts`, sold by the tonne.
 
-- **Made** by every city's industry: `STEEL_DAY_PER_IND` tonnes a real day for each unit (`stats.indPop`), 40 t a day per
-  1,000 (doubled for now, Dec 23; was 20 t), also while its mayor is away, until the city is full (500 t, 1,500 t with a
+- **Made** by every city's industry: `STEEL_DAY_PER_IND` tonnes a real day for each unit (`stats.indPop`), 100 t a day per
+  1,000 (Dec 23, for about 3 full Moon landers a day in a city of a million; was 20 t), also while its mayor is away, until the city is full (500 t, 1,500 t with a
   container terminal; what it has on offer or on its way counts).
 - **Used** by every rocket, by its size: 10, 25 or 50 t (`ROCKET_STEEL_T`, docs/rockets.md; the server's `LAUNCH_STEEL`
   sets one amount for all), a failed launch's too.
@@ -43,7 +43,7 @@ nothing, and they aren't sold there. Off the Earth they are a base's supplies.
 
 Rocket fuel (docs/rockets.md, Fuel), and for the fuel cells on a base. Made like steel (`GOODS.hydrogen`):
 
-- **Made** by every city's industry: 2 t a real day for each 1,000 (`perInd`), until the city holds 25 t (50 t with a
+- **Made** by every city's industry: 24 t a real day for each 1,000 (`perInd`), until the city holds 25 t (50 t with a
   container terminal).
 - **Used** by launches past Earth orbit, for what they carry; and packed on a lander, 100 kg at most.
 - **At the start** (Dec 23) every city with a spaceport is topped up to 12 t, once, and a city's first spaceport brings

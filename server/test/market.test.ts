@@ -348,7 +348,7 @@ describe('hydrogen', () => {
     a.stats.indPop = 1000;
     for (let t = 0; t <= 24 * HOUR; t += 60_000) m.tick(T0 + t);
     expect(a.goods!.hydrogen).toBeCloseTo(madeDay('hydrogen', 1000), 0);
-    expect(a.stats.made!.hydrogen).toEqual({ t: 2000, day: 2000 });
+    expect(a.stats.made!.hydrogen).toEqual({ t: 24_000, day: 24_000 });
     a.goods = { hydrogen: GOODS.hydrogen.cityMax };
     m.tick(T0 + 25 * HOUR);
     expect(a.goods.hydrogen, 'full').toBe(GOODS.hydrogen.cityMax);
