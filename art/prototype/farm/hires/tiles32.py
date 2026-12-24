@@ -12,6 +12,7 @@ from PIL import Image
 from land32 import *  # noqa
 import city32 as C
 import scene as S16
+import woods32 as V
 from fields32 import OUT32
 
 SHEET = S16.SHEET.convert('RGBA')
@@ -25,54 +26,12 @@ def old(i, w=1, hh=1):
     return o
 
 
-# ---- woods: the same crowns in every tile, so that those over an edge meet; pulled in from the open sides ----
-CROWNS = [(8, 6, 10), (24, 9, 9), (7, 21, 9), (23, 24, 10)]
-
-
-def woods_tile(m, kind):
-    """m: the sides where the woods go on."""
-    im = Image.new('RGBA', (T * (kind + 1), T))
-    ground(im, kind, 0)
-    im = im.crop((kind * T, 0, kind * T + T, T))
-    n, e, s, w = m & 1, m & 2, m & 4, m & 8
-    x0, y0, x1, y1 = 0 if w else 5, 0 if n else 4, 31 if e else 24, 31 if s else 20
-
-    def pull(a, b, r, ox=0, oy=0):
-        a, b = a + ox * T, b + oy * T
-        if not w and ox == 0:
-            a = max(a, r + 1)
-        if not e and ox == 0:
-            a = min(a, 28 - r)
-        if not n and oy == 0:
-            b = max(b, r + 1)
-        if not s and oy == 0:
-            b = min(b, 25 - r)
-        return a, b
-    spots = []
-    for ox in (-1, 0, 1):
-        for oy in (-1, 0, 1):
-            if (ox and not (w if ox < 0 else e)) or (oy and not (n if oy < 0 else s)):
-                continue
-            for k, (a, b, r) in enumerate(CROWNS):
-                if not ox and not oy and kind % 3 == 1:  # (the inner crowns may differ from kind to kind)
-                    r -= k % 2
-                spots.append((*pull(a, b, r, ox, oy), r, k * 3 + 1))
-    for a, b, r, _ in spots:
-        for j in range(-r, r + 6):
-            for i in range(-r, r + 6):
-                if (i - 3) ** 2 + (j - 5) ** 2 <= r * r and get(im, a + i, b + j) in (DIRT, DK):
-                    put(im, a + i, b + j, SAND)
-    for y in range(y0 + 3 * (not n), y1 + 1):
-        for x in range(x0 + 2 * (not w), x1 + 1):
-            put(im, x, y, FOREST)
-    big = Image.new('RGBA', (3 * T, 3 * T))  # (a crown's leaves by its place in it, so that the two halves match)
-    for a, b, r, seed in sorted(spots, key=lambda q: (q[1], q[0])):
-        big.paste((0, 0, 0, 0), (0, 0, 3 * T, 3 * T))
-        crown(big, 48, 48, r, seed, shadow=False)
-        o = big.crop((48 - r - 2, 48 - r - 2, 48 + r + 3, 48 + r + 3))
-        layer = Image.new('RGBA', (T, T))
-        layer.paste(o, (a - r - 2, b - r - 2))
-        im.alpha_composite(layer)
+def woods_tile(m):
+    """Only a stand-in, the same crowns in every tile: woods.png has them by place."""
+    im = V.tile(m, 0, 0)
+    if m == 15:
+        for k in range(4):
+            im.alpha_composite(V.corner(k, 0, 0))
     return im
 
 
@@ -155,11 +114,11 @@ def tiles():
         place(i, shore_tile(i))
     for m, i in enumerate(S16.TREE):
         if m in (3, 6, 7, 9, 11, 12, 13, 14, 15):
-            place(i, woods_tile(m, i))
+            place(i, woods_tile(m))
             if i != 37:
-                place(i - 8, woods_tile(m, i - 8))
+                place(i - 8, woods_tile(m))
     for i in range(40, 44):
-        place(i, woods_tile(15, i))
+        place(i, woods_tile(15))
     for i in list(MASKS) + list(BENDS):
         place(i, road_tile(i))
         for more in range(80 - 64, 208 - 64, 16):

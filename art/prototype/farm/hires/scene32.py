@@ -9,6 +9,7 @@ import city32 as C
 import fields as F
 import scene as S
 import tiles32 as X
+import woods32 as V
 from fields32 import OUT32
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,6 +61,9 @@ def scene(biome='temperate', season='summer', night=False, plan=None, ruts=None,
     lights = Image.new('RGBA', im.size)
     grounds = X.recolour32(art('ground'), land, 'ground')
 
+    woods = X.recolour32(art('woods'), land, 'woods')
+    beyond = S.box(-1, -1, 7, -1) | S.box(-1, 0, -1, 2) | S.box(-1, 15, -1, 17) | S.box(0, 17, 2, 17) | S.box(5, 17, 7, 17)
+
     def tile(x, y, i):
         pic = grounds.crop(((x & 3) * T, (y & 3) * T, (x & 3) * T + T, (y & 3) * T + T)) if i == 0 else X.recolour32(art('tiles').crop((i % 16 * T, i // 16 * T, i % 16 * T + T, i // 16 * T + T)), land, part_of(i))
         im.paste(pic, (x * T, y * T))
@@ -73,8 +77,8 @@ def scene(biome='temperate', season='summer', night=False, plan=None, ruts=None,
             elif p in S.WATERS:
                 i = S.RIVER[S.mask(S.WATERS | S.box(22, 17, 28, 17) | S.box(28, 13, 28, 17), x, y)]
             elif p in S.TREES:
-                i = S.TREE[S.mask(S.TREES | S.box(-1, -1, 7, -1) | S.box(-1, 0, -1, 2) | S.box(-1, 15, -1, 17) | S.box(0, 17, 2, 17) | S.box(5, 17, 7, 17), x, y)]
-                i -= 8 if (x + y) & 1 and i != 37 else 0
+                V.place(im, woods, lambda a, b: (a, b) in S.TREES or (a, b) in beyond, x, y)
+                continue
             tile(x, y, S.SINGLES.get(p, i))
     for zx, zy, b in S.ZONES:
         for i in range(9):

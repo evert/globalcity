@@ -46,12 +46,13 @@ it goes together and writes `hires/scenes/`.
 | vehicles.png | 576x360 | **72x72** (not 64: the harvester needs it), rows and columns as above, middle on the vehicle |
 | cows.png | 192x720 | 24x24, as above |
 | tiles.png | 512x3360 | 32x32: every kind of `micropolis/tiles.png` in its own place. Ground, woods, water, shores and straight roads are redrawn; the rest is the 16 px art smoothed, its lot's ground matched |
+| woods.png | 640x512 | 32x32, by place, instead of kinds 21-37 and 40-43 of tiles.png (those are only a stand-in, and repeat). Row: (x & 3) + 4 * (y & 3). Columns 0-15: the sides where the NEIGHBOUR is woods (1 N, 2 E, 4 S, 8 W), from the map, not from the kind. Then over it 16-19: the corner NE, SE, SW, NW, wherever both its sides and the diagonal are woods. Crowns cross tile edges, so a change of a tile redraws all eight around it. `woods32.py`, `place()` |
 | ground.png | 128x128 | 4x4 tiles of bare ground, use (x & 3, y & 3) instead of kind 0 |
 | buildings/*.png | twice the original | the city's own buildings from `assets/buildings/`, smoothed |
-| colours.json | | biome swaps: [part][biome] = {from: to}. Parts: ground (kinds 0-1), shore (2-20), woods (21-43), parks, other, fields (also edge), track, fence, pasture, buildings. `ice`: add for frozen water |
+| colours.json | | biome swaps: [part][biome] = {from: to}. Parts: ground (kinds 0-1), shore (2-20), woods (woods.png; kinds 21-43), parks, other, fields (also edge), track, fence, pasture, buildings. `ice`: add for frozen water |
 
 - Use colours.json, not biomeart.ts: this art has a few in-between colours of its own (deep leaf, wet bank, shallows).
 - City night lights: `tiles-night.png` drawn at twice its size.
 - Scripts: `fields32.py`; `pieces32.py` (edge to fence, vehicles); `things32.py` (buildings; the models of the vehicles,
-  which the 16 px sheet uses too); `tiles32.py` (tiles, ground, buildings/, colours); `land32.py`, `city32.py` (helpers).
+  which the 16 px sheet uses too); `woods32.py`; `tiles32.py` (tiles, ground, buildings/, colours); `land32.py`, `city32.py` (helpers).
   Cows: `../herd.py`, both sizes (its `options` argument draws the three takes; the first is used).
