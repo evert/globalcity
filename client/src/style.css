@@ -2998,6 +2998,7 @@ a.btn {
   color: #fff;
   font-weight: bold;
   text-align: right;
+  min-width: 40px;
 }
 #launchPanel .lm-clear {
   margin: 0 auto 0 12px;

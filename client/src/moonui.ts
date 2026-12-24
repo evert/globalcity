@@ -209,9 +209,10 @@ function cableThumb(): HTMLElement {
  *  Moon's painted in). */
 function marsThumb(id: CargoId): HTMLElement {
   if (!isModuleId(id)) return cargoThumb(id);
-  const own = (MARS_BASE.kinds as Partial<Record<ModuleId, string>>)[id],
-    kind = own ?? moduleKind(id);
-  const src = own ? CUSTOM_BUILDINGS[own]?.image : `/assets/buildings/${artOf(kind, 'mars')}.png`;
+  const kind = (MARS_BASE.kinds as Partial<Record<ModuleId, string>>)[id] ?? moduleKind(id),
+    art = artOf(kind, 'mars');
+  // (Mars's drawing of a Moon module; what is only Mars's has its own)
+  const src = art === kind ? CUSTOM_BUILDINGS[kind]?.image : `/assets/buildings/${art}.png`;
   return el('img', { class: 'mb-thumb', src: src ?? '', alt: '' });
 }
 
