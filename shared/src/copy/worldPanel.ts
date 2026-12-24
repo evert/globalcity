@@ -42,6 +42,9 @@ export const worldPanel = {
   },
   worldPop: {
     worldPopulation: (total: number, cities: number) => `World population: ${n(total)} people in ${cities} ${cities === 1 ? 'city' : 'cities'}`,
+    moonPopulation: (total: number, bases: number) => `Moon population: ${n(total)} in ${bases} ${bases === 1 ? 'base' : 'bases'}`,
+    marsPopulation: (total: number, bases: number) => `Mars population: ${n(total)} in ${bases} ${bases === 1 ? 'base' : 'bases'}`,
+    venusPopulation: 'Venus population: 0',
   },
   leaderboardRow: {
     flySCity: (city: string, name: string, cx: number, cy: number) => `Fly to ${city || `${name}'s city`} (plot ${cx},${cy})`,

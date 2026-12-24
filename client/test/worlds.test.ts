@@ -278,6 +278,24 @@ describe('what the world on the screen has', () => {
     expect([s.canLookAt(), s.canLookAt('moon'), s.baseHere]).toEqual([true, true, null]);
   });
 
+  it('its population, mine and everyone’s: the cities’ on the Earth, the bases’ crews on the Moon and Mars', () => {
+    const now = Date.now();
+    const s = at('earth');
+    const crew = (ownerId: string | null, n: number, cx: number | null = 1) => ({ ownerId, crew: n, cx, cy: cx }) as never;
+    s.setStats({ population: 5000 } as PlayerStats);
+    s.here.claims.set(chunkKey(1, 1), { cx: 1, cy: 1, ownerId: 'me', pop: 5000 } as ClaimInfo);
+    s.here.claims.set(chunkKey(2, 1), { cx: 2, cy: 1, ownerId: 'bo', pop: 300 } as ClaimInfo);
+    s.setMoonBases([crew('me', 4), crew('bo', 2), crew(null, 1), crew('cy', 0), crew('di', 4, null)], [], now);
+    s.setMarsBases([crew('bo', 8)], now);
+    expect(s.populationHere()).toEqual({ mine: 5000, total: 5300, places: 2 });
+    s.lookAt('moon', []);
+    expect(s.populationHere(), 'one still on its way there isn’t living there').toEqual({ mine: 4, total: 7, places: 3 });
+    s.lookAt('mars', []);
+    expect(s.populationHere()).toEqual({ mine: 0, total: 8, places: 1 });
+    s.lookAt('venus', []);
+    expect(s.populationHere()).toEqual({ mine: 0, total: 0, places: 0 });
+  });
+
   it('Venus’ map, once my city’s first ship is in orbit of it; a probe doesn’t open one', () => {
     const now = Date.now();
     const probes = ['mars', 'venusprobe'].map(

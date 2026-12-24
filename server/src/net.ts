@@ -2524,9 +2524,8 @@ export class Net {
   private airportsMsg(): ServerMsg {
     return { t: 'airports', airports: this.sim.airports, now: Date.now() };
   }
-  /** Santa's stops (the tops of the Christmas trees) in December once there are enough of them, else none */
   /** Santa's stops: one Christmas tree per city (its northernmost, then westernmost; a tree on unclaimed land counts
-   *  as a city of its own), in his season (December 20-31 anywhere on Earth; a test server's SEASON_MONTH=12: all
+   *  as a city of its own), in his season (December 20-26 anywhere on Earth; a test server's SEASON_MONTH=12: all
    *  December), once SANTA_MIN_TREES cities have one. */
   private santaTrees(): SantaTree[] {
     if (config.seasonMonth !== null ? config.seasonMonth !== 12 : !inSantaSeason(Date.now())) return [];

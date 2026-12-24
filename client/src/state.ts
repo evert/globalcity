@@ -437,6 +437,24 @@ export class AppState extends Emitter<StateEvents> {
     if (this.here.world === 'mars') return this.myBase ?? null;
     return (this.here.def.home === 'base' && this.myMoonBase) || null;
   }
+  /** The people on the world on the screen: mine, everyone's, and in how many cities (on another world: bases with a crew;
+   *  nobody lives on Venus). */
+  populationHere(): { mine: number; total: number; places: number } {
+    const w = this.here.world;
+    if (w === 'earth') {
+      const { total, cities } = this.here.population();
+      return { mine: this.stats?.population ?? 0, total, places: cities };
+    }
+    const bases: readonly MoonBaseInfo[] = w === 'moon' ? this.moonBases : w === 'mars' ? this.marsBases : [];
+    const lived = bases.filter((b) => b.cx !== null && b.crew > 0),
+      me = this.me?.id,
+      base = this.baseHere;
+    return {
+      mine: base?.life?.crew ?? base?.crew ?? lived.find((b) => !!me && b.ownerId === me)?.crew ?? 0,
+      total: lived.reduce((t, b) => t + b.crew, 0),
+      places: lived.length,
+    };
+  }
   /** My base its panels show: the one on the screen, else the Moon's. */
   get baseShown(): MyMoonBase | null | undefined {
     return this.here.world === 'mars' ? this.myBase : this.myMoonBase;

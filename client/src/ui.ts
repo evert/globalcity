@@ -702,6 +702,7 @@ export class UI {
     this.root.dataset.home = this.state.here.def.home ?? 'none'; // (style.css: what shows only where a city can be)
     this.refreshViews();
     this.refreshWorldSwitch();
+    this.refreshPopulation();
     this.refreshDock();
     this.refreshAlerts();
     this.refreshClaimButtons();
@@ -970,7 +971,7 @@ export class UI {
           role: 'button',
           tabindex: '0',
         },
-        el('span', { class: 'ico' }, '🌍'),
+        (this.worldPopIco = el('span', { class: 'ico' }, '🌍')),
         this.worldPop,
       )),
       this.plotsStat,
@@ -1462,7 +1463,14 @@ export class UI {
       },
     });
     this.root.append(this.leaderboard);
-    const open = () => this.openWorld('stats');
+    // (the stats of the world on the screen)
+    const open = (): void => {
+      const w = this.state.here.world;
+      if (w === 'moon') this.moon.stats.toggle();
+      else if (w === 'mars') this.marsStats.toggle();
+      else if (w === 'venus') this.venusStats.toggle();
+      else this.openWorld('stats');
+    };
     this.worldPopStat.onclick = open;
     this.worldPopStat.onkeydown = (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -1474,6 +1482,7 @@ export class UI {
 
   // ---------- the World panel: stats, top cities, monuments ----------
   private worldPopStat!: HTMLElement;
+  private worldPopIco!: HTMLElement;
   private wsBody!: HTMLElement;
   /** the World stats graphs' range (GRAPH_RANGES) */
   private wsRange = GRAPH_RANGE;
@@ -1717,6 +1726,7 @@ export class UI {
     });
     this.state.on('moon', () => {
       this.refreshWeatherShown();
+      this.refreshPopulation();
       this.refreshDock();
       this.refreshAlerts();
     });
@@ -1740,6 +1750,7 @@ export class UI {
     this.state.on('venus', () => this.refreshWorldSwitch());
     this.state.on('mars', () => {
       this.refreshWorldSwitch();
+      this.refreshPopulation();
       if (this.state.flares.length) this.refreshAlerts();
     });
     this.state.on('worlds', () => this.refreshWorldSwitch());
@@ -1769,7 +1780,7 @@ export class UI {
       this.refreshWelcome();
       this.miniDirty = true;
       this.scheduleMini();
-      this.refreshWorldPop();
+      this.refreshPopulation();
       this.refreshLeaderboard();
     });
     // The status label only shows while not connected ("Connecting…", "Reconnecting…"): online is the normal state.
@@ -2113,7 +2124,7 @@ export class UI {
     const s = this.state.stats;
     this.funds.textContent = fmtMoney(this.state.funds);
     this.funds.classList.toggle('bad', this.state.funds < 0);
-    this.pop.textContent = (s?.population ?? 0).toLocaleString('en-US');
+    this.refreshPopulation();
     const d = s?.demand ?? { r: 0, c: 0, i: 0 };
     const rail = s?.railDemand ?? 0;
     for (const k of ['r', 'c', 'i'] as const) {
@@ -3080,7 +3091,10 @@ export class UI {
     });
     hud.onEnergy = () => this.baseEnergy?.toggle();
     hud.render();
-    this.dateStat.after(...hud.stats);
+    // (its crew, in place of my population: style.css)
+    const [crew, ...rest] = hud.stats;
+    this.dateStat.before(crew);
+    this.dateStat.after(...rest);
     this.root.append(
       this.launchPanel.root,
       this.roverYard.root,
@@ -4203,11 +4217,26 @@ export class UI {
     else this.openLeaderboard();
   }
 
-  private refreshWorldPop(): void {
-    const { total, cities } = this.state.here.population();
+  /** The top bar's two populations, mine and everyone's: of the world on the screen. */
+  private refreshPopulation(): void {
+    const w = this.state.here.world,
+      { mine, total, places } = this.state.populationHere(),
+      c = copy.worldPanel.worldPop;
+    this.pop.textContent = mine.toLocaleString('en-US');
     this.worldPop.textContent = fmtCompact(total);
-    this.worldPop.parentElement!.title = copy.worldPanel.worldPop.worldPopulation(total, cities);
+    this.worldPopStat.title =
+      w === 'moon'
+        ? c.moonPopulation(total, places)
+        : w === 'mars'
+          ? c.marsPopulation(total, places)
+          : w === 'venus'
+            ? c.venusPopulation
+            : c.worldPopulation(total, places);
+    if (w === this.popWorld) return;
+    this.popWorld = w;
+    this.worldPopIco.replaceChildren(w === 'earth' ? '🌍' : worldIcon(w));
   }
+  private popWorld: WorldId = 'earth';
 
   private refreshLeaderboard(): void {
     if (!this.isLeaderboardOpen()) return;
