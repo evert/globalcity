@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { DomeRoom } from '@globalcity/shared';
-import { DOME_IMAGES, domeLayers, roomImage } from '../src/marsdome.ts';
+import { DOME_IMAGES, domeBuild, domeLayers, roomImage } from '../src/marsdome.ts';
 
 const rooms: DomeRoom[] = [
   { id: 'quarters', x: 2, y: 4 },
@@ -18,7 +18,8 @@ describe('a dome on the map', () => {
     expect(names([], false)).toEqual(['mars_dome7-square', 'mars_dome7-gates']);
   });
   it('has every picture, 16 px a tile', () => {
-    const layers = [...domeLayers('dome7', rooms, true), ...domeLayers('dome7', [], false)];
+    const built = domeBuild('dome7');
+    const layers = [...domeLayers('dome7', rooms, true), ...domeLayers('dome7', [], false), { ...built, w: built.w * built.frames }];
     expect(new Set(layers.map((l) => l.image))).toEqual(new Set(DOME_IMAGES));
     for (const l of layers) {
       const png = fs.readFileSync(new URL(`../public/assets/buildings/${l.image}.png`, import.meta.url));

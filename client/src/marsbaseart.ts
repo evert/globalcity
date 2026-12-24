@@ -21,10 +21,12 @@ import {
   type MarsBaseInfo,
   type MarsWreck,
   type ShopId,
+  MARS_BASE,
+  isDomeId,
   wrapX,
 } from '@globalcity/shared';
 import { FLAME, drawAloft, liftOf, onDevice, partsOf } from './landings.ts';
-import { roomLayer } from './marsdome.ts';
+import { domeBuild, domeStage, roomLayer } from './marsdome.ts';
 import type { RoverView } from './rovers.ts';
 
 /** A lander's footprint (tiles a side): on its pad's middle, or on the bare ground. */
@@ -461,6 +463,31 @@ export function drawMarsBases(
       };
       at(0, room.naturalHeight - done, 0.35);
       at(room.naturalHeight - done, done, 1);
+    }
+    // (a dome goes up in stages of its own)
+    if (close && isDomeId(q.id) && q.done) {
+      const need = MARS_BASE.recipes[q.id]!,
+        l = domeBuild(q.id),
+        sheet = img(l.image);
+      if (sheet) {
+        const fw = sheet.naturalWidth / l.frames,
+          x1 = Math.round(v.dx(x + l.x)),
+          y1 = Math.round(v.dy(q.y + l.y));
+        g.imageSmoothingEnabled = false;
+        g.drawImage(
+          sheet,
+          domeStage(q.done * (need.steel + need.glass), need) * fw,
+          0,
+          fw,
+          sheet.naturalHeight,
+          x1,
+          y1,
+          Math.round(v.dx(x + l.x + l.w)) - x1,
+          Math.round(v.dy(q.y + l.y + l.h)) - y1,
+        );
+        drawPlan(g, null, x0, y0, w, h, Math.max(u, 0.5), q.lit);
+        continue;
+      }
     }
     drawPlan(g, close && !room ? img(q.image) : null, x0, y0, w, h, Math.max(u, 0.5), q.lit, q.done);
   }

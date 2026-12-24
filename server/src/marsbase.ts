@@ -89,7 +89,12 @@ import {
   siteMid,
   SHOP_CABLE_MAX,
   isShopId,
+  shopBack,
+  addGood,
+  shopNeeds,
+  shopPlans,
   shopTake,
+  shopTonnes,
   size,
   steep,
   step,
@@ -299,7 +304,7 @@ export interface MarsRec extends CoreRec {
 interface SaveFile {
   /** 4 since a new storage tank holds nothing till its mayor picks (Dec 22; before, one with none picked held water);
    *  3 since supplies are goods, by the kg (Dec 22); 2: by the 1 t unit (OLD_MARS_SUPPLY_UNIT_KG) */
-  v: 2 | 3 | 4 | 5;
+  v: 2 | 3 | 4 | 5 | 6;
   bases: MarsRec[];
   /** the tiles cleared, and by whom (tile key, mayor id) */
   cleared: [number, string][];
@@ -368,7 +373,7 @@ export class MarsBases extends BaseCore<MarsRec> {
   private readonly programs = new Map<string, Program>();
   private dirty = false;
   /** the save's version as written (SaveFile v): 3 while its tanks wait for a Mars world to say what they hold */
-  private saveV: 3 | 4 | 5 = 5;
+  private saveV: 3 | 4 | 5 | 6 = 6;
   private savedAt = 0;
   /** the tiles each base's machines charge on (by a powered grid), as of the base's life (`at`) */
   private readonly charging = new Map<string, { at: string; tiles: Set<number> }>();
@@ -426,7 +431,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile | { bases?: { ownerId: string }[]; cleared?: [number, string][] };
         for (const [k, id] of f.cleared ?? []) this.clearedBy.set(k, id);
         for (const k of this.clearedBy.keys()) this.cleared.add(k);
-        if ('v' in f && (f.v === 2 || f.v === 3 || f.v === 4 || f.v === 5))
+        if ('v' in f && (f.v === 2 || f.v === 3 || f.v === 4 || f.v === 5 || f.v === 6))
           for (const b of f.bases) {
             if (oneRover(b)) log(`Mars base ${b.cityName}: its robots are rovers now`);
             if (f.v < 3 && suppliesInKg(b)) {
@@ -436,7 +441,9 @@ export class MarsBases extends BaseCore<MarsRec> {
             this.bases.set(b.id, b);
             if (shopGone(b)) this.dirty = true;
             cleanDomes(b);
-            if (f.v < 5 && !mars) this.saveV = f.v < 4 ? 3 : 4;
+            // (materials went in all at once till v6)
+            if (f.v < 6 && mars && unspent(b)) this.dirty = true;
+            if (f.v < 6 && !mars) this.saveV = f.v === 5 ? 5 : f.v === 4 ? 4 : 3;
             else if (f.v < 5) {
               const n = f.v < 4 ? this.tanksHoldWater(b) : 0;
               if (n) log(`Mars base ${b.cityName}: ${n} storage tanks hold water`);
@@ -1508,10 +1515,10 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.marsHooks.sustained(b.ownerId);
   }
 
-  /** What the workshop took for outline `k`, back in the stores. */
+  /** What the workshop put in outline `k`, back in the stores. */
   private giveBack(b: MarsRec, k: MarsPlan): void {
     if (k.done === undefined) return;
-    b.goods = shopTake(k.id, b.goods, MARS_BASE, 1);
+    b.goods = shopBack(k, b.goods, MARS_BASE);
     this.settle(b);
   }
   /** The crates of module `mod` the base has: packed on its plot, or in its rovers' arms. */
@@ -2553,6 +2560,17 @@ export function cleanDomes(b: MarsRec): void {
     if (b.domes) fitPeople(Object.values(b.domes), b.crew);
   }
   if (b.air) b.air = kept(Math.max(0, Number(b.air.kg) || 0), Math.max(0, Number(b.air.earth) || 0));
+}
+
+/** A base whose workshop took all an outline's materials as it started it (till Dec 24): what isn't in it yet, back in
+ *  its stores. In place; true if there was any. */
+export function unspent(b: MarsRec): boolean {
+  const started = shopPlans(b.plans).filter((k) => k.done !== undefined && k.done < shopTonnes(k.id, MARS_BASE));
+  for (const k of started) {
+    const needs = shopNeeds(k, MARS_BASE);
+    for (const id of MATERIAL_IDS) b.goods = addGood(b.goods, id, needs[id]);
+  }
+  return started.length > 0;
 }
 
 /** A base saved with a workshop's queue from before it built on the spot (Dec 22, never live): dropped, what was taken

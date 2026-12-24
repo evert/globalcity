@@ -42,8 +42,22 @@ export function domeLayers(id: DomeId, rooms: readonly DomeRoom[], glass: boolea
     all('gates'),
   ];
 }
+/** A dome being built (art/prototype/mars/dome_build.py): a row of frames on the same canvas, those of its steel, then
+ *  those of its glass. */
+const BUILD = { steel: 8, glass: 7 };
+const FRAMES = BUILD.steel + BUILD.glass;
+/** Its frame with `done` tonnes made of its recipe's steel and glass. */
+export function domeStage(done: number, need: { steel: number; glass: number }): number {
+  if (done < need.steel - 1e-6) return Math.floor((done / need.steel) * BUILD.steel);
+  return BUILD.steel + Math.min(BUILD.glass - 1, Math.floor(((done - need.steel + 1e-6) / need.glass) * BUILD.glass));
+}
+export const domeBuild = (id: DomeId): DomeLayer & { frames: number } => ({
+  ...over(`mars_${id}-build`, 0, 0, DOMES[id].size, DOMES[id].size),
+  frames: FRAMES,
+});
+
 /** Every picture a dome can take: to load. */
 export const DOME_IMAGES: readonly string[] = [
-  ...(Object.keys(DOMES) as DomeId[]).flatMap((id) => ['square', 'glass', 'gates'].map((p) => `mars_${id}-${p}`)),
+  ...(Object.keys(DOMES) as DomeId[]).flatMap((id) => ['square', 'glass', 'gates', 'build'].map((p) => `mars_${id}-${p}`)),
   ...(Object.keys(ROOMS) as DomeRoom['id'][]).map(roomImage),
 ];

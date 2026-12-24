@@ -52,16 +52,13 @@ import {
   type LifeStocks,
   CABLE,
   MATERIAL_IDS,
-  SHOP_TONNES_H,
   planAt,
   placedKind,
   planRect,
   type MarsPlan,
   shopLeft,
-  shopMade,
   shopPlans,
   shopRows,
-  shopTonnes,
   type ShopId,
   PAYLOAD_PER_LAUNCH,
   PHASE_NAMES,
@@ -2277,14 +2274,13 @@ export class ModulePanel {
     const [icon, text, level] = {
       building: ['🔨', O.building, 'ok'],
       queued: ['⏳', O.queued(now.place, now.of), 'idle'],
-      short: ['⚠', O.short, 'warn'],
+      short: ['⚠', now.waits ? O.waits(GOODS[now.waits].name) : '', 'warn'],
       stopped: ['⚠', O.stopped, 'warn'],
       noShop: ['⚠', O.noShop, 'warn'],
       blocked: ['⚠', O.blocked, 'warn'],
       rover: ['📦', O.rover, 'idle'],
     }[now.state];
-    const started = now.done > 0 || plan.done !== undefined,
-      pct = now.all ? (now.done / now.all) * 100 : 0;
+    const pct = now.all ? (now.done / now.all) * 100 : 0;
     const button = (label: string, press: () => void): HTMLElement => {
       const x = el('button', { class: 'btn mb-toggle', type: 'button' }, label);
       x.onclick = press;
@@ -2295,26 +2291,27 @@ export class ModulePanel {
       el('p', { class: `mb-verdict ${level}`, text: `${icon} ${text}` }),
       ...(now.state !== 'queued' && now.of > 1 ? [el('p', { class: 'mb-line muted', text: O.queued(now.place, now.of) })] : []),
       ...(now.ms === null ? [] : [el('p', { class: 'mb-line', text: O.doneIn(fmtDuration(now.ms)) })]),
-      ...(started
+      ...(now.done > 0
         ? [
             sect(O.progress, O.made(shopT(now.done), shopT(now.all))),
             el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
           ]
-        : plan.shop
-          ? [
-              sect(T.materials),
-              ...MATERIAL_IDS.filter((k) => MARS_BASE.recipes[plan.id]?.[k]).map((k) => {
-                const need = MARS_BASE.recipes[plan.id]![k] * now.tiles.length,
-                  has = Math.max(0, now.left[k]);
-                return el(
-                  'div',
-                  { class: 'mb-fuel' },
-                  el('span', { text: GOODS[k].name }),
-                  el('span', { class: has < need - 1e-6 ? 'short' : '', text: `${shopT(has)} / ${shopT(need)} t` }),
-                );
-              }),
-            ]
-          : []),
+        : []),
+      // (what it still takes, against what those before it leave)
+      ...(plan.shop && now.state !== 'blocked'
+        ? [
+            sect(T.materials),
+            ...MATERIAL_IDS.filter((m) => now.needs[m] > 1e-6).map((m) => {
+              const has = Math.max(0, now.left[m]);
+              return el(
+                'div',
+                { class: 'mb-fuel' },
+                el('span', { text: GOODS[m].name }),
+                el('span', { class: has < now.needs[m] - 1e-6 ? 'short' : '', text: `${shopT(has)} / ${shopT(now.needs[m])} t` }),
+              );
+            }),
+          ]
+        : []),
       el(
         'div',
         { class: 'mb-switches' },
@@ -2585,22 +2582,19 @@ export class ModulePanel {
         el('span', { class: after[k] < 0 ? 'short' : '', text: need ? `${shopT(has)} / ${shopT(need)} t` : `${shopT(has)} t` }),
       );
     };
-    const shops = b.life?.modules.filter((q) => q.id === 'workshop' && q.state === 'running').length ?? 0;
+    const all = b.life?.modules.filter((q) => q.id === 'workshop') ?? [],
+      shops = { all: all.length, running: all.filter((q) => q.state === 'running').length };
     // (what each finds left by those before it)
-    let left = shopLeft([], b.goods, W),
-      first = true;
+    let left = shopLeft([], b.goods, W);
     const rows = shopRows(plans).map((tiles) => {
-      const { id, done } = tiles[0],
+      const { id } = tiles[0],
         r = planRect(tiles[tiles.length >> 1]),
         name = id === 'cable' ? T.cable(tiles.length) : id === 'track' ? T.track(tiles.length) : cargoLabel(id);
       const x = el('button', { class: 'btn small', type: 'button', 'aria-label': T.remove(name), title: T.remove(name) }, '×');
       x.onclick = () => tiles.forEach((t) => this.actions.build('bulldozer', t.x, t.y));
       const about = el('span', { class: 'mb-about' }, ...shopCost(id, W, left, tiles.length));
       left = shopLeft(tiles, left, W);
-      const now = first && done !== undefined;
-      if (done === undefined || !shopMade(tiles[0], W)) first = false;
-      const pct = done === undefined ? 0 : (done / shopTonnes(id, W)) * 100;
-      const todo = shopTonnes(id, W) * tiles.length - (done ?? 0);
+      const now = outlineNow(tiles[0], plans!, b.goods, shops, W);
       const go = el(
         'button',
         { class: 'mb-goto', type: 'button', title: T.show(name) },
@@ -2609,7 +2603,12 @@ export class ModulePanel {
           'span',
           { class: 'mb-what' },
           el('span', { class: 'mb-name', text: name }),
-          done === undefined || isLineId(id) ? about : el('span', { class: 'mb-bar' }, el('span', { class: 'mb-fill', style: `width:${pct.toFixed(1)}%` })),
+          ...(!now.done || isLineId(id)
+            ? [about]
+            : [
+                el('span', { class: 'mb-bar' }, el('span', { class: 'mb-fill', style: `width:${((now.done / now.all) * 100).toFixed(1)}%` })),
+                ...(now.state === 'short' && now.waits ? [el('span', { class: 'mb-about short', text: T.outline.waits(GOODS[now.waits].name) })] : []),
+              ]),
         ),
       );
       go.onclick = () => this.actions.showTile(r.x + r.w / 2, r.y + r.h / 2);
@@ -2617,7 +2616,7 @@ export class ModulePanel {
         'div',
         { class: 'mb-pack mb-queued' },
         go,
-        el('span', { class: 'mb-t', text: now && shops && todo > 1e-6 ? T.left(fmtDuration((todo / (SHOP_TONNES_H * shops)) * 3_600_000)) : '' }),
+        el('span', { class: 'mb-t', text: now.state === 'building' && now.ms ? T.left(fmtDuration(now.ms)) : '' }),
         x,
       );
     });

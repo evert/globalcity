@@ -37,6 +37,7 @@ import {
   splitKeeps,
   RICH_BONUS,
   SHOP_TONNES_H,
+  shopAhead,
   shopLeft,
   shopMade,
   shopRows,
@@ -706,9 +707,12 @@ export interface OutlineNow {
   /** tonnes of it made, and all told */
   done: number;
   all: number;
-  /** the materials those before it in the queue leave */
+  /** the material it waits for, once what is there is in it; null: it can be finished */
+  waits: MaterialId | null;
+  /** the materials it still takes, and what those before it in the queue leave */
+  needs: Record<MaterialId, number>;
   left: Record<MaterialId, number>;
-  /** ms till it's done at this pace; null: not while something holds the queue up */
+  /** ms till it's done at this pace; null: not with what is there */
   ms: number | null;
 }
 /** `shops`: the base's workshops, and how many of them run. */
@@ -724,17 +728,27 @@ export function outlineNow(
   const tiles = rows[i] ?? [plan],
     each = shopTonnes(plan.id, world);
   const before = i < 0 ? [] : rows.slice(0, i).flat(),
-    todo = (q: MarsPlan): number => shopTonnes(q.id, world) - (q.done ?? 0);
-  const left = shopLeft(before, goods, world),
-    after = shopLeft([...before, ...tiles], goods, world);
-  const out = { tiles, place: i + 1, of: rows.length, done: tiles.reduce((t, q) => t + (q.done ?? 0), 0), all: each * tiles.length, left, ms: null };
+    ahead = shopAhead([...before, ...tiles], goods, world),
+    mine = ahead.slice(before.length),
+    needs = shopLeft(tiles, {}, world);
+  for (const k of MATERIAL_IDS) needs[k] = Math.abs(needs[k]);
+  const out = {
+    tiles,
+    place: i + 1,
+    of: rows.length,
+    done: tiles.reduce((t, q) => t + (q.done ?? 0), 0),
+    all: each * tiles.length,
+    waits: mine.find((a) => a.waits)?.waits ?? null,
+    needs,
+    left: shopLeft(before, goods, world),
+    ms: null,
+  };
   if (i < 0) return { ...out, state: 'rover' };
   if (tiles.every((q) => shopMade(q, world))) return { ...out, state: 'blocked' };
   if (!shops.all) return { ...out, state: 'noShop' };
   if (!shops.running) return { ...out, state: 'stopped' };
-  // (short for those before it too: they hold it up)
-  const short = MATERIAL_IDS.some((k) => after[k] < -1e-6);
-  const ms = short ? null : ([...before, ...tiles].reduce((t, q) => t + todo(q), 0) / (SHOP_TONNES_H * shops.running)) * 3_600_000;
-  if (tiles[0].done !== undefined) return { ...out, state: 'building', ms };
-  return { ...out, state: short ? 'short' : 'queued', ms };
+  // (one waiting before it is passed by)
+  if (!mine.some((a) => a.can > 0)) return { ...out, state: 'short' };
+  const ms = out.waits ? null : (ahead.reduce((t, a) => t + a.can, 0) / (SHOP_TONNES_H * shops.running)) * 3_600_000;
+  return { ...out, state: ahead.findIndex((a) => a.can > 0) >= before.length ? 'building' : 'queued', ms };
 }

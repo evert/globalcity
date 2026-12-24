@@ -17,6 +17,8 @@ import {
   manifestTonnes,
   moduleKw,
   moduleMinWorkers,
+  shopAhead,
+  shopBack,
   shopBusy,
   shopMade,
   shopLeft,
@@ -76,9 +78,9 @@ describe('glass', () => {
 
 describe('the queue', () => {
   const made = (q: ShopItem[]) => q.filter((i) => shopMade(i, W)).map((i) => i.id);
-  it('takes an item’s materials as it starts, and makes SHOP_TONNES_H an hour', () => {
+  it('puts an item’s materials in as it goes, and makes SHOP_TONNES_H an hour', () => {
     const r = work([{ id: 'habitat' }, { id: 'solar' }], { steel: 10, glass: 1 }, 1);
-    expect(r).toEqual({ queue: [{ id: 'habitat', done: SHOP_TONNES_H }, { id: 'solar' }], goods: { steel: 1 } });
+    expect(r).toEqual({ queue: [{ id: 'habitat', done: SHOP_TONNES_H }, { id: 'solar' }], goods: { steel: 8, glass: 1 } });
     // twenty tiles of cable: half an hour, a tonne of steel
     const line: ShopItem[] = Array.from({ length: 20 }, () => ({ id: 'cable' }));
     const c = work(line, { steel: 1 }, 0.5);
@@ -86,13 +88,20 @@ describe('the queue', () => {
     expect(c.goods).toEqual({});
     expect(made(work(line, { steel: 1 }, 0.4).queue)).toHaveLength(16);
   });
-  it('goes on to the next, and stops at one whose materials aren’t all there', () => {
+  it('makes what it can of each, its steel first, and goes past one that waits', () => {
     const r = work([{ id: 'solar' }, { id: 'solar' }, { id: 'store' }], { steel: 9, glass: 1.5 }, 100);
-    expect(made(r.queue)).toEqual(['solar']);
-    expect(r.queue.slice(1)).toEqual([{ id: 'solar' }, { id: 'store' }]);
-    expect(r.goods).toEqual({ steel: 8.5, glass: 0.5 });
+    expect(made(r.queue)).toEqual(['solar', 'store']);
+    expect(r.queue[1]).toEqual({ id: 'solar', done: 1 });
+    expect(r.goods).toEqual({ steel: 6 });
+    expect(shopAhead([{ id: 'dome7', done: 15 }, { id: 'store' }], { steel: 6, glass: 4 }, W)).toEqual([
+      { can: 9, waits: 'glass' },
+      { can: 1, waits: 'steel' },
+    ]);
+    // (more glass comes: it goes on)
+    expect(made(work(r.queue, { glass: 0.5 }, 1).queue)).toHaveLength(3);
     expect(shopBusy(r.queue, r.goods, W)).toBe(false);
-    expect(shopBusy([{ id: 'solar', done: 0 }], {}, W), 'started: its materials are in it').toBe(true);
+    expect(shopBusy([{ id: 'solar', done: 0.5 }], { steel: 9 }, W), 'its steel is in it: only glass').toBe(false);
+    expect(shopBack({ id: 'habitat', done: 9.5 }, { steel: 1 }, W)).toEqual({ steel: 10, glass: 0.5 });
     expect(shopBusy([], { steel: 9 }, W)).toBe(false);
   });
   it('goes past one made that can’t stand yet, without taking for it again', () => {
@@ -102,7 +111,7 @@ describe('the queue', () => {
         { id: 'store', done: 2 },
         { id: 'store', done: 1 },
       ],
-      goods: {},
+      goods: { steel: 1 },
     });
     expect(shopBusy([{ id: 'store', done: 2 }], { steel: 9 }, W)).toBe(false);
   });
@@ -117,8 +126,8 @@ describe('the queue', () => {
     expect(made(q)).toEqual(['tank', 'solar', 'lab']);
     expect(Object.values(goods).reduce((a, b) => a + b, 0)).toBeCloseTo(0, 9);
   });
-  it('is short of what it can’t start; a line of cable is one row', () => {
-    expect(shopLeft([{ id: 'habitat', done: 1 }, { id: 'lab' }], { steel: 5, glass: 2 }, W)).toEqual({ steel: -2, glass: 1 });
+  it('is short of what it still takes; a line of cable is one row', () => {
+    expect(shopLeft([{ id: 'habitat', done: 1 }, { id: 'lab' }], { steel: 5, glass: 2 }, W)).toEqual({ steel: -10, glass: 0 });
     const c = (x: number, y: number) => ({ id: 'cable' as const, x, y, shop: true as const });
     const rows = shopRows([c(1, 1), c(2, 1), c(2, 2), { id: 'solar', x: 5, y: 5 }, { id: 'tank', x: 8, y: 8, shop: true }, c(9, 1), c(12, 1)]);
     expect(rows.map((r) => r.length)).toEqual([3, 1, 1, 1]);

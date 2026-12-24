@@ -298,7 +298,7 @@ export const moonPanel = {
     outline: {
       building: 'Being built',
       queued: (place: number, of: number) => `In the queue: ${place} of ${of}`,
-      short: 'Short of materials',
+      waits: (material: string) => `Waiting for ${material.toLowerCase()}`,
       stopped: 'The workshop isn’t running',
       noShop: 'No workshop on the base',
       blocked: 'Finished, but something stands on its spot',

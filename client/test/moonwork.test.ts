@@ -23,6 +23,7 @@ import {
   MARS_BASE,
 } from '@globalcity/shared';
 
+import { domeStage } from '../src/marsdome.ts';
 const M = copy.moonModules.moduleNow;
 const { crewMembers } = copy.moonModules.workOutput;
 import {
@@ -581,18 +582,22 @@ describe('an outline on the map (outlineNow)', () => {
   const at = (id: MarsPlan['id'], x: number, more: Partial<MarsPlan> = {}): MarsPlan => ({ id, x, y: 5, shop: true, ...more });
   const now = (plans: MarsPlan[], i: number, goods = {}, shops = { all: 1, running: 1 }) => outlineNow(plans[i], plans, goods, shops, MARS_BASE);
 
-  it('being built: how much is made, and when it is done', () => {
-    const o = now([at('icemine', 10, { done: 2 })], 0);
-    expect(o).toMatchObject({ state: 'building', done: 2, all: 8, ms: 3 * HOUR });
-    expect(now([at('icemine', 10, { done: 2 })], 0, {}, { all: 2, running: 2 }).ms).toBe(1.5 * HOUR);
+  it('being built: how much is made, what it takes yet, and when it is done', () => {
+    const o = now([at('icemine', 10, { done: 2 })], 0, { steel: 9 });
+    expect(o).toMatchObject({ state: 'building', done: 2, all: 8, ms: 3 * HOUR, waits: null, needs: { steel: 6, glass: 0 } });
+    expect(now([at('icemine', 10, { done: 2 })], 0, { steel: 9 }, { all: 2, running: 2 }).ms).toBe(1.5 * HOUR);
+    // (too little to finish it: no time)
+    expect(now([at('icemine', 10, { done: 2 })], 0, { steel: 1 })).toMatchObject({ state: 'building', ms: null, waits: 'steel' });
   });
   it('waiting its turn: its place, and done after those before it', () => {
     const plans = [at('icemine', 10, { done: 2 }), at('battery', 20)];
-    expect(now(plans, 1, { steel: 3 })).toMatchObject({ state: 'queued', place: 2, of: 2, ms: 4.5 * HOUR });
+    expect(now(plans, 1, { steel: 9 })).toMatchObject({ state: 'queued', place: 2, of: 2, ms: 4.5 * HOUR });
   });
-  it('short of materials, those before it counted: no time', () => {
-    const plans = [at('battery', 10), at('battery', 20)];
-    expect(now(plans, 1, { steel: 5 })).toMatchObject({ state: 'short', ms: null, left: { steel: 2 } });
+  it('waiting for a material: those after it go on', () => {
+    const plans = [at('habitat', 10, { done: 9 }), at('battery', 20)];
+    expect(now(plans, 0, { steel: 5 })).toMatchObject({ state: 'short', ms: null, waits: 'glass' });
+    expect(now(plans, 1, { steel: 5 })).toMatchObject({ state: 'building', ms: 1.5 * HOUR });
+    expect(now([at('battery', 10), at('battery', 20)], 1, { steel: 3 })).toMatchObject({ state: 'short', waits: 'steel' });
   });
   it('held up: no workshop, none running, or its spot taken', () => {
     const plans = [at('battery', 10, { done: 1 })];
@@ -602,8 +607,20 @@ describe('an outline on the map (outlineNow)', () => {
   });
   it('a line of cable is one; a rover’s blueprint isn’t in the queue', () => {
     const plans = [at('cable', 10), at('cable', 11), at('cable', 12), at('tank', 20, { shop: undefined })];
-    expect(now(plans, 1, { steel: 1 })).toMatchObject({ state: 'queued', place: 1, of: 1 });
+    expect(now(plans, 1, { steel: 1 })).toMatchObject({ state: 'building', place: 1, of: 1 });
     expect(now(plans, 1, { steel: 1 }).tiles).toHaveLength(3);
     expect(now(plans, 3).state).toBe('rover');
+  });
+});
+
+describe('a dome going up (domeStage)', () => {
+  it('its steel’s stages, then its glass’s, never back', () => {
+    const need = MARS_BASE.recipes.dome7!,
+      seen = Array.from({ length: 180 }, (_, i) => domeStage((i + 1) / 3, need));
+    expect(seen[0]).toBe(0);
+    expect(domeStage(19.9, need)).toBe(7);
+    expect(domeStage(20, need)).toBe(8);
+    expect(new Set(seen).size).toBe(15);
+    expect(seen.every((s, i) => i === 0 || (s >= seen[i - 1] && s < 15))).toBe(true);
   });
 });

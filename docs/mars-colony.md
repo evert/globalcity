@@ -239,8 +239,11 @@ as a crate, like the others.
 - Query on an outline opens its panel: being built, its place in the queue or what holds it up, when it's done, its
   materials, and buttons to the workshop and to remove it.
 - An outline holds its ground, and does nothing till it's done: no power, storage or links.
-- It takes its materials from the dry stores as it starts, or straight off a lander. The first one waits while they
-  aren't all there. Removed, it gives back what was taken.
+- It takes materials from the dry stores, or straight off a lander, as it goes: a building's steel first, its glass last
+  (Dec 24, the user). Out of one, the building waits as far as it got, and the workshop goes on to the next in the queue
+  it has materials for; it comes back once there is more. Removed, an outline gives back what went into it.
+- A dome goes up in stages of its own (Dec 24, the user: domes are set pieces): the ground, the footing, the slab, the
+  ribs with a crane, then the glass pane by pane (`dome_build.py`). Other outlines fill in from the ground up.
 - Power cable is drawn as a line: the stock's first, then an outline for each tile.
 - Pick up on a module it built gives back the steel and glass. An imported one goes back into a crate, as before; so
   does any a rover grabs.

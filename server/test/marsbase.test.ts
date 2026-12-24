@@ -930,7 +930,7 @@ describe('storage tanks hold nothing till picked (Dec 22)', () => {
     // (as saved before: v 3, a tank with none picked held water)
     const file = path.join(path.dirname(w.file), 'marsbase.json');
     const f = JSON.parse(fs.readFileSync(file, 'utf8'));
-    expect(f.v).toBe(5);
+    expect(f.v).toBe(6);
     for (const sw of Object.values(f.bases[0].switches as Record<string, { holds?: string }>)) delete sw.holds;
     f.v = 3;
     fs.writeFileSync(file, JSON.stringify(f));
@@ -938,7 +938,7 @@ describe('storage tanks hold nothing till picked (Dec 22)', () => {
     expect(tanks(w2).map((m) => m.holds)).toEqual(['water', 'water']);
     expect(life(w2).caps.water).toBe(2 * MARS_BASE.tankKg.water!);
     w2.r.flush();
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(5);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(6);
     // (a new one after: nothing, across a restart)
     put(w2, 'a', 'tank', xs[1] + defOf('tank', MARS_BASE).w, y, t);
     w2.r.flush();
@@ -1527,7 +1527,7 @@ describe('supplies are goods (Dec 22)', () => {
     // (as saved before: v 2, supplies in 1 t units)
     const file = path.join(path.dirname(w.file), 'marsbase.json');
     const f = JSON.parse(fs.readFileSync(file, 'utf8'));
-    expect(f.v).toBe(5);
+    expect(f.v).toBe(6);
     f.v = 2;
     f.bases[0].cargo.f1.manifest = { rover: 1, solar: 1, water: 1, oxygen: 2, food: 10 };
     fs.writeFileSync(file, JSON.stringify(f));
@@ -1535,7 +1535,7 @@ describe('supplies are goods (Dec 22)', () => {
     const cargo = () => (rec(w2, 'a') as unknown as { cargo: Record<string, { manifest: object }> }).cargo.f1.manifest;
     expect(cargo()).toEqual({ rover: 1, solar: 1, water: 1_000, oxygen: 2_000, food: 10_000 });
     w2.r.flush();
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(5);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(6);
     // (saved as kg: not again)
     const w3 = setup(w.file);
     expect((rec(w3, 'a') as unknown as { cargo: Record<string, { manifest: object }> }).cargo.f1.manifest).toEqual({

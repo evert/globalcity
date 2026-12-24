@@ -1,6 +1,6 @@
 // The Mars workshop's loader (docs/mars-colony.md, stage 4): while it builds, a small loader drives a plate to the
 // outline being built and comes back for the next. Only a look: drawn from the clock, the server knows nothing of it.
-import { planRect, shopMade, shopRows, wrapX, MARS_BASE, MARS_W, CHUNK, plotOf, type MarsPlan, type MyMarsBase } from '@globalcity/shared';
+import { planRect, shopAhead, shopPlans, shopRows, wrapX, MARS_BASE, MARS_W, CHUNK, plotOf, type MarsPlan, type MyMarsBase } from '@globalcity/shared';
 import type { RoverView } from './rovers.ts';
 
 /** Its frames (art/prototype/mars/modules/new.py loader): facing north, east, south, west, each empty then loaded. */
@@ -86,11 +86,17 @@ export function loaderAt(way: readonly { x: number; y: number }[], t: number): {
   return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, d: out ? d : (d + 2) % 4, loaded: out && k < run + WAIT / 2 + WAIT / 4 };
 }
 
-/** What it is building now: the outline started, or the end of the line of cable that is. */
-const siteOf = (base: MyMarsBase): MarsPlan | undefined =>
-  shopRows(base.plans)
-    .find(([p]) => p.done !== undefined && !shopMade(p, MARS_BASE))
-    ?.at(-1);
+/** What it is building now: the first outline its materials take further, or the end of that line of cable. */
+const siteOf = (base: MyMarsBase): MarsPlan | undefined => {
+  const queue = shopPlans(base.plans),
+    at = queue[shopAhead(queue, base.goods, MARS_BASE).findIndex((a) => a.can > 0)];
+  return (
+    at &&
+    shopRows(base.plans)
+      .find((r) => r.includes(at))
+      ?.at(-1)
+  );
+};
 
 export class MarsLoader {
   private way: { x: number; y: number }[] | null = null;
