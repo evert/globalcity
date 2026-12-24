@@ -23,13 +23,27 @@ import {
   type CanisterHolds,
   type CrateHolds,
   type FuelCellMode,
+  type PlantMakes,
   type ModuleId,
   type StoreHolds,
   type TankHolds,
 } from './lunar.ts';
 import { GOODS, MATERIAL_IDS, type GoodsStock, type MaterialId } from './goods.ts';
 import { moveDust } from './lunardust.ts';
-import { DOSE_HEAL, DOSE_IN, DOSE_LIMIT, DOSE_MAX, DOSE_OUT, NIGHT_DOSE, STORM_INSIDE, STORM_OUTSIDE, STORM_WORK_DEFAULT, type StormSpan } from './flares.ts';
+import {
+  DOSE_HEAL,
+  DOSE_IN,
+  DOSE_LIMIT,
+  DOSE_MAX,
+  DOSE_OUT,
+  DOSE_SPREAD,
+  NIGHT_DOSE,
+  STORM_INSIDE,
+  STORM_OUTSIDE,
+  STORM_WORK_DEFAULT,
+  type StormSpan,
+} from './flares.ts';
+import { hashOf } from './splash.ts';
 import { MOON_BASE, MOON_SHED_ORDER, type BaseWorld } from './baseworld.ts';
 
 /** One step: ten minutes. */
@@ -232,6 +246,20 @@ export function crewRates(modules: readonly Pick<LifeModule, 'id'>[], jobs: read
   let landers = f.inLander;
   for (let i = rates.length - 1; i >= 0; i--) if (rates[i] === null && landers-- > 0) rates[i] = stormRate('lander', f.sunUp);
   return rates.map((r) => (r ?? 0) * (f.stormBy ?? 1));
+}
+/** Crew member `i`'s share of the usual dose at the base in the storm on at `ms`: 1 give or take DOSE_SPREAD, the same
+ *  all through that storm (told by its end: its strength can change partway). */
+export function crewLuck(base: Pick<LifeBase, 'storms' | 'lat' | 'lon'>, ms: number, i: number): number {
+  const storms = base.storms ?? [];
+  let end = storms.reduce((last, [a, b]) => (a <= ms && ms < b ? Math.max(last, b) : last), 0);
+  // (made stronger partway, it is two: on to the last one's end)
+  for (let next; (next = storms.find(([a, b]) => a === end && b > a));) end = next[1];
+  if (!end) return 1;
+  // (well mixed: the last step of murmur3)
+  let h = hashOf(`${end}:${base.lat}:${base.lon}:${i}`);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return 1 + DOSE_SPREAD * (((h ^ (h >>> 16)) >>> 0) / 2 ** 31 - 1);
 }
 /** The dose at work in a module of `id` in a storm (or living in a lander), mSv an hour: by lunar night, less. */
 export const stormRate = (id: ModuleId, sunUp: boolean): number =>
@@ -518,6 +546,21 @@ export interface LifeFlows {
   plant?: { n: number; share: number };
   /** fuel plants that would run but stand still: the methane stores are full */
   full?: number[];
+}
+
+/** What each of the base's fuel cell plants makes now, by its index into the base's modules (an idle one isn't in it),
+ *  from its flows with their `grids` (lifeFlows `detail`): what its grid does, if its mode lets it. */
+export function plantsMaking(mods: readonly LifeModule[], f: Pick<LifeFlows, 'running' | 'grids'>): Map<number, PlantMakes> {
+  const out = new Map<number, PlantMakes>();
+  for (const g of f.grids ?? []) {
+    const makes = g.fuelCell > 1e-6 ? 'power' : g.split > 1e-6 ? 'hydrogen' : null;
+    if (!makes) continue;
+    for (const i of g.modules) {
+      const m = mods[i];
+      if (m.id === 'fuelcell' && f.running.includes(i) && ((m.mode ?? 'auto') === 'auto' || m.mode === makes)) out.set(i, makes);
+    }
+  }
+  return out;
 }
 
 /** How the base runs with `stocks` at a moment when the sun is up or not. Each power grid (LifeModule.grid) balances
@@ -942,7 +985,12 @@ export function advanceLife(base: LifeBase, stocks: LifeStocks, from: number, to
       arrays.forEach((i, k) => (modules[i].dust = dust[k]));
     }
     if (dose.length) {
-      stepDose(dose, crewRates(modules, jobs, r.f), STEP_H);
+      const at = t;
+      stepDose(
+        dose,
+        crewRates(modules, jobs, r.f).map((x, i) => (x ? x * crewLuck(base, at, i) : 0)),
+        STEP_H,
+      );
       // (the grounded leave their work, and no one takes it over: a mine short of its shift stops)
       jobs.forEach((m, i) => {
         if (m < 0 || dose[i] < DOSE_LIMIT) return;

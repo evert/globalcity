@@ -51,9 +51,10 @@ export class Actions {
     this.flyToTile(x, y, Math.max(this.renderer.cam.zoom, 2));
   }
 
-  /** Build `tool` at (x, y); `opts.fill`: part of a dragged box, `opts.variant`: which design (2x2 parks). */
+  /** Build `tool` at (x, y); `opts.fill`: part of a dragged box, `opts.variant`: which design (2x2 parks). False: not
+   *  sent (what it lays is there already, as where a drag runs over a stretch of road: skipped quietly). */
   build(tool: ToolId, x: number, y: number, opts: BuildOpts = {}): boolean {
-    if (!inWorld(x, y) || tool === 'query') return false;
+    if (!inWorld(x, y) || tool === 'query' || this.predictor.already(tool, x, y)) return false;
     const seq = this.predictor.next();
     const extra = { ...(opts.fill ? { fill: true } : {}), ...(opts.variant !== undefined ? { variant: opts.variant } : {}) };
     if (!this.net.send({ t: 'build', tool, x, y, seq, ...extra })) return false;

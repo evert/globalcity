@@ -41,7 +41,8 @@ Decided by the user Dec 20 2026:
    everyone home.
 9. **Robot-assisted building** uses the rover's VM, light delay, battery and wear, plus new instructions: GRAB, DROP,
    CABLE. After the first cargo touches down, every machine also gets SMASH (break the rock ahead) and FILL (fill the
-   sand ahead). The rover test yard has levels for them (hidden from players without a city on /rovers).
+   sand ahead). The rover test yard has levels for them (hidden from players without a city on /rovers), locked till
+   the city can build on Mars (16, Dec 22), told by the news of whichever comes last.
 10. **Cleared rocks and sand are everyone's.** Every city's map and machines see a cleared tile as clear. Machines
     can clear anywhere they can drive, even outside their plot, within a cap per city and in all.
 11. **Fuel pace.** A modest first base fills a crew's fuel home in about a day. Every site fills at the same speed:
@@ -78,9 +79,17 @@ Decided by the user Dec 22 2026, the long-term plan:
 25. **Two materials, steel and glass**, both made by the city's industry (docs/goods-market.md).
 26. **The workshop makes the modules there are today, and power cable.** Only rovers are import-only for now.
 
+Decided by the user Dec 22 2026, on when it opens:
+
+27. **The Moon base first.** A city builds on Mars once it has the Moon base milestone and a claimed base site, in
+    either order (`Launches.canBuildMars`): the cargo rocket, the crew rocket (on top of its
+    Mars base lock) and the test yard's base levels. Till then their rows read "🔒 Moon base". The probe, the rover and
+    its survey need no Moon base, and a claim stays the city's. A city that sent a rocket for its base before then goes
+    on without one (`marsStarted`).
+
 Taken as recommended, not asked (Dec 20): the crew lander brings 30 days of air, water and food for those aboard, and
 a greenhouse grows more food; a "Send 4 home" button flies a lander home on the tanks; the lab and the greenhouse take 1
-worker each; the crew rocket costs $8M.
+worker each; the crew rocket costs $6M (Dec 23; was $8M).
 
 ## Stage 3: the base (built, on the Moon's base engine)
 
@@ -90,14 +99,11 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 ### The mayor's way, survey to crew
 
 1. The rover's survey is complete; its claimed site sets the city's first Mars plot (outlined in the city's colour).
-2. The Launch panel shows the Mars cargo rocket, and the crew rocket locked. The mayor packs the cargo rocket from
-   machines, the Moon's modules (with the battery and fuel plant), cable and supplies, each with its weight and price,
-   up to 30 t. Before it in the list, two fixed loads (Dec 22), each its own mission, once a city, gone once launched,
-   never failing, and open as soon as the rover has claimed a base site (its survey complete or not; launching pins the
-   site): **Base Building 1/2** (rover, ice mine, fuel plant, 6 solar arrays, 2 tanks, landing pad: 30 t) and, once
-   that has lifted off, **Base Building 2/2** (rover, battery, habitat, 2 solar arrays, 20 tiles of cable, 3 t each of
-   water, oxygen and food: 27 t). They fly as cargo rockets. One down before the survey is complete starts the base;
-   the survey rover joins it once its survey is complete. The custom cargo and crew rockets wait for the survey.
+2. The Launch panel's Mars base opens as soon as the rover has claimed a base site (its survey complete or not; launching
+   pins the site). The first two rockets carry the starter loads (`MARS_BASE.kits`), as they are: a rover, ice mine, fuel
+   plant, solar arrays and tanks; then a rover, battery, habitat, solar arrays, cable, water, oxygen and food. After
+   them the mayor packs up to 30 t of crew, supplies, modules and rovers (docs/rockets.md, What a launch costs). One down
+   before the survey is complete starts the base; the survey rover joins it once its survey is complete.
 3. The rocket flies to Mars and waits in orbit. The Mars panel's base block shows it in orbit; the mayor picks the
    spot on the map and sends Land. Land reaches it a light time later, then the lander comes down over 30 s, drawn on
    everyone's map. The first comes down on the bare ground there; the rest on the free landing pad nearest the spot
@@ -187,9 +193,9 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 
 | What                | Default                                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Cargo rocket        | $4M plus what it carries, 30 t payload, at most 3 rockets on their way at once                               |
+| Cargo rocket        | $6M (Dec 23; crew or not, contents free), 30 t payload, at most 3 rockets on their way at once               |
 | Rover               | 1 t, $0.5M; the arm (GRAB, DROP, CABLE), no sensors; the survey rover's 600 Wh battery (Dec 21: one kind)    |
-| Modules             | the Moon's sizes, weights and power; prices in `MARS_BASE.prices`; the ice mine 5x5, 8 t, 10 kW, no workers  |
+| Modules             | the Moon's sizes, weights and power; free (Dec 23); the ice mine 5x5, 8 t, 10 kW, no workers                 |
 | Battery             | 200 kWh, 50 kW in or out                                                                                     |
 | Ice mine            | 10 t of water a sol, holds 500 kg                                                                            |
 | Fuel plant          | a sol takes 9 t of water, makes 4 t methane and 16 t oxygen                                                  |

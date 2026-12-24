@@ -5,7 +5,8 @@
 //   TEST_PORT     first port (default 8791); worker i plays on TEST_PORT + i - 1
 //   TEST_WORKERS  number of workers and servers (default in vitest.config.ts)
 //
-// Server logs and saves go to $TMPDIR/globalcity-tests.XXXXXX (printed at the end).
+// Server logs and saves, and the tests' own temporary files, go to $TMPDIR/globalcity-tests.XXXXXX: removed after a
+// run with no failures, else kept and printed at the end.
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -43,6 +44,12 @@ async function up(port: number): Promise<boolean> {
   }
 }
 
+/** Whether this run had a failure, or was stopped before every file was through. */
+function failed({ vitest }: TestProject): boolean {
+  const files = vitest.state.getFiles();
+  return vitest.state.getUnhandledErrors().length > 0 || files.length === 0 || files.some((f) => f.result?.state !== 'pass' && f.mode !== 'skip');
+}
+
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   const n = project.config.maxWorkers;
   const base = Number(process.env.TEST_PORT) || 8791;
@@ -76,13 +83,17 @@ export default async function setup(project: TestProject): Promise<() => Promise
   env.ROUTE_CHECK = '0';
   // missions in the tests fly a hundred thousand times faster than real: no wait for the pad's liftoff
   env.LIFTOFF_MS = '0';
-  env.LAUNCH_STEEL = '0'; // (nor steel for the rocket)
+  env.LAUNCH_STEEL = '0'; // (nor steel for the rocket,
+  env.LAUNCH_FUEL = '0'; // nor fuel)
   env.COUNTDOWN_MS = '0'; // (no countdown on the pad: liftoff at the press of Launch, as the tests count on)
   // and a Venus lander's hour goes by in a second
   env.LANDER_MINUTE_MS = '15';
   // every test connects mayor after mayor from one address: no new mayor limit unless a test turns it on
   env.NEW_MAYOR_LIMIT = '0';
   const procs: ChildProcess[] = [];
+  // (a run cut short leaves no servers behind)
+  const killAll = (): void => procs.forEach((p) => p.kill('SIGKILL'));
+  process.once('exit', killAll);
   const servers = ports.map((port, i) => {
     // each server in a directory of its own: the notification database lives beside the save directory
     const dir = path.join(work, `server-${i + 1}`);
@@ -138,8 +149,13 @@ export default async function setup(project: TestProject): Promise<() => Promise
 
   project.provide('servers', servers);
   project.provide('tickMs', TICK_MS);
+  const tmp = path.join(work, 'tmp');
+  fs.mkdirSync(tmp);
+  project.provide('tmp', tmp);
   return async () => {
     await stop();
-    console.log(`Test server logs and saves: ${work}`);
+    process.off('exit', killAll);
+    if (failed(project)) console.log(`Test server logs and saves: ${work}`);
+    else fs.rmSync(work, { recursive: true, force: true });
   };
 }

@@ -30,10 +30,11 @@ nothing, and they aren't sold there. Off the Earth they are a base's supplies.
 
 `shared/src/steel.ts`, sold by the tonne.
 
-- **Made** by every city's industry: `STEEL_DAY_PER_IND` tonnes a real day for each unit (`stats.indPop`), 20 t a day per
-  1,000, also while its mayor is away, until the city is full (500 t, 1,500 t with a container terminal; what it has on
-  offer or on its way counts).
-- **Used** by every rocket: `LAUNCH_STEEL_T` (50 t; the server's `LAUNCH_STEEL`), a failed launch's too.
+- **Made** by every city's industry: `STEEL_DAY_PER_IND` tonnes a real day for each unit (`stats.indPop`), 100 t a day per
+  1,000 (Dec 23, for about 3 full Moon landers a day in a city of a million; was 20 t), also while its mayor is away, until the city is full (500 t, 1,500 t with a
+  container terminal; what it has on offer or on its way counts).
+- **Used** by every rocket, by its size: 10, 25 or 50 t (`ROCKET_STEEL_T`, docs/rockets.md; the server's `LAUNCH_STEEL`
+  sets one amount for all), a failed launch's too.
 - **At the start** (Dec 21 2026) every city with a spaceport got 500 t, once (`market.json` `steel`, now `stocked`).
 - **In space**: only to Mars, for a base's workshop (docs/mars-colony.md), on top of what the rocket itself takes.
 - **Looks**: flat wagons with coils, and coils in the terminal's yard from 100 t (`stacksOf`, half of the strip's frames).
@@ -50,12 +51,13 @@ Made like steel, by the tonne (`GOODS.glass`). Defaults to confirm (Dec 22):
 
 ## Hydrogen
 
-For the fuel cells on a base. Made like steel (`GOODS.hydrogen`):
+Rocket fuel (docs/rockets.md, Fuel), and for the fuel cells on a base. Made like steel (`GOODS.hydrogen`):
 
-- **Made** by every city's industry: 50 kg a real day for each 1,000 (`perInd`), until the city holds 1,000 kg (3,000 kg
-  with a container terminal).
-- **Used** when packed on a lander, out of the city's stock, 100 kg at most a lander.
-- **At the start** (Dec 21 2026) every city with a spaceport got 500 kg, once (`market.json` `stocked`).
+- **Made** by every city's industry: 24 t a real day for each 1,000 (`perInd`), until the city holds 25 t (50 t with a
+  container terminal).
+- **Used** by launches past Earth orbit, for what they carry; and packed on a lander, 100 kg at most.
+- **At the start** (Dec 23) every city with a spaceport is topped up to 12 t, once, and a city's first spaceport brings
+  the same (`PlayerRecord.fuelled`).
 
 ## Container terminal
 

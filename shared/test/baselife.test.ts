@@ -7,7 +7,6 @@ import {
   MOON_BASE,
   advanceLife,
   checkManifest,
-  manifestPrice,
   manifestTonnes,
   forecastLife,
   latOf,
@@ -132,7 +131,11 @@ describe('a lander to Mars', () => {
     expect(checkManifest({ he3mine: 1 }, 0, undefined, MARS_BASE)).not.toBe(null);
     expect(checkManifest({ icemine: 4 }, 0, undefined, MARS_BASE)).not.toBe(null); // (32 t)
     expect(manifestTonnes({ icemine: 1, tank: 2, rover: 1 }, 0, MARS_BASE)).toBe(12);
-    expect(manifestPrice({ rover: 2, cable: 50 }, MARS_BASE)).toBe(4_000_000 + 1_000_000 + 50_000);
-    expect(manifestPrice({ habitat: 1 }, MOON_BASE)).toBe(MOON_BASE.launchPrice);
+    // (each world's seat, and as many as its lander has)
+    expect(manifestTonnes({ rover: 1 }, 8, MARS_BASE)).toBe(manifestTonnes({ rover: 1 }, 0, MARS_BASE) + 20);
+    expect(manifestTonnes({}, 4)).toBe(0.4);
+    expect(checkManifest({}, 8, undefined, MARS_BASE)).toBe(null);
+    expect(checkManifest({}, 9, undefined, MARS_BASE)).not.toBe(null);
+    expect(checkManifest({ rover: 11 }, 8, undefined, MARS_BASE)).not.toBe(null);
   });
 });

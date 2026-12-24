@@ -155,7 +155,8 @@ describe('dust on the server', () => {
     // home again: as much once more, less on what's dusty already
     expect(s.mb().sendHome(s.p, 0, { x: PAD[0] - 1, y: PAD[1] - 1 }, s.g.now)).toBeNull();
     expect(s.dust(NEAR[0])).toBeCloseTo(0.1 + 0.1 * 0.75, 9);
-    // on the bare ground, 12 tiles off: twice as far
+    // on the bare ground, 12 tiles off: twice as far (the pad taken up: a free one would be its own)
+    s.take(PAD);
     expect(s.dust(NEAR[4])).toBe(0);
     const odds = config.bareCrashOdds;
     config.bareCrashOdds = 0;

@@ -33,6 +33,12 @@ import {
   chunkKey,
   parseChunkKey,
   colorForId,
+  launchSteelT,
+  launchHydrogenKg,
+  SPACE_GOOD_IDS,
+  MATERIAL_IDS,
+  type Manifest,
+  type MissionKind,
   type PlayerStats,
   type PlayerPublic,
   type ClaimInfo,
@@ -128,6 +134,8 @@ export interface PlayerRecord {
   helium3?: boolean;
   /** it has traded: goods it bought or sold were delivered (market.ts; the milestone the container terminal comes with), for good */
   traded?: boolean;
+  /** it has had its first rocket fuel (shared fuel.ts FIRST_FUEL_KG), for good */
+  fuelled?: boolean;
   /** its own fusion plant has powered it (helium3.ts: the fusion power milestone), for good */
   fusionPower?: boolean;
   /** its solar watch probe got to its place (sunwatch.ts): it unlocks the ground station, for the city's life */
@@ -497,12 +505,24 @@ export function madeStats(p: PlayerRecord): void {
   }
   p.stats.made = Object.keys(made).length ? made : undefined;
 }
-/** Why p's city has too little steel for a launch with `packed` tonnes of it aboard, or null. */
-export const steelShort = (p: PlayerRecord, packed = 0): string | null =>
-  (p.goods?.steel ?? 0) < config.launchSteel + packed - 1e-6 ? copy.market.launchNeedsSteel(GOODS.steel.fmt(config.launchSteel + packed)) : null;
-/** A rocket's steel, out of p's stock. */
-export function useSteel(p: PlayerRecord): void {
-  p.goods = addGood(p.goods, 'steel', -config.launchSteel);
+/** The steel a rocket for mission `kind` takes, tonnes. */
+const steelFor = (kind: MissionKind): number => config.launchSteel ?? launchSteelT(kind);
+const hydrogenFor = (kind: MissionKind, load: Manifest, crew: number): number =>
+  config.launchFuel ? launchHydrogenKg(kind, load, crew) : (load.hydrogen ?? 0);
+/** Why p's city has too little steel or hydrogen (the rocket's own, and what is aboard) or glass to launch mission `kind`,
+ *  or null. */
+export function rocketShort(p: PlayerRecord, kind: MissionKind, load: Manifest = {}, crew = 0): string | null {
+  const steel = steelFor(kind) + (load.steel ?? 0),
+    hydrogen = hydrogenFor(kind, load, crew);
+  if ((p.goods?.steel ?? 0) < steel - 1e-6) return copy.market.launchNeedsSteel(GOODS.steel.fmt(steel));
+  if ((p.goods?.glass ?? 0) < (load.glass ?? 0) - 1e-6) return copy.market.notInStock;
+  return (p.goods?.hydrogen ?? 0) < hydrogen - 1e-6 ? copy.market.launchNeedsHydrogen(GOODS.hydrogen.fmt(hydrogen)) : null;
+}
+/** Its rocket's steel and fuel, and the goods aboard that aren't free, out of p's stock. */
+export function useGoods(p: PlayerRecord, kind: MissionKind, load: Manifest = {}, crew = 0): void {
+  p.goods = addGood(p.goods, 'steel', -steelFor(kind));
+  p.goods = addGood(p.goods, 'hydrogen', -hydrogenFor(kind, load, crew));
+  for (const id of [...SPACE_GOOD_IDS, ...MATERIAL_IDS]) if (load[id] && id !== 'hydrogen' && !GOODS[id].free) p.goods = addGood(p.goods, id, -load[id]!);
   madeStats(p);
 }
 /** Recompute the milestone part of a player's stats from their record. */
@@ -878,6 +898,7 @@ export class Players {
     delete p.marsPeople;
     delete p.helium3;
     delete p.traded;
+    delete p.fuelled;
     delete p.fusionPower;
     delete p.sunWatch;
     delete p.roverLiftoffAt; // (its space program goes with the city: launches.ts cityEnded)

@@ -370,9 +370,11 @@ export function levelGroups(base: readonly Op[]): { basic: Level[]; advanced: Le
 /** Is level `id` open, with these solved? The first always, the rest once the one before is solved; and any the
  *  mayor is already past, it or one after it solved (a level put in between later, Heading Dec 20, locks nothing
  *  solved before it). */
-export const levelOpen = (id: number, solved: (id: number) => boolean): boolean => {
+export const levelOpen = (id: number, solved: (id: number) => boolean, building = false): boolean => {
   const l = levelById(id);
-  // (the base levels: their own track, its first always open)
+  // (the base levels: their own track, open once the city can build on Mars (`building`), or with one of them solved
+  // before that was asked)
+  if (l?.base && !building && !BASE_LEVELS.some((q) => solved(q.id))) return false;
   const list = l?.base ? BASE_LEVELS : LEVELS.filter((q) => !q.base);
   const k = l ? list.indexOf(l) : -1;
   return k === 0 || (k > 0 && (solved(list[k - 1].id) || list.slice(k).some((q) => solved(q.id))));
@@ -578,15 +580,17 @@ export interface YardBest {
 /** What the server keeps of a mayor's yard, and sends them. */
 export interface YardInfo {
   solved: Record<number, YardBest>;
+  /** the city can build a base on Mars (its base site claimed): its base levels are open */
+  building?: true;
   /** the sandbox's map (roversandbox.ts; absent: none kept yet) */
   sandbox?: SandboxMap;
 }
 
 /** The server's check of a solution sent: a program for level `id` that reads with the level's kit, fits its limit and
  *  passes every test, on a level that is open. Its scores, or null. */
-export function checkSolution(id: number, text: string, solved: (id: number) => boolean): Score | null {
+export function checkSolution(id: number, text: string, solved: (id: number) => boolean, building = false): Score | null {
   const l = levelById(id);
-  if (!l || !levelOpen(id, solved)) return null;
+  if (!l || !levelOpen(id, solved, building)) return null;
   const { program, error } = parse(text, kitOf(id));
   if (error >= 0 || !program.length || !fits(l, program)) return null;
   const s = judge(l, program);
@@ -612,8 +616,9 @@ export function solveInto(
   id: number,
   text: string,
   now: number,
+  building = false,
 ): { solved: Record<number, YardBest>; score: Score; program: string } | null {
-  const score = checkSolution(id, text, (k) => Object.hasOwn(solved, k));
+  const score = checkSolution(id, text, (k) => Object.hasOwn(solved, k), building);
   if (!score) return null;
   const program = programText(parse(text, kitOf(id)).program);
   return { solved: { ...solved, [id]: better(solved[id], score, program, now) }, score, program };

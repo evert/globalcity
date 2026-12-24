@@ -8,6 +8,7 @@ function goes(flying: string[]): NewsGoes & { did: string[] } {
   return {
     did,
     report: () => void did.push('report'),
+    baseLevels: () => void did.push('base levels'),
     follow: (id, tell) => {
       did.push(`follow ${id}${tell ? ' (tell)' : ''}`);
       return flying.includes(id);
@@ -58,5 +59,11 @@ describe('news a click takes us to', () => {
     goToNews('marsReport', { world: 'mars', x: 1, y: 2 }, g);
     goToNews(undefined, undefined, g);
     expect(g.did).toEqual(['report']);
+  });
+
+  it('opens the yard at its base levels', () => {
+    const g = goes([]);
+    goToNews('baseLevels', { world: 'mars', x: 1, y: 2 }, g);
+    expect(g.did).toEqual(['base levels']);
   });
 });

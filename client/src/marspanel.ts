@@ -63,10 +63,10 @@ import type { Renderer } from './renderer.ts';
 import { insertLine, nudged, removeLine } from './roveredit.ts';
 import { drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
 import { gameYard } from './roverhost.ts';
-import { ProgramShelf } from './roverprograms.ts';
+import { ProgramShelf, clearButton } from './roverprograms.ts';
 import { opIcon, opName, regLabel, regTip, whyText, withSandboxIcon } from './roveryard.ts';
 import type { AppState } from './state.ts';
-import { bar, button, elc as el } from './dom.ts';
+import { bar, button, codeField, elc as el } from './dom.ts';
 
 const T = copy.marsRover.panel,
   Y = copy.roverYard.panel;
@@ -166,6 +166,7 @@ export class MarsPanel {
   private written = false;
   private sel = -1;
   private textMode = false;
+  private readonly clearBtn = clearButton(() => this.clear());
   /** the test yard's sandbox opened with the program written here (ui.ts: only for a city with a yard) */
   onSandbox: ((text: string) => void) | null = null;
   private readonly sandboxBtn: HTMLButtonElement;
@@ -266,7 +267,7 @@ export class MarsPanel {
       },
       closable: () => true,
     });
-    this.text.spellcheck = false;
+    codeField(this.text);
     this.text.oninput = () => this.readText(false);
     this.text.onblur = () => this.readText(false);
     try {
@@ -828,6 +829,7 @@ export class MarsPanel {
             : !atWork(m)
               ? C.noRover
               : null;
+    this.clearBtn.disabled = !(this.textMode ? this.text.value : this.program.length);
     this.sendBtn.disabled = why !== null;
     this.sendBtn.title = why ?? '';
     this.sendBtn.classList.toggle('busy', upOn);
@@ -1067,7 +1069,9 @@ export class MarsPanel {
       'div',
       'mr-proghead',
       el('h3', '', T.program),
-      ...(p.head ? [el('span', `ry-count${n > this.memory ? ' bad' : ' muted'}`, T.memory(n, this.memory)), el('span', 'ry-spacer'), progs, text] : []),
+      ...(p.head
+        ? [el('span', `ry-count${n > this.memory ? ' bad' : ' muted'}`, T.memory(n, this.memory)), el('span', 'ry-spacer'), progs, this.clearBtn, text]
+        : []),
     );
     const shelf = p.head && this.shelfOpen ? [this.shelf.root] : [];
     if (shelf.length) this.shelf.render();
@@ -1085,9 +1089,8 @@ export class MarsPanel {
   private spotLine(p: PanelModel): HTMLElement[] {
     const m = this.mine!;
     if (!p.landing || m.stage !== 'orbit') return [];
-    // (a cargo lander with no free pad, not the base's first: the chance it crashes, as the Moon's says, Dec 21)
-    const odds = this.lander && !this.lander.crew ? (this.state.myBase?.bareOdds ?? 0) : 0;
-    const risk = odds > 0 ? [el('div', 'mr-spot bad', copy.marsBase.lander.risk(Math.round(1 / odds)))] : [];
+    // (no free pad for it: the chance it crashes, as the Launch panel says)
+    const risk = this.lander?.bare ? [el('div', 'mr-spot bad', copy.moonPanel.launchPanel.noFreePad(Math.round(1 / MARS_BASE.bareCrashOdds)))] : [];
     return [...risk, ...this.spotSunLine()];
   }
   /** ... the sun there, once a spot is picked. */
@@ -1300,11 +1303,19 @@ export class MarsPanel {
     }
     this.edited();
   }
+  /** Clear: the whole program gone, listing or text (what the rover runs goes on). */
+  private clear(): void {
+    this.program = [];
+    this.sel = -1;
+    this.text.value = '';
+    showTextError(this.text, this.textErr, null);
+    this.edited();
+  }
   private readText(done: boolean): void {
     const r = parse(this.text.value, this.kit);
     showTextError(this.text, this.textErr, r);
     this.shelf.refresh();
-    if (r.error >= 0) return;
+    if (r.error >= 0) return this.buttons();
     this.program = r.program as Line[];
     this.saveDraft();
     if (done) this.render();

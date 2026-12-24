@@ -34,6 +34,15 @@ export function button(cls: string, text: string, on: () => void, off = false, l
   return b;
 }
 
+/** A field for code or values (a program, a register, a number): a phone's keyboard types it as it is, with no capital,
+ *  correction or suggestion of its own. */
+export function codeField(f: HTMLInputElement | HTMLTextAreaElement): void {
+  f.setAttribute('autocapitalize', 'none');
+  f.setAttribute('autocomplete', 'off');
+  f.setAttribute('autocorrect', 'off');
+  f.setAttribute('spellcheck', 'false');
+}
+
 /** A bar filled to `share` (0 to 1); `warn`: in the warning colour. */
 export const bar = (share: number, warn = false): HTMLElement => {
   const i = elc('i', warn ? 'warn' : '');

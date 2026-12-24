@@ -19,7 +19,13 @@ afterEach(() => {
 const mayor = (id: string, cityName = `${id}ville`, color = '#ff0000'): PlayerRecord =>
   ({ id, name: id, cityName, color, roverYard: {} }) as unknown as PlayerRecord;
 
-function rovers(file?: string): { r: MarsRovers; file: string; inOrbit: Set<string>; sites: number[]; news: { playerId: string; msg: string }[] } {
+function rovers(file?: string): {
+  r: MarsRovers;
+  file: string;
+  inOrbit: Set<string>;
+  sites: number[];
+  news: { playerId: string; msg: string; open?: unknown }[];
+} {
   if (!file) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'marsclaim-'));
     dirs.push(dir);
@@ -28,11 +34,11 @@ function rovers(file?: string): { r: MarsRovers; file: string; inOrbit: Set<stri
   const r = new MarsRovers(file, flat);
   const inOrbit = new Set<string>(['a', 'b']);
   const sites: number[] = [],
-    news: { playerId: string; msg: string }[] = [];
+    news: { playerId: string; msg: string; open?: unknown }[] = [];
   r.hooks.flight = (id) => (inOrbit.has(id) ? { arriveAt: 0, arrived: true } : null);
   r.hooks.landed = (id) => inOrbit.delete(id);
   r.hooks.sites = () => sites.push(1);
-  r.hooks.toast = (t) => news.push({ playerId: t.playerId, msg: t.msg });
+  r.hooks.toast = (t) => news.push({ playerId: t.playerId, msg: t.msg, ...(t.open ? { open: t.open } : {}) });
   return { r, file, inOrbit, sites, news };
 }
 function landAt(x0: number, y: number): { x: number; y: number } {
@@ -61,12 +67,53 @@ describe('the claimed Mars base site', () => {
     expect(r.sites()).toEqual([{ ownerId: 'a', cityName: 'Annville', color: '#00ff00', x: rep.site!.x, y: rep.site!.y, w: 5, h: 5 }]);
     expect(sites.length).toBeGreaterThan(0);
     // its mayor and everyone else hear of it
-    expect(news).toContainEqual({ playerId: 'a', msg: copy.marsRover.news.claimed });
+    expect(news).toContainEqual({ playerId: 'a', msg: copy.marsRover.news.baseOpen });
     expect(news.some((n) => n.playerId === '*' && n.msg === copy.marsRover.news.sClaimed('Annville'))).toBe(true);
     // what the base will be built on: the site, its latitude, ice and sun
     const q = r.siteOf('a', t)!;
     expect(q).toMatchObject({ x: rep.site!.x, y: rep.site!.y, w: 5, h: 5, iceCm: rep.site!.iceCm, lat: rep.lat });
     expect(q.dayH).toBeGreaterThanOrEqual(0);
+  });
+
+  it('opens base building, told once: with a yard its base levels too', () => {
+    const { r, inOrbit, news, file } = rovers();
+    const a = mayor('a');
+    const opened: string[] = [];
+    r.hooks.yard = () => true;
+    r.hooks.building = (id) => opened.push(id);
+    const told = (): unknown[] => news.filter((n) => n.playerId === 'a' && n.msg === copy.marsRover.news.baseOpen);
+    expect(r.claimedSite('a')).toBeNull();
+    let t = survey(r, a, 1000, 2000, T0);
+    expect(r.claimedSite('a')).not.toBeNull();
+    expect(told()).toEqual([{ playerId: 'a', msg: copy.marsRover.news.baseOpen, open: 'baseLevels' }]);
+    // another survey, its site claimed instead: nothing more
+    const first = r.mine(a, t)!.claim;
+    inOrbit.add('a');
+    t = survey(r, a, 1000, 2400, t);
+    expect(r.claim(a, r.mine(a, t)!.reports.find((q) => q.id !== first)!.id, t)).toBeNull();
+    expect(told().length).toBe(1);
+    expect(opened).toEqual(['a']);
+    // nor after a restart (a save from past it)
+    r.flush();
+    const again = rovers(file);
+    again.r.tick(t + MIN);
+    expect(again.r.claimedSite('a')).not.toBeNull();
+    expect(again.news).toEqual([]);
+  });
+
+  it('is told too when the first one claimed is claimed by hand', () => {
+    const { r, news } = rovers();
+    const a = mayor('a'),
+      b = mayor('b');
+    let t = survey(r, a, 1000, 2000, T0);
+    const plot = marsPlotKey(r.sites()[0]).split(',').map(Number);
+    t = survey(r, b, plot[0] * 64 + 40, plot[1] * 64 + 30, t);
+    expect(r.claimedSite('b')).toBeNull();
+    const told = (): number => news.filter((n) => n.playerId === 'b' && n.msg === copy.marsRover.news.baseOpen).length;
+    expect(told()).toBe(0);
+    r.cityEnded('a', t);
+    expect(r.claim(b, r.mine(b, t)!.reports[0].id, t)).toBeNull();
+    expect(told()).toBe(1);
   });
 
   it('moves to another site the city surveyed, never one too near another city', () => {

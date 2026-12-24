@@ -3,19 +3,33 @@ import { n } from './format.ts';
 export const moonPanel = {
   launchPanel: {
     close: 'Close',
-    missions: '🚀 Missions',
-    custom: '🔬 Custom missions',
-    active: '🛰️ Active',
-    scienceOnly: 'For science only',
-    deepSpaceProbe: 'Deep Space Probe',
-    target: 'Target',
-    noBodiesFound: 'Nothing found yet',
+    launch: 'Launch',
+    active: 'Active',
+    // the destinations
+    places: { orbit: 'Earth orbit', moon: 'Moon', mars: 'Mars', venus: 'Venus', deep: 'Deep space' },
+    // the places at one of them: my base, the missions
+    yourBase: 'Your base',
+    missions: 'Missions',
+    starterLoad: (i: number) => `Starter load ${i}`,
+    astronauts: 'Astronauts',
+    habitatRoom: 'Habitat room',
+    modulesAndRovers: 'Modules and rovers',
+    // a rocket's steel and hydrogen, and what the city has of it (or of a good to pack)
+    steel: (amount: string) => `${amount} steel`,
+    hydrogen: (amount: string) => `${amount} hydrogen`,
+    inStock: (amount: string) => `${amount} in stock`,
+    // the way there, and the chance the launch fails
+    flight: (time: string) => `${time} flight`,
+    fails: (pct: number) => `${pct}% failure risk`,
+    // (over Launch, and a flight under way)
+    noFreePad: (n: number) => `⚠ No free landing pad: 1 in ${n} landings crash`,
+    noRoom: '⚠ No room to land: it will crash',
+    // (Launch, pressed once)
+    sure: 'Launch anyway?',
     missionNotifications: 'Mission notifications',
-    spaceport: '🚀 Spaceport',
+    spaceport: 'Spaceport',
     askingMissionControl: 'Asking mission control…',
     nothingUnderWay: 'Nothing under way',
-    landerCarriesAndSeatsCrew: (payloadPerLaunch: string, landerSeats: number, landsIn: string, landerScience: string) =>
-      `A lander carries ${payloadPerLaunch} and seats ${landerSeats} crew. It lands ${landsIn}. ${landerScience}`,
   },
   followable: {
     buildObservatoryFollowItIn: '🔭 Build an observatory to follow it in space',
@@ -48,25 +62,6 @@ export const moonPanel = {
     notTracking: (trackedTrip: number) => `Not tracking: landers take the usual time. Running, flights are ${trackedTrip}% shorter.`,
     lunarDayLunarNightSunrise: (sunUp: boolean, sunSunUp: boolean, sun: string) =>
       `${sunUp ? '☀ Lunar day' : '🌑 Lunar night'} · ${sunSunUp ? 'sunrise' : 'sunset'} in ${sun}`,
-  },
-  missionList: {
-    missions: 'Missions',
-  },
-  missionAbout: {
-    getThere: (k: string) => `${k} to get there`,
-    millionKmAway: (now: number) => `${n(now)} million km away`,
-    kmAway: (km: number) => `${n(km)} km away`,
-    backAfterLiftoff: (flightMs: string) => `back ${flightMs} after liftoff`,
-    scienceForWorldsResearch: (sci: string, repeatScience: number) => `🔬 +${sci} science for the world’s research, ${repeatScience}% less each flight`,
-    scienceEarnedForWorldsResearch: (sci: string) => `🔬 ${sci} science earned for the world’s research`,
-    scienceForResearch: (sci: string) => `🔬 +${sci} science for the world’s research`,
-    aboutLaunchesFailOnWay: (fail: number, crew: number) =>
-      `About ${fail}% of launches fail${crew ? ' (the crew always gets away)' : ''}. The chance drops with each success.`,
-  },
-  missionFooter: {
-    askingMissionControl: 'Asking mission control…',
-    launch: (price: string) => `🚀 Launch · ${price}`,
-    getThere: (name: string, k: string) => `${name}: ${k} to get there`,
   },
   flightCard: {
     onWayMars: 'on the way to Mars',
@@ -111,15 +106,8 @@ export const moonPanel = {
     kmFromEarthKmS: (km: number, kmS: string, crew: number) => `${n(km)} km from the Earth · ${kmS} km/s${crew ? ` · ${crew} crew aboard` : ''}`,
   },
   site: {
-    noLandingPadAtYour: (bareCrashOdds: number) => `⚠ No landing pad at your base: ${bareCrashOdds} in 4 landings beside it crash.`,
-    landsOnFreePadAt: (cx: number, cy: null | number, padsFree: number, crew: number) =>
-      `Lands on a free pad at your base (plot ${cx},${cy}): ${padsFree} free · ${crew} crew there`,
     yourFirstLanderOrbitsMoon: 'Your first lander orbits the Moon until you pick a plot.',
     eachLanderAfterItNeeds: 'The next landers need a landing pad: pack one.',
-  },
-  landsIn: {
-    afterLiftoffTracked: (t: string, trackedTrip: number) => `${t} after liftoff (${trackedTrip}% sooner with your radio dish)`,
-    afterLiftoff: (t: string) => `${t} after liftoff`,
   },
   stepper: {
     less: (what: string, step: number) => `${what}: ${step} less`,
@@ -127,21 +115,13 @@ export const moonPanel = {
   },
   cargo: {
     clear: 'Clear',
-    crew: (i: number) => `${i} crew`,
     crewTitle: 'Crew',
-    kgEach: (crewTonnes: number) => `${crewTonnes} kg each`,
-    of: (crew: number, landerSeats: number) => `${crew} of ${landerSeats}`,
     supplies: 'Supplies',
     burnsWithOxygen: (oxygen: number) => `Burns with ${n(oxygen)} kg of oxygen`,
-    crewForDays: (crewFor: number, days: number) => `${crewFor} crew for ${days} days`,
-    waterForDays: (crewFor: number, days: number, bayDays: number) => `${crewFor} crew for ${days} days, or a full hydroponics bay for ${bayDays} days`,
     connectsModulesThatDontTouch: 'Connects modules that don’t touch',
     modules: 'Modules',
-    youPlaceThemAfterLanding: 'you place them after landing',
     kwByDay: (solarKw: number) => `${solarKw} kW by day`,
     alreadyThere: 'already there',
-    roverGarageWithPowerAnd: (name: string, iceLock: string) => `${name}: ${iceLock}.`,
-    tiles: (name: string, blurb: string, w: number, h: number) => `${name}: ${blurb}. ${w}×${h} tiles.`,
   },
   crewProblem: {
     crewNeedsHabitat: 'The crew needs a habitat. Pack one',
@@ -149,10 +129,6 @@ export const moonPanel = {
   },
   footer: {
     payload: 'Payload',
-    launch: (launchCost: string) => `🚀 Launch · ${launchCost}`,
-    landerTouchesDown: (landsIn: string) => `The lander touches down ${landsIn}`,
-    moonsPage: 'The Moon’s page',
-    moon: '🌙 Moon',
   },
   unpowered: {
     moduleSWithoutPower: (count: number) => `${count} module${count === 1 ? '' : 's'} without power`,
@@ -239,7 +215,6 @@ export const moonPanel = {
       `${landers} lander${landers === 1 ? '' : 's'} parked, ${seats} seat${seats === 1 ? '' : 's'} home${seats < crew ? ` (${short} short)` : ''}. Click a lander to fly it home or scrap it.`,
     freeLandingPadS: (padsFree: number, pads: number) => `${padsFree} free landing pad${padsFree === 1 ? '' : 's'} of ${pads}`,
     noFreeLandingPad: 'No free landing pad: place another, or fly a lander home',
-    noLandingPad: 'No landing pad: no other lander can fly here',
     noLandingPadCrashRisk: (bareCrashOdds: number) => `No landing pad: 1 in ${bareCrashOdds} landings beside the base crash`,
     lunarDaySunset: (left: string) => `Lunar day, sunset in ${left}`,
     lunarNight: (left: string) => `Lunar night, sunrise in ${left}`,

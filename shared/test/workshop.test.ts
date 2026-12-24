@@ -4,7 +4,6 @@ import {
   CABLE,
   GOODS,
   MARS_BASE,
-  MARS_CREW_CARGO,
   MATERIAL_IDS,
   MODULE_IDS,
   MOON_BASE,
@@ -57,16 +56,18 @@ describe('the workshop as a module', () => {
     expect(checkManifest({ steel: 18, workshop: 1 }, 0, undefined, W)).toBeNull();
     expect(checkManifest({ steel: 19, workshop: 1 }, 0, undefined, W)).not.toBeNull();
     expect(checkManifest({ steel: W.payloadT + 1 }, 0, undefined, W)).not.toBeNull();
-    expect(checkManifest({ glass: MARS_CREW_CARGO.payloadT + 1 }, 0, undefined, MARS_CREW_CARGO)).not.toBeNull();
+    // (a full crew leaves 10 t)
+    expect(checkManifest({ glass: 10 }, W.crewSeats, undefined, W)).toBeNull();
+    expect(checkManifest({ glass: 11 }, W.crewSeats, undefined, W)).not.toBeNull();
     expect(cleanManifest({ steel: 2.5, glass: 4 }, W)).toEqual({ glass: 4 });
     expect(cleanManifest({ steel: 2, glass: 4 }, MOON_BASE)).toBeNull();
   });
 });
 
 describe('glass', () => {
-  it('is made by industry, half as much as steel', () => {
+  it('is made by industry, a tenth as much as steel', () => {
     expect(madeDay('glass', 1000)).toBe(10);
-    expect(madeDay('glass', 1000)).toBe(madeDay('steel', 1000) / 2);
+    expect(madeDay('glass', 1000)).toBe(madeDay('steel', 1000) / 10);
     expect([GOODS.glass.cityMax, GOODS.glass.terminalMax, GOODS.glass.startWith]).toEqual([250, 750, undefined]);
   });
 });
