@@ -740,6 +740,11 @@ async function boot(): Promise<void> {
       globe.spin();
       globeShown(true);
       chooseView('globe');
+    } else if (!bare && globe.supported && state.canLookAt() && lastViewGlobe() && ui.globeUnlocked && !renderer.isTileMode()) {
+      // the globe was the view last chosen (the app opens without an address's view): there again, over my own place
+      const mine = homeHere();
+      globe.show(mine?.x ?? renderer.cam.x, mine?.y ?? renderer.cam.y);
+      globeShown(true);
     }
     lookRound(null);
     looked = true;

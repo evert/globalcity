@@ -871,6 +871,8 @@ function layWire(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
     return already(copy.buildRules.layWire.alreadyPowerLine);
   } else {
     const extra = clearCost(v);
+    // (a zone or building carries power across itself: a drag from one over a road to the next joins them)
+    if (extra < 0 && v & CONDBIT) return already(copy.buildRules.layWire.cantBuildPowerLineHere);
     if (extra < 0) return fail(copy.buildRules.layWire.cantBuildPowerLineHere);
     tile = LHPOWER | CONDBIT | BLBNBIT;
     cost = TOOLS.wire.cost + extra;
