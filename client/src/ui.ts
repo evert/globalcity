@@ -4715,7 +4715,7 @@ export class UI {
     q.replaceChildren(
       el('div', { class: 'qname', text: info.name }),
       el('div', { class: 'qrow', text: copy.query.query.tile(info.x, info.y, info.tile) }),
-      ...(here.grid && info.name !== CUSTOM_BUILDINGS.crater.name && info.name !== CUSTOM_BUILDINGS.asteroidstone.name
+      ...(here.grid && !info.farmer && info.name !== CUSTOM_BUILDINGS.crater.name && info.name !== CUSTOM_BUILDINGS.asteroidstone.name
         ? [el('div', { class: `qrow ${info.powered ? 'good' : 'bad'}`, text: info.powered ? copy.query.query.powered : copy.query.query.unpowered })]
         : []),
       el('div', { class: 'qrow', text: this.ownerLine(info) }),
@@ -4751,7 +4751,7 @@ export class UI {
       ...this.spaceportRow(info),
       ...(info.elev !== undefined ? [el('div', { class: 'qrow', text: here.elevation(info.elev) })] : []),
       ...this.plantRow(info),
-      ...[...this.weatherRows(info.x, info.y), ...here.surface(info.x, info.y, info.elev, info.rough)].map((r) =>
+      ...[...(info.farmer ? [] : this.weatherRows(info.x, info.y)), ...here.surface(info.x, info.y, info.elev, info.rough)].map((r) =>
         el('div', { class: `qrow${r.muted ? ' muted' : ''}`, text: r.text, ...(r.title ? { title: r.title } : {}) }),
       ),
       ...this.turbineRow(info.x, info.y, id, !!info.power),

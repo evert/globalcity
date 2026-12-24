@@ -7,7 +7,9 @@ and is played in the same client with other tools.
   `TRACKBASE`, `FIELDBASE`), `farmmsg.ts` (messages). Constants there are the source for every number.
 - **Server:** `server/src/farms.ts` (plots, orders, offers, `farms.json`), `koppen.ts` (climate).
 - **Client:** `farm.ts` (my farm's state), `farmui.ts` (tools, panels, overlay), `farmart.ts` (pictures), `fence.ts` (camera).
-- **Art:** `art/prototype/farm/README.md`.
+- **Art:** `art/prototype/farm/README.md`. The map has 16 px a tile. While a farm is played its land and what lies round it are
+  drawn at 32 px (`client/src/detail.ts`, `assets/farm32/`), where the screen has the pixels; cities never fetch it. A plot
+  takes 16 MB then, nine are kept at most.
 
 ## Rules
 

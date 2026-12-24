@@ -157,13 +157,19 @@ export function inCorners(mask: number, x: number, y: number, size: number): boo
 
 /**
  * Tile kind `kind`'s picture in look `look`: `src` is its Micropolis picture (`size` px square, RGBA), recoloured
- * for the look's biome; at a border, the frayed corners from the other biome (or open water, against ice).
+ * for the look's biome (`recolour`: art with colours of its own, client/src/detail.ts); at a border, the frayed corners from the other biome (or open water, against ice).
  */
-export function lookPixels(src: Uint8ClampedArray, size: number, look: number, kind: number): Uint8ClampedArray {
+export function lookPixels(
+  src: Uint8ClampedArray,
+  size: number,
+  look: number,
+  kind: number,
+  recolour: (px: Uint8ClampedArray, variant: number, kind: number) => void = recolourPixels,
+): Uint8ClampedArray {
   const d = describeLook(look);
   const skin = (variant: number): Uint8ClampedArray => {
     const px = src.slice();
-    recolourPixels(px, variant, kind);
+    recolour(px, variant, kind);
     return px;
   };
   if (d.kind === 'skin') return skin(d.biome * 2 + (d.frozen ? 1 : 0));

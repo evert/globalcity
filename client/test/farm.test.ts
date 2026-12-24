@@ -18,6 +18,8 @@ import {
   type MyFarm,
 } from '@globalcity/shared';
 import { FarmModel } from '../src/farm.ts';
+import fs from 'node:fs';
+import { DETAIL_BUILDINGS, isWoods, partOf, woodsCells } from '../src/detail.ts';
 import { alongTrail, farmBiome, farmLook } from '../src/farmart.ts';
 import { FENCE_TILES, farmFence, fenceMinZoom, fencedAt } from '../src/fence.ts';
 import { TileMap } from '../src/map.ts';
@@ -112,5 +114,27 @@ describe('a farm’s pictures', () => {
     expect(alongTrail(trail, 0.25)).toEqual({ x: 12, y: 10, dir: 2 });
     expect(alongTrail(trail, 0.75)).toEqual({ x: 14, y: 8, dir: 0 });
     expect(alongTrail(trail, 9)).toEqual({ x: 14, y: 6, dir: 0 });
+  });
+});
+
+describe('the land drawn sharp for a farmer', () => {
+  const dir = new URL('../public/assets/farm32/', import.meta.url);
+  it('has a picture for each building it names, and names each there is', () => {
+    expect(fs.readdirSync(new URL('buildings/', dir)).sort()).toEqual(DETAIL_BUILDINGS.map((b) => `${b}.png`).sort());
+  });
+  it('has colours for every kind in every biome', () => {
+    const c = JSON.parse(fs.readFileSync(new URL('colours.json', dir), 'utf8')) as Record<string, Record<string, unknown>>;
+    for (const kind of [0, 2, 20, 21, 37, 44, 66, 840, 1024, 1500])
+      for (const b of ['temperate', 'boreal', 'steppe', 'mediterranean']) expect(c[partOf(kind)][b]).toBeDefined();
+    expect([0, 2, 20, 21, 38, 66].map(partOf)).toEqual(['ground', 'shore', 'shore', 'woods', 'other', 'other']);
+  });
+  it('puts woods together from their neighbours on the map', () => {
+    const woods = new Set(['4,4', '5,4', '4,5', '5,5', '3,4']);
+    const get = (x: number, y: number): number => (woods.has(`${x},${y}`) ? 37 : 0);
+    expect(isWoods(37) && isWoods(43) && !isWoods(38)).toBe(true);
+    // (4, 4): row 0; woods to its E, S and W, and to the south-east
+    expect(woodsCells(get, 4, 4)).toEqual([2 + 4 + 8, 17]);
+    // (5, 5): row 1 + 4 * 1; woods to its N and W, and the north-west
+    expect(woodsCells(get, 5, 5)).toEqual([5 * 20 + 1 + 8, 5 * 20 + 19]);
   });
 });

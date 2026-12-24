@@ -33,9 +33,15 @@ import { versioned } from './assets.ts';
 export interface FarmArtSet {
   dir: string;
   px: number;
+  /** a tractor's frame, in tiles */
+  vehicle: number;
+  /** track has other grass on every second tile: two more rows */
+  oddTrack?: boolean;
+  /** its colours by biome; absent: biomeart.ts' */
+  swap?: (part: 'fields' | 'track', biome: number) => ReadonlyMap<number, number>;
 }
 /** The map's own, 16 px a tile like the rest of it. */
-export const MAP_SET: FarmArtSet = { dir: '/assets/farm/', px: 16 };
+export const MAP_SET: FarmArtSet = { dir: '/assets/farm/', px: 16, vehicle: 2 };
 
 /** each sheet, and its cells' size in tiles */
 const SHEETS = {
@@ -127,15 +133,64 @@ interface Seen {
   at: number;
 }
 
+/** A set's sheets, fetched when first drawn from. */
+class Sheets {
+  private readonly images = new Map<string, HTMLImageElement>();
+  private readonly tinted = new Map<string, CanvasImageSource>();
+  constructor(
+    readonly set: FarmArtSet,
+    private readonly onReady: () => void,
+  ) {}
+
+  /** Picture `name`; null while it is on its way (`then`: when it is here). */
+  image(name: string, then?: () => void): HTMLImageElement | null {
+    let img = this.images.get(name);
+    if (!img) {
+      img = new Image();
+      img.onload = () => this.onReady();
+      img.src = versioned(`${this.set.dir}${name}.png`);
+      this.images.set(name, img);
+    }
+    if (img.complete && img.naturalWidth > 0) return img;
+    if (then) img.addEventListener('load', then, { once: true });
+    return null;
+  }
+  /** Sheet `name` with its greens (and `bank`) in the colours of `biome`. */
+  sheet(name: Sheet, biome: number, bank = false): CanvasImageSource | null {
+    const img = this.image(name);
+    if (!img || biome === Biome.Temperate) return img;
+    const key = `${name}|${biome}`;
+    let c = this.tinted.get(key);
+    if (!c) {
+      if (this.set.swap) c = recoloured(img, this.set.swap(bank ? 'track' : 'fields', biome));
+      const p = GROUND_PALETTES[biome as Biome] ?? GROUND_PALETTES[Biome.Temperate];
+      c ??= recoloured(img, new Map([[MP.leafDark, p.leafDark] as const, ...(bank ? [[MP.bank, p.bank] as const] : [[MP.leaf, p.leaf] as const])]));
+      this.tinted.set(key, c);
+    }
+    return c;
+  }
+  cell(g: CanvasRenderingContext2D, s: CanvasImageSource, sheet: Sheet, col: number, row: number, dx: number, dy: number, px: number): void {
+    const P = this.set.px * (sheet === 'vehicles' ? this.set.vehicle : SHEETS[sheet]);
+    g.drawImage(s, col * P, row * P, P, P, dx, dy, px, px);
+  }
+}
+
 export class FarmLayer {
   /** farms in the plots we watch, by plot */
   private readonly farms = new Map<string, Seen>();
-  private readonly images = new Map<string, HTMLImageElement>();
-  private readonly tinted = new Map<string, CanvasImageSource>();
+  private readonly map = new Sheets(MAP_SET, () => this.onChange(null));
+  /** the farmer's own, more pixels a tile (detail.ts); null: not played here */
+  private detail: Sheets | null = null;
   /** a sheet came, or a farm looks different: draw the farm on this plot (null: every farm) again */
   onChange: (key: string | null) => void = () => {};
 
-  constructor(private readonly set: FarmArtSet = MAP_SET) {}
+  setDetail(set: FarmArtSet | null): void {
+    this.detail = set && new Sheets(set, () => this.onChange(null));
+  }
+  /** The sheets for pictures `px` a tile. */
+  private at32(px: number): Sheets {
+    return this.detail && px >= this.detail.set.px ? this.detail : this.map;
+  }
 
   /** News of some farms; true for those whose land must be drawn again goes through onChange. */
   heard(list: readonly FarmShow[]): void {
@@ -165,50 +220,33 @@ export class FarmLayer {
     return this.farms.size > 0;
   }
 
-  private image(name: string): HTMLImageElement | null {
-    let img = this.images.get(name);
-    if (!img) {
-      img = new Image();
-      img.onload = () => this.onChange(null);
-      img.src = versioned(`${this.set.dir}${name}.png`);
-      this.images.set(name, img);
-    }
-    return img.complete && img.naturalWidth > 0 ? img : null;
-  }
-  /** Sheet `name` with its greens (and `bank`) in the colours of `biome`. */
-  private sheet(name: Sheet, biome: number, bank = false): CanvasImageSource | null {
-    const img = this.image(name);
-    if (!img || biome === Biome.Temperate) return img;
-    const key = `${name}|${biome}`;
-    let c = this.tinted.get(key);
-    if (!c) {
-      const p = GROUND_PALETTES[biome as Biome] ?? GROUND_PALETTES[Biome.Temperate];
-      c = recoloured(img, new Map([[MP.leafDark, p.leafDark] as const, ...(bank ? [[MP.bank, p.bank] as const] : [[MP.leaf, p.leaf] as const])]));
-      this.tinted.set(key, c);
-    }
-    return c;
-  }
   /** Building `kind`'s picture under snow, once here; undefined: `kind` is no farm's. */
-  snowy(kind: string): HTMLImageElement | null | undefined {
-    return BUILDINGS.includes(kind) ? this.image(SNOWY[kind]) : undefined;
+  snowy(kind: string, detail = false): HTMLImageElement | null | undefined {
+    return BUILDINGS.includes(kind) ? (detail && this.detail?.image(SNOWY[kind])) || this.map.image(SNOWY[kind]) : undefined;
+  }
+  /** The farmer's own picture of building `kind` with no snow. */
+  bare(kind: string): HTMLImageElement | null {
+    return BUILDINGS.includes(kind) ? (this.detail?.image(SNOWY[kind].replace('-snow', '')) ?? null) : null;
   }
 
   /** Draw what farming adds to tile (x, y), `v`, over its land: `px` device pixels a side, its corner at (dx, dy). */
   drawOn(g: CanvasRenderingContext2D, get: Get, v: number, x: number, y: number, biome: number, snow: boolean, dx: number, dy: number, px: number): void {
-    const id = v & LOMASK;
+    const id = v & LOMASK,
+      art = this.at32(px);
     if (isTrackId(id)) {
-      const s = this.sheet('track', farmBiome(biome, snow), true);
-      if (s) this.cell(g, s, 'track', id - TRACKBASE, snow ? 1 : 0, dx, dy, px);
-    } else if (isFieldTile(v)) this.field(g, get, id, x, y, farmBiome(biome, snow), snow, dx, dy, px);
+      const s = art.sheet('track', farmBiome(biome, snow), true);
+      if (s) art.cell(g, s, 'track', id - TRACKBASE, (snow ? 1 : 0) + (art.set.oddTrack && (x + y) & 1 ? 2 : 0), dx, dy, px);
+    } else if (isFieldTile(v)) this.field(art, g, get, id, x, y, farmBiome(biome, snow), snow, dx, dy, px);
     else if (isRoad(v)) {
       for (let k = 0; k < 4; k++) {
         if (!isTrack(get(x + SIDES[k][0], y + SIDES[k][1]) ?? 0)) continue;
-        const s = this.sheet('track', farmBiome(biome, snow), true);
-        if (s) this.cell(g, s, 'track', 16 + k, snow ? 1 : 0, dx, dy, px);
+        const s = art.sheet('track', farmBiome(biome, snow), true);
+        if (s) art.cell(g, s, 'track', 16 + k, snow ? 1 : 0, dx, dy, px);
       }
     }
   }
   private field(
+    art: Sheets,
     g: CanvasRenderingContext2D,
     get: Get,
     id: number,
@@ -222,7 +260,7 @@ export class FarmLayer {
   ): void {
     const { look, ruts, field } = describeField(id),
       crop = look - FIELD_SOILS,
-      P = this.set.px;
+      P = art.set.px;
     const same = ([sx, sy]: readonly [number, number]): boolean => {
       const n = (get(x + sx, y + sy) ?? 0) & LOMASK;
       return isFieldTile(n) && describeField(n).field === field;
@@ -232,10 +270,10 @@ export class FarmLayer {
       C = 4 * P;
     if (crop < 0) {
       // (under snow the wet soil is as the dry)
-      const s = this.sheet('soil', Biome.Temperate);
+      const s = art.sheet('soil', Biome.Temperate);
       if (s) g.drawImage(s, (snow ? (look < 2 ? 4 : 3 + look) : look) * C + ox, oy, P, P, dx, dy, px, px);
     } else {
-      const s = this.sheet('fields', biome),
+      const s = art.sheet('fields', biome),
         k = Math.floor(crop / CROP_STATES);
       if (s) g.drawImage(s, (k % CROP_STAGES) * C + ox, (Math.floor(k / CROP_STAGES) * CROP_STATES + (crop % CROP_STATES)) * C + oy, P, P, dx, dy, px, px);
     }
@@ -245,26 +283,23 @@ export class FarmLayer {
         const n = get(x + SIDES[k][0], y + SIDES[k][1]) ?? 0;
         if (isTrack(n) || isRoad(n) || (isFieldTile(n) && describeField(n & LOMASK).ruts)) on |= 1 << k;
       }
-      const s = this.sheet('ruts', Biome.Temperate);
-      if (s) this.cell(g, s, 'ruts', on, ruts - 1, dx, dy, px);
+      const s = art.sheet('ruts', Biome.Temperate);
+      if (s) art.cell(g, s, 'ruts', on, ruts - 1, dx, dy, px);
     }
     let open = 0;
     for (let k = 0; k < 4; k++) if (!same(SIDES[k])) open |= 1 << k;
-    const s = this.sheet('edge', biome);
+    const s = art.sheet('edge', biome);
     if (!s) return;
-    if (open) this.cell(g, s, 'edge', open, 0, dx, dy, px);
+    if (open) art.cell(g, s, 'edge', open, 0, dx, dy, px);
     for (let k = 0; k < 4; k++) {
       const [cx, cy] = CORNERS[k];
-      if (!(open & (cy < 0 ? 1 : 4)) && !(open & (cx > 0 ? 2 : 8)) && !same(CORNERS[k])) this.cell(g, s, 'edge', 16 + k, 0, dx, dy, px);
+      if (!(open & (cy < 0 ? 1 : 4)) && !(open & (cx > 0 ? 2 : 8)) && !same(CORNERS[k])) art.cell(g, s, 'edge', 16 + k, 0, dx, dy, px);
     }
   }
-  private cell(g: CanvasRenderingContext2D, s: CanvasImageSource, sheet: Sheet, col: number, row: number, dx: number, dy: number, px: number): void {
-    const P = this.set.px * SHEETS[sheet];
-    g.drawImage(s, col * P, row * P, P, P, dx, dy, px, px);
-  }
-
   /** The tractors in view, `to` the screen; `tile`: device pixels a tile. True: some move. */
   drawTractors(g: CanvasRenderingContext2D, to: (x: number, y: number) => { x: number; y: number } | null, tile: number, still: boolean): boolean {
+    const art = this.at32(tile),
+      size = art.set.vehicle * tile;
     let moving = false;
     for (const { show, at } of this.farms.values()) {
       const s = (performance.now() - at) / TICK_MS;
@@ -272,17 +307,17 @@ export class FarmLayer {
         const p = alongTrail(t.trail, still ? Infinity : s * 16);
         const c = p && to(p.x + 0.5, p.y + 0.5);
         if (!p || !c) continue;
-        const img = this.sheet('vehicles', Biome.Temperate);
+        const img = art.sheet('vehicles', Biome.Temperate);
         if (!img) continue;
-        this.cell(
+        art.cell(
           g,
           img,
           'vehicles',
           p.dir,
           t.job === 'sow' ? 1 : t.job === 'cut' || t.job === 'haul' ? 2 : 0,
-          Math.round(c.x - tile),
-          Math.round(c.y - tile),
-          2 * tile,
+          Math.round(c.x - size / 2),
+          Math.round(c.y - size / 2),
+          size,
         );
         if (!still && s < 1 && t.trail.length > 1) moving = true;
       }
@@ -293,13 +328,13 @@ export class FarmLayer {
   /** Crop `id`'s icon: a tile of it ripe, `css` px square. */
   icon(id: CropId | 'rest', css: number): HTMLCanvasElement {
     const c = document.createElement('canvas'),
-      P = this.set.px;
+      P = MAP_SET.px;
     c.width = c.height = P;
     c.className = 'farm-crop';
     c.style.width = c.style.height = `${css}px`;
     const paint = (): void => {
-      const img = this.image(id === 'rest' ? 'soil' : 'fields');
-      if (!img) return void this.images.get(id === 'rest' ? 'soil' : 'fields')!.addEventListener('load', paint, { once: true });
+      const img = this.map.image(id === 'rest' ? 'soil' : 'fields', paint);
+      if (!img) return;
       const g = c.getContext('2d')!,
         k = CROPS.findIndex((q) => q.id === id);
       g.drawImage(img, id === 'rest' ? 0 : (CROP_STAGES - 1) * 4 * P, id === 'rest' ? 0 : k * CROP_STATES * 4 * P, P, P, 0, 0, P, P);
