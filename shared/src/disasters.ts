@@ -2,7 +2,7 @@
 // which kinds are possible there (data/world-*/hazards.bin, one byte of HAZARD bits per chunk), from plate
 // boundaries, elevation, climate and storm regions. Disasters strike about every 15 minutes in the whole world,
 // always a city whose mayor is online, and everyone playing is told. A disaster only touches the plots of the
-// city it strikes.
+// city it strikes, but a tornado can cross into the next, if its mayor is online too.
 
 import { copy } from './copy/index.ts';
 
