@@ -582,8 +582,9 @@ export type ServerMsg =
    *  (chunks and tiles don't say which) is of this world, its buildings first. Another world than asked for: it can't be
    *  watched, and nothing changed */
   | { t: 'watching'; world: { w: number; h: number; chunk: number; id?: WorldId }; claims: ClaimInfo[] }
-  /** my farm, whole (after hello, and when more than a day changed); null: none. `offers`: cities' for it */
-  | { t: 'myFarm'; farm: MyFarm | null }
+  /** my farm, whole (after hello, and when more than a day changed); null: none. `offers`: cities' for it. `name`: mine,
+   *  as starting a farm can change it (farms.ts) */
+  | { t: 'myFarm'; farm: MyFarm | null; name?: string }
   /** a day went by on my farm */
   | { t: 'farmDay'; day: FarmDay }
   /** farms in the plots I watch, as they look now beside their tiles */

@@ -243,11 +243,17 @@ export class Actions {
     return this.net.send({ t: 'abandon' });
   }
 
+  /** My name is `name` now. */
+  named(name: string): void {
+    if (!this.state.me || this.state.me.name === name) return;
+    this.net.setName(name);
+    this.state.setMe({ ...this.state.me, name });
+  }
+
   rename(name: string): boolean {
     name = name.trim().slice(0, 24);
     if (!name) return false;
-    this.net.setName(name);
-    if (this.state.me) this.state.setMe({ ...this.state.me, name });
+    this.named(name);
     return this.net.send({ t: 'rename', name });
   }
 

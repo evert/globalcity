@@ -2076,7 +2076,7 @@ export class Net {
     if (day) this.send(client, { t: 'farmDay', day });
   }
   private sendMyFarm(client: Client): void {
-    this.send(client, { t: 'myFarm', farm: this.game.farms.mine(client.player!.id) });
+    this.send(client, { t: 'myFarm', farm: this.game.farms.mine(client.player!.id), name: client.player!.name });
     this.sendFarmDay(client);
   }
   farmHooks(): FarmHooks {

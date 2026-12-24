@@ -117,6 +117,27 @@ describe('a place where a farm would fail', () => {
   });
 });
 
+describe('a new player’s name', () => {
+  const start = (p: PlayerRecord): string => {
+    ok(p, { op: 'found', x: X + 20, y: Y + 10 });
+    return p.name;
+  };
+  it('calls them a farmer instead of a mayor, with the same code', () => {
+    const p = players.create();
+    const code = p.name.slice(-4);
+    expect(p.name).toBe(`Mayor-${code}`);
+    expect(start(p)).toBe(`Farmer-${code}`);
+  });
+  it('stays when they chose it, or have a city', () => {
+    expect(start(players.create('Mayor-Anna'))).toBe('Mayor-Anna');
+    const own = players.create(),
+      name = own.name;
+    own.chunks.push('1,1');
+    expect(farms.act(own, { op: 'found', x: 8 * CHUNK + 20, y: Y + 10 })).toEqual({ ok: true });
+    expect(own.name).toBe(name);
+  });
+});
+
 describe('a farm’s plot', () => {
   it('is nobody else’s: no city can claim it or found itself there, nor another farm', () => {
     found();

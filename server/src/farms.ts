@@ -298,7 +298,9 @@ export class Farms {
   /** Farmer `id`'s name changed. */
   renamed(id: string): void {
     const r = this.farms.get(id);
-    if (r) this.hooks.claimed(this.claimInfo(r));
+    if (!r) return;
+    this.hooks.claimed(this.claimInfo(r));
+    this.hooks.mine(id); // (it says the name too: never an older one last)
   }
   private today(): number {
     const { year, month, step } = this.players.time;
@@ -579,9 +581,9 @@ export class Farms {
     const money = Math.max(FARM_START_MONEY, Math.round(this.purses.get(p.id) ?? 0));
     this.purses.delete(p.id);
     const { s, t } = newFarm(ground, place, start.lot, start.home, this.today(), Math.floor(this.rand() * 2 ** 31), money);
-    // (a name that calls them a mayor, unless they are one or chose it)
+    // (the name every new player gets calls them a mayor: not one with a city, or who chose a name)
     const code = p.name.slice(-4);
-    if (!p.chunks.length && p.name === copy.mayors.create.mayor(code)) players.rename(p, copy.farm.farmer(code));
+    if (!p.chunks.length && /^[0-9A-F]{4}$/i.test(code) && p.name === copy.mayors.create.mayor(code)) players.rename(p, copy.farm.farmer(code));
     const r = this.make(p.id, cx, cy, s, t);
     putFarmBuilding(world, 'home', x0 + start.home.x, y0 + start.home.y);
     this.touch();

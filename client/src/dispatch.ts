@@ -258,6 +258,7 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
       state.replaceClaims([...state.here.claims.values()]); // redraw the claims
       break;
     case 'myFarm':
+      if (msg.name) ui.actions.named(msg.name);
       state.setFarm(msg.farm ? new FarmModel(msg.farm, map, state.farm) : null);
       break;
     case 'farmDay':
