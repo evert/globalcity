@@ -65,6 +65,8 @@ export interface Config {
   launchSteel: number | null;
   /** rockets burn hydrogen (LAUNCH_FUEL=0: they don't) */
   launchFuel: boolean;
+  /** a spaceport waits for its next rocket (ROCKET_WAIT=0, for testing: only till the last one has left the pad) */
+  rocketWait: boolean;
   routeCheck: boolean;
   routeCheckEvery: number;
   unpoweredWarnSteps: number;
@@ -104,6 +106,7 @@ export function configFromEnv(): Config {
     launchFails: process.env.LAUNCH_FAILS !== '0',
     launchSteel: process.env.LAUNCH_STEEL ? envZeroOk('LAUNCH_STEEL', 0) : null,
     launchFuel: process.env.LAUNCH_FUEL !== '0',
+    rocketWait: process.env.ROCKET_WAIT !== '0',
     routeCheck: process.env.ROUTE_CHECK !== '0',
     routeCheckEvery: envNum('ROUTE_CHECK_EVERY', STEPS_PER_MONTH),
     unpoweredWarnSteps: envNum('UNPOWERED_WARN_STEPS', UNPOWERED_WARN_STEPS),

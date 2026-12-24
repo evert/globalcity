@@ -762,6 +762,20 @@ export class Launches {
     return this.flights.map((f) => this.store.info(f));
   }
 
+  /** devFresh: p's city goes on, but as if it had never launched anything (a test server's cities): its flights, bases
+   *  and rover gone, and the milestones they gave. What it found with its observatory stays. */
+  devFresh(p: PlayerRecord): void {
+    this.cityEnded(p);
+    this.store.dropWhere((f) => f.ownerId === p.id);
+    this.store.devNoWait(p.id);
+    for (const k of ['moonBase', 'marsBase', 'marsSteps', 'helium3', 'sunWatch', 'roverLiftoffAt', 'roverLaunched', 'marsDone'] as const) delete p[k];
+    p.unlockOrder = p.unlockOrder?.filter((id) => !/^(moonbase|marsbase|marspower|marsfuel|marsreturnfuel|marsrover_launched)$/.test(id));
+    refreshMilestoneStats(p);
+    this.players.dirty = true;
+    this.save();
+    this.hooks.changed();
+  }
+
   /** devSpace: p has flown these missions (tests, and a test server's cities). */
   devDone(p: PlayerRecord, kinds: MissionKind[]): void {
     for (const k of kinds) {

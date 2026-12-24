@@ -171,7 +171,7 @@ export class SpaceFlights {
    *  till then): the next rocket is on that pad SPACEPORT_COOLDOWN_MS later (sooner on a sped-up server, but not before
    *  this one is seen to leave). */
   launch(f: FlightRec, orderAt = f.launchAt): void {
-    const wait = Math.round((SPACEPORT_COOLDOWN_MS * MISSION_SPEED) / Math.max(1e-6, config.missionSpeed));
+    const wait = !config.rocketWait ? 0 : Math.round((SPACEPORT_COOLDOWN_MS * MISSION_SPEED) / Math.max(1e-6, config.missionSpeed));
     this.waits = this.waits.filter((w) => w.readyAt > orderAt && w.ownerId !== f.ownerId);
     if (f.ownerId)
       this.waits.push({
@@ -186,6 +186,10 @@ export class SpaceFlights {
   /** How long (ms) after `now` the next rocket is on mayor `id`'s pad; 0: it's there. */
   rocketWait(id: string, now: number): number {
     return Math.max(0, (this.waits.find((w) => w.ownerId === id)?.readyAt ?? 0) - now);
+  }
+  /** devFresh: mayor `id`'s next rocket is on the pad at once. */
+  devNoWait(id: string): void {
+    this.waits = this.waits.filter((w) => w.ownerId !== id);
   }
   /** The spaceports waiting for their next rocket at `now`. */
   pads(now: number): PadWait[] {

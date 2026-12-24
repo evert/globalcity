@@ -1027,6 +1027,18 @@ export class Net {
       this.sendRaw(client, { t: 'devSpace', ok });
       return true;
     }
+    if (m.t === 'devFresh') {
+      // {t:'devFresh', goods?}: this player's city as if it had never launched anything, with these goods if given
+      // (launches.ts); answered {t:'devFresh', ok}
+      const l = this.moonBases?.launches;
+      if (l) {
+        this.moonBases!.cityEnded(client.player, null);
+        l.devFresh(client.player);
+        if (m.goods && typeof m.goods === 'object') client.player.goods = { ...client.player.goods, ...(m.goods as Record<string, number>) };
+      }
+      this.sendRaw(client, { t: 'devFresh', ok: !!l });
+      return true;
+    }
     if (m.t === 'devVenus') {
       // {t:'devVenus', fresh?, asks?, answer?, ship?}: this player's work on Venus over again (with these requests), so
       // many of its requests answered, a new ship there at once, full; answered {t:'devVenus', ok}
