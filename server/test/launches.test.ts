@@ -139,11 +139,16 @@ describe('launches', () => {
       config.launchSteel = 0;
     }
   });
-  it('burn hydrogen for what they carry, and a refused launch takes nothing', () => {
+  it('burn hydrogen to get up and for what they carry, and a refused launch takes nothing', () => {
     const { l, p } = setup();
     config.launchFuel = true;
     try {
-      fly(l, p, 'probe', T0); // (Earth orbit: none)
+      // (Earth orbit: only what gets the rocket up)
+      p.goods = { hydrogen: 490 };
+      expect(l.launch(p, 'probe', T0)).toBe(copy.market.launchNeedsHydrogen(GOODS.hydrogen.fmt(500)));
+      p.goods = { hydrogen: 600 };
+      fly(l, p, 'probe', T0);
+      expect(p.goods.hydrogen).toBe(100);
       p.discovered = [discoveryOf('mars')!.id];
       const need = launchFuelKg('mars');
       p.goods = { hydrogen: need - 10, steel: 5 };
