@@ -147,6 +147,7 @@ interface Rec {
   landers: { pad: string | null; cargo?: true }[];
   machines: { id: string; n: number; m: { pose: { x: number; y: number; dir: Dir }; regs: Record<string, number> }; carry?: string }[];
   home: unknown[];
+  leaving?: { x: number; y: number }[];
   clean: boolean;
   emergency: unknown;
   cx: number;
@@ -1267,6 +1268,25 @@ describe('the crew', () => {
     w.r.tick(down + 20 * MIN + 30 * DAY + MIN);
     expect(b.home).toHaveLength(0);
     expect(w.news.some((n) => n.msg === copy.marsBase.news.home(4))).toBe(true);
+  });
+
+  it('gives a crew flying home a flight in space, whose splashdown says they are home', () => {
+    const { w, a, t } = crewBase(8);
+    const down = crewDown(w, a, 4, t);
+    const flown: unknown[] = [];
+    w.r.base.marsHooks.flyHome = (id, crew, from, now, at) => (flown.push({ id, crew, from, ms: at - now }), 'h1');
+    w.r.base.devStock('a', { food: 4 * 1.2 * 2.5 });
+    w.r.tick(down + 20 * MIN);
+    const b = rec(w, 'a');
+    const { x, y } = b.leaving![0];
+    expect(flown).toEqual([{ id: 'a', crew: 4, from: { x, y }, ms: 30 * DAY }]);
+    expect(w.r.base.mine(a)!.home).toEqual([{ n: 4, at: expect.any(Number) }]);
+    w.r.tick(down + 20 * MIN + 30 * DAY + MIN);
+    expect(b.home).toHaveLength(0);
+    expect(
+      w.news.some((n) => n.msg === copy.marsBase.news.home(4)),
+      'said by its flight',
+    ).toBe(false);
   });
 
   it('sends a lander home when asked, burning its fuel; not with too little', () => {

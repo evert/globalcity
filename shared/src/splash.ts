@@ -3,6 +3,7 @@
 // toast, the space view and the flat map all agree; then it keeps the splashdown in a short list for everyone. The last
 // of the way down, under its parachutes (capsuleDown), is worked out from the flight itself.
 import { ENTRY_H, HOME_H } from './lunar.ts';
+import { homeEntryMs, homeFromMars } from './marshome.ts';
 import type { FlightInfo } from './missions.ts';
 import { ENTRY_STEPS } from './orbits.ts';
 
@@ -33,7 +34,7 @@ export interface CapsuleDown {
 /** Flight `f`'s way down under parachutes, as the space view has it (orbits.ts ENTRY_STEPS: the last third of the
  *  re-entry, about half a minute at the server's pace): crew from orbit, or a lander flying home from the Moon. Null
  *  for a flight that doesn't come down at sea, or whose splashdown spot isn't known. */
-export function capsuleDown(f: Pick<FlightInfo, 'kind' | 'home' | 'launchAt' | 'arriveAt' | 'leaveAt' | 'endAt' | 'splash'>): CapsuleDown | null {
+export function capsuleDown(f: Pick<FlightInfo, 'kind' | 'home' | 'launchAt' | 'arriveAt' | 'leaveAt' | 'endAt' | 'splash' | 'marsUp'>): CapsuleDown | null {
   if (!f.splash) return null;
   let at: number, entry: number;
   if (f.kind === 'lander') {
@@ -43,7 +44,7 @@ export function capsuleDown(f: Pick<FlightInfo, 'kind' | 'home' | 'launchAt' | '
   } else {
     if (f.leaveAt === null || f.endAt === null) return null;
     at = f.endAt;
-    entry = f.endAt - f.leaveAt;
+    entry = homeFromMars(f) ? homeEntryMs(f) : f.endAt - f.leaveAt;
   }
   return { x: f.splash.x, y: f.splash.y, opens: at - entry * (1 - ENTRY_STEPS.chutes), at };
 }

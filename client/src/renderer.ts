@@ -65,6 +65,7 @@ import {
   copy,
   MARS_W,
   type MarsBaseInfo,
+  MARS_CREW_LANDER_KIND,
 } from '@globalcity/shared';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
 import {
@@ -137,7 +138,7 @@ import { CleanerLayer, ShelterLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
-import { drawMarsBases, drawMarsLit, drawMarsPlots, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
+import { drawCrewLanderFar, drawMarsBases, drawMarsLit, drawMarsPlots, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { CREW_IMAGE, CREW_MIN_TILE, CrewLayer, drawParked } from './crews.ts';
 import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
@@ -202,7 +203,7 @@ export { TILE_MODE_ZOOM, MAX_ZOOM };
 export interface CameraTrack {
   id: string;
   /** `ground`: one that stays on the map, drawn by its own layer: the camera only goes with it */
-  look: 'rocket' | 'lander' | 'capsule' | 'venus' | 'mars' | 'ground';
+  look: 'rocket' | 'lander' | 'capsule' | 'venus' | 'mars' | 'marsup' | 'ground';
   /** where it is drawn at `now` (ms, this page's clock; tiles), zoomed in */
   at(now: number): { x: number; y: number };
   /** the ground straight under it, where the space view has it: zoomed out to `minZoom` (the space view takes over
@@ -868,7 +869,7 @@ export class Renderer extends Emitter<RendererEvents> {
   private get handing(): number | null {
     const z = this.trackGlide,
       t = this.track;
-    if (!z || !t || (t.look !== 'rocket' && t.look !== 'lander')) return null;
+    if (!z || !t || (t.look !== 'rocket' && t.look !== 'lander' && t.look !== 'marsup')) return null;
     return z.hold ? z.from : z.from <= t.minZoom * 1.01 ? z.to : null;
   }
   /** How big the craft followed is drawn then (CSS px to an art px): as on the map at the one end and as in the space view
@@ -977,6 +978,9 @@ export class Renderer extends Emitter<RendererEvents> {
     } else if (t.look === 'venus') {
       const img = this.customs.ready(VENUS_LANDER_IMAGE);
       if (img) drawLanderFar(g, img, x, y, s, VENUS_LANDER_FRAMES);
+    } else if (t.look === 'marsup') {
+      const img = this.customs.ready(MARS_CREW_LANDER_KIND);
+      if (img) drawCrewLanderFar(g, img, x, y, s, this.wall);
     } else if (t.look === 'mars') {
       // (the rovers' layer draws its landing, near and far: marslanding.ts)
     } else if (t.look === 'capsule') {
@@ -1117,7 +1121,7 @@ export class Renderer extends Emitter<RendererEvents> {
     for (const f of list) {
       const leg = groundLegAt(f, now);
       // (a Mars rover coming down: the rovers' layer has it)
-      if (!leg || leg.world !== here || now >= leg.to || leg.world === 'mars') continue;
+      if (!leg || leg.world !== here || now >= leg.to || (leg.world === 'mars' && leg.way === 'down')) continue;
       // (zoomed out only the capsules show)
       if (!close && lookOf(leg) !== 'capsule') continue;
       const p = craftAt(f, leg, now),
@@ -2990,7 +2994,7 @@ export class Renderer extends Emitter<RendererEvents> {
   }
   /** The Mars bases (marsbaseart.ts): under the machines; again while a lander comes down. */
   private drawMarsBases(g: CanvasRenderingContext2D): void {
-    const bases = this.state.marsBases;
+    const bases = this.marsBasesDrawn();
     if (this.isTileMode()) drawMarsPlots(g, this.roverView(), bases, this.state.me?.id ?? null, this.dpr, this.overlayInset);
     const ms = drawMarsBases(
       g,
@@ -3010,9 +3014,16 @@ export class Renderer extends Emitter<RendererEvents> {
         this.invalidate();
       }, ms);
   }
+  /** The bases on Mars, without the lander lifting off that is followed out to space (drawTracked has it). */
+  private marsBasesDrawn(): readonly MarsBaseInfo[] {
+    const t = this.track,
+      up = this.trackedFar && t!.look === 'marsup' ? this.flights().list.find((f) => f.id === t!.id)?.marsUp : undefined;
+    if (!up) return this.state.marsBases;
+    return this.state.marsBases.map((b) => (b.leaving ? { ...b, leaving: b.leaving.filter((q) => q.x !== up.x || q.y !== up.y) } : b));
+  }
   /** What of the landers on Mars shines (marsbaseart.ts drawMarsLit): over the night's shade. */
   private drawMarsLit(g: CanvasRenderingContext2D): void {
-    if (drawMarsLit(g, this.roverView(), this.isTileMode(), Date.now() + this.state.serverOffset, this.state.marsBases, this.state.marsWrecks) <= 0)
+    if (drawMarsLit(g, this.roverView(), this.isTileMode(), Date.now() + this.state.serverOffset, this.marsBasesDrawn(), this.state.marsWrecks) <= 0)
       this.invalidate();
   }
   /** My blueprints on Mars (only mine: no one else sees them), each lit while a rover of mine holding a crate for it

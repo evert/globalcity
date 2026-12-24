@@ -10,10 +10,19 @@ import { launchedRocketAt } from './rockets.ts';
 import { capsuleOffset } from './splashdown.ts';
 import { fallOffset } from './venuslanders.ts';
 
-export type CraftLook = 'rocket' | 'lander' | 'capsule' | 'venus' | 'mars';
+/** ('marsup': a crew lander lifting off Mars) */
+export type CraftLook = 'rocket' | 'lander' | 'capsule' | 'venus' | 'mars' | 'marsup';
 
 export const lookOf = (leg: GroundLeg): CraftLook =>
-  leg.world === 'moon' ? 'lander' : leg.world === 'venus' || leg.world === 'mars' ? leg.world : leg.way === 'up' ? 'rocket' : 'capsule';
+  leg.world === 'mars' && leg.way === 'up'
+    ? 'marsup'
+    : leg.world === 'moon'
+      ? 'lander'
+      : leg.world === 'venus' || leg.world === 'mars'
+        ? leg.world
+        : leg.way === 'up'
+          ? 'rocket'
+          : 'capsule';
 
 /** Where flight `f` is drawn on the flat map on its part `leg` at `now` (the server's time): the middle of it, tiles. */
 export function craftAt(f: FlightInfo, leg: GroundLeg, now: number): { x: number; y: number } {
@@ -21,7 +30,7 @@ export function craftAt(f: FlightInfo, leg: GroundLeg, now: number): { x: number
   if (leg.world === 'mars' && (f.kind === 'marscargo' || f.kind === 'marscrew')) {
     // (a Mars rocket's lander coming down to its 3x3, leg at its top-left tile's middle: marsbaseart.ts; its body's
     // middle about 2 tiles down that 3x3)
-    const d = descentOffset(1 - share);
+    const d = descentOffset(leg.way === 'up' ? share : 1 - share);
     return { x: leg.x + 1 + d.x, y: leg.y + 1.5 + d.y };
   }
   if (leg.world === 'mars') {
