@@ -8,7 +8,7 @@ import { hash } from './rockets.ts';
 const CELL = 16,
   ACROSS = CHUNK / CELL,
   BELOW = 5;
-const EVERY_MS = 3000,
+const EVERY_MS = 4500,
   OPENING_MS = 60_000,
   FINALE_MS = 30_000;
 const RISE_MS = 900,
@@ -17,7 +17,7 @@ const RISE_MS = 900,
 /** No more cells' worth of shells than this at once on the screen, however many it shows. */
 const CELLS_AT_ONCE = 14;
 /** Zoomed out: a city's little bursts, one every FAR_EVERY_MS. */
-const FAR_EVERY_MS = 650,
+const FAR_EVERY_MS = 950,
   FAR_MS = 1100;
 
 /** A shell's colours: its stars when they burst, as they fly, as they go out. */
