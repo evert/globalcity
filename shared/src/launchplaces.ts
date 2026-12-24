@@ -129,7 +129,8 @@ export const placesIn = (id: string, space: SpaceProgram | null): LaunchPlace[] 
 export const regionsFor = (space: SpaceProgram | null): LaunchRegion[] => LAUNCH_REGIONS.filter((r) => placesIn(r.id, space).length > 0);
 
 /** The hydrogen a rocket to `p` burns for what it carries, kg. */
-export const placeFuelKg = (p: LaunchPlace, load: Manifest = {}, crew = 0): number => fuelKg(p.pack ? manifestTonnes(load, crew, p.pack) : p.weightT, p.dv);
+export const placeFuelKg = (p: LaunchPlace, load: Manifest = {}, crew = 0): number =>
+  fuelKg(p.size, p.pack ? manifestTonnes(load, crew, p.pack) : p.weightT, p.dv);
 /** All a launch to `p` takes from its city's stock: steel (t), hydrogen (kg; what it carries too). */
 export const launchTakes = (p: LaunchPlace, load: Manifest = {}, crew = 0): { steel: number; hydrogen: number } => ({
   steel: ROCKET_STEEL_T[p.size],

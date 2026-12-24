@@ -831,7 +831,7 @@ export class LaunchPanel {
       return { text: '🔒', cls: 'locked', why: lock.why };
     }
     const sci = this.state.space?.nextScience?.[k] ?? m.science;
-    return { text: sci ? `🔬 ${sci.toLocaleString('en-US')}` : '', cls: '' };
+    return { text: sci ? `🔬 +${sci.toLocaleString('en-US')}` : '', cls: '' };
   }
 
   /** The missions at region `r`: a row each, or a tile each where there are many bodies; the way to the one picked's
@@ -858,7 +858,12 @@ export class LaunchPanel {
       list.append(row);
     }
     const k = now?.flies(0);
-    return [list, ...(k === 'venus' ? this.venusWork() : k === 'marsrover' ? this.marsWork() : [])];
+    // (the deep space probes bring nothing but science)
+    return [
+      ...(r.grid ? [sect(copy.missions.researchProbe.does)] : []),
+      list,
+      ...(k === 'venus' ? this.venusWork() : k === 'marsrover' ? this.marsWork() : []),
+    ];
   }
 
   /** What my base at load place `p` adds to its rules. */

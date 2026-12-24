@@ -149,7 +149,7 @@ function researchProbes(): Record<ResearchProbe, MissionDef> {
       name: copy.missions.researchProbe.name(BODY[id].name),
       emoji: RESEARCH_EMOJI[id],
       where: copy.missions.researchProbe.where(BODY[id].name),
-      does: copy.missions.researchProbe.does(bodyInText(id)),
+      does: copy.missions.researchProbe.does,
       needs: 'probe',
       tech: 'deepspace',
       science: moon ? 50_000 : 200_000,
