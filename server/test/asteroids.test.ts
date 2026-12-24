@@ -302,7 +302,7 @@ describe('an asteroid on its way', () => {
       const plan = { ...orbitPlan(info, pole, [1, 0, 0], null, null), meet: asteroidAt(a, spot, pole, f.arriveAt) };
       const end = orbitAt(info, plan, f.arriveAt - 1).pos;
       expect(Math.hypot(...end.map((v, i) => v - plan.meet[i]))).toBeLessThan(100);
-      expect(climbEnd(info) - f.launchAt, 'its climb a small part of the way').toBeLessThan(60_000);
+      expect(climbEnd(info) - f.launchAt, 'its climb a minute, however short its flight').toBe(60_000);
       far.push(Math.hypot(...plan.meet));
     }
     expect(far[0] / far[1], 'nearer the later it goes').toBeCloseTo(2, 1);

@@ -54,7 +54,7 @@ export function climbEnd(f: Pick<FlightInfo, 'kind' | 'launchAt' | 'arriveAt'>):
         : f.kind === 'sunprobe'
           ? (10 * 60_000) / MISSIONS.sunprobe.flightMs
           : f.kind === 'asteroid'
-            ? 0 // (as short as a climb is: its flight may be half an hour, asteroid.ts asteroidTrip)
+            ? Math.min(0.5, 60_000 / Math.max(1, f.arriveAt - f.launchAt)) // (a minute, as the live game's others, however long its flight: asteroid.ts asteroidTrip)
             : 1;
   return f.launchAt + climbMs(f.arriveAt - f.launchAt, share);
 }
