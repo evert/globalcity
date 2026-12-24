@@ -1,4 +1,4 @@
-"""The 32 px trial: the red farm's buildings, a silo on 2x2 tiles, the pump, the vehicles with their driver, and the cows."""
+"""The 32 px trial: the red farm's buildings, a silo on 2x2 tiles, the pump, and the vehicles with their driver."""
 import math
 from PIL import Image
 from land32 import *  # noqa
@@ -13,6 +13,7 @@ class Model:
     """As buildings.py's, a pixel a cube; what is seen of a wall or a roof is a function of the place on it."""
     def __init__(self):
         self.v = {}
+        self.roofs = set()
 
     def box(self, x, y, z, w, d, hh, top, west, south):
         """top(i, j), west(j, k), south(i, k): colours, or functions of the place."""
@@ -38,14 +39,25 @@ class Model:
                     c = colour(t, s)
                     wall = trim if s == (m - 1 if along == 'y' else 0) else gable(t, k) if face and k < top - 1 else c
                     self.v[(a, b, z + k)] = (c, wall, wall)
+                    self.roofs.add((a, b, z + k))
 
-    def paint(self, im):
+    def paint(self, im, snow=False):
+        """snow: it lies on every roof (what roof() made), white where it is lit."""
         dark = {(x + z // 2 + s, y + (1 if z else 0)) for (x, y, z) in self.v for s in (1, 2, 3)}
         for p in dark:
             dim(im, *p)
         for (x, y, z) in sorted(self.v, key=lambda p: p[2]):
             top, west, south = self.v[(x, y, z)]
-            c = top if (x, y, z + 1) not in self.v else south if (x, y + 1, z) not in self.v else west
+            up = (x, y, z + 1) not in self.v
+            c = top if up else south if (x, y + 1, z) not in self.v else west
+            if snow and (x, y, z) in self.roofs:
+                if up:
+                    lit = sum(top) > 330 or top[0] > 2 * top[1]  # (a red roof too)
+                    c = W if lit and h(x // 5, y // 3, 4) < 0.7 else SNOW if lit else rgb(0xcad4e2)
+                    if h(x // 4, y // 2, 6) < 0.05:
+                        c = SNOWDK
+                elif c == top or c == west and west == top:
+                    c = SNOWDK
             put(im, x + z, y - z, c)
 
 
@@ -64,19 +76,20 @@ def window(i, k, i0, k0, w, hh, frame=W):
     return GLINT if b == hh - 2 and a == 1 else GLASS
 
 
-def worn(im, on, seed):
+def worn(im, on, seed, snow=False):
     """Packed earth over the places `on`, its edge ragged."""
     for (x, y) in on:
         rim = any(q not in on and q[1] < im.height for q in ((x + 2, y), (x - 2, y), (x, y + 2), (x, y - 2)))
         if not (rim and h(x // 2, y // 2, seed) < 0.45):
-            put(im, x, y, TRACKRUT if rim or h(x // 3, y // 2, seed + 1) < 0.07 else TRACK)
+            low = rim or h(x // 3, y // 2, seed + 1) < 0.07
+            put(im, x, y, (SNOWDK if low else SNOW) if snow else TRACKRUT if low else TRACK)
 
 
 def area(*boxes):
     return {(x, y) for x0, y0, x1, y1 in boxes for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)}
 
 
-def yard():
+def yard(snow=False):
     im = Image.new('RGBA', (128, 96))
     for y in range(3):
         for x in range(4):
@@ -89,10 +102,10 @@ def yard():
             put(im, a, b, LEAF)
             put(im, a + 1, b - 1, LEAF)
             put(im, a, b + 1, FOREST)
-    worn(im, area((34, 68, 62, 95), (6, 83, 82, 92), (36, 54, 58, 86)), 6)
+    worn(im, area((34, 68, 62, 95), (6, 83, 82, 92), (36, 54, 58, 86)), 6, snow)
     for y in range(80, 96):  # wheel lines to the way out
         for a in (41, 42, 43, 52, 53, 54):
-            put(im, a, y, TRACKRUT)
+            put(im, a, y, SNOWDK if snow else TRACKRUT)
     m = Model()
     # ---- the barn ----
     bw, bd, bh = 34, 40, 16
@@ -170,8 +183,9 @@ def yard():
     bales = Model()
     for x, y, z in ((66, 26, 0), (76, 26, 0), (86, 26, 0), (71, 26, 5), (81, 26, 5)):
         bales.box(x, y, z, 9, 6, 5, lambda i, j: EAR if (i + j) % 4 == 0 else GOLD, GOLD, lambda i, k: STRAWDK if i in (2, 6) else GOLDDK if (i + k) % 3 else GOLD)
-    bales.paint(im)
-    m.paint(im)
+    bales.roofs = set(bales.v)
+    bales.paint(im, snow)
+    m.paint(im, snow)
     for z in range(13):  # the lamp
         put(im, 60 + z // 2, 56 - z, DK)
         put(im, 61 + z // 2, 56 - z, GR)
@@ -182,10 +196,10 @@ def yard():
         a = 78 + n * 3
         put(im, a, 81, FOREST)
         put(im, a + 1, 81, LEAF)
-        put(im, a, 80, (RED, YELLOW, W)[n % 3])
+        put(im, a, 80, SNOW if snow else (RED, YELLOW, W)[n % 3])
     for i in range(12):  # a trough
         for j in range(5):
-            put(im, 92 + i, 86 + j, GR if j in (0, 4) or i in (0, 11) else GLINT if (i + j) % 5 == 0 else WATER)
+            put(im, 92 + i, 86 + j, GR if j in (0, 4) or i in (0, 11) else SNOWDK if snow else rgb(0x9c9cf4) if (i + j) % 5 == 0 else WATER)
     crown(im, 118, 80, 8, 6)
     for a, b, flip in ((56, 89, 0), (64, 72, 1), (68, 88, 0), (28, 88, 1)):  # hens
         rows = ['..r', 'www', 'ww.']
@@ -195,12 +209,12 @@ def yard():
     return im
 
 
-def cowbarn():
+def cowbarn(snow=False):
     im = Image.new('RGBA', (96, 64))
     for y in range(2):
         for x in range(3):
             ground(im, x, y)
-    worn(im, area((8, 50, 88, 61), (35, 50, 60, 63)), 8)
+    worn(im, area((8, 50, 88, 61), (35, 50, 60, 63)), 8, snow)
     crown(im, 86, 12, 7, 3)
     m = Model()
     w, d, hh = 56, 22, 11
@@ -229,14 +243,14 @@ def cowbarn():
         return rgb(0x8c2016) if (s + t // 4 * 3) % 6 == 0 else BR2
     m.box(6, 30, 0, w, d, hh, GR, west, south)
     m.roof(4, 28, hh, w + 4, d + 4, tent(d + 4), roof, lambda t, k: W, along='x')
-    m.paint(im)
+    m.paint(im, snow)
     for a in (66, 71):  # milk churns
         stamp(im, a, 47, ['.gg.', 'wwgg', 'wlgd', 'wlgd', 'wlgd', '.dd.'], {'w': W, 'l': LG, 'g': GR, 'd': DK})
         dim(im, a + 4, 52)
     return im
 
 
-def silo():
+def silo(snow=False):
     """2x2 tiles: a tall steel bin with a cone, a ladder, and a low one before it."""
     im = Image.new('RGBA', (64, 64))
     for y in range(2):
@@ -264,20 +278,22 @@ def silo():
                     if (x == cx or y == cy) and rr > 3:
                         c = GR  # the cone's seams
                     m.v[(x, y, z)] = (c, side, side) if z < high else (c, c, c)
+                    if z >= high:
+                        m.roofs.add((x, y, z))
         m.box(cx - 1, cy - 1, high + cone - 1, 3, 3, 2, BR, BR, BR2)
-    m.paint(im)
+    m.paint(im, snow)
     for n in range(14):  # spilt grain
         put(im, 44 + int(h(n, 3, 3) * 12), 56 + int(h(n, 4, 3) * 5), GOLD if n % 3 else GOLDDK)
     return im
 
 
-def pump():
+def pump(snow=False, turn=0):
     im = Image.new('RGBA', (32, 32))
     ground(im, 0, 0)
     m = Model()
     m.box(4, 16, 0, 12, 10, 8, GR, lambda j, k: window(j, k, 3, 3, 4, 4, LG) or (W if k % 3 else LG), lambda i, k: BLUE if 2 <= i < 6 and k < 6 else LG if k % 3 else GR)
     m.roof(3, 15, 8, 14, 12, tent(12), lambda t, s: rgb(0x9c9cf4) if t in (5, 6) else BLUE if t == 11 else rgb(0x5050c0) if s % 4 == 3 else WATER, lambda t, k: W, along='x', over=1)
-    m.paint(im)
+    m.paint(im, snow)
     for x in range(20, 32):
         for y, c in ((24, W), (25, LG), (26, GR), (27, DK)):
             put(im, x, y, c)
@@ -285,8 +301,27 @@ def pump():
         for x in range(18, 27):
             d = math.hypot(x - 22, y - 22)
             if d <= 4.4:
-                put(im, x, y, K if d > 3.2 else RED if x == 22 or y == 22 else get(im, x, y))
+                put(im, x, y, K if d > 3.2 else RED if (abs(math.degrees(math.atan2(y - 22, x - 22)) - turn * 22.5) + 11) % 90 < 22 or d < 1 else get(im, x, y))
     return im
+
+
+def night(im, lamps=()):
+    """A picture's lights: its window glass lit, and a wash round each lamp (x, y of its foot's light, and its head)."""
+    o = Image.new('RGBA', im.size)
+    for (x, y, hx, hy) in lamps:
+        for j in range(-10, 11):
+            for i in range(-11, 12):
+                d = math.hypot(i / 1.1, j)
+                if d <= 10:
+                    o.putpixel((max(0, min(im.width - 1, x + i)), max(0, min(im.height - 1, y + j))), B.LITDIM + (120 if d < 5 else 70,))
+        for i in range(4):
+            for j in (0, 1):
+                put(o, hx + i, hy + j, B.LIT)
+    for y in range(im.height):
+        for x in range(im.width):
+            if im.getpixel((x, y))[:3] in (GLASS, GLINT):
+                put(o, x, y, B.LIT)
+    return o
 
 
 # ---- vehicles: models in half the 16 px art's units, so at twice its size ----
@@ -378,7 +413,7 @@ def harvester(u, v, z):
     return wheel(u, v, z, -8, 4, 7, 9.4, hub=LG)
 
 
-def truck(u, v, z):
+def truck(u, v, z, full=True):
     q = wheel(u, v, z, -7.4, 3, 3.8, 6.4, LG) or wheel(u, v, z, 7.8, 3, 3.8, 6.4, LG)
     if q:
         return q
@@ -399,6 +434,8 @@ def truck(u, v, z):
     if -13 <= u < 2.4 and 4 <= z <= 11:
         if abs(v) > 4.6 or u < -11.8 or u > 1.2:
             return DK if int(u + 40) % 4 == 0 and z < 11 else LG
+        if not full:
+            return (GR if int(v + 40) % 3 else rgb(0x6c6c6c)) if z <= 5 else None
         return (EAR if h(int(u + 40) // 2, int(v + 40), 15) < 0.3 else GOLD) if z <= 10 + (abs(v) < 2.5) else None
     return None
 
@@ -407,52 +444,57 @@ def train(tail, back, ahead):
     return lambda u, v, z: tractor(u - ahead, v, z) or tail(u + back, v, z)
 
 
-MODELS = {'tractor': tractor, 'drill': train(drill, 12, 9), 'harvester': train(harvester, 14, 12), 'truck': truck}
+MODELS = {'tractor': tractor, 'drill': train(drill, 12, 9), 'harvester': train(harvester, 14, 12), 'truck': lambda u, v, z: truck(u, v, z, False), 'truckload': truck}
 
 
-def render(name, heading, F=72, top=20):
+def render(name, heading, F=72, top=20, half=False):
+    """A vehicle in an F x F frame. half: for the 16 px art, each pixel the most seen of 5x5 places in it."""
     model = MODELS[name]
     im = Image.new('RGBA', (F, F))
     a = heading * math.pi / 4
     fx, fy = math.sin(a), -math.cos(a)
-    dark = []
+
+    def seen(X, Y0):
+        for z in range(top, -1, -1):
+            Y = Y0 + z * 0.75
+            u, v = X * fx + Y * fy, -X * fy + Y * fx
+            c = model(u, v, z)
+            if c is not None:
+                return DARKER.get(c, c) if model(u, v, z + 1) is not None else c
+        return 'shade' if any(model((X - s) * fx + Y0 * fy, -(X - s) * fy + Y0 * fx, s) for s in range(1, 7)) else None
     for y in range(F):
         for x in range(F):
-            X, Y0 = x + 0.5 - F / 2, y + 0.5 - F / 2 - 2
-            for z in range(top, -1, -1):
-                Y = Y0 + z * 0.75
-                u, v = X * fx + Y * fy, -X * fy + Y * fx
-                c = model(u, v, z)
-                if c is None:
-                    continue
-                if model(u, v, z + 1) is not None:
-                    c = DARKER.get(c, c)
-                put(im, x, y, c)
-                break
+            if not half:
+                c = seen(x + 0.5 - F / 2, y + 0.5 - F / 2 - 2)
             else:
-                if any(model((X - s) * fx + Y0 * fy, -(X - s) * fy + Y0 * fx, s) for s in (1, 3, 5)):
-                    dark.append((x, y))
-    for p in dark:
-        im.putpixel(p, (0, 0, 0, 90))
+                all_ = [seen((x + (i + 0.5) / 5 - F / 2) * 2, (y + (j + 0.5) / 5 - F / 2) * 2 - 2) for j in range(5) for i in range(5)]
+                solid = [q for q in all_ if q and q != 'shade']
+                c = max(sorted(set(solid)), key=solid.count) if len(solid) > 11 else 'shade' if len(solid) + all_.count('shade') > 12 else None
+            if c == 'shade':
+                im.putpixel((x, y), (0, 0, 0, 90))
+            elif c:
+                put(im, x, y, c)
     return im
 
 
-# ---- cows ----
-COW = {
-    'walk': ['................b....b..', '................bbwwbb..', '.tt.wwbbbwwwwbbwwwwww...', 't.wwwbbbbbwwwbbbwwkwww..', 't.wwwbbbbbwwwwbbbwwwwnn.', 't.wwwwbbbwwwwwwbwbbwwnn.',
-             't.wwwwwwwwwbbwwwwwbb....', 't.lwwwwwwwbbbbwwwww.....', 'b.llwwwwwwwbbwwwwl......', '...llluuulllllllll......', '...ww.uu.lw...ww.lw.....', '...ww....lw...ww.lw.....', '..ww....lw....ww..lw....', '..kk....kk....kk..kk....'],
-    'graze': ['........................', '........................', '.tt.wwbbbwwwwbbww.......', 't.wwwbbbbbwwwbbbww......', 't.wwwbbbbbwwwwbbbww.....', 't.wwwwbbbwwwwwwbwwww....',
-              't.wwwwwwwwwbbwwwwbwwbb..', 't.lwwwwwwwbbbbwwwwbbwb..', 'b.llwwwwwwwbbwwwl.bbkw..', '...llluuulllllll..wwwww.', '...ww.uu.lw..ww.lw.wwnn.', '...ww....lw..ww.lw..nnn.', '...ww....lw..ww.lw......', '...kk....kk..kk.kk......'],
-    'south': ['........................', '..........wwww..........', '........wwbbbwww........', '........wbbbbbww........', '.......wwbbbbwwww.......', '.......wwwbbwwwbb.......',
-              '.......wwwwwwwbbb.......', '......bwwbwwbwwwb.......', '.....bbbbbwwbbbbbb......', '.......bkbwwbkb.........', '........bbwwbb..........', '........wwwwwwl.........', '........wnnnnwl.........', '........wnknkwkk........', '.........nnnn...........'],
-}
-COATS = [{'w': W, 'b': K, 'h': STRAW, 'k': K, 'n': rgb(0xf0a8a0), 't': LG, 'l': LG, 'u': PINK},
-         {'w': rgb(0xb86a30), 'b': rgb(0x8c4a1c), 'h': STRAW, 'k': K, 'n': rgb(0xf0d8c0), 't': rgb(0x5c3010), 'l': rgb(0x8c4a1c), 'u': PINK}]
+def main():
+    """-> client/public/assets/farm32/yard_red, cowbarn, silo, pump: .png, -snow.png, -night.png"""
+    import os
+    out = os.path.join(ROOT, 'client/public/assets/farm32')
+    for name, draw, lamps in (('yard_red', yard, ((66, 50, 65, 43),)), ('cowbarn', cowbarn, ()), ('silo', silo, ())):
+        day = draw()
+        day.save(os.path.join(out, name + '.png'), optimize=True)
+        draw(True).save(os.path.join(out, name + '-snow.png'), optimize=True)
+        lit = night(day, lamps)
+        if lit.getbbox():
+            lit.save(os.path.join(out, name + '-night.png'), optimize=True)
+    for suffix, snow in (('', False), ('-snow', True), ('-night', False)):
+        o = Image.new('RGBA', (128, 32))
+        for f in range(4):
+            pic = pump(snow, f)
+            o.paste(night(pic) if suffix == '-night' else pic, (f * 32, 0))
+        o.save(os.path.join(out, 'pump' + suffix + '.png'), optimize=True)
 
 
-def cow(im, x, y, pose, coat, flip=False):
-    rows = COW[pose]
-    for i in range(9 if pose == 'south' else 3, 18 if pose == 'south' else 21):
-        for j in (0, 1):
-            dim(im, x + i + 2, y + len(rows) - 1 + j)
-    stamp(im, x, y, [r[::-1] for r in rows] if flip else rows, COATS[coat])
+if __name__ == '__main__':
+    main()

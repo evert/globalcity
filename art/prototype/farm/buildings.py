@@ -3,7 +3,7 @@ roof, the lit west wall and the dark south wall show; the shadow falls east), ea
 
   yard_*.png  farmhouse and barn, 4x3 tiles, in three directions (red, tile, shed); the yard's way out is in the middle of
               the second tile of its south side, where a dirt track joins
-  silo.png    1x2 tiles; pump.png 1x1 (four frames: the wheel turns); cowbarn.png 3x2, its way out in the middle of the second tile
+  silo.png    2x2 tiles; pump.png 1x1 (four frames: the wheel turns); cowbarn.png 3x2, its way out in the middle of the second tile
 
 Each also as -snow.png (snow on the roofs; its ground is still Micropolis dirt, for the biome recolouring) and
 -night.png (its lights: opaque pixels get a halo, translucent ones are a wash, as client/src/nightlights.ts has it).
@@ -263,18 +263,21 @@ def cowbarn():
 
 def silo():
     """Two steel bins with a dark hatch, as the oil tanks of the industrial zones, the tall one behind."""
-    im = ground(16, 32, 35)
+    im = ground(32, 32, 35)
+
+    def ring(c, z):
+        return {W: LG, LG: GR, GR: DK, DK: K}[c] if z % 4 == 3 else c
     m = Model()
-    for cx, cy, r, hh in ((3.5, 15.5, 3.2, 9), (3.5, 28.5, 2.6, 6)):
-        for x in range(16):
+    for cx, cy, r, hh in ((6.5, 19, 4.7, 11), (17.5, 26.5, 3.7, 6)):
+        for x in range(32):
             for y in range(32):
                 dx, dy = x - cx, y - cy
                 if dx * dx + dy * dy > r * r + 0.3:
                     continue
                 t = dx + dy  # round: from the lit north-west to the dark south-east, straight up the side
-                side = W if t < -2.4 else LG if t < 0.6 else GR if t < 3 else DK
+                side = W if t < -0.75 * r else LG if t < 0.2 * r else GR if t < 0.95 * r else DK
                 for z in range(hh):
-                    m.v[(x, y, z)] = ((LG, GR if z == hh - 3 else side, GR if z == hh - 3 else side), False)
+                    m.v[(x, y, z)] = ((LG, ring(side, z), ring(side, z)), False)
                 m.v[(x, y, hh)] = ((W if t < 0 else LG, W, GR), True)
                 if dx * dx + dy * dy <= (r - 2) ** 2 + 0.3:
                     m.v[(x, y, hh + 1)] = ((DK, LG, GR), False)

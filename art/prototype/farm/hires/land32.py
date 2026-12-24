@@ -1,5 +1,6 @@
-"""A trial of the farm at 32 px a tile: the land. Ground, woods, water's edge, paved road, dirt track, pasture and fence,
-and the fields. Each is drawn anew for its place on the map (x, y in tiles), from the same shapes as the 16 px art."""
+"""The farm at 32 px a tile: how the land is drawn. Ground, tree crowns, water's edge, paved road, dirt track, pasture and
+fence, and the plants of the fields, from the same shapes as the 16 px art. The sheets are made from these in tiles32.py,
+pieces32.py and fields32.py."""
 import math
 import os
 import sys
@@ -82,22 +83,6 @@ def crown(im, cx, cy, r, seed, shadow=True):
             if d > edge - 1.2 and i + j > 0:
                 c = DEEP
             put(im, cx + i, cy + j, c)
-
-
-def woods(im, cells):
-    spots = []
-    for (x, y) in cells:
-        for n, (a, b) in enumerate(((8, 7), (24, 9), (9, 22), (25, 24))):
-            a += int(h(x, y, n + 30) * 7) - 3
-            b += int(h(x, y, n + 40) * 7) - 3
-            spots.append((y * T + b, x * T + a, 9 + int(h(x, y, n + 50) * 3), x * 7 + y * 13 + n))
-    for b, a, r, s in spots:  # the shadows, on the ground only
-        for j in range(-r, r + 6):
-            for i in range(-r, r + 6):
-                if (i - 3) ** 2 + (j - 5) ** 2 <= r * r and get(im, a + i, b + j) == DIRT:
-                    put(im, a + i, b + j, SAND)
-    for b, a, r, s in sorted(spots):
-        crown(im, a, b, r, s, shadow=False)
 
 
 # ---- water: the shore of the 16 px tiles, its steps smoothed, a bank with a wet line ----
@@ -290,112 +275,3 @@ BUSH2 = ['...lll..', '.lldlll.', 'lllllldd', 'ldlldlld', 'lldldddD', '.dddddD.',
 CORN = [['...1....', '..121...', '.1.1.1..', 'l..l..l.', '.l.ll.ll', '.lldll.l', 'l.ldl..d', '.lldyl..', 'd.ddyll.', '..ddld.l', '..dd..d.', '..dd....'],
         ['....1...', '..121...', '..1.1...', '.l.l..l.', 'l.lll.l.', '..ldlll.', '.lldl..l', 'llyd.l..', 'd.ydldl.', '.lddd.d.', '.d.d....', '..dd....']]
 SPUD = ['...ll..ll...', '.llllllldl..', 'lldlllldllld', 'lllldllllldd', 'dlldlldlldld', '.dddddddddD.', '..DD.DDDD...']
-
-
-def soil(im, x, y, pitch=8):
-    X, Y = x * T, y * T
-    for j in range(T):
-        for i in range(T):
-            a, b = X + i, Y + j
-            c = SOIL if b % pitch < pitch * 0.6 else FURROW
-            if h(a // 2, b, 71) < 0.07:
-                c = FURROW if c == SOIL else SOIL
-            put(im, a, b, c)
-
-
-def field(im, cells, crop):
-    x0, x1 = min(c[0] for c in cells) * T, max(c[0] for c in cells) * T + T
-    y0, y1 = min(c[1] for c in cells) * T, max(c[1] for c in cells) * T + T
-    box = Image.new('RGBA', im.size)
-    for c in cells:
-        soil(box, c[0], c[1], 16 if crop in ('corn', 'potato') else 8)
-    green = {'l': LEAF, 'd': FOREST, 'D': DEEP, '1': STRAW, '2': GOLD, 'y': YELLOW, 'w': W}
-    if crop in ('ripe', 'wheat'):
-        # drilled in lines, 6 px apart: ears, then the stems, then the dark between two lines
-        lit, body, low = (EAR, GOLD, GOLDDK) if crop == 'ripe' else (rgb(0x7cf27c), LEAF, FOREST)
-        for y in range(y0, y1):
-            for x in range(x0, x1):
-                lean = int(h(x // 2, y // 6, 72) * 2)
-                r, plant = (y + lean) % 6, h(x // 2, (y + lean) // 6, 73)
-                c = body
-                if r == 0:
-                    c = lit if x % 2 == 0 and plant < 0.75 else body
-                elif r == 1:
-                    c = lit if plant < 0.3 and x % 2 == 0 else body
-                elif r in (2, 3):
-                    c = low if h(x, y // 6, 97) < 0.2 else body
-                elif r == 4:
-                    c = body if x % 2 == 0 else low
-                else:
-                    c = low if h(x // 3, y // 6, 98) < 0.72 else body
-                put(box, x, y, c)
-    elif crop == 'canola':
-        for y in range(y0, y1):
-            for x in range(x0, x1):
-                put(box, x, y, BLOOMDK if h(x // 3, y // 3, 74) < 0.6 else FOREST if h(x // 2, y // 2, 74) < 0.5 else LEAF)
-        for y in range(y0, y1, 4):
-            for x in range(x0 - 4, x1, 4):
-                r = h(x, y, 75)
-                if r < 0.05:
-                    continue
-                a, b = x + int(h(x, y, 76) * 3), y + int(h(x, y, 77) * 2)
-                stamp(box, a, b, ['.bb.', 'bBbb', 'bbbo', '.oo.'] if r < 0.55 else ['.bb..', 'bbBb.', 'bbbbo', '.boo.'], {'b': BLOOM, 'B': rgb(0xfff88c), 'o': BLOOMDK})
-    elif crop == 'soy':
-        for y in range(y0, y1, 8):
-            for x in range(x0 - 8, x1, 8):
-                a = x + (4 if y // 8 % 2 else 0)
-                for i in range(2, 9):
-                    put(box, a + i, y + 7, FURROW)
-                stamp(box, a, y, BUSH if h(x, y, 78) < 0.5 else BUSH2, green)
-    elif crop == 'corn':
-        for y in range(y0 - 16, y1, 16):
-            for x in range(x0, x1):  # the shade between two rows
-                for j in (13, 14, 15):
-                    put(box, x, y + j, FURROW if j < 14 else rgb(0x453020))
-            for x in range(x0 - 4, x1, 6):
-                stamp(box, x + int(h(x, y, 79) * 2), y + 1 + int(h(x, y, 80) * 2), CORN[int(h(x, y, 82) * 2)], green)
-    elif crop == 'potato':
-        for y in range(y0, y1, 16):
-            for x in range(x0 - 6, x1, 11):
-                for i in range(11):
-                    put(box, x + i, y + 10, FURROW)
-                stamp(box, x, y + 2 + int(h(x, y, 83) * 2), SPUD, green)
-                for n in range(3):  # flowers: white, a yellow heart
-                    if h(x, y, 84 + n) < 0.62:
-                        a, b = x + 2 + n * 3, y + 4 + int(h(x, y, 87 + n) * 4)
-                        for q in ((0, -1), (-1, 0), (1, 0), (0, 1)):
-                            put(box, a + q[0], b + q[1], W)
-                        put(box, a, b, YELLOW)
-    elif crop == 'clover':
-        for y in range(y0, y1):
-            for x in range(x0, x1):
-                put(box, x, y, LEAF)
-        for y in range(y0, y1, 5):
-            for x in range(x0, x1, 6):
-                a, b, r = x + int(h(x, y, 91) * 3), y + int(h(x, y, 92) * 2), h(x, y, 93)
-                if r < 0.62:  # three leaves
-                    stamp(box, a, b, ['.d.', 'd.d'], green)
-                elif r < 0.86:
-                    stamp(box, a, b, ['.p.', 'pPp', 'ppo', '.d.'], {'p': PINK, 'P': W, 'o': rgb(0xc870a8), 'd': FOREST})
-    for (x, y) in cells:
-        im.paste(box.crop((x * T, y * T, x * T + T, y * T + T)), (x * T, y * T))
-
-    # the rim: a ragged grass verge, and the headland inside it
-    def inside(X, Y):
-        return (X // T, Y // T) in cells
-    for (x, y) in cells:
-        for j in range(T):
-            for i in range(T):
-                if 5 <= i < 27 and 5 <= j < 27:
-                    continue
-                X, Y = x * T + i, y * T + j
-                d = 9
-                for r in range(1, 5):
-                    if not all(inside(X + a * r, Y + b * r) for a in (-1, 0, 1) for b in (-1, 0, 1)):
-                        d = r
-                        break
-                d -= h(X // 2, Y // 2, 95) < 0.35
-                if d <= 2:
-                    put(im, X, Y, LEAF if h(X, Y // 2, 96) < 0.3 else FOREST)
-                elif d <= 4:
-                    put(im, X, Y, WETFURROW)

@@ -6,7 +6,11 @@ Three takes on the look (cows_options.png):
   above  almost straight down: only backs, heads and shadows
   plain  between the two: whole animals of one dark colour, a Holstein with one pale place; two flat tones, no legs
 
-  python3 art/prototype/farm/herd.py   -> cows_options.png here
+The first is the one in use.
+
+  python3 art/prototype/farm/herd.py           -> client/public/assets/farm/cows.png and farm32/cows.png: 8 headings
+      across (dirFrame), 12x12 and 24x24 frames; six rows an animal (POSES), five animals: four Holsteins, a red-brown
+  python3 art/prototype/farm/herd.py options   -> cows_options.png here
 """
 import math
 import os
@@ -26,33 +30,39 @@ PATCHES = [[(2.6, 0.6, 2.8, 3), (-3.6, -1.6, 2.6, 2.2)], [(-1.2, 0.4, 4.6, 3.4)]
 
 
 def part(u, v, z, pose):
-    """What of a cow is at (u ahead, v to its right, z up): 'body', 'head', 'leg', 'tail', or None. In px at 32 a tile."""
-    if pose == 'lie':
+    """What of a cow is at (u ahead, v to its right, z up): 'body', 'neck', 'head', 'leg', 'tail', or None. In px at 32 a
+    tile."""
+    lying = pose == 'lie'
+    if lying:
         z += 2.6
+        # the legs folded under: a knee before the chest, a hock by the hip
+        if z < 3.8 and (3.4 <= u <= 5.4 and abs(v + 1.2) <= 0.9 or -5.4 <= u <= -2.2 and 2.2 <= v <= 3.6):
+            return 'leg'
     if -6.6 <= u <= 4.2 and 2.6 <= z <= 6.8:
         # long and boxy: square at the hips, wide in the barrel, narrower at the shoulder
         half = 2.4 if u < -4 else 2.6 if u < 1 else 2.1
         if u < -6 or u > 3.4:
             half -= 0.6
-        if z > 6.2 or z < 3.4:
-            half -= 0.7  # the back is flat, its edges round
-        if abs(v) <= half + (0.5 if pose == 'lie' and z < 5 else 0):
+        if z > 6.2 or z < 3.4 and not lying:
+            half -= 0.6  # the back is flat, its edges round
+        if abs(v) <= half:
             return 'body'
-    if pose in ('graze', 'graze2'):
-        side = 1 if pose == 'graze2' else 0  # the head turned a little
-        if 4 < u <= 6.8 and abs(v - side * (u - 4) / 3) <= 1.1 and abs(z - (5.4 - (u - 4) * 1.4)) <= 1.2:
-            return 'body'
-        if 6.4 < u <= 9 and abs(v - side) <= (1.1 if u < 7.6 else 0.7) and 0 <= z <= 1.8:
+    low = pose in ('graze', 'graze2')
+    side = 1.2 if pose == 'graze2' else 0  # the head turned a little
+    t = (u - 3.8) / 2.8  # along the neck
+    at = side * max(0, t)
+    if 0 <= t <= 1 and abs(v - at) <= 1.15 - 0.25 * t and abs(z - ((5.6 - 4 * t) if low else (5.6 + 0.6 * t))) <= 1.1:
+        return 'neck'
+    mid = 1.1 if low else 6
+    if 6.3 < u <= 9.4 and abs(z - mid) <= 1:
+        # a wedge: broad between the ears, narrow at the muzzle
+        half = 1.25 if u < 7.6 else 0.85
+        if abs(v - at) <= half or u <= 7.1 and abs(v - at) <= 1.9 and z > mid:
             return 'head'
-    else:
-        if 4 < u <= 6.4 and abs(v) <= 1.1 and 4.4 <= z <= 6.6:
-            return 'body'
-        if 6.4 < u <= 9 and abs(v) <= (1.1 if u < 7.6 else 0.7) and 4.2 <= z <= 6.2:
-            return 'head'
-    if pose != 'lie' and 0 <= z < 2.6:
-        step = {'walk': 1.1, 'walk2': -1.1}.get(pose, 0)
-        for at, side, way in ((-5.2, 1.6, 1), (-5.2, -1.6, -1), (2.9, 1.5, -1), (2.9, -1.5, 1)):
-            if abs(u - at - way * step) <= 0.6 and abs(v - side) <= 0.6:
+    if not lying and 0 <= z < 2.8:
+        step = {'walk': 1.2, 'walk2': -1.2}.get(pose, 0)
+        for a, side, way in ((-5.4, 1.7, 1), (-5.4, -1.7, -1), (3, 1.5, -1), (3, -1.5, 1)):
+            if abs(u - a - way * step) <= 0.75 and abs(v - side) <= 0.7:
                 return 'leg'
     if -7.5 <= u < -6.5 and abs(v) <= 0.5 and 2.6 <= z <= 6:
         return 'tail'
@@ -69,57 +79,64 @@ def dark(u, v, animal, take='model'):
     return any(((u - a) / p) ** 2 + ((v - b) / q) ** 2 <= 1 for a, b, p, q in PATCHES[animal % 4])
 
 
-def cow(take, pose, coat, animal, heading, F=24):
-    """One cow at 32 px a tile, F x F px, standing on the middle of its frame; heading as dirFrame, or in between."""
-    im = Image.new('RGBA', (F, F))
-    a = heading * math.pi / 4
-    fx, fy = math.sin(a), -math.cos(a)
+def look_at(take, pose, coat, animal, fx, fy, X, Y0):
+    """What is seen at a place (px from the middle of the frame, on the ground): a colour, 'shade', or None."""
     lift = {'above': 0.3, 'plain': 0.55}.get(take, 0.75)
     look = HOLSTEIN if coat == 0 else RED
 
     def at(X, Y, z):
         return part(X * fx + Y * fy, -X * fy + Y * fx, z, pose)
-    px = im.load()
+    for k in range(18, -1, -1):
+        z = k / 2
+        Y = Y0 + z * lift
+        p = at(X, Y, z)
+        if p is None or take != 'model' and p == 'leg':
+            continue
+        u, v = X * fx + Y * fy, -X * fy + Y * fx
+        face = 0 if at(X, Y, z + 0.5) is None else 1 if at(X - 1, Y, z) is None else 2
+        black = p == 'head' or p == 'body' and dark(u, v, animal, take) or p == 'neck' and dark(4, v, animal, take)
+        hair = look[1 if black else 0]
+        if p in ('leg', 'tail'):
+            return look[0][2] if p == 'tail' or face == 2 or coat else look[0][1]
+        if take == 'plain':
+            return hair[0] if face == 0 else hair[2]
+        if p == 'head' and coat:
+            return hair[1] if face == 0 else hair[2]
+        return hair[face]
+    if any(at(X - s, Y0, s * 1.6) for s in (0.6, 1.6, 2.6)):
+        return 'shade'
+    return None
+
+
+def cow(take, pose, coat, animal, heading, F=24, size=32):
+    """One cow for art `size` px a tile, standing on the middle of its F x F frame; heading as dirFrame, or in between.
+    Each pixel is what most of it shows, so that the outline is clean."""
+    im = Image.new('RGBA', (F, F))
+    a = heading * math.pi / 4
+    fx, fy = math.sin(a), -math.cos(a)
+    k = 32 / size
+    n = 3 if size == 32 else 5
     for y in range(F):
         for x in range(F):
-            X, Y0 = x + 0.5 - F / 2, y + 0.5 - F / 2 - 1
-            for k in range(20, -1, -1):
-                z = k / 2
-                Y = Y0 + z * lift
-                p = at(X, Y, z)
-                if p is None:
-                    continue
-                if take != 'model' and p == 'leg':
-                    continue
-                u, v = X * fx + Y * fy, -X * fy + Y * fx
-                top = at(X, Y, z + 0.5) is None
-                face = 0 if top else 1 if at(X - 1, Y, z) is None else 2
-                hair = look[1 if p == 'head' and (animal % 4 != 2 or take == 'plain') or p == 'body' and dark(u, v, animal, take) else 0]
-                if p == 'leg' or p == 'tail':
-                    c = hair[2]
-                elif take == 'plain':
-                    c = hair[0] if face == 0 else hair[2]
-                else:
-                    c = hair[face]
-                px[x, y] = c + (255,)
-                break
-            else:  # its shadow, to the east
-                if any(at(X - s, Y0, s * 1.6) for s in (0.6, 1.6, 2.6)):
-                    px[x, y] = (0, 0, 0, 70)
+            seen = [look_at(take, pose, coat, animal, fx, fy, (x + (i + 0.5) / n - F / 2) * k, (y + (j + 0.5) / n - F / 2) * k - 1) for j in range(n) for i in range(n)]
+            solid = [c for c in seen if c and c != 'shade']
+            if len(solid) * 2 > n * n:
+                im.putpixel((x, y), max(sorted(set(solid)), key=solid.count) + (255,))
+            elif len(solid) + seen.count('shade') > n * n / 2:
+                im.putpixel((x, y), (0, 0, 0, 70))
     return im
 
 
-def small(im):
-    """The same cow at 16 px a tile: of every 2x2 the colour there is most of (dark before light), if half is cow."""
-    o = Image.new('RGBA', (im.width // 2, im.height // 2))
-    for y in range(o.height):
-        for x in range(o.width):
-            four = [im.getpixel((2 * x + i, 2 * y + j)) for j in (0, 1) for i in (0, 1)]
-            solid = [p for p in four if p[3] == 255]
-            if len(solid) >= 2:
-                o.putpixel((x, y), max(sorted(set(solid)), key=solid.count))
-            elif sum(1 for p in four if p[3]) >= 3:
-                o.putpixel((x, y), (0, 0, 0, 70))
+ANIMALS = [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0)]
+
+
+def sheet(size):
+    F = size * 3 // 4
+    o = Image.new('RGBA', (8 * F, len(ANIMALS) * len(POSES) * F))
+    for r, (coat, animal) in enumerate(ANIMALS):
+        for p, pose in enumerate(POSES):
+            for i in range(8):
+                o.paste(cow('model', pose, coat, animal, i, F, size), (i * F, (r * len(POSES) + p) * F))
     return o
 
 
@@ -147,7 +164,7 @@ def options():
         for pose, coat, animal, heading, x, y in sorted(HERD, key=lambda c: c[5]):
             pic = cow(take, pose, coat, animal, heading)
             a.alpha_composite(pic, (288 + x - 12, 448 + y - 12))
-            b.alpha_composite(small(pic), ((288 + x - 12) // 2, (448 + y - 12) // 2))
+            b.alpha_composite(cow(take, pose, coat, animal, heading, 12, 16), ((288 + x - 12) // 2, (448 + y - 12) // 2))
         t = H.render('tractor', 2)
         a.alpha_composite(t, (440 - 36, 430 - 36))
         v = S.art('vehicles')
@@ -164,4 +181,8 @@ def options():
 
 
 if __name__ == '__main__':
-    options()
+    if 'options' in sys.argv:
+        options()
+    else:
+        sheet(16).save(os.path.join(OUT, 'cows.png'), optimize=True)
+        sheet(32).save(os.path.join(OUT, '../farm32/cows.png'), optimize=True)

@@ -50,7 +50,7 @@ PASTURE = box(9, 14, 14, 16)
 FIELDS = {
     'a': box(0, 4, 3, 9),
     'b': box(4, 4, 7, 8),
-    'c': box(14, 5, 19, 8),
+    'c': box(15, 5, 19, 8),
     'd': box(14, 9, 19, 12) - box(18, 11, 19, 12),
     'e': box(0, 10, 7, 14) - box(5, 13, 7, 14),
     'f': box(9, 9, 12, 10),
@@ -64,6 +64,8 @@ SEASONS = {
     'winter': dict(a='stubble-snow', b='dry-snow', c='dry-snow', d='cornstubble-snow', e='dry-snow', f='dry-snow', g='stubble-snow'),
 }
 HURT = dict(a=('wheat', 5, 'poor'), b=('soy', 3, 'pest'), c=('canola', 4, 'pest'), d=('corn', 4, 'poor'), e=('wheat', 3, 'frost'), f=('potato', 4, 'frost'), g=('clover', 5, 'poor'))
+# the cows in the pasture: row and heading in cows.png, x and y (px at 32 a tile)
+HERD = [(8, 2, 88, 24), (0, 2, 34, 26), (27, 2, 106, 34), (10, 2, 150, 34), (7, 3, 58, 38), (24, 6, 44, 58), (18, 7, 122, 62), (24, 1, 164, 66), (1, 6, 72, 70), (13, 3, 96, 74), (20, 1, 28, 76), (0, 5, 138, 78)]
 GREENS = ('leaf', 'leafDark')
 # a farm's own seasons: crops in leaf on land whose biome is under snow all year take the oceanic greens
 GROWING = {'boreal': 'oceanic', 'snow': 'oceanic'}
@@ -154,9 +156,8 @@ def scene(biome='temperate', season='summer', yard='yard_red', night=False, plan
     if season != 'winter':
         for row, head, x, y in ((2, 2, 1.8, 6.5), (0, 4, 13.5, 10.5), (4, 6, 17.5, 13.45), (1, 2, 5.2, 11.5)):
             im.alpha_composite(v.crop((head * 32, row * 32, head * 32 + 32, row * 32 + 32)), (int(x * T) - 16, int(y * T) - 16))
-        for i, r, x, y in ((4, 0, 150, 235), (0, 0, 170, 246), (10, 1, 192, 238), (7, 0, 214, 250), (12, 1, 183, 256), (5, 0, 205, 230)):
-            if stock:
-                im.alpha_composite(cows.crop((i * 12, r * 10, i * 12 + 12, r * 10 + 10)), (x, y))
+        for row, head, x, y in HERD if stock else ():
+            im.alpha_composite(cows.crop((head * 12, row * 12, head * 12 + 12, row * 12 + 12)), (144 + x // 2 - 6, 224 + y // 2 - 6))
     else:
         im.alpha_composite(v.crop((4 * 32, 3 * 32, 5 * 32, 4 * 32)), (13 * T + 8 - 16, 10 * T - 8))
     if night:
