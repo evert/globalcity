@@ -400,6 +400,10 @@ export abstract class BaseCore<B extends CoreRec> {
   protected stocked(_b: B, _id: ModuleId, _at: Rect): void {}
   /** A module `id` of the base's cargo was set up (Mars: a crate of it gone). */
   protected unstocked(_b: B, _id: ModuleId): void {}
+  /** How module `id` with nothing to do, and no one needed in it, shows (Mars: an air plant). */
+  protected idleAs(_b: B, _id: ModuleId): 'unstaffed' | 'full' | 'dry' {
+    return 'unstaffed';
+  }
   /** The workshop's outline `k` is made: set up there, no longer an outline. False: something is in its way. */
   protected raise(_b: B, _k: MarsPlan, _now: number): boolean {
     return false;
@@ -1829,13 +1833,16 @@ export abstract class BaseCore<B extends CoreRec> {
                       : lb.modules[i].idle && lb.modules[i].on && lb.modules[i].workers
                         ? 'idle'
                         : lb.modules[i].idle && lb.modules[i].on
-                          ? 'unstaffed'
+                          ? this.idleAs(b, lb.modules[i].id)
                           : 'off';
     // (the power grids with something on them that makes or draws power: not a supply canister's, nor a pad's)
     const grids = (f.grids ?? []).filter((g) => g.lit || g.modules.some((i) => this.def(lb.modules[i].id).kw > 0));
     const pads = lb.modules.filter((m) => m.id === 'pad').length;
     const home = habitatCrew(lb, f);
-    const room = lb.modules.filter((m, i) => m.id === 'habitat' && m.on && state(i) !== 'dark' && state(i) !== 'shed').length * HABITAT_ROOM;
+    const room = lb.modules.reduce(
+      (n, m, i) => n + (m.on && state(i) !== 'dark' && state(i) !== 'shed' ? (m.id === 'habitat' ? HABITAT_ROOM : (m.beds ?? 0)) : 0),
+      0,
+    );
     const housed = Math.min(b.crew, room);
     const jobs = lb.modules.reduce((n, m) => n + m.workers, 0);
     const force = this.workforce(b, lb, now);
@@ -1844,7 +1851,7 @@ export abstract class BaseCore<B extends CoreRec> {
     return {
       crew: b.crew,
       // (those given no work: crew given work in a mine short of its shift wait there. The grounded don't work)
-      idle: Math.max(0, Math.min(housed, b.crew - f.grounded) - jobs),
+      idle: Math.max(0, Math.min(housed, b.crew - f.grounded) - jobs - (lb.farmers ?? 0)),
       dose: dose.map((d) => Math.round(d)).sort((p, q) => p - q),
       grounded: f.grounded,
       ...(f.storm && b.crew > 0 && !b.emergency
@@ -1911,6 +1918,7 @@ export abstract class BaseCore<B extends CoreRec> {
         // (none free, but staffing it gives a habitat the power to house one more: by night, a fuel cell plant)
         if (!free && m.id === 'fuelcell' && m.workers < this.def('fuelcell').workers && !this.cantWork(b, k, m.workers + 1, now)) info.hire = true;
         if (m.id === 'habitat') info.crew = home[i];
+        if (m.people !== undefined) info.crew = m.people;
         if (m.id === 'fuelcell') info.mode = m.mode ?? 'auto';
         if ((m.id === 'tank' || m.id === 'store') && m.holds) info.holds = m.holds;
         if (lander === 'parked') {

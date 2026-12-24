@@ -40,6 +40,16 @@ export const marsBase = {
     // blueprints: at most this many waiting
     plans: (max: number) => `At most ${max} blueprints`,
     cablePlans: (max: number) => `At most ${max} tiles of power cable to build`,
+    trackPlans: (max: number) => `At most ${max} tiles of track to build`,
+    track: (max: number) => `At most ${max} tiles of track`,
+    // domes, freight stations: `name` as its tool has it
+    most: (max: number, name: string) => `At most ${max}: ${name.toLowerCase()}`,
+    // what only a workshop makes, with none at the base
+    noShop: 'No workshop',
+    // a room in a dome: off its floor (or no dome there), or on another room
+    roomSpot: { edge: 'Goes on a dome’s floor', taken: 'Something stands there' },
+    // taking a dome down with rooms in it
+    domeInUse: 'Not empty',
     // the base site can't be moved once a base is on it
     baseThere: 'Your base is there',
   },
@@ -155,6 +165,13 @@ export const marsBase = {
     name: (k: number) => `${n(k)} people on Mars`,
     unlock: (k: number) => `${n(k)} people at your Mars base at once, each with a bed in a powered habitat`,
     workshop: 'Unlocks the workshop',
+    dome: 'Unlocks domes',
+    domeNeeds: 'Unlocks the air plant, the freight station and track',
+  },
+  // the milestone of a dome that lives on what Mars makes
+  sustained: {
+    name: 'Self-sustaining dome',
+    unlock: (sols: number) => `People live in a dome for ${n(sols)} sols on air, water and food made on Mars`,
   },
   manifest: {
     // the supplies a crew brings along, in days

@@ -9,6 +9,7 @@ import {
   HABITAT_ROOM,
   MARS_BASE,
   MARS_PEOPLE,
+  MODULES,
   ROVER_LANDING_MS,
   groundAt,
   landable,
@@ -83,9 +84,9 @@ function setup(habitats = 1, more: Manifest = {}) {
 }
 
 describe('the workshop’s lock', () => {
-  it('is the first step of the ladder, and the only module locked', () => {
+  it('is the first step of the ladder, and the only one on what a rocket brings', () => {
     expect([FIRST.people, FIRST.module]).toEqual([8, 'workshop']);
-    expect(MARS_BASE.modules.filter((id) => marsModuleLock(id, []))).toEqual(['workshop']);
+    expect(MARS_BASE.modules.filter((id) => marsModuleLock(id, []) && MODULES[id].packable)).toEqual(['workshop']);
     expect(marsModuleLock('workshop', [FIRST.id])).toBeNull();
   });
 

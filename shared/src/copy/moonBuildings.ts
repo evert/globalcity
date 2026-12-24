@@ -77,6 +77,29 @@ export const moonBuildings = {
       name: 'Workshop',
       blurb: 'Makes modules from steel and glass',
     },
+    dome7: {
+      name: 'Dome',
+      blurb: 'Room for people and what they need',
+    },
+    airplant: {
+      name: 'Air plant',
+      blurb: 'Makes air for domes from oxygen',
+    },
+    freight: {
+      name: 'Freight station',
+      blurb: 'Its train takes air, water and food to domes',
+    },
+  },
+  // inside a dome on Mars
+  rooms: {
+    quarters: {
+      name: 'Quarters',
+      blurb: (beds: number) => `${n(beds)} beds`,
+    },
+    greenhouse: {
+      name: 'Greenhouse',
+      blurb: (feeds: number) => `Food for ${n(feeds)} people`,
+    },
   },
   supplies: {
     water: {

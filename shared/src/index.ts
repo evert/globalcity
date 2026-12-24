@@ -60,6 +60,7 @@ export * from './goods.ts';
 export * from './workshop.ts';
 export * from './dome.ts';
 export * from './domelife.ts';
+export * from './domebase.ts';
 export * from './trackline.ts';
 export * from './trade.ts';
 export * from './trainround.ts';

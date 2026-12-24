@@ -1,23 +1,15 @@
 // Domes on Mars (docs/mars-colony.md, stage 5): round, in fixed sizes. A dome is one building on the map; the rooms its
-// mayor puts up inside stand anywhere on its floor and are a list the dome keeps (DomeRoom, tiles from its top-left),
+// mayor has built inside stand anywhere on its floor and are a list the dome keeps (DomeRoom, tiles from its top-left),
 // so the map knows only the dome and a room can't outlive it. Pure: what fits where, what the rooms hold and use; how a dome lives is domelife.ts. Every
 // number a default to confirm.
 import { CREW_FOOD_KG_DAY } from './lunarlife.ts';
 
 export type DomeId = 'dome7';
 export type RoomId = 'quarters' | 'greenhouse';
-/** One material each, tonnes (as baseworld.ts recipes). */
-export interface DomeCost {
-  steel: number;
-  glass: number;
-}
 export interface DomeDef {
   id: DomeId;
   /** tiles across */
   size: number;
-  cost: DomeCost;
-  /** its heat, light and fans */
-  kw: number;
   /** its air when full, and its own stores, kg (domelife.ts) */
   holds: Record<'air' | 'water' | 'food', number>;
 }
@@ -25,7 +17,6 @@ export interface RoomDef {
   id: RoomId;
   w: number;
   h: number;
-  cost: DomeCost;
   kw: number;
   beds: number;
   workers: number;
@@ -42,17 +33,16 @@ export interface DomeRoom {
 }
 
 export const DOMES: Record<DomeId, DomeDef> = {
-  dome7: { id: 'dome7', size: 7, cost: { steel: 20, glass: 40 }, kw: 3, holds: { air: 5_000, water: 3_000, food: 1_000 } },
+  dome7: { id: 'dome7', size: 7, holds: { air: 5_000, water: 3_000, food: 1_000 } },
 };
 /** People a greenhouse grows food for, fully staffed. */
 export const GREENHOUSE_FEEDS = 48;
 export const ROOMS: Record<RoomId, RoomDef> = {
-  quarters: { id: 'quarters', w: 2, h: 2, cost: { steel: 3, glass: 1 }, kw: 3, beds: 24, workers: 0, food: 0, air: 0, water: 0 },
+  quarters: { id: 'quarters', w: 2, h: 2, kw: 3, beds: 24, workers: 0, food: 0, air: 0, water: 0 },
   greenhouse: {
     id: 'greenhouse',
     w: 4,
     h: 2,
-    cost: { steel: 3, glass: 5 },
     kw: 8,
     beds: 0,
     workers: 4,
@@ -109,5 +99,5 @@ export function cleanRooms(dome: DomeId, v: unknown): DomeRoom[] {
 
 export const domeBeds = (rooms: readonly DomeRoom[]): number => rooms.reduce((n, r) => n + ROOMS[r.id].beds, 0);
 export const domeJobs = (rooms: readonly DomeRoom[]): number => rooms.reduce((n, r) => n + ROOMS[r.id].workers, 0);
-/** What it draws, kW, its rooms' too. */
-export const domeKw = (dome: DomeId, rooms: readonly DomeRoom[]): number => rooms.reduce((n, r) => n + ROOMS[r.id].kw, DOMES[dome].kw);
+/** What its rooms draw, kW, on top of the dome's own (lunar.ts MODULES). */
+export const roomsKw = (rooms: readonly DomeRoom[]): number => rooms.reduce((n, r) => n + ROOMS[r.id].kw, 0);

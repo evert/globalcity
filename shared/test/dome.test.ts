@@ -10,7 +10,8 @@ import {
   defOf,
   domeBeds,
   domeFloor,
-  domeKw,
+  MODULES,
+  roomsKw,
   roomAt,
   roomFits,
   shopTonnes,
@@ -56,12 +57,11 @@ describe('a 7x7 dome', () => {
 
 describe('what the rooms do', () => {
   it('beat habitats a tonne and a tile, once full', () => {
-    const t = (c: { steel: number; glass: number }) => c.steel + c.glass;
-    const tonnes = t(DOMES.dome7.cost) + 4 * t(ROOMS.quarters.cost),
+    const tonnes = shopTonnes('dome7', MARS_BASE) + 4 * shopTonnes('quarters', MARS_BASE),
       beds = domeBeds(four),
       hab = defOf('habitat', MARS_BASE);
     expect(tonnes / beds).toBeLessThan((shopTonnes('habitat', MARS_BASE) / HABITAT_ROOM) * 0.85);
     expect(beds / 49).toBeGreaterThan((HABITAT_ROOM / (hab.w * hab.h)) * 1.5);
-    expect(domeKw('dome7', four) / beds).toBeLessThan(hab.kw / HABITAT_ROOM);
+    expect((MODULES.dome7.kw + roomsKw(four)) / beds).toBeLessThan(hab.kw / HABITAT_ROOM);
   });
 });

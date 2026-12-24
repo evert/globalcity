@@ -6,7 +6,9 @@
 import { copy } from './copy/index.ts';
 import { MISSION_IND_TAX_BOOST } from './constants.ts';
 import { MARS_BASE } from './baseworld.ts';
+import { SUSTAINED_SOLS } from './domelife.ts';
 import type { ModuleId } from './lunar.ts';
+import type { ShopId } from './workshop.ts';
 
 /** A milestone a mission can wait for (missions.ts MissionDef.lockedBy): its id in the city's unlocked list, its name
  *  for the lock ("🔒 Mars base"), and what earns it. */
@@ -39,10 +41,12 @@ export const MARSBASE_MILESTONE = {
 } as const satisfies MissionMilestone & { benefits: readonly string[] };
 
 /** A step of the ladder after it: this many people at the city's Mars base at once, each with a bed in a running habitat
- *  (LifeFlows.housed: a parked lander's don't count), and the module it unlocks for the rockets' cargo. */
+ *  (LifeFlows.housed: a parked lander's don't count), and the module it unlocks (for the rockets' cargo, or the workshop). */
 export interface MarsPeopleStep extends MissionMilestone {
   people: number;
   module: ModuleId;
+  /** what else it unlocks, for the workshop to build */
+  also?: readonly ShopId[];
   benefits: readonly string[];
 }
 const P = copy.marsBase.people;
@@ -50,9 +54,25 @@ const P = copy.marsBase.people;
  *  kept, whoever leaves (PlayerRecord.marsPeople: the `people` of the last one reached). */
 export const MARS_PEOPLE: readonly MarsPeopleStep[] = [
   { id: 'marspeople8', people: 8, name: P.name(8), unlock: P.unlock(8), module: 'workshop', benefits: [P.workshop] },
+  {
+    id: 'marspeople16',
+    people: 16,
+    name: P.name(16),
+    unlock: P.unlock(16),
+    module: 'dome7',
+    also: ['airplant', 'freight', 'track'],
+    benefits: [P.dome, P.domeNeeds],
+  },
 ];
 /** The steps a city that reached `people` has. */
 export const marsPeopleSteps = (people: number): readonly MarsPeopleStep[] => MARS_PEOPLE.filter((s) => s.people <= people);
-/** The step module `id` still waits for, in a city with these milestones (its unlocked list), or null. */
+/** The step `id` (a module, or a tile of track) still waits for, in a city with these milestones (its unlocked list), or null. */
 export const marsModuleLock = (id: string, unlocked: readonly string[]): MarsPeopleStep | null =>
-  MARS_PEOPLE.find((s) => s.module === id && !unlocked.includes(s.id)) ?? null;
+  MARS_PEOPLE.find((s) => (s.module === id || (s.also as readonly string[] | undefined)?.includes(id)) && !unlocked.includes(s.id)) ?? null;
+/** A dome has lived SUSTAINED_SOLS on what Mars makes, with nothing from the Earth used (domelife.ts isSustained). Earned
+ *  once, for good (PlayerRecord.marsSustained); a bigger dome will need it. */
+export const SUSTAINED_MILESTONE = {
+  id: 'marssustained',
+  name: copy.marsBase.sustained.name,
+  unlock: copy.marsBase.sustained.unlock(SUSTAINED_SOLS),
+} as const satisfies MissionMilestone;

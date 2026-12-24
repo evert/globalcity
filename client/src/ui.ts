@@ -136,6 +136,7 @@ import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from 
 import {
   CUSTOM_BUILDINGS,
   MARS_PEOPLE,
+  SUSTAINED_MILESTONE,
   MARS_STEPS,
   moduleKind,
   type ModuleId,
@@ -3748,6 +3749,7 @@ export class UI {
         ...MARS_STEPS.map((m, i) => tag(this.marsStepRow(i), m.id)),
         tag(this.marsBaseRow(), MARSBASE_MILESTONE.id),
         ...MARS_PEOPLE.map((m) => tag(this.marsPeopleRow(m), m.id)),
+        ...(has('marspeople16') ? [tag(this.sustainedRow(), SUSTAINED_MILESTONE.id)] : []),
       );
     rows.unshift(...moon, ...mars, ...(venus ? [tag(venus, VENUS_MILESTONE.id)] : []));
     // the discoveries: hidden until reached (they count towards the city's milestones all the same)
@@ -3895,6 +3897,14 @@ export class UI {
     return this.goalRow(marsModuleArt(m.module), m.name, copy.marsRover.milestone.chip, done ? 'done' : 'locked', [
       el('ul', { class: 'ms-benefits' }, ...m.benefits.map((x) => el('li', { text: x }))),
       el('div', { class: `ms-status ${done ? 'done' : 'locked'}`, text: done ? copy.progress.goalRow.reached : m.unlock }),
+    ]);
+  }
+  /** The self-sustaining dome's row, once domes are open. */
+  private sustainedRow(): HTMLDivElement {
+    const M = SUSTAINED_MILESTONE,
+      done = this.state.stats?.unlocked?.includes(M.id) ?? false;
+    return this.goalRow(marsModuleArt('dome7'), M.name, copy.marsRover.milestone.chip, done ? 'done' : 'locked', [
+      el('div', { class: `ms-status ${done ? 'done' : 'locked'}`, text: done ? copy.progress.goalRow.reached : M.unlock }),
     ]);
   }
   /** The helium 3 milestone's row (helium3.ts). What it unlocks, the fusion plant, only once it's earned: a secret till

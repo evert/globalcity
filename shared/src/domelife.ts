@@ -24,7 +24,7 @@ export const SUSTAINED_SOLS = 5;
 
 /** The air plant: at full power, kg of air a day; the oxygen in a kg of it, from the base's tanks (the rest is Mars' own
  *  nitrogen and argon); and the air it holds for the train, kg. */
-export const AIR_PLANT = { w: 3, h: 3, cost: { steel: 9, glass: 0 }, kw: 30, airDay: 1_200, oxygen: 0.25, holds: 1_000 } as const;
+export const AIR_PLANT = { airDay: 1_200, oxygen: 0.25, holds: 1_000 } as const;
 
 /** A stock, and how much of it came from the Earth. What Mars made is used first, so Earth's is touched only when that
  *  is not enough: a reserve flown in and left alone takes nothing from a base that keeps itself. */

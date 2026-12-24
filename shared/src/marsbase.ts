@@ -13,7 +13,10 @@ import { CHUNK } from './constants.ts';
 import { CLEAN_OPS, roverKit } from './marsrover.ts';
 import { defOf, type Manifest, type MoonBaseInfo, type MyMoonBase } from './lunar.ts';
 import { MARS_BASE } from './baseworld.ts';
-import type { ShopItem } from './workshop.ts';
+import { ROOMS, isRoomId, type DomeId, type DomeRoom } from './dome.ts';
+import type { DomeInfo } from './domebase.ts';
+import type { FreightLine } from './marsfreight.ts';
+import { isLineId, type ShopItem } from './workshop.ts';
 
 // --- bounds (the server runs for months; a dozen cities) ---------------------------------------------------------------
 
@@ -34,7 +37,7 @@ export const PLANS_MAX = 24;
 /** A blueprint: a module the mayor has placed as a ghost on the plot, at any time, for a rover to build. A rover
  *  carrying a crate of it that sets it down (DROP) facing any of its tiles builds it there, and the blueprint is used
  *  up. Machines drive over it; nothing else may stand on it. `shop`: an outline for the base's workshop to build there
- *  (or a tile of power cable), in their order; `done`: started, its materials taken: the tonnes of it made. */
+ *  (or a tile of power cable or track, or a room on the floor of a dome), in their order; `done`: started, its materials taken: the tonnes of it made. */
 export interface MarsPlan extends ShopItem {
   shop?: true;
   /** its footprint's top-left tile */
@@ -43,18 +46,18 @@ export interface MarsPlan extends ShopItem {
 }
 /** A blueprint's footprint. */
 export function planRect(p: MarsPlan): { x: number; y: number; w: number; h: number } {
-  const d = p.id === 'cable' ? { w: 1, h: 1 } : defOf(p.id, MARS_BASE);
+  const d = isLineId(p.id) ? { w: 1, h: 1 } : isRoomId(p.id) ? ROOMS[p.id] : defOf(p.id, MARS_BASE);
   return { x: p.x, y: p.y, w: d.w, h: d.h };
 }
 /** The outlines among blueprints, in the workshop's order. */
 export const shopPlans = <P extends MarsPlan>(plans: readonly P[] | undefined): P[] => plans?.filter((p) => p.shop) ?? [];
-/** ... as its panel lists them: a line of power cable, tiles drawn one after the other side by side, together. */
+/** ... as its panel lists them: a line of power cable or track, tiles drawn one after the other side by side, together. */
 export function shopRows(plans: readonly MarsPlan[] | undefined): MarsPlan[][] {
   const rows: MarsPlan[][] = [];
   for (const p of shopPlans(plans)) {
     const last = rows[rows.length - 1]?.at(-1);
     const dx = last ? Math.abs(wrapX(p.x) - wrapX(last.x)) : 0;
-    if (p.id === 'cable' && last?.id === 'cable' && Math.min(dx, MARS_W - dx) + Math.abs(p.y - last.y) === 1) rows[rows.length - 1].push(p);
+    if (isLineId(p.id) && last?.id === p.id && Math.min(dx, MARS_W - dx) + Math.abs(p.y - last.y) === 1) rows[rows.length - 1].push(p);
     else rows.push([p]);
   }
   return rows;
@@ -135,6 +138,16 @@ export interface MarsBaseInfo extends MoonBaseInfo {
   coming?: { x: number; y: number; down: number; crew?: true }[];
   /** landers lifting off: where they stood (their top-left tile), and liftoff (ms; seen for LANDER_UP_MS after) */
   leaving?: { x: number; y: number; up: number; crew?: true }[];
+  /** its domes (their top-left tile) and the rooms in them */
+  domes?: DomeSeen[];
+  /** its freight trains' lines (marsfreight.ts freightAt says where each is) */
+  freight?: FreightLine[];
+}
+export interface DomeSeen {
+  x: number;
+  y: number;
+  id: DomeId;
+  rooms: DomeRoom[];
 }
 /** A lander's way down, from Land reaching Mars to touchdown. */
 export const CARGO_LANDING_MS = 30_000;
@@ -157,6 +170,10 @@ export interface MyCargo {
 }
 /** My base, as the Earth sees it (ServerMsg 'marsBase'): the Moon's (its stock, its life) and Mars's own. */
 export interface MyMarsBase extends Omit<MyMoonBase, keyof MarsBaseInfo>, MarsBaseInfo {
+  /** its domes' life support */
+  domeLife?: DomeInfo[];
+  /** its air plants' air for the train, kg, and what they hold; made a day now */
+  air?: { kg: number; holds: number; made: number };
   /** the clean-up (SMASH, FILL) open: the first cargo is down */
   clean: boolean;
   /** a rocket packed now would find no free landing pad at Mars, and may crash (MARS_BASE bareCrashOdds) */

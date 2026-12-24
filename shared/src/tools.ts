@@ -3,7 +3,8 @@ import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
 import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
 import { DEPOT_MILESTONE } from './depot.ts';
-import { MARSBASE_MILESTONE, MARS_PEOPLE, MARS_STEPS } from './marsmilestone.ts';
+import { ROOMS, isRoomId, type RoomId } from './dome.ts';
+import { MARSBASE_MILESTONE, MARS_PEOPLE, MARS_STEPS, SUSTAINED_MILESTONE } from './marsmilestone.ts';
 import { STACK_FRAMES, TERMINAL_H, TERMINAL_KINDS, TERMINAL_W, TRADE_MILESTONE, terminalRailRow } from './terminal.ts';
 import {
   CRATE_HOLDS,
@@ -96,6 +97,7 @@ export type ToolId =
   | 'mars_lander'
   | 'mars_lander_crew'
   | 'mars_pad'
+  | `mars_room_${RoomId}`
   | `moon_crate_${ModuleId}`
   | 'moon_dish'
   | 'moon_garage'
@@ -104,7 +106,10 @@ export type ToolId =
   | 'moon_battery'
   | 'moon_fuelplant'
   | 'moon_store'
-  | 'moon_workshop';
+  | 'moon_workshop'
+  | 'moon_dome7'
+  | 'moon_airplant'
+  | 'moon_freight';
 
 export interface ToolDef {
   id: ToolId;
@@ -365,8 +370,8 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   ...moduleTools(),
 };
 /** The Moon base's modules as tools (lunar.ts MODULES): free to place, from what has landed. */
-function moduleTools(): Record<MarsKind | `moon_${ModuleId}` | `moon_canister_${CrateHolds}` | `moon_crate_${ModuleId}`, ToolDef> {
-  const out = {} as Record<MarsKind | `moon_${ModuleId}` | `moon_canister_${CrateHolds}` | `moon_crate_${ModuleId}`, ToolDef>;
+function moduleTools(): Record<MarsKind | `mars_room_${RoomId}` | `moon_${ModuleId}` | `moon_canister_${CrateHolds}` | `moon_crate_${ModuleId}`, ToolDef> {
+  const out = {} as Record<MarsKind | `mars_room_${RoomId}` | `moon_${ModuleId}` | `moon_canister_${CrateHolds}` | `moon_crate_${ModuleId}`, ToolDef>;
   // (a 1x1 is placed where it's clicked: footprintOrigin)
   const size = (w: number, h: number): ToolDef['size'] => (w === 1 && h === 1 ? 1 : w === 4 && h === 4 ? 4 : w === 5 && h === 5 ? 5 : 3);
   for (const m of Object.values(MODULES)) {
@@ -378,6 +383,11 @@ function moduleTools(): Record<MarsKind | `moon_${ModuleId}` | `moon_canister_${
     const id = canisterKind(holds);
     out[id] = { ...out.moon_canister, id, custom: id };
   }
+  // (a dome's rooms: dome.ts; put up inside one, marsbase.ts)
+  for (const r of Object.values(ROOMS)) {
+    const id = roomTool(r.id);
+    out[id] = { id, name: copy.moonBuildings.rooms[r.id].name, cost: 0, size: size(r.w, r.h), w: r.w, h: r.h, hotkey: '', icon: T.CUSTOMCENTRE };
+  }
   // Mars's landers and pads (bigger than the Moon's: baseworld.ts MARS_BASE), and its crates: the server puts them down
   for (const [id, w, of] of MARS_KINDS) out[id] = { ...out[`moon_${of}`], id, size: size(w, w), w, h: w, custom: id };
   for (const m of Object.values(MODULES)) {
@@ -386,6 +396,14 @@ function moduleTools(): Record<MarsKind | `moon_${ModuleId}` | `moon_canister_${
   }
   return out;
 }
+/** The tool of a room in a dome, and the room a tool is. */
+export function roomTool<R extends RoomId>(id: R): `mars_room_${R}` {
+  return `mars_room_${id}`;
+}
+export const roomOfTool = (tool: ToolId): RoomId | null => {
+  const id = tool.startsWith('mars_room_') ? tool.slice(10) : '';
+  return isRoomId(id) ? id : null;
+};
 /** The tool of a Moon base module. */
 export const moduleTool = (id: ModuleId): ToolId => `moon_${id}`;
 
@@ -720,6 +738,7 @@ export const SPECIAL_MILESTONES: readonly string[] = [
   ...MARS_STEPS.map((s) => s.id),
   MARSBASE_MILESTONE.id,
   ...MARS_PEOPLE.map((s) => s.id),
+  SUSTAINED_MILESTONE.id,
   HELIUM3_MILESTONE.id,
   FUSION_MILESTONE.id,
   ROVER_LAUNCH_MILESTONE.id,
@@ -996,10 +1015,13 @@ function moduleBuildings(): Record<string, CustomDef> {
     battery: 2,
     fuelplant: 2,
     workshop: 2,
+    dome7: 1,
+    airplant: 1,
+    freight: 1,
   };
   // moving while they run: frames in the -work strip (art/prototype/moon/moonbase.py WORK_FRAMES; the
   // workshop's: art/prototype/mars/modules/new.py SHOP_FRAMES)
-  const work: Partial<Record<ModuleId, number>> = { he3mine: 8, workshop: 64 };
+  const work: Partial<Record<ModuleId, number>> = { he3mine: 8, workshop: 64, airplant: 4 };
   const out: Record<string, CustomDef> = {};
   for (const m of Object.values(MODULES))
     out[`moon_${m.id}`] = {

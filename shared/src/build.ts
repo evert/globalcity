@@ -115,6 +115,7 @@ import {
   CUSTOM_BUILDINGS,
   BIG_PARKS,
   GRAND_CENTRAL,
+  roomOfTool,
 } from './tools.ts';
 
 // ---- what the rules need ----
@@ -186,6 +187,8 @@ export interface BuildOpts {
   moonBase?: boolean;
   /** (a base on Mars) ground nothing can go on: rock or sand no one has cleared */
   blocked?: (x: number, y: number) => boolean;
+  /** (a base on Mars) its freight track can be laid */
+  track?: boolean;
   fill?: boolean;
   variant?: number;
 }
@@ -520,6 +523,8 @@ export function applyBuildRules(
   const tool = TOOLS[toolId];
   if (!tool || toolId === 'query') return fail(copy.buildRules.applyBuildRules.unknownTool);
   if (!Number.isInteger(x) || !Number.isInteger(y) || !inWorld(x, y, world.W, world.H)) return fail(copy.buildRules.applyBuildRules.outsideWorld);
+  // (a room goes up inside a Mars dome, not on a map: marsbase.ts)
+  if (roomOfTool(toolId)) return fail(copy.buildRules.applyBuildRules.unknownTool);
   const { x0, y0 } = footprintOrigin(tool, x, y);
   // Every footprint tile must be in the world and in a chunk owned by this player.
   for (let dy = 0; dy < toolH(tool); dy++) {
@@ -541,14 +546,25 @@ export function applyBuildRules(
     if (mod || crateOfKind(tool.custom ?? '')) return placeCustom(world, p, tool.custom!, 0, x0, y0);
     const v = world.get(x, y);
     if (toolId === 'wire') {
-      // power cable: modules it touches share power (the base's grids: moonbases.ts)
+      // power cable: modules it touches share power (the base's grids: moonbases.ts); over straight track, as on the Earth
+      if (isPlainRail(v & LOMASK)) return layWire(world, p, x, y);
       if (wireLike(v)) return already(copy.buildRules.applyBuildRules.theresAlreadyPowerLineHere);
       if (world.buildings.at(x, y) || !isDirt(v)) return fail(copy.buildRules.applyBuildRules.powerLinesGoOnOpen, 'info');
       world.set(x, y, LHPOWER | CONDBIT | BULLBIT);
       fixZone(world, x, y);
       return { ok: true, cost: 0 };
     }
+    // (Mars' freight track: marsfreight.ts)
+    if (toolId === 'rail' && opts.track) {
+      if (world.buildings.at(x, y) || !(isDirt(v) || isWire(v) || isRail(v))) return fail(copy.buildRules.layRail.cantBuildRailHere, 'info');
+      return layRail(world, p, x, y);
+    }
     if (toolId !== 'bulldozer') return fail(copy.buildRules.applyBuildRules.onlyBaseModulesAndPower, 'info');
+    if (isRail(v) && !world.buildings.at(x, y)) {
+      world.set(x, y, DIRT);
+      fixZone(world, x, y);
+      return { ok: true, cost: 0 };
+    }
     if (wireLike(v) && !world.buildings.at(x, y)) {
       world.set(x, y, DIRT);
       fixZone(world, x, y);

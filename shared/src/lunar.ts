@@ -68,7 +68,10 @@ export type ModuleId =
   | 'battery'
   | 'fuelplant'
   | 'store'
-  | 'workshop';
+  | 'workshop'
+  | 'dome7'
+  | 'airplant'
+  | 'freight';
 export interface ModuleDef {
   id: ModuleId;
   name: string;
@@ -363,9 +366,45 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     minWorkers: 2,
     blurb: copy.moonBuildings.modules.workshop.blurb,
   }),
+  // (the workshop's only: too big for a crate, or of no use without a dome. dome.ts; what its rooms draw comes on top)
+  dome7: mod({
+    id: 'dome7',
+    name: copy.moonBuildings.modules.dome7.name,
+    w: 7,
+    h: 7,
+    tonnes: 60,
+    unique: false,
+    packable: false,
+    kw: 3,
+    blurb: copy.moonBuildings.modules.dome7.blurb,
+  }),
+  // (domelife.ts AIR_PLANT: what it makes)
+  airplant: mod({
+    id: 'airplant',
+    name: copy.moonBuildings.modules.airplant.name,
+    w: 3,
+    h: 3,
+    tonnes: 9,
+    unique: false,
+    packable: false,
+    kw: 30,
+    blurb: copy.moonBuildings.modules.airplant.blurb,
+  }),
+  // (its train comes with it: marsfreight.ts)
+  freight: mod({
+    id: 'freight',
+    name: copy.moonBuildings.modules.freight.name,
+    w: 3,
+    h: 2,
+    tonnes: 4,
+    unique: false,
+    packable: false,
+    kw: 2,
+    blurb: copy.moonBuildings.modules.freight.blurb,
+  }),
 };
 /** Modules only Mars has (baseworld.ts): left out of the Moon's lists. */
-export const MARS_ONLY_MODULES: readonly ModuleId[] = ['battery', 'fuelplant', 'store', 'workshop'];
+export const MARS_ONLY_MODULES: readonly ModuleId[] = ['battery', 'fuelplant', 'store', 'workshop', 'dome7', 'airplant', 'freight'];
 /** The Moon's modules (Mars has its own list: baseworld.ts MARS_BASE.modules). */
 export const MODULE_IDS = (Object.keys(MODULES) as ModuleId[]).filter((id) => !MARS_ONLY_MODULES.includes(id));
 /** Every world's. */

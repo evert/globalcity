@@ -3,10 +3,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, MARS_STEPS, copy, scienceNews, type FlareInfo, type FlareWorld, type WorldId } from '@globalcity/shared';
+import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, MARS_STEPS, SUSTAINED_MILESTONE, copy, scienceNews, type FlareInfo, type FlareWorld, type WorldId } from '@globalcity/shared';
 import { settings } from './settings.ts';
 import type { WorldMap } from './worldmap.ts';
-import { Players, grantMarsBase, grantMarsPeople, grantMarsStep } from './players.ts';
+import { Players, grantMarsBase, grantMarsPeople, grantMarsSustained, grantMarsStep } from './players.ts';
 import { marsRewards } from './depots.ts';
 import { Places } from './places.ts';
 import { Sim, type SimOptions } from './sim.ts';
@@ -240,6 +240,7 @@ export class Game {
       milestone: (id: string) => this.marsBaseMilestone(id),
       step: (id: string, k: number) => this.marsStep(id, k),
       people: (id: string, people: number, news: boolean) => this.marsPeople(id, people, news),
+      sustained: (id: string) => this.marsSustained(id),
     });
     // (the rewards of what the cities' rovers had done: no news)
     for (const p of players.players.values()) if (mars.doneOf(p.id).length || p.marsDone) this.marsRewards(p.id, false);
@@ -315,6 +316,22 @@ export class Game {
     // (what it unlocks, at once: the Launch panel)
     this.net.cityChanged(p);
     this.net.moonBaseChangedFor(p.id);
+  }
+
+  /** A dome of mayor id's has lived on what Mars makes: that milestone, with its news. */
+  private marsSustained(id: string): void {
+    const p = this.players.players.get(id);
+    if (!p || !grantMarsSustained(p)) return;
+    this.players.dirty = true;
+    log(`${p.name} (${p.cityName}) reached the ${SUSTAINED_MILESTONE.id} milestone`);
+    this.net.deliverToast({
+      playerId: p.id,
+      kind: 'success',
+      big: true,
+      msg: copy.marsBase.steps.news(SUSTAINED_MILESTONE.name),
+      ...(this.mars?.base.newsAt(p.id) ?? {}),
+    });
+    this.net.cityChanged(p);
   }
 
   /** Mayor id's city's Mars goals done, as Mars knows them: the repair depot's milestone, and what its crews do

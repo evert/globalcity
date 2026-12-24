@@ -7,6 +7,7 @@ import {
   MATERIAL_IDS,
   MODULE_IDS,
   MOON_BASE,
+  ROOM_IDS,
   SHOP_TONNES_H,
   checkManifest,
   cleanManifest,
@@ -30,10 +31,11 @@ const W = MARS_BASE;
 const work = (queue: ShopItem[], goods: Record<string, number>, hours: number) => shopWork(queue, goods, hours, W);
 
 describe('the workshop’s recipes', () => {
-  it('weigh what they make: every module a rocket brings but the lander, and cable', () => {
-    for (const id of shopMakes(W)) expect(shopTonnes(id, W), id).toBeCloseTo(id === 'cable' ? CABLE.tonnesPerTile : defOf(id, W).tonnes, 9);
-    const modules = W.modules.filter((id) => defOf(id, W).packable && id !== 'lander');
-    expect(shopMakes(W)).toEqual([...modules, 'cable']);
+  it('weigh what they make: every module but the lander, the rooms of a dome, cable and track', () => {
+    const modules = W.modules.filter((id) => id !== 'canister' && id !== 'lander');
+    for (const id of modules) expect(shopTonnes(id, W), id).toBeCloseTo(defOf(id, W).tonnes, 9);
+    expect(shopTonnes('cable', W)).toBeCloseTo(CABLE.tonnesPerTile, 9);
+    expect(shopMakes(W)).toEqual([...modules, ...ROOM_IDS, 'cable', 'track']);
     expect(isShopId('rover', W)).toBe(false);
     expect(isShopId('canister', W)).toBe(false);
     for (const id of MATERIAL_IDS) expect(shopMakes(W).some((m) => W.recipes[m]![id] > 0)).toBe(true);

@@ -160,7 +160,7 @@ const MARS_TANK_KG = { water: 5_000, oxygen: 8_000, methane: 2_000 } as const;
  *  at any site (Dec 20). Every number a default to confirm. */
 export const MARS_BASE: BaseWorld = {
   id: 'mars',
-  modules: ['lander', 'habitat', 'lab', 'hydroponics', 'icemine', 'fuelplant', 'battery', 'tank', 'store', 'workshop', 'pad', 'solar', 'canister'],
+  modules: ['lander', 'habitat', 'lab', 'hydroponics', 'icemine', 'fuelplant', 'battery', 'tank', 'store', 'workshop', 'dome7', 'airplant', 'freight', 'pad', 'solar', 'canister'],
   defs: {
     // (the Mars landers are bigger: a 3x3 lander on a 5x5 pad, standing at (1, 1) on it as the Moon's)
     lander: { w: 3, h: 3, blurb: copy.marsBase.landerSeats(MARS_CREW_SEATS) },
@@ -189,7 +189,8 @@ export const MARS_BASE: BaseWorld = {
   battery: { kwh: 200, kw: 50 },
   plant: { water: perDay(9_000), methane: perDay(4_000), oxygen: perDay(16_000) },
   extraStocks: ['methane', 'kwh'],
-  shedOrder: ['workshop', 'lab', 'fuelplant', 'icemine', 'hydroponics'],
+  // (a dome after all but the habitats: people live there)
+  shedOrder: ['workshop', 'lab', 'fuelplant', 'airplant', 'freight', 'icemine', 'hydroponics', 'dome7'],
   returnFuel: { methane: 500, oxygen: 1_750 },
   // (1 in 10: Dec 21, the user, so a base with no pad yet can still be supplied)
   bareCrashOdds: 0.1,
@@ -220,8 +221,15 @@ export const MARS_BASE: BaseWorld = {
     workshop: { steel: 11, glass: 1 },
     pad: { steel: 3, glass: 0 },
     solar: { steel: 0.5, glass: 1 },
-    // (a tile of it)
+    dome7: { steel: 20, glass: 40 },
+    airplant: { steel: 9, glass: 0 },
+    freight: { steel: 4, glass: 0 },
+    // (a tile of each)
     cable: { steel: CABLE.tonnesPerTile, glass: 0 },
+    track: { steel: 0.1, glass: 0 },
+    // (rooms, inside a dome: dome.ts)
+    quarters: { steel: 3, glass: 1 },
+    greenhouse: { steel: 3, glass: 5 },
   },
   machines: ['rover'],
   kits: [

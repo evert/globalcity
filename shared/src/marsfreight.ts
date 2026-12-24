@@ -4,15 +4,15 @@
 // is simulated. Its ways along the track are the Earth trains' (trackline.ts). Every number a default to confirm.
 import { DOMES, type DomeId } from './dome.ts';
 import { DOME_STOCKS, addKept, domeHolds, kept, takeKept, type DomeLife, type DomeStock, type Kept } from './domelife.ts';
+import { CHUNK } from './constants.ts';
+import { LOMASK, RAILHPOWERV, RAILVPOWERH, isRail } from './tiles.ts';
+import { MODULES } from './lunar.ts';
 import { alongLine, lineLength } from './trade.ts';
 import { trackLines, type RailNet } from './trackline.ts';
 import { makeRound, roundAt, roundsDone, type Leg, type Round, type TrainNow } from './trainround.ts';
 
-/** The freight station; its train comes with it. */
-export const FREIGHT_STATION = { w: 3, h: 2, cost: { steel: 4, glass: 0 }, kw: 2 } as const;
-/** Steel in a tile of track, tonnes; the most track and stations a base may have. */
-export const TRACK_STEEL = 0.1,
-  TRACK_MAX = 200,
+/** The most track and stations a base may have. */
+export const TRACK_MAX = 200,
   STATIONS_MAX = 2;
 /** What a round brings of each, kg, all its domes together: a car of each behind the engine. */
 export const CAR_KG: Record<DomeStock, number> = { air: 500, water: 500, food: 250 };
@@ -53,7 +53,41 @@ export function portTiles(dome: DomeId, x: number, y: number): { x: number; y: n
   ];
 }
 /** The track tile a station loads at: under the middle of its dock, on its south side. */
-export const stationTile = (x: number, y: number): { x: number; y: number } => ({ x: x + Math.floor(FREIGHT_STATION.w / 2), y: y + FREIGHT_STATION.h });
+export const stationTile = (x: number, y: number): { x: number; y: number } => ({ x: x + Math.floor(MODULES.freight.w / 2), y: y + MODULES.freight.h });
+
+/** The track on the CHUNK x CHUNK plot at (x0, y0): track beside track is joined, but where it crosses a power line, there
+ *  only straight on. */
+export function trackNet(world: { W: number; H: number; get(x: number, y: number): number | undefined }, x0: number, y0: number): RailNet {
+  const at = (x: number, y: number): number => (y - y0) * CHUNK + x - x0;
+  const on = (x: number, y: number): boolean => x >= x0 && y >= y0 && x < x0 + CHUNK && y < y0 + CHUNK;
+  const rail = (x: number, y: number): boolean => on(x, y) && isRail(world.get(x, y) ?? 0);
+  // (whether a tile's track goes that way: a crossing's only one way)
+  const goes = (x: number, y: number, ew: boolean): boolean => {
+    const id = (world.get(x, y) ?? 0) & LOMASK;
+    return id === RAILHPOWERV ? ew : id === RAILVPOWERH ? !ew : true;
+  };
+  const joined = (x: number, y: number, nx: number, ny: number): boolean => rail(x, y) && rail(nx, ny) && goes(x, y, y === ny) && goes(nx, ny, y === ny);
+  const pieces = new Map<number, number>();
+  for (let y = y0; y < y0 + CHUNK; y++)
+    for (let x = x0; x < x0 + CHUNK; x++) {
+      if (pieces.has(at(x, y)) || !rail(x, y)) continue;
+      const piece = at(x, y),
+        queue: [number, number][] = [[x, y]];
+      pieces.set(piece, piece);
+      for (let q; (q = queue.pop());)
+        for (const [nx, ny] of [
+          [q[0], q[1] - 1],
+          [q[0] + 1, q[1]],
+          [q[0], q[1] + 1],
+          [q[0] - 1, q[1]],
+        ]) {
+          if (pieces.has(at(nx, ny)) || !joined(q[0], q[1], nx, ny)) continue;
+          pieces.set(at(nx, ny), piece);
+          queue.push([nx, ny]);
+        }
+    }
+  return { W: world.W, H: world.H, track: (x, y) => (on(x, y) ? pieces.get(at(x, y)) : undefined), joined };
+}
 
 /** The lines of a base: one from each station whose piece of track has none yet, to the domes on it, each the nearest
  *  after the one before, at its nearest port. */

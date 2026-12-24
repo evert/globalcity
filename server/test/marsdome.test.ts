@@ -1,0 +1,274 @@
+// The first dome at a Mars base (docs/mars-colony.md, stage 5): built on its spot by the workshop from 16 people on, its
+// rooms inside, its life support by an air plant and a train, its people among the crew, and taking it down.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  AHEAD,
+  CHUNK,
+  DOMES_MAX,
+  MARS_BASE,
+  MARS_PEOPLE,
+  ROOMS,
+  ROVER_LANDING_MS,
+  defOf,
+  domeHolds,
+  groundAt,
+  isRail,
+  landable,
+  landingGoals,
+  lightMs,
+  moduleOfKind,
+  moduleTool,
+  plotOf,
+  roomTool,
+  tileKey,
+  type Heights,
+  type Manifest,
+  type ModuleId,
+} from '@globalcity/shared';
+import type { MarsRec } from '../src/marsbase.ts';
+import { MarsRovers } from '../src/marsrovers.ts';
+import type { PlayerRecord } from '../src/players.ts';
+import { World } from '../src/world.ts';
+
+const flat: Heights = { at: () => 0 };
+const T0 = Date.UTC(2027, 0, 10, 12);
+const H = 3_600_000;
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+});
+
+/** A mayor whose base has a workshop and power, `habitats`, dry stores of steel and glass, and `crew` people. */
+function setup({ crew = 16, habitats = 2, cargo = {} }: { crew?: number; habitats?: number; cargo?: Manifest } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'marsdome-'));
+  dirs.push(dir);
+  const file = path.join(dir, 'marsrovers.json'),
+    world = new World(1024, 4096);
+  let flying = true;
+  const told: string[] = [];
+  const open = () => {
+    const q = new MarsRovers(file, flat, [], { world });
+    q.hooks.flight = () => (flying ? { arriveAt: 0, arrived: true } : null);
+    q.hooks.landed = () => (flying = false);
+    q.base.marsHooks.sustained = () => told.push('sustained');
+    return q;
+  };
+  let r = open();
+  const p = {
+    id: 'a',
+    name: 'a',
+    cityName: 'aville',
+    color: '#ff0000',
+    funds: 1e9,
+    roverYard: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [i + 1, {}])),
+  } as unknown as PlayerRecord;
+  let x = 100;
+  while (!(landable(flat, x, 1000) && groundAt(flat, x + 1, 1000) === AHEAD.clear && landingGoals(flat, x, 1000))) x++;
+  expect(r.land(p, x, 1000, T0)).toBeNull();
+  let t = T0 + lightMs(T0) + ROVER_LANDING_MS + 60_000;
+  r.tick(t);
+  expect(r.devDone('a', t)).toBe(true);
+  expect(r.base.devLand(p, { workshop: 1, habitat: habitats, battery: 3, solar: 8, store: 6, tank: 7 }, 0, t)).toBe(true);
+  r.base.devSetUp('a', t);
+  const mods = (id: string) => r.base.mine(p, t)!.life!.modules.filter((m) => m.id === id);
+  mods('store').forEach((m, i) => r.base.setTank(p, m.x, m.y, i < 2 ? 'steel' : i < 5 ? 'glass' : 'food', t));
+  mods('tank').forEach((m, i) => r.base.setTank(p, m.x, m.y, i < 2 ? 'water' : 'oxygen', t));
+  expect(r.base.devLand(p, { cable: 60, ...cargo }, crew, t)).toBe(true);
+  const full = () => r.base.devStock('a', { kwh: 1e6, water: 10_000, oxygen: 40_000, food: 3_000 });
+  full();
+  r.base.tick((t += 60_000));
+  const shop = () => r.base.mine(p, t)!.life!.modules.find((m) => m.id === 'workshop')!;
+  const staff = (n: number) => expect(r.base.setSwitch(p, shop().x, shop().y, undefined, undefined, n, undefined, t)).toBeNull();
+  /** `h` hours on, an hour at a time, the stocks kept up, or as `keep` has it */
+  const run = (h: number, keep = full) => {
+    for (let i = 0; i < h; i++) {
+      keep();
+      t += H;
+      r.base.tick(t);
+    }
+  };
+  const plot = plotOf(r.baseSite('a')!);
+  // (its ground clear, as if its machines had cleared it)
+  const { cleared } = r.base as unknown as { cleared: Set<number> };
+  for (let i = 0; i < CHUNK * CHUNK; i++) cleared.add(tileKey(plot.x + (i % CHUNK), plot.y + Math.floor(i / CHUNK)));
+  /** a click with a tool at (x, y) on the plot */
+  const click = (tool: string, x: number, y: number) => r.base.build(p, tool as never, plot.x + x, plot.y + y, t);
+  /** ... that places module `id` with its top-left there */
+  const put = (id: ModuleId, x: number, y: number) => {
+    const d = defOf(id, MARS_BASE);
+    return click(id === 'pad' ? 'mars_pad' : moduleTool(id), x + (d.w > 1 ? 1 : 0), y + (d.h > 1 ? 1 : 0));
+  };
+  const plans = () => r.base.mine(p, t)!.plans ?? [];
+  const built = (id: string) => world.buildings.list().filter((b) => moduleOfKind(b.kind) === id);
+  /** all it needs of a dome's own, in store: steel and glass at these, tonnes */
+  const rec = () => (r.base as unknown as { baseOf(id: string): MarsRec }).baseOf('a');
+  const goods = (steel: number, glass: number) => (rec().goods = { steel, glass });
+  const dome = () => r.base.mine(p, t)!.domeLife?.[0];
+  /** the dome outlined at (10, 20) and built, on the base's power */
+  const withDome = () => {
+    for (let y = 1; y <= 20; y++) click('wire', 9, y);
+    goods(40, 60);
+    staff(2);
+    expect(put('dome7', 10, 20)).toEqual({ ok: true, cost: 0 });
+    run(31);
+    expect(built('dome7')).toHaveLength(1);
+  };
+  /** ... with an air plant, a station and track from it */
+  const withTrain = () => {
+    withDome();
+    goods(40, 60);
+    expect(put('airplant', 6, 20).ok).toBe(true);
+    expect(put('freight', 20, 21).ok).toBe(true);
+    for (let x = 17; x <= 21; x++) expect(click('rail', x, 23).ok).toBe(true);
+    for (let x = 17; x <= 20; x++) click('wire', x, 20);
+    run(9);
+    expect(built('airplant')).toHaveLength(1);
+    expect(built('freight')).toHaveLength(1);
+  };
+  const reopen = () => {
+    r.flush();
+    r = open();
+  };
+  return {
+    get base() {
+      return r.base;
+    },
+    ...{ p, file, world, plot, click, put, plans, built, staff, run, full, mods, rec, goods, dome, withDome, withTrain, reopen, told },
+    now: () => t,
+    life: () => r.base.mine(p, t)!.life!,
+  };
+}
+
+const QUARTERS = roomTool('quarters'),
+  GREENHOUSE = roomTool('greenhouse');
+
+describe('the first dome', () => {
+  it('waits for 16 people with beds, with its air plant, station and track', () => {
+    const w = setup({ crew: 8 });
+    const step = MARS_PEOPLE.find((s) => s.people === 16)!;
+    for (const [tool, x] of [['dome7', 11], ['airplant', 30], ['freight', 40]] as const)
+      expect(w.click(moduleTool(tool), x, 30)).toMatchObject({ ok: false, msg: step.unlock });
+    expect(w.click('rail', 30, 40)).toMatchObject({ ok: false, msg: step.unlock });
+    expect(w.base.devLand(w.p, {}, 8, w.now())).toBe(true);
+    w.run(1);
+    expect(w.rec().people).toBe(16);
+    expect(w.put('dome7', 10, 30)).toEqual({ ok: true, cost: 0 });
+    expect(w.click('rail', 30, 40)).toEqual({ ok: true, cost: 0 });
+  });
+
+  it('is outlined, takes its steel and glass as it starts, and stands empty; at most so many', () => {
+    const w = setup();
+    w.withDome();
+    expect(w.rec().goods).toEqual({ steel: 20, glass: 20 });
+    expect(w.dome()).toMatchObject({ id: 'dome7', people: 0, open: false, rooms: [] });
+    expect(w.base.infos()[0].domes).toMatchObject([{ x: w.plot.x + 10, y: w.plot.y + 20, id: 'dome7' }]);
+    for (let i = 1; i < DOMES_MAX; i++) expect(w.put('dome7', 10 + 8 * i, 52).ok).toBe(true);
+    expect(w.put('dome7', 50, 52).ok).toBe(false);
+    // a save, and back
+    const was = w.dome();
+    w.reopen();
+    expect(w.dome()).toEqual(was);
+  });
+
+  it('has its rooms built on its floor only, and no two on one spot', () => {
+    const w = setup();
+    expect(w.click(QUARTERS, 13, 23).ok, 'no dome').toBe(false);
+    w.withDome();
+    expect(w.click(QUARTERS, 11, 21).ok, 'under the glass').toBe(false);
+    expect(w.click(QUARTERS, 13, 22)).toEqual({ ok: true, cost: 0 });
+    expect(w.click(QUARTERS, 14, 22).ok, 'on its outline').toBe(false);
+    expect(w.click(GREENHOUSE, 12, 24)).toEqual({ ok: true, cost: 0 });
+    w.run(7);
+    expect(w.plans()).toEqual([]);
+    expect(w.dome()!.rooms).toEqual([
+      { id: 'quarters', x: 2, y: 1 },
+      { id: 'greenhouse', x: 1, y: 3 },
+    ]);
+    // (one is taken up by a click on it: what it was made of comes back)
+    const goods = { ...w.rec().goods };
+    expect(w.click('bulldozer', 12, 24).ok).toBe(true);
+    expect(w.dome()!.rooms.map((r) => r.id)).toEqual(['quarters']);
+    expect(w.rec().goods).toEqual({ steel: goods.steel! + 3, glass: goods.glass! + 5 });
+  });
+
+  it('fills with air, water and food by train, and its people move in', () => {
+    const w = setup();
+    w.withTrain();
+    expect(w.click(QUARTERS, 13, 23).ok).toBe(true);
+    expect(w.base.infos()[0].freight).toHaveLength(1);
+    w.run(24);
+    const d = w.dome()!;
+    expect(d.stocks.air.kg).toBeGreaterThan(500);
+    expect([d.open, d.people], 'not full of air yet').toEqual([false, 0]);
+    w.run(24 * 6);
+    expect(w.dome()).toMatchObject({ open: true, people: 16 });
+    expect(w.life()).toMatchObject({ crew: 16, housed: 16, room: 20 + ROOMS.quarters.beds });
+    // (they live on the dome's own)
+    expect(w.life().rates).toMatchObject({ food: 0 });
+    expect(w.dome()!.stocks.food.used).toBeGreaterThan(5);
+  });
+
+  it('without power, or air, its people go back to the base, and no one is lost', () => {
+    const w = setup();
+    w.withTrain();
+    w.click(QUARTERS, 13, 23);
+    w.run(24 * 7);
+    expect(w.dome()!.people).toBe(16);
+    w.rec().domes![`${w.plot.x + 10},${w.plot.y + 20}`].life.stock.air.kg = domeHolds('dome7', 'air') * 0.5;
+    w.run(1);
+    expect(w.dome()).toMatchObject({ open: false, people: 0 });
+    expect(w.life()).toMatchObject({ crew: 16, housed: 16 });
+  });
+
+  it('sustains itself on what Mars makes: its milestone after five sols', () => {
+    const w = setup();
+    w.withTrain();
+    w.click(QUARTERS, 13, 22);
+    w.click(GREENHOUSE, 12, 24);
+    w.run(24 * 9);
+    expect(w.dome()).toMatchObject({ people: 16, workers: 4 });
+    expect(w.dome()!.stocks.food.made).toBeGreaterThan(w.dome()!.stocks.food.used);
+    expect(w.told).toEqual([]);
+    w.run(24 * 6);
+    expect(w.told).toEqual(['sustained']);
+    // (fewer of them left: the dome's people are never more than the crew)
+    const { crew } = w.rec();
+    (w.base as unknown as { crewLeave(b: MarsRec, n: number): void }).crewLeave(w.rec(), crew - 3);
+    expect(w.dome()!.people).toBe(3);
+  });
+
+  it('is taken down only empty, and only with room for its steel and glass', () => {
+    const w = setup();
+    w.withDome();
+    w.click(QUARTERS, 13, 23);
+    w.run(3);
+    expect(w.click('bulldozer', 15, 25).ok, 'a room in it').toBe(false);
+    expect(w.click('bulldozer', 13, 23).ok).toBe(true);
+    w.goods(40, 60);
+    expect(w.click('bulldozer', 15, 25).ok, 'stores full').toBe(false);
+    w.goods(10, 0);
+    expect(w.click('bulldozer', 15, 25).ok).toBe(true);
+    expect(w.rec().goods).toEqual({ steel: 30, glass: 40 });
+    expect(w.built('dome7')).toEqual([]);
+    expect(w.rec().domes).toEqual({});
+  });
+});
+
+describe('track', () => {
+  it('joins track, crosses a power line at a right angle, and gives its steel back', () => {
+    const w = setup();
+    w.goods(20, 0);
+    w.staff(2);
+    for (let y = 30; y < 35; y++) expect(w.click('wire', 30, y).ok).toBe(true);
+    for (let x = 28; x < 33; x++) expect(w.click('rail', x, 32).ok).toBe(true);
+    expect(w.click('rail', 30, 30), 'the end of a line: straight, so it may cross').toMatchObject({ ok: true });
+    w.run(1);
+    for (let x = 28; x < 33; x++) expect(isRail(w.world.get(w.plot.x + x, w.plot.y + 32))).toBe(true);
+    const steel = w.rec().goods!.steel!;
+    expect(w.click('bulldozer', 28, 32).ok).toBe(true);
+    expect(w.rec().goods!.steel).toBeCloseTo(steel + 0.1, 9);
+  });
+});

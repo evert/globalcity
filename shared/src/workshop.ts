@@ -4,15 +4,19 @@
 // server keeps the outlines (basecore.ts), and lunarlife.ts says how long the workshops ran.
 import type { BaseWorld } from './baseworld.ts';
 import { MATERIAL_IDS, addGood, type GoodsStock, type MaterialId } from './goods.ts';
+import { ROOM_IDS, type RoomId } from './dome.ts';
 import type { ModuleId } from './lunar.ts';
 
 /** Tonnes a workshop makes an hour. */
 export const SHOP_TONNES_H = 2;
-/** Tiles of power cable a base may have outlined (its modules: marsbase.ts PLANS_MAX). */
+/** Tiles of power cable, and of track, a base may have outlined (its modules: marsbase.ts PLANS_MAX). */
 export const SHOP_CABLE_MAX = 100;
 
-/** What a workshop makes: a module, or a tile of power cable. */
-export type ShopId = ModuleId | 'cable';
+/** What a workshop makes: a module, a room inside a dome, or a tile of power cable or track. */
+export type ShopId = ModuleId | RoomId | LineId;
+/** Laid tile by tile. */
+export type LineId = 'cable' | 'track';
+export const isLineId = (id: ShopId): id is LineId => id === 'cable' || id === 'track';
 /** Something for it to make. `done`: started, its materials taken: the tonnes of it made. */
 export interface ShopItem {
   id: ShopId;
@@ -21,7 +25,7 @@ export interface ShopItem {
 type ShopWorld = Pick<BaseWorld, 'recipes'>;
 
 /** What `world`'s workshops make, in its toolbar's order. */
-export const shopMakes = (world: Pick<BaseWorld, 'recipes' | 'modules'>): ShopId[] => [...world.modules, 'cable' as const].filter((id) => world.recipes[id]);
+export const shopMakes = (world: Pick<BaseWorld, 'recipes' | 'modules'>): ShopId[] => [...world.modules, ...ROOM_IDS, 'cable' as const, 'track' as const].filter((id) => world.recipes[id]);
 export const isShopId = (v: unknown, world: Pick<BaseWorld, 'recipes' | 'modules'>): v is ShopId => (shopMakes(world) as unknown[]).includes(v);
 /** What an `id` weighs: its materials, tonnes. */
 export const shopTonnes = (id: ShopId, world: ShopWorld): number => MATERIAL_IDS.reduce((t, k) => t + (world.recipes[id]?.[k] ?? 0), 0);
