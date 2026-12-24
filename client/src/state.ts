@@ -13,10 +13,22 @@ import type {
   ToolId,
   WorldId,
 } from '@globalcity/shared';
-import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING_FUNDS, START_YEAR, WORLD_IDS, copy, groundLegAt, homeward } from '@globalcity/shared';
+import {
+  ABANDON_IDLE_DAYS,
+  ABANDON_FREE_DAYS,
+  chunkKey,
+  parseChunkKey,
+  STARTING_FUNDS,
+  START_YEAR,
+  WORLD_IDS,
+  copy,
+  groundLegAt,
+  homeward,
+} from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
 import { WorldView } from './worldview.ts';
 import { WORLD_DEFS } from './worlddefs.ts';
+import type { FarmModel } from './farm.ts';
 import { ServerClock } from './serverclock.ts';
 import {
   awaitingSite,
@@ -88,6 +100,10 @@ export type StateEvents = {
   mars: void;
   /** every city's rover on Mars came (the Mars stats) */
   marsStats: void;
+  /** my farm changed, a day went by on it, or I went to or from it (farm.ts) */
+  farm: void;
+  /** my city's offers for farms changed */
+  farmOffers: void;
 };
 
 export interface LeaderboardMe {
@@ -125,11 +141,13 @@ export function claimIdleState(c: ClaimInfo): ClaimIdle {
 
 /** Short label: the city name if the mayor has one, else the mayor. */
 export function claimShortLabel(c: ClaimInfo): string {
+  if (c.farm) return copy.farm.label(c.ownerName);
   return claimCity(c) || c.ownerName;
 }
 
 /** Full label for the tile view: "Tilburg — Evert (you) (abandoned, up for grabs in 19 days)". */
 export function claimLabel(c: ClaimInfo, own: boolean): string {
+  if (c.farm) return copy.farm.label(c.ownerName);
   const city = claimCity(c);
   let s = city ? `${city} — ${c.ownerName}` : c.ownerName;
   if (own) s += copy.state.claimLabel.you;
@@ -159,7 +177,24 @@ export class AppState extends Emitter<StateEvents> {
   monuments: MonumentEntry[] | null = null;
   leaderboardAt = 0; // performance.now() of the last update, 0 = never
 
+  /** my farm (null: none; undefined: not heard), and am I playing it now (the map kept to its land: farmui.ts) */
+  farm: FarmModel | null | undefined = undefined;
+  farming = false;
+  setFarm(f: FarmModel | null): void {
+    this.farm = f;
+    if (!f) this.farming = false;
+    this.emit('farm', undefined);
+  }
+  /** my city's offers for farms */
+  farmOffers: { cx: number; cy: number; price: number }[] = [];
+  setFarmOffers(list: AppState['farmOffers']): void {
+    this.farmOffers = list;
+    this.emit('farmOffers', undefined);
+  }
+
+  /** what there is to build with: my city's, or my farm's while I play that */
   get funds(): number {
+    if (this.farming && this.farm) return this.farm.farm.s.money;
     return this.stats?.funds ?? STARTING_FUNDS;
   }
   get cityName(): string {

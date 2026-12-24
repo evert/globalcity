@@ -445,7 +445,7 @@ const isSeaport = (id: number): boolean => id >= PORTBASE && id <= LASTPORT;
 export class UI {
   readonly root: HTMLElement;
   /** every dialog: one way to open and close them (panels.ts) */
-  private readonly panels = new Panels();
+  readonly panels = new Panels();
   /** the 🔔: the mayor's own news, kept (inbox.ts) */
   inbox!: Inbox;
   private funds!: HTMLElement;
@@ -487,7 +487,7 @@ export class UI {
   private toolButtons = new Map<ToolId, HTMLButtonElement>();
   private toolGroups: ToolGroupUi[] = [];
   private openGroup: ToolGroupUi | null = null;
-  private icons!: ToolIcons;
+  icons!: ToolIcons;
   private autoOverlay: OverlayMode | null = null; // map view opened by clicking a station
   private rciBars!: Record<'r' | 'c' | 'i', HTMLElement>;
   private rciBoost!: Record<'r' | 'c' | 'i', HTMLElement>;
@@ -788,7 +788,7 @@ export class UI {
       this.plots,
     );
     this.claimBtn = el('button', { class: 'btn primary hidden', id: 'claimBtn' }, copy.topbar.topBar.claimThisPlot);
-    this.claimBtn.onclick = () => this.claimCenter();
+    this.claimBtn.onclick = () => (this.startAs === 'farm' ? this.farmCenter() : this.claimCenter());
     this.findBtn = el('button', { class: 'btn hidden', id: 'findBtn', title: copy.topbar.topBar.findRandomFreePlotSomewhere }, copy.topbar.topBar.findFreePlot);
     this.findBtn.onclick = () => this.findRandom();
     // the dock (desktop; on phones the same go under ☰): each shows once it means something for this city
@@ -799,6 +799,7 @@ export class UI {
     };
     // (on the Moon: my base and the Moon's in place of my city and the world's)
     this.homeBtn = dockBtn('homeBtn', 'city', copy.topbar.topBar.myCity, copy.topbar.topBar.flyYourCity, () => goToWorld('earth', true));
+    this.farmBtn = dockBtn('farmBtn', 'farm', copy.farm.bar.myFarm, copy.farm.bar.myFarm, () => this.toFarm());
     this.myBaseBtn = dockBtn('myBaseBtn', 'base', copy.topbar.topBar.myBase, copy.topbar.topBar.flyYourMoonBase, () => goToWorld('moon', true));
     this.worldBtn = dockBtn('worldBtn', 'world', copy.topbar.topBar.worldStats, copy.topbar.topBar.worldStatsHelp, () => this.toggleWorld());
     this.moonStatsBtn = dockBtn('moonStatsBtn', 'moon', copy.topbar.topBar.moonStats, copy.topbar.topBar.moonStatsHelp, () => this.moon.stats.toggle());
@@ -835,6 +836,7 @@ export class UI {
       // (each world's in its own order: WORLD_DEFS dock, refreshDock)
       this.marsBtn,
       this.homeBtn,
+      this.farmBtn,
       this.myBaseBtn,
       this.landersBtn,
       this.msBtn,
@@ -896,6 +898,7 @@ export class UI {
       el('div', { class: 'menu-brand' }, copy.topbar.topBar.globalcity), // the top bar has no room for the name on phones
       (this.marsItem = item('rover', copy.marsRover.panel.dock, () => this.openRover())),
       (this.homeItem = item('city', copy.topbar.topBar.myCity, () => this.goHome())),
+      (this.farmItem = item('farm', copy.farm.bar.myFarm, () => this.toFarm())),
       (this.msItem = item('milestones', copy.topbar.topBar.milestones, () => this.toggleMilestones())),
       (this.researchItem = item('research', copy.topbar.topBar.research, () => this.toggleResearch())),
       (this.budgetItem = item('budget', copy.topbar.topBar.budget, () => this.toggleBudget())),
@@ -910,6 +913,7 @@ export class UI {
     ); // (each shown, and put in its world's order, by refreshDock)
     this.dockEls = {
       myCity: [this.homeBtn, this.homeItem],
+      myFarm: [this.farmBtn, this.farmItem],
       myBase: [this.myBaseBtn, this.homeItem],
       myLanders: [this.landersBtn, this.homeItem],
       milestones: [this.msBtn, this.msItem],
@@ -1018,7 +1022,9 @@ export class UI {
   measureOverlay(): void {
     const topbar = this.root.querySelector<HTMLElement>('#topbar');
     // (the one showing: the Moon has its own)
-    const tb = [...this.root.querySelectorAll<HTMLElement>('#toolbar, #moonToolbar')].map((e) => e.getBoundingClientRect()).find((b) => b.width > 0),
+    const tb = [...this.root.querySelectorAll<HTMLElement>('#toolbar, #moonToolbar, #farmToolbar')]
+        .map((e) => e.getBoundingClientRect())
+        .find((b) => b.width > 0),
       hb = topbar?.getBoundingClientRect();
     // the toolbar sits along the left edge on desktop, along the bottom on phones
     const left = tb && tb.width > 0 && tb.top < window.innerHeight / 2 && tb.right < window.innerWidth / 2 ? tb.right : 0;
@@ -1343,6 +1349,12 @@ export class UI {
     freeBtn.onclick = () => this.findRandom();
     const close = el('button', { class: 'btn ghost round close', title: copy.welcome.welcome.close }, '×');
     close.onclick = () => this.panels.close(this.welcome);
+    // a city or a farm: the same ways to a place for it
+    for (const as of ['city', 'farm'] as const) {
+      const b = el('button', { class: 'btn start-as', type: 'button' }, uiIcon(as, 2), copy.farm.start[as]);
+      b.onclick = () => this.setStartAs(as);
+      this.startBtns[as] = b;
+    }
     this.welcome = el(
       'div',
       { id: 'welcome', class: 'panel card hidden' },
@@ -1351,6 +1363,7 @@ export class UI {
       el('p', {
         text: copy.welcome.welcome.wholeEarthOneGiantSimcity,
       }),
+      el('div', { class: 'row start-choice' }, this.startBtns.city, this.startBtns.farm),
       el('div', { class: 'row' }, locBtn, pickBtn, freeBtn),
       this.welcomeStatus,
       el('p', { class: 'muted community' }, ...linked(copy.welcome.welcome.meetYourNeighbours, (t) => discordLink(t))),
@@ -1358,6 +1371,23 @@ export class UI {
     // (it stacks: it comes and goes with the game's state, refreshWelcome; closing it is dismissing it)
     this.panels.register(this.welcome, { stacks: true, onClose: () => (this.welcomeDismissed = true) });
     this.root.append(this.welcome);
+    this.setStartAs('city');
+  }
+
+  private farmBtn!: HTMLButtonElement;
+  private farmItem!: HTMLButtonElement;
+  /** to my farm (farmui.ts, set in main.ts) */
+  toFarm: () => void = () => {};
+  /** what the place being picked is for */
+  private startAs: 'city' | 'farm' = 'city';
+  private readonly startBtns = {} as Record<'city' | 'farm', HTMLButtonElement>;
+  setStartAs(as: 'city' | 'farm'): void {
+    this.startAs = as;
+    for (const k of ['city', 'farm'] as const) {
+      this.startBtns[k].classList.toggle('on', k === as);
+      this.startBtns[k].setAttribute('aria-pressed', String(k === as));
+    }
+    this.refreshClaimButtons();
   }
 
   private buildAbout(): void {
@@ -1752,6 +1782,17 @@ export class UI {
       this.refreshMilestones();
     });
     this.state.on('venus', () => this.refreshMilestones());
+    let had: boolean | undefined;
+    this.state.on('farm', () => {
+      const has = this.state.farm === undefined ? undefined : !!this.state.farm;
+      if (has === had) return; // (not with each day of it)
+      had = has;
+      if (has) this.setStartAs('city');
+      this.farmStartRow.classList.toggle('hidden', !!has);
+      this.refreshClaimButtons();
+      this.refreshWelcome();
+      this.refreshDock();
+    });
     this.state.on('moon', () => this.refreshWorldSwitch());
     this.state.on('me', () => this.refreshWorldSwitch());
     this.state.on('venus', () => this.refreshWorldSwitch());
@@ -1844,6 +1885,7 @@ export class UI {
       venus = open || this.state.venusCities.length > 0;
     const shown: Record<DockItem, boolean> = {
       myCity: city,
+      myFarm: !!this.state.farm,
       myBase: landed,
       myLanders: venus && this.myLanders().length > 0,
       milestones: city,
@@ -1867,7 +1909,7 @@ export class UI {
       btn.classList.toggle('hidden', !here(k));
       if (item !== this.homeItem) item.classList.toggle('hidden', !here(k));
     }
-    const home = layout.find((k) => k.startsWith('my') && here(k));
+    const home = layout.find((k) => k.startsWith('my') && k !== 'myFarm' && here(k));
     this.homeItem.classList.toggle('hidden', !home);
     if (home) {
       const [ico, label] = HOME_ITEM[home as keyof typeof HOME_ITEM];
@@ -2589,6 +2631,7 @@ export class UI {
     this.panels.register(this.monumentPanel);
     this.root.append(this.monumentPanel);
   }
+  private readonly farmStartRow = el('div', { class: 'row' });
   private buildMayor(): void {
     const close = el('button', { class: 'btn ghost round close', title: copy.mayorPanel.mayor.close, type: 'button' }, '×');
     close.onclick = () => this.panels.close(this.mayorPanel);
@@ -2610,6 +2653,13 @@ export class UI {
       this.saveMayor();
     };
 
+    const startFarm = el('button', { class: 'btn', type: 'button' }, uiIcon('farm', 1), copy.farm.bar.start);
+    startFarm.onclick = () => {
+      this.panels.close(this.mayorPanel);
+      this.setStartAs('farm');
+      this.toast(copy.farm.start.pick, 'info');
+    };
+    this.farmStartRow.append(startFarm);
     this.mayorStartText = el('p');
     this.mayorAbandonBtn = el('button', { class: 'btn danger', type: 'button' }, copy.mayorPanel.mayor.abandonMyCity);
     this.mayorAbandonBtn.onclick = () => this.showAbandonConfirm(true);
@@ -2650,6 +2700,7 @@ export class UI {
       close,
       el('h2', { text: copy.mayorPanel.mayor.mayor }),
       form,
+      this.farmStartRow,
       this.mayorStart,
       soundSwitch(),
       lowGraphicsSwitch(),
@@ -4128,6 +4179,15 @@ export class UI {
           : copy.welcome.claimButtons.claimChunk(cx, cy);
       }
     }
+    // (a farm: on any plot nobody has; the server says no to those with too little land)
+    if (this.startAs === 'farm') {
+      const { cx, cy } = this.renderer.centerChunk();
+      showClaim = tileMode && !!this.state.me && !this.state.farm && this.state.here.world === 'earth' && !this.state.here.claimAt(cx, cy);
+      showFind = false;
+      this.claimBtn.textContent = copy.farm.start.here;
+      this.claimBtn.disabled = false;
+      this.claimBtn.title = '';
+    }
     // no city yet: a way to one is always there (zoomed out and on the globe too), Claim here or Find one elsewhere
     if (owned === 0 && this.state.me && !showClaim) showFind = true;
     this.claimBtn.classList.toggle('hidden', !showClaim);
@@ -4164,11 +4224,15 @@ export class UI {
     }
     if (!this.state.me || !this.state.stats) return; // wait for the server to say what I have
     this.sawNoPlots = true;
-    const show = (!welcomed || owned === 0) && !this.welcomeDismissed && this.welcomeMode !== 'pick';
+    const show = (!welcomed || owned === 0) && this.state.farm === null && !this.welcomeDismissed && this.welcomeMode !== 'pick';
     this.welcome.classList.toggle('hidden', !show);
   }
 
   // ---------- behaviours ----------
+  private farmCenter(): void {
+    const { x, y } = this.renderer.cam;
+    if (!this.actions.farm({ op: 'found', x: Math.floor(x), y: Math.floor(y) })) this.toast(copy.welcome.claimCenter.notConnectedCannotClaimRight, 'error');
+  }
   private claimCenter(): void {
     const { cx, cy } = this.renderer.centerChunk();
     if (!this.actions.claim(cx, cy)) this.toast(copy.welcome.claimCenter.notConnectedCannotClaimRight, 'error');
@@ -4220,6 +4284,7 @@ export class UI {
     this.hide(this.welcome);
     if (this.renderer.isTileMode()) this.renderer.showWorld();
     this.toast(copy.welcome.pickOnMap.doubleClickAnywhereOnWorld, 'info');
+    if (this.startAs === 'farm') this.toast(copy.farm.start.pick, 'info');
   }
 
   private setWelcomeStatus(text: string, bad = false): void {
@@ -4239,7 +4304,7 @@ export class UI {
     this.actions.flyToChunk(cx, cy, 1, 900);
     this.welcomeDismissed = true;
     this.hide(this.welcome);
-    this.toast(copy.welcome.freeSpot.foundFreePlotPressClaim, 'success');
+    this.toast(this.startAs === 'farm' ? copy.farm.start.pick : copy.welcome.freeSpot.foundFreePlotPressClaim, 'success');
   }
 
   // ---------- leaderboard ----------
@@ -4690,6 +4755,7 @@ export class UI {
         el('div', { class: `qrow${r.muted ? ' muted' : ''}`, text: r.text, ...(r.title ? { title: r.title } : {}) }),
       ),
       ...this.turbineRow(info.x, info.y, id, !!info.power),
+      ...this.farmOfferRows(info),
     );
     if (info.owner) (q.firstElementChild as HTMLElement).style.color = info.owner.color;
     if (id >= CITYHALLBASE && id <= LASTCITYHALL && info.owner && info.owner.id === this.state.me?.id) {
@@ -4775,7 +4841,46 @@ export class UI {
     return [row];
   }
   /** Whose land a queried tile is. */
+  /** Another's farm: my city's offer for it (the server says no where the city doesn't border it). */
+  private farmOfferRows(info: QueryInfo): HTMLElement[] {
+    const { state, actions } = this,
+      cx = Math.floor(info.x / CHUNK),
+      cy = Math.floor(info.y / CHUNK),
+      c = state.here.claimAt(cx, cy),
+      O = copy.farm.offer;
+    if (!c?.farm || state.here.ownsFarm(cx, cy) || !state.hasCity || !state.here.isAdjacentToMine(cx, cy)) return [];
+    const had = state.farmOffers.find((o) => o.cx === cx && o.cy === cy);
+    const row = el('div', { class: 'qrow qactions farm-offer' });
+    const form = (): void => {
+      const least = claimCost(state.cityPlots),
+        amount = el('input', { type: 'number', min: String(least), step: '1000', value: String(had?.price ?? least), 'aria-label': O.amount });
+      const send = el('button', { class: 'btn primary', type: 'submit' }, O.send),
+        f = el('form', { class: 'farm-offer' }, el('label', {}, el('span', { class: 'muted small', text: O.amount }), amount), send);
+      f.onsubmit = (e) => {
+        e.preventDefault();
+        actions.farm({ op: 'offer', cx, cy, price: Number(amount.value) });
+        this.hideQuery();
+      };
+      row.replaceChildren(f);
+      if (this.queryTimer) clearTimeout(this.queryTimer); // (it stays while it is filled in)
+      this.queryTimer = null;
+      amount.focus();
+      amount.select();
+    };
+    const make = el('button', { class: 'btn', type: 'button' }, O.make);
+    make.onclick = form;
+    if (had) {
+      const take = el('button', { class: 'btn', type: 'button' }, O.withdraw);
+      take.onclick = () => {
+        actions.farm({ op: 'withdraw', cx, cy });
+        this.hideQuery();
+      };
+      row.append(el('span', { text: O.yours(fmtMoney(had.price)) }), take);
+    } else row.append(make);
+    return [row];
+  }
   private ownerLine(info: QueryInfo): string {
+    if (info.farmer) return copy.farm.label(info.farmer);
     const { here } = this.state,
       c = here.claimAt(Math.floor(info.x / CHUNK), Math.floor(info.y / CHUNK));
     const who = c ? { name: c.ownerName, cityName: c.cityName } : info.owner;

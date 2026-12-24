@@ -29,6 +29,7 @@ import { loadSpriteSheet, proceduralMinimap } from './assets.ts';
 import { TileSkins } from './skins.ts';
 import { baseCentre, fmtDuration, watchesSun } from './moonui.ts';
 import { Updater } from './updater.ts';
+import { FarmUi } from './farmui.ts';
 import { Input, PAINT_TOOLS, ZONE_TOOLS } from './input.ts';
 import { TileMap } from './map.ts';
 import { Net } from './net.ts';
@@ -195,6 +196,7 @@ async function boot(): Promise<void> {
   let spaceHintAt = -Infinity;
   /** Is space beyond this world closed to us (no observatory yet)? `tell`: we tried to go there (say why). */
   const spaceLocked = (tell: boolean): boolean => {
+    if (state.farming) return true; // (a farmer sees their land and what lies round it)
     if (state.spaceOpen) return false;
     if (tell && performance.now() - spaceHintAt > 4000) {
       spaceHintAt = performance.now();
@@ -333,6 +335,27 @@ async function boot(): Promise<void> {
     return !!f;
   };
 
+  // ---- my farm: the same map, kept to its land (farmui.ts) ----
+  const farmUi = new FarmUi({
+    state,
+    renderer,
+    actions,
+    panels: ui.panels,
+    root: ui.root,
+    icons: ui.icons,
+    measure: () => ui.measureOverlay(),
+    leaveSky: () => {
+      journey.letGo();
+      scenic.stop();
+      if (globe.isShown) globe.hide();
+      globeShown(false);
+      ui.clearOverlay();
+    },
+    goCity: () => goTo('earth', true, true),
+    goWorld: () => renderer.showWorld(),
+  });
+  ui.toFarm = () => farmUi.enter();
+
   // ---- the address: where the view is, kept up to date as it settles ----
   let hashTimer: ReturnType<typeof setTimeout> | null = null;
   const writeHash = (): void => {
@@ -350,6 +373,7 @@ async function boot(): Promise<void> {
   };
   /** Show a view from the address. */
   const showHashView = (v: HashView): void => {
+    if (state.farming) return;
     if (v.kind === 'flat' && state.canLookAt()) return showFlat({ x: v.x, y: v.y, zoom: v.z });
     if (!globe.supported) return;
     if (v.kind === 'body' && v.id !== state.here.world && !isWorldId(v.id) && !spaceLocked(false)) globe.showBody(v.id);
@@ -373,6 +397,7 @@ async function boot(): Promise<void> {
   /** going back (popstate): the arrival there pushes no new address */
   let noPushFor: WorldId | null = null;
   const travel = (t: Trip): void => {
+    if (state.farming) return;
     trip = t;
     net.watch(t.world);
   };
@@ -385,6 +410,7 @@ async function boot(): Promise<void> {
   /** Go to world `w` (a link, Back): in space, flying there; the page moves there as the camera arrives. `home`, `at`
    *  (the world switch, a place in the news): straight there, to that place. */
   const goTo = (w: WorldId, push: boolean, home = false, at?: WorldSpot): void => {
+    if (state.farming) return;
     journey.letGo();
     if (!push) noPushFor = w;
     if (home || at) {
@@ -565,7 +591,7 @@ async function boot(): Promise<void> {
   addShortcuts({ code: 'KeyS', shift: true, alt: true, run: () => scenic.toggle() });
   // an Alt+drag on the map: a popup over the box, showing those tiles alone (boxwindow.ts)
   const bare = readBare(location.search);
-  if (!bare) BoxWindow.attach(renderer, () => state.canLookAt() && !globe.isShown && !scenic.active);
+  if (!bare) BoxWindow.attach(renderer, () => state.canLookAt() && !state.farming && !globe.isShown && !scenic.active);
 
   // ---- flights: their dots on the globe move, and the rocket on the launching city's spaceport lifts off ----
   // the clouds on the globe come with a weather satellite at work (the flat map's weather is everyone's)
@@ -657,6 +683,10 @@ async function boot(): Promise<void> {
     onHome: () => ui.goHome(),
     onInteract: () => ui.hideQuery(),
     onPickTile: (x, y) => {
+      if (farmUi.click(x, y)) {
+        ui.hideQuery();
+        return true;
+      }
       if (state.here.world === 'mars') {
         if (!ui.mars.pick(x, y)) return false;
         ui.hideQuery();
@@ -752,6 +782,8 @@ async function boot(): Promise<void> {
   }
   const firstLook = (): void => {
     whenHeard = null;
+    looked = true;
+    if (state.farming) return;
     if (linked) showHashView(linked);
     else if (state.here.world === 'venus' && state.canLookAt() && state.myVenus?.ship) chooseView('flat'); // (its map, where my landers go down)
     else if (globe.supported && state.canLookAt() && !state.here.myChunks().length && !renderer.isTileMode()) {

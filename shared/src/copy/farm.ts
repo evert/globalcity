@@ -24,7 +24,7 @@ export const farm = {
     here: 'Start a farm here',
   },
   // the farm's bar and buttons
-  bar: { market: 'Market', tractors: 'Tractors', years: 'Years', leave: 'Give up farm', myFarm: 'My farm', myCity: 'My city' },
+  bar: { market: 'Market', tractors: 'Tractors', years: 'Years', leave: 'Give up farm', myFarm: 'My farm', myCity: 'My city', start: 'Start a farm' },
   views: { farm: 'Farm', ground: 'Ground', water: 'Water', food: 'Nutrients', pests: 'Pests' },
   // a field's panel
   field: {

@@ -2,6 +2,7 @@
 // so synthetic messages take exactly the same path as real ones.
 import { syncSeen } from './bodiesseen.ts';
 import { CHUNK, WORLD_W, WORLD_H, configureWorld, type ServerMsg } from '@globalcity/shared';
+import { FarmModel } from './farm.ts';
 import type { TileMap } from './map.ts';
 import type { Renderer } from './renderer.ts';
 import { setReleaseIdleCities, type AppState } from './state.ts';
@@ -255,6 +256,20 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
     case 'settings':
       setReleaseIdleCities(msg.releaseIdleCities);
       state.replaceClaims([...state.here.claims.values()]); // redraw the claims
+      break;
+    case 'myFarm':
+      state.setFarm(msg.farm ? new FarmModel(msg.farm, map, state.farm) : null);
+      break;
+    case 'farmDay':
+      state.farm?.day(msg.day);
+      state.emit('farm', undefined);
+      break;
+    case 'farmShow':
+      renderer.farmLayer.heard(msg.list);
+      renderer.invalidate();
+      break;
+    case 'farmOffers':
+      state.setFarmOffers(msg.list);
       break;
     case 'pong':
       break;

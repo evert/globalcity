@@ -82,6 +82,6 @@ export type FarmBuildingKind = 'home' | 'silo' | 'pump';
 /** What a farm builds, each a building of the custom layer (tools.ts CUSTOM_BUILDINGS: its size and picture). */
 export const FARM_BUILDINGS: Record<FarmBuildingKind, { custom: string; w: number; h: number }> = {
   home: { custom: 'farmhouse', w: 4, h: 3 },
-  silo: { custom: 'farmsilo', w: 1, h: 2 },
+  silo: { custom: 'farmsilo', w: 2, h: 2 },
   pump: { custom: 'farmpump', w: 1, h: 1 },
 };

@@ -15,7 +15,7 @@ Output: `client/public/assets/farm/`. Pictures to look at: `options.png`, `field
 | fence.png | 384x16 | 16x16. Columns 0-15 as edge.png; 16-19 a gate N, E, S, W (instead of that side); 20-23 inner corners as edge.png |
 | yard_red, yard_tile, yard_shed | 64x48 | farmhouse and barn, 4x3 tiles, three directions. Way out: bottom of the second tile column |
 | cowbarn | 48x32 | 3x2 tiles, way out the same |
-| silo | 16x32 | 1x2 tiles |
+| silo | 32x32 | 2x2 tiles |
 | pump | 64x16 | 1x1 tile, four frames (the wheel) |
 | vehicles.png | 256x160 | 32x32, columns `dirFrame` (0 north, clockwise). Rows: tractor, with seed drill, with harvester, truck empty, truck loaded |
 | cows.png | 192x20 | 12x10. Rows: black-and-white, brown. Columns: walk E 0-3, graze E 4-5, walk W 6-9, graze W 10-11, walk S 12-13, walk N 14-15 |

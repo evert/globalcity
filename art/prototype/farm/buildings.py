@@ -3,7 +3,7 @@ roof, the lit west wall and the dark south wall show; the shadow falls east), ea
 
   yard_*.png  farmhouse and barn, 4x3 tiles, in three directions (red, tile, shed); the yard's way out is in the middle of
               the second tile of its south side, where a dirt track joins
-  silo.png    1x2 tiles; pump.png 1x1 (four frames: the wheel turns); cowbarn.png 3x2, its way out in the middle of the second tile
+  silo.png    2x2 tiles; pump.png 1x1 (four frames: the wheel turns); cowbarn.png 3x2, its way out in the middle of the second tile
 
 Each also as -snow.png (snow on the roofs; its ground is still Micropolis dirt, for the biome recolouring) and
 -night.png (its lights: opaque pixels get a halo, translucent ones are a wash, as client/src/nightlights.ts has it).
@@ -262,11 +262,11 @@ def cowbarn():
 
 
 def silo():
-    """Two steel bins with a dark hatch, as the oil tanks of the industrial zones, the tall one behind."""
-    im = ground(16, 32, 35)
+    """Four steel bins with a dark hatch, as the oil tanks of the industrial zones, the tall ones behind."""
+    im = ground(32, 32, 35)
     m = Model()
-    for cx, cy, r, hh in ((3.5, 15.5, 3.2, 9), (3.5, 28.5, 2.6, 6)):
-        for x in range(16):
+    for cx, cy, r, hh in ((6.5, 15.5, 3.8, 9), (18.5, 15.5, 3.8, 9), (6.5, 28.5, 2.8, 6), (18.5, 28.5, 2.8, 6)):
+        for x in range(32):
             for y in range(32):
                 dx, dy = x - cx, y - cy
                 if dx * dx + dy * dy > r * r + 0.3:

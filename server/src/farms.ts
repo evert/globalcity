@@ -230,6 +230,20 @@ export class Farms {
   claims(): ClaimInfo[] {
     return [...this.farms.values()].map((r) => this.claimInfo(r));
   }
+  /** Dev only: `money` for farmer `id`, and their last `days` over again. */
+  dev(id: string, money: number, days: number): boolean {
+    const r = this.farms.get(id);
+    if (!r) return false;
+    r.farm.s.money += money;
+    r.farm.s.opened += money;
+    const today = r.farm.s.day;
+    this.readCover(r);
+    for (let d = today - days + 1; d <= today; d++) r.farm.step(d);
+    this.paintChanged(r);
+    this.touch();
+    this.hooks.mine(id);
+    return true;
+  }
   /** Farmer `id`'s name changed. */
   renamed(id: string): void {
     const r = this.farms.get(id);
@@ -269,7 +283,7 @@ export class Farms {
         shows.push(show);
       }
       this.hooks.day(r.id);
-      if (day % FARM_YEAR === (r.farm.place.south ? FARM_YEAR / 2 : 0)) this.hooks.mine(r.id);
+      if (day % FARM_YEAR === (r.farm.place.south ? FARM_YEAR / 2 : 0) || r.farm.s.news[0]?.day === day) this.hooks.mine(r.id);
       this.dirty = true;
     }
     if (shows.length) this.hooks.show(shows);

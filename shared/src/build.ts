@@ -123,6 +123,7 @@ import {
   CUSTOM_BUILDINGS,
   BIG_PARKS,
   GRAND_CENTRAL,
+  isFarmTool,
 } from './tools.ts';
 
 // ---- what the rules need ----
@@ -617,7 +618,7 @@ export function applyBuildRules(
     if (isWater(v)) return fail(copy.farm.cant.notHere, 'info');
     return toolId === 'track' ? layTrack(world, p, x, y) : toolId === 'road' ? layRoad(world, p, x, y) : fail(copy.buildRules.applyBuildRules.unknownTool);
   }
-  if (toolId === 'track') return fail(copy.buildRules.applyBuildRules.unknownTool);
+  if (toolId === 'track' || isFarmTool(toolId)) return fail(copy.buildRules.applyBuildRules.unknownTool);
   // The Moon rock museum: unlocked by the Moon base milestone (lunar.ts); one per city.
   if (toolId === 'moonrockmuseum' && !opts.ignoreMilestones) {
     if (!p.unlocked().includes(MOONBASE_MILESTONE.id)) return fail(copy.buildRules.applyBuildRules.moonRockMuseumUnlocksWhen);

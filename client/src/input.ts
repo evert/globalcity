@@ -13,6 +13,7 @@ import {
   toolHidden,
   WORLD_W,
   inWorld,
+  isFarmTool,
   isDirt,
   isRubble,
   isSinkhole,
@@ -24,15 +25,26 @@ import { addShortcuts, onControl, type Shortcut } from './keys.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
 
-export const PAINT_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['road', 'bikelane', 'rail', 'wire', 'buried', 'bulldozer', 'park']);
+export const PAINT_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
+  'road',
+  'bikelane',
+  'rail',
+  'wire',
+  'buried',
+  'bulldozer',
+  'park',
+  'track',
+  'field',
+  'unfield',
+]);
 /** Line tools whose drags lock to one axis (hold Shift for freeform). */
-export const LINE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['road', 'bikelane', 'rail', 'wire', 'buried']);
+export const LINE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['road', 'bikelane', 'rail', 'wire', 'buried', 'track']);
 /** Zone tools: a drag draws a box of 3x3 cells (the grid anchored at the drag start) and lays its outline (AREA_TOOLS). */
 export const ZONE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['residential', 'commercial', 'industrial']);
 const ZONE = 3;
 /** Area tools: a drag draws a box from where it started, and the whole box is filled when it is dropped. Zones
  *  draw their box in 3x3 cells and only lay its outline: the ring of zones round the edge, the middle left empty. */
-export const AREA_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['bulldozer', 'park', ...ZONE_TOOLS]);
+export const AREA_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['bulldozer', 'park', 'field', 'unfield', ...ZONE_TOOLS]);
 /** An area box is at most this many tiles on a side (a 32x32 fill takes about 25 s at the build pace)... */
 const AREA_MAX = 32;
 /** ...and a zone box this many zones. */
@@ -113,6 +125,8 @@ export class Input {
   /** the mouse went down with a drawing waiting: a click only drops that, as a tap does */
   private dropsPlan = false;
   private planKeys = new Set<number>();
+  /** the tile a touch drawing began on */
+  private planStart: { x: number; y: number } | null = null;
   /** a finger is drawing right now (a second finger turns it into a pinch and drops the drawing) */
   private drafting = false;
   private buildTimer: ReturnType<typeof setTimeout> | null = null;
@@ -273,6 +287,7 @@ export class Input {
       this.mode = 'draw';
       this.drafting = true;
       this.plan = { tool: this.state.tool, tiles: [] };
+      this.planStart = this.paintStart;
       this.lastPaint = this.paintStart;
       this.addToPlan(this.paintStart!.x, this.paintStart!.y);
     }
@@ -537,6 +552,13 @@ export class Input {
    * among its 1x1 parks.
    */
   private queueArea(tool: ToolId, tiles: readonly { x: number; y: number; ok: boolean }[]): void {
+    // (a farm's field: one order, from the tile the drag began on)
+    if (isFarmTool(tool)) {
+      const a = this.paintStart ?? this.planStart ?? tiles[0],
+        far = tiles.reduce((m, t) => (Math.abs(t.x - a.x) + Math.abs(t.y - a.y) > Math.abs(m.x - a.x) + Math.abs(m.y - a.y) ? t : m), tiles[0]);
+      if (tiles.length) this.actions.farmTool(tool, a, far);
+      return;
+    }
     if (tiles.length === 1) {
       this.buildQueue.push({ tool, x: tiles[0].x, y: tiles[0].y });
       return;
@@ -723,7 +745,7 @@ export class Input {
       ...pan(['arrowdown', 's'], 0, -step),
       ...['+', '='].map((key): Shortcut => ({ key, run: () => this.renderer.zoomStep(1) })),
       ...['-', '_'].map((key): Shortcut => ({ key, run: () => this.renderer.zoomStep(-1) })),
-      { key: 'h', run: () => this.renderer.showWorld() },
+      { key: 'h', run: () => (this.renderer.fenced ? false : void this.renderer.showWorld()) },
       { key: 'g', run: () => this.hooks.onHome() },
     );
   }

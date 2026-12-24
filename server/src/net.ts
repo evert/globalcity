@@ -1209,6 +1209,11 @@ export class Net {
       }
       return true;
     }
+    if (m.t === 'devFarm') {
+      // {t:'devFarm', money, days}: money for my farm, and its last days over again (tools/src/farms.ts)
+      if (client.player && isNum(m.money) && isInt(m.days) && m.days >= 0 && m.days <= 20 * 360) this.game.farms.dev(client.player.id, m.money, m.days);
+      return true;
+    }
     if (m.t === 'devSetFunds') {
       // {t:'devSetFunds', amount}: set this player's funds (lifeline tests)
       const p = client.player;
