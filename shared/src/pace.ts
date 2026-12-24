@@ -5,6 +5,7 @@
 // Times are ms after liftoff.
 import { ENTRY_H, EARTH_KM, FLIGHT_BURN_H, FLIGHT_H, LUNAR_ORBIT_KM, MOON_R_KM, PARKING_ORBIT_KM } from './lunar.ts';
 import { coastHour, engineBurning, kmFromPad, kmRoundMoon, landerClimb, missionHours, missionTimeAt } from './lunar.ts';
+import { climbAt } from './liftoff.ts';
 import { ENTRY_RAD } from './orbits.ts';
 import { bodyOf, homeward, onGround, type Trip } from './places.ts';
 import { endsOf, moonRun } from './routetimes.ts';
@@ -85,6 +86,11 @@ function plainPace({ from, to, launchAt, arriveAt }: Timed): Pace {
     down: far,
     out: (t) => {
       if (!onGround(from)) return orbit(A, 0, t);
+      // (off the Earth, as every rocket: liftoff.ts)
+      if (A === 'earth' && t < up) {
+        const c = climbAt(Math.max(0, t), up, parkKm(A));
+        return { rad: RISE_RAD * c.along, km: c.km };
+      }
       if (t <= map) return { rad: 0, km: MAP_KM * Math.max(0, t / map) ** 2 };
       return t < up ? rise(A, (t - map) / (up - map)) : orbit(A, RISE_RAD, t - up);
     },

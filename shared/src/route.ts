@@ -114,7 +114,16 @@ function keplerShare(e: number, s: number): number {
   return (E - e * Math.sin(E)) / Math.PI;
 }
 
-interface Crossing {
+/** Ends given for a way across between two worlds round the sun, for a craft with orbits of its own there: `out`, where it
+ *  leaves its orbit round the one, `into` the other's by the way it comes in, how far from each it swings (km), and how far
+ *  from there the way still moves with the world. */
+export interface OwnEnds {
+  out: OrbitEnd;
+  into: (way: number[]) => OrbitEnd;
+  swing: readonly [number, number];
+  carry: readonly [number, number];
+}
+export interface Crossing {
   centre: BodyId;
   a: OrbitEnd;
   b: OrbitEnd;
@@ -128,16 +137,28 @@ interface Crossing {
 }
 /** Across from body `A` at `t0` to body `B` at `t1`: from over `spotA` (or wherever suits) to over `spotB`, straight from
  *  the one's ground and to the other's, or where it waits in orbit there (`pace`), from and to anywhere round. */
-function crossing(A: BodyId, B: BodyId, t0: number, t1: number, spotA: Vec3 | null, spotB: Vec3 | null, pace: Pace, clock: (t: number) => number): Crossing {
+export function crossing(
+  A: BodyId,
+  B: BodyId,
+  t0: number,
+  t1: number,
+  spotA: Vec3 | null,
+  spotB: Vec3 | null,
+  ends: Pace | OwnEnds,
+  clock: (t: number) => number,
+): Crossing {
+  const own = 'swing' in ends ? ends : null,
+    pace = 'swing' in ends ? null : ends;
   const centre = between(A, B),
     // (a moon's place from what it goes round, not from the sun and back)
     of = (id: BodyId, t: number): number[] => (id === centre ? [0, 0, 0] : plus(bodyAt(id, clock(t)), bodyAt(centre, clock(t)), -1));
   const pa = of(A, t0),
     pb = of(B, t1);
   const N = 2400,
-    down = pace.down,
-    freeA = pace.leaves > pace.up,
-    freeB = pace.sinks > pace.gets;
+    down = pace?.down ?? 0,
+    up0 = pace?.out(pace.leaves).rad ?? 0,
+    freeA = !!pace && pace.leaves > pace.up,
+    freeB = !!pace && pace.sinks > pace.gets;
   let n: number[];
   let a: OrbitEnd, b: OrbitEnd;
   let mid: { p: number[]; k: number }[] = [];
@@ -150,17 +171,17 @@ function crossing(A: BodyId, B: BodyId, t0: number, t1: number, spotA: Vec3 | nu
     for (let i = 0; i <= N; i++) {
       const s = (1 - Math.cos((Math.PI * i) / N)) / 2,
         p = arcPoint(arc, s);
-      if (pace.cross) {
+      if (pace?.cross) {
         const q = arcPoint(half, s);
         gone += len(plus(q, was, -1));
         was = q;
       }
-      if (keep(p)) mid.push({ p, k: pace.cross ? gone : arc.r1 < arc.r0 ? 1 - keplerShare(e, 1 - s) : keplerShare(e, s) });
+      if (keep(p)) mid.push({ p, k: pace?.cross ? gone : arc.r1 < arc.r0 ? 1 - keplerShare(e, 1 - s) : keplerShare(e, s) });
     }
   };
   const apart = len(plus(pb, pa, -1)),
     share = centre === A || centre === B ? MOON_SWING : SWING_SHARE,
-    swing = (id: BodyId): number => Math.max(1.5 * (bodyKm(id) + parkKm(id)), Math.min(SWING_KM, share * apart));
+    swing = (id: BodyId): number => own?.swing[id === A ? 0 : 1] ?? Math.max(1.5 * (bodyKm(id) + parkKm(id)), Math.min(SWING_KM, share * apart));
   if (centre !== A && centre !== B) {
     // round what both go round, in the plane A goes round it in, the short way
     const up = poleOf(pa, of(A, t0 + 3_600_000)),
@@ -172,8 +193,8 @@ function crossing(A: BodyId, B: BodyId, t0: number, t1: number, spotA: Vec3 | nu
     lay({ e1, e2, n: up, r0: len(flat(pa)), r1: len(flat(pb)), sweep, z0: dot(pa, up), z1: dot(pb, up) }, (p) => {
       return len(plus(p, pa, -1)) >= swing(A) && len(plus(p, pb, -1)) >= swing(B);
     });
-    a = orbitEnd(A, spotA, wayAt(mid, 0), pace.out(pace.leaves).rad, n, freeA, true);
-    b = orbitEnd(B, spotB, wayAt(mid, mid.length - 2), -down, n, freeB, false);
+    a = own?.out ?? orbitEnd(A, spotA, wayAt(mid, 0), up0, n, freeA, true);
+    b = own?.into(wayAt(mid, mid.length - 2)) ?? orbitEnd(B, spotB, wayAt(mid, mid.length - 2), -down, n, freeB, false);
   } else {
     // between a world and its moon: half an ellipse or so, from the world's own orbit out to the moon, or back
     const out = centre === A,
@@ -188,7 +209,7 @@ function crossing(A: BodyId, B: BodyId, t0: number, t1: number, spotA: Vec3 | nu
     const axis = applyFrame(bodyFrame(centre, clock(out ? t0 : t1)), [0, 1, 0], true);
     if (spot && (free ? dot(n, axis) < 0 : out)) n = scale(n, -1);
     const F = norm(plus(far, n, -dot(far, n)));
-    const e = free ? scale(F, -1) : turn(norm(plus(spot, n, -dot(spot, n))), n, out ? pace.out(pace.leaves).rad : -down);
+    const e = free ? scale(F, -1) : turn(norm(plus(spot, n, -dot(spot, n))), n, out ? up0 : -down);
     const sweep = free ? Math.PI : wrap2pi(out ? Math.atan2(dot(cross(e, F), n), dot(e, F)) : Math.atan2(dot(cross(F, e), n), dot(F, e)));
     const near: OrbitEnd = { p: scale(e, bodyKm(centre) + parkKm(centre)), way: cross(n, e), pole: n };
     // (laid from the world out; back, the same turned round)
@@ -212,7 +233,7 @@ function crossing(A: BodyId, B: BodyId, t0: number, t1: number, spotA: Vec3 | nu
       b = orbitEnd(B, spotB, wayAt(mid, mid.length - 2), -down, n, freeB, false);
     } else {
       mid = mid.reverse().map((q) => ({ p: q.p, k: -q.k }));
-      a = orbitEnd(A, spotA, wayAt(mid, 0), pace.out(pace.leaves).rad, n, freeA, true);
+      a = orbitEnd(A, spotA, wayAt(mid, 0), up0, n, freeA, true);
       b = near;
     }
   }
@@ -236,14 +257,14 @@ function crossing(A: BodyId, B: BodyId, t0: number, t1: number, spotA: Vec3 | nu
   if (centre !== B) for (const p of hermite(mid[last].p, wayAt(mid, last - 1), end, b.way, 500)) go(p, per(last - 1, last));
   const total = ks[ks.length - 1],
     // (a pace of its own: from the end nearer what it goes round)
-    share01 = (s: number): number => (!pace.cross ? s : centre === B ? 1 - pace.cross(1 - s) : pace.cross(s)),
+    share01 = (s: number): number => (!pace?.cross ? s : centre === B ? 1 - pace.cross(1 - s) : pace.cross(s)),
     t = ks.map((k) => t0 + share01(k / total) * (t1 - t0));
   // (with each world near it: all of the way within its swing, less and less further out; neither end with the other)
   const near = (c: Vec3, id: BodyId, other: Vec3): number[] => {
     const off = len(plus(other, c, -1)),
       moons = centre === A || centre === B,
-      all = moons ? swing(id) * MOON_HOLD : Math.min(swing(id), off * 0.3),
-      none = moons ? swing(id) * MOON_LET : Math.min(CARRY * all, off * 0.9);
+      all = own ? swing(id) : moons ? swing(id) * MOON_HOLD : Math.min(swing(id), off * 0.3),
+      none = own ? own.carry[id === A ? 0 : 1] : moons ? swing(id) * MOON_LET : Math.min(CARRY * all, off * 0.9);
     return pts.map((p) => 1 - smooth((len(plus(p, c, -1)) - all) / (none - all)));
   };
   const by = [
@@ -377,29 +398,42 @@ interface Part {
 
 /** A route's path (Route.path): its parts, the crossing's its track's own points. */
 function pathOf(at: Route['at'], parts: readonly Part[]): Route['path'] {
+  const stretch = (a: number, b: number): RouteStretch | null => {
+    if (!(b - a > 1e-3)) return null;
+    const n = 64,
+      qs = Array.from({ length: n + 1 }, (_, i) => at(a + ((b - a - 1e-3) * i) / n));
+    return { leg: qs[0].leg, centre: qs[0].centre, pts: qs.map((q) => q.p) };
+  };
+  // (a part all flown, or all ahead, is the same every time: worked out once)
+  const wholes = new Map<Part, RouteStretch | null>();
+  const whole = (part: Part): RouteStretch | null => {
+    let had = wholes.get(part);
+    if (had === undefined) {
+      const { from, to, lap = Infinity } = part,
+        end = Number.isFinite(to) ? to : from + lap; // (one it stays in)
+      wholes.set(part, (had = stretch(Math.max(from, end - lap), end)));
+    }
+    return had;
+  };
   return (now) => {
     const flown: RouteStretch[] = [],
       ahead: RouteStretch[] = [];
-    const stretch = (into: RouteStretch[], a: number, b: number): void => {
-      if (!(b - a > 1e-3)) return;
-      const n = 64,
-        qs = Array.from({ length: n + 1 }, (_, i) => at(a + ((b - a - 1e-3) * i) / n));
-      into.push({ leg: qs[0].leg, centre: qs[0].centre, pts: qs.map((q) => q.p) });
+    const add = (list: RouteStretch[], s: RouteStretch | null): void => {
+      if (s) list.push(s);
     };
-    for (const { from, to, lap = Infinity, x } of parts) {
+    for (const part of parts) {
+      const { from, to, lap = Infinity, x } = part;
       if (!(to > from)) continue;
       if (x) {
         const v = trackPath(x.track, now, x.worlds(now));
         if (v.flown.length > 1) flown.push({ leg: 'cross', centre: x.centre, pts: v.flown });
         if (v.ahead.length > 1) ahead.push({ leg: 'cross', centre: x.centre, pts: v.ahead });
-      } else if (to <= now) stretch(flown, Math.max(from, to - lap), to);
-      else if (from >= now) {
-        const end = Number.isFinite(to) ? to : from + lap; // (one it stays in)
-        stretch(ahead, Math.max(from, end - lap), end);
-      } else {
+      } else if (to <= now) add(flown, whole(part));
+      else if (from >= now) add(ahead, whole(part));
+      else {
         const on = Math.min(to, now + lap);
-        stretch(flown, Math.max(from, on - lap), now);
-        stretch(ahead, now, on);
+        add(flown, stretch(Math.max(from, on - lap), now));
+        add(ahead, stretch(now, on));
       }
     }
     return { flown, ahead };

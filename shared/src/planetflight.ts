@@ -27,9 +27,9 @@ import {
   type ResearchProbe,
 } from './missions.ts';
 import { FLIGHT_BURN_H, FLIGHT_H, LUNAR_ORBIT_KM, MOON_R_KM } from './lunar.ts';
-import { planRoute, type Route, type RouteStretch } from './route.ts';
+import { crossing, planRoute, type OrbitEnd, type Route, type RouteStretch } from './route.ts';
 import { climbEnd, orbitAt, type OrbitPlan } from './orbits.ts';
-import { arcPoint, hermite, makeTrack, trackAt, trackPath, type Arc, type Track } from './flightplan.ts';
+import { makeTrack, trackAt, trackPath, type Track } from './flightplan.ts';
 
 type Vec3 = readonly number[];
 
@@ -92,7 +92,6 @@ const plus = (a: Vec3, b: Vec3, k = 1): number[] => [a[0] + b[0] * k, a[1] + b[1
 const scale = (a: Vec3, k: number): number[] => [a[0] * k, a[1] * k, a[2] * k];
 const len = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 const norm = (a: Vec3): number[] => scale(a, 1 / (len(a) || 1));
-const smooth = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 /** The Earth and a planet at sky time `ms` (km from the sun). */
 export const earthAt = (ms: number): number[] => bodyAt('earth', ms);
@@ -143,14 +142,6 @@ export interface PlanetTransfer {
   rate: number;
 }
 
-/** The share of a transfer's time (0..1) by which it has gone share `s` of the way round, half an ellipse of
- *  eccentricity `e` from its nearer end (Kepler's equation: fast near the sun, slower out). */
-function keplerShare(e: number, s: number): number {
-  const nu = Math.PI * s;
-  const E = 2 * Math.atan2(Math.sqrt(1 - e) * Math.sin(nu / 2), Math.sqrt(1 + e) * Math.cos(nu / 2));
-  return (E - e * Math.sin(E)) / Math.PI;
-}
-
 /** Flight `f`'s way to its planet, from the parking orbit `plan` (orbitPlan). */
 export function planetTransfer(f: PlanetFlight, plan: OrbitPlan, clock: (t: number) => number): PlanetTransfer {
   if (f.kind === 'moonprobe') return moonTransfer(f, plan, clock);
@@ -158,83 +149,26 @@ export function planetTransfer(f: PlanetFlight, plan: OrbitPlan, clock: (t: numb
     t1 = f.arriveAt;
   const planet = planetOf(f.kind),
     { mu, orbitKm } = PLANET_ORBIT[f.kind];
-  const earth0 = earthAt(clock(t0)),
-    there = planetAt(planet, clock(t1));
-  // from the parking orbit, the way it goes there, to the orbit round the planet, the way it goes round
-  const park = orbitAt(f, plan, t0).pos;
-  const from = plus(earth0, park),
-    fromWay = norm(plus(park, orbitAt(f, plan, t0 - (t0 - f.launchAt) * 0.01).pos, -1));
-  // the arc: in the plane of the Earth's orbit, going round as it does (the short way: backwards if the planet is behind)
-  const n = norm(cross(earth0, earthAt(clock(t0) + 86_400_000)));
-  const flat = (p: Vec3): number[] => plus(p, n, -dot(p, n));
-  const e1 = norm(flat(earth0)),
-    e2 = cross(n, e1);
-  const arc: Arc = {
-    e1,
-    e2,
-    n,
-    r0: len(flat(earth0)),
-    r1: len(flat(there)),
-    sweep: Math.atan2(dot(there, e2), dot(there, e1)),
-    z0: dot(earth0, n),
-    z1: dot(there, n),
-  };
-  const e = Math.abs(arc.r1 - arc.r0) / (arc.r1 + arc.r0);
-  const inWay = norm(plus(arcPoint(arc, 1), arcPoint(arc, 0.999), -1));
+  // out of the parking orbit, the way it goes there
+  const park = orbitAt(f, plan, t0).pos,
+    out = { p: park, way: norm(plus(park, orbitAt(f, plan, t0 - (t0 - f.launchAt) * 0.01).pos, -1)), pole: plan.P };
   // near the planet's poles: the plane through the pole and the sun at arrival, turned round the pole and tipped off
   // it by the flight's own amounts (orbitTurn)
   const pole = applyFrame(bodyFrame(planet, clock(t1)), [0, 1, 0], true),
-    sunward = scale(there, -1),
+    sunward = scale(planetAt(planet, clock(t1)), -1),
     s0 = norm(plus(sunward, pole, -dot(sunward, pole))),
     { turn, tilt } = orbitTurn(orbitSeed(f));
   const a = plus(scale(s0, Math.cos(turn)), cross(pole, s0), Math.sin(turn)),
     b = plus(scale(pole, Math.cos(tilt)), cross(a, pole), Math.sin(tilt));
   const rate = 1 / (Math.sqrt(orbitKm ** 3 / mu) * 1000);
   // into that orbit where it goes the way the arc comes in, as near as it can
-  const u0 = Math.atan2(-dot(inWay, a), dot(inWay, b));
-  const to = plus(there, onOrbit(a, b, u0, orbitKm));
-  const swing = swingKm(f.kind),
-    carry = carryKm(f.kind);
-  // the arc's points between the two swings, each with its share of the time: closer together towards the ends,
-  // where it meets the swings and moves with the worlds
-  const N = 3000;
-  const mid: { p: number[]; k: number }[] = [];
-  for (let i = 0; i <= N; i++) {
-    const s = (1 - Math.cos((Math.PI * i) / N)) / 2,
-      p = arcPoint(arc, s);
-    if (len(plus(p, earth0, -1)) < EARTH_SWING_KM || len(plus(p, there, -1)) < swing) continue;
-    mid.push({ p, k: arc.r1 < arc.r0 ? 1 - keplerShare(e, 1 - s) : keplerShare(e, s) }); // (in towards the sun: slow at first)
-  }
-  // the swings, at the pace the arc has where they meet it (no sudden change of speed)
-  const pace = (i: number, j: number): number => (mid[j].k - mid[i].k) / Math.max(1e-9, len(plus(mid[j].p, mid[i].p, -1)));
-  const first = mid[0],
-    last = mid[mid.length - 1];
-  const out = hermite(from, fromWay, first.p, norm(plus(mid[1].p, first.p, -1)), 600),
-    into = hermite(last.p, norm(plus(last.p, mid[mid.length - 2].p, -1)), to, plus(scale(a, -Math.sin(u0)), b, Math.cos(u0)), 600);
-  const pts: number[][] = [from],
-    ks: number[] = [first.k - pace(0, 1) * out.reduce((s, p, i) => s + len(plus(p, i ? out[i - 1] : from, -1)), 0)];
-  for (let i = 0; i < out.length - 1; i++) {
-    ks.push(ks[ks.length - 1] + pace(0, 1) * len(plus(out[i], pts[pts.length - 1], -1)));
-    pts.push(out[i]);
-  }
-  for (const q of mid) {
-    pts.push(q.p);
-    ks.push(q.k);
-  }
-  const endPace = pace(mid.length - 2, mid.length - 1);
-  for (const p of into) {
-    ks.push(ks[ks.length - 1] + endPace * len(plus(p, pts[pts.length - 1], -1)));
-    pts.push(p);
-  }
-  // (the whole cruise in its time)
-  const k0 = ks[0],
-    k1 = ks[ks.length - 1];
-  const t = ks.map((k) => t0 + ((k - k0) / (k1 - k0)) * (t1 - t0));
-  const near = (c: Vec3, all: number, none: number) => pts.map((p) => 1 - smooth((len(plus(p, c, -1)) - all) / (none - all)));
-  const track = makeTrack(pts, t, [
-    { w: near(earth0, EARTH_SWING_KM, CARRY_KM), at: (tt) => earthAt(clock(tt)) },
-    { w: near(there, swing, carry), at: (tt) => planetAt(planet, clock(tt)) },
-  ]);
+  let u0 = 0;
+  const into = (way: number[]): OrbitEnd => {
+    u0 = Math.atan2(-dot(way, a), dot(way, b));
+    return { p: onOrbit(a, b, u0, orbitKm), way: plus(scale(a, -Math.sin(u0)), b, Math.cos(u0)), pole: cross(a, b) };
+  };
+  const ends = { out, into, swing: [EARTH_SWING_KM, swingKm(f.kind)], carry: [CARRY_KM, carryKm(f.kind)] } as const,
+    { track } = crossing('earth', planet, t0, t1, null, null, ends, clock);
   return { kind: f.kind, planet, t0, t1, track, a, b, u0, rate };
 }
 
