@@ -47,6 +47,7 @@ export type ToolId =
   | 'query'
   | 'bulldozer'
   | 'road'
+  | 'track'
   | 'rail'
   | 'wire'
   | 'buried'
@@ -153,6 +154,8 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     icon: T.ROADS,
     tradeoff: copy.buildings.tools.road.tradeoff(gameYearAmount(UPKEEP_ROAD)),
   },
+  // a farm's dirt track (farm.ts): no city has it (applyBuildRules)
+  track: { id: 'track', name: copy.farm.tools.track, cost: 2, size: 1, hotkey: '', icon: T.DIRT },
   // Paints bike lanes on a road, or lays a road with them (the road's cost on top): green, orange in most of Europe,
   // blue in Japan (bikelanes.ts)
   bikelane: {
@@ -895,6 +898,10 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
     frameMs: 150,
     biomeArt: 'ground',
   },
+  // a farm's (farm.ts): put down by the farm's rules, by no tool (art: art/prototype/farm)
+  farmhouse: { name: copy.farm.buildings.home, w: 4, h: 3, image: '/assets/farm/yard_red.png', noPower: true, biomeArt: true },
+  farmsilo: { name: copy.farm.buildings.silo, w: 1, h: 2, image: '/assets/farm/silo.png', noPower: true, biomeArt: true },
+  farmpump: { name: copy.farm.buildings.pump, w: 1, h: 1, image: '/assets/farm/pump.png', frames: 4, frameMs: 200, noPower: true, biomeArt: true },
   tidal: { name: copy.buildings.customBuildings.tidal.name, w: 4, h: 3, image: '/assets/buildings/tidal.png', nightFrames: 1, biomeArt: 'ground' },
   fusion: {
     name: copy.buildings.customBuildings.fusion.name,

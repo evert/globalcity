@@ -56,6 +56,7 @@ export function overviewClass(v: number): OvClass {
   if ((id >= T.RUBBLE && id <= T.LASTRUBBLE) || T.isBurntKind(id) || T.isSinkholeId(id)) return OvClass.Rubble;
   if (T.plainRoadId(id) >= T.HTRFBASE && T.plainRoadId(id) <= T.LASTROAD) return OvClass.Traffic;
   if (T.isRoad(v)) return OvClass.Road;
+  if (T.isFieldId(id)) return T.describeField(id).look < T.FIELD_SOILS ? OvClass.Dirt : OvClass.Park; // crops: green from afar
   if (T.isRail(v)) return OvClass.Rail;
   if (T.isWire(v)) return OvClass.Wire;
   if (id >= T.HOUSE && id <= T.HHTHR) return OvClass.Res;

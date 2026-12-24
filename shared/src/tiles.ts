@@ -301,6 +301,31 @@ export const SINKHOLE_SHAPES: readonly number[] = Array.from({ length: 256 }, (_
 export const LASTSINKHOLE = SINKHOLEBASE + SINKHOLE_SHAPES.length - 1; // 47 of them
 export const isSinkholeId = (id: number): boolean => id >= SINKHOLEBASE && id <= LASTSINKHOLE;
 export const isSinkhole = (v: number): boolean => isSinkholeId(v & LOMASK);
+// ---- farms (GlobalCity, farm.ts) ----
+// Beyond ART_KINDS: their pictures aren't in the tile sheet but drawn by client/src/farmart.ts.
+/** Dirt track, a farm's cheap road: TRACKBASE + the mask of the sides it joins (N 1, E 2, S 4, W 8): track, paved roads
+ *  and the farm's yard. No city's traffic takes it (isRoad). */
+export const TRACKBASE = 2032;
+export const isTrackId = (id: number): boolean => id >= TRACKBASE && id < TRACKBASE + 16;
+export const isTrack = (v: number): boolean => isTrackId(v & LOMASK);
+/** A farm's field: FIELDBASE + how it looks (FIELD_LOOKS, times 24) + its ruts (0-2, times 8) + three bits of its
+ *  field's number (two fields side by side show their border). */
+export const FIELDBASE = 2048;
+/** The looks: soil dry, wet, stubble, corn stubble; then for each crop (farmcrops.ts CROPS) 6 stages, sprouts to ripe, of
+ *  4 states: healthy, poor, eaten by pests, killed by frost. */
+export const FIELD_SOILS = 4,
+  CROP_STAGES = 6,
+  CROP_STATES = 4;
+export const FIELD_LOOKS = FIELD_SOILS + 6 * CROP_STAGES * CROP_STATES;
+export const LASTFIELD = FIELDBASE + FIELD_LOOKS * 24 - 1;
+export const isFieldId = (id: number): boolean => id >= FIELDBASE && id <= LASTFIELD;
+export const isFieldTile = (v: number): boolean => isFieldId(v & LOMASK);
+export const fieldKind = (look: number, ruts: number, field: number): number => FIELDBASE + (look * 3 + ruts) * 8 + (field & 7);
+export const describeField = (id: number): { look: number; ruts: number; field: number } => ({
+  look: Math.floor((id - FIELDBASE) / 24),
+  ruts: Math.floor((id - FIELDBASE) / 8) % 3,
+  field: (id - FIELDBASE) & 7,
+});
 /** A buried power line on bare ground. */
 export const isBuried = (v: number): boolean => isBuriedId(v & LOMASK);
 /** A road with bike lanes (any colour). */

@@ -1,0 +1,95 @@
+// Farms (docs/farms.md): a plot of the map played apart from the cities.
+import { n } from './format.ts';
+
+export const farm = {
+  crops: { wheat: 'Wheat', canola: 'Canola', corn: 'Corn', soy: 'Soybeans', potato: 'Potatoes', clover: 'Clover', rest: 'Rest' },
+  buildings: { home: 'Farm', silo: 'Silo', pump: 'Pump' },
+  // the farmer's toolbar
+  tools: {
+    select: 'Select',
+    field: 'Field',
+    unfield: 'Remove field',
+    track: 'Dirt track',
+    road: 'Road',
+    bulldozer: 'Bulldozer',
+    silo: 'Silo',
+    pump: 'Pump',
+    lot: 'Buy land',
+  },
+  // the first visit: a city or a farm
+  start: {
+    city: 'City',
+    farm: 'Farm',
+    pick: 'Pick a place for your farm',
+    here: 'Start a farm here',
+  },
+  // the farm's bar and buttons
+  bar: { market: 'Market', tractors: 'Tractors', years: 'Years', leave: 'Give up farm', myFarm: 'My farm', myCity: 'My city' },
+  views: { farm: 'Farm', ground: 'Ground', water: 'Water', food: 'Nutrients', pests: 'Pests' },
+  // a field's panel
+  field: {
+    name: (letter: string) => `Field ${letter}`,
+    tiles: (tiles: number, ha: string) => `${n(tiles)} tiles, ${ha} ha`,
+    plan: 'Plan',
+    add: 'Add a year',
+    drop: 'Remove year',
+    growth: 'Growth',
+    health: 'Health',
+    water: 'Water',
+    food: 'Nutrients',
+    cut: 'Harvest now',
+    log: 'Past years',
+    perHa: (t: string) => `${t} t/ha`,
+    seed: (cost: string) => `${cost}/ha`,
+  },
+  // the market
+  market: {
+    stored: (now: string, room: string) => `Stored: ${now} of ${room} t`,
+    perTonne: (price: string) => `${price}/t`,
+    sell: (t: string) => `Sell ${t} t`,
+    auto: 'Sell at harvest',
+  },
+  tractors: { count: (k: number) => `${k} ${k === 1 ? 'tractor' : 'tractors'}`, buy: (cost: string) => `Buy a tractor, ${cost}` },
+  // the news on the farm's bar
+  news: { frost: 'Frost', hail: 'Hail' },
+  // on the map, and what Query says of a farm's land
+  label: (name: string) => `${name}’s farm`,
+  tileNames: { field: 'Field', soil: 'Ploughed field', stubble: 'Stubble', track: 'Dirt track' },
+  // a city buying a farm out
+  offer: {
+    make: 'Offer to buy',
+    amount: 'Offer ($)',
+    send: 'Send offer',
+    withdraw: 'Withdraw offer',
+    yours: (cost: string) => `Your offer: ${cost}`,
+    from: (city: string, cost: string) => `${city} offers ${cost} for your farm`,
+    accept: 'Accept',
+    refuse: 'Refuse',
+    sure: 'Sell your farm?',
+  },
+  // toasts
+  told: {
+    offered: (city: string, cost: string) => `${city} offers ${cost} for your farm.`,
+    refused: (farmer: string) => `${farmer} refused your offer.`,
+    sold: (city: string, cost: string) => `You sold your farm to ${city} for ${cost}.`,
+    bought: (farmer: string, cost: string) => `You bought ${farmer}’s farm for ${cost}.`,
+    released: 'Your farm was released while you were away.',
+  },
+  // refused
+  cant: {
+    notHere: 'Not here.',
+    money: 'Not enough money.',
+    already: 'You already have a farm.',
+    noFarm: 'You have no farm.',
+    taken: 'That land is taken.',
+    noLand: 'Not enough land for a farm here.',
+    farmLand: 'That land is a farm.',
+    lot: 'You can’t buy that land.',
+    adjacent: 'Your city must border the farm.',
+    least: (cost: string) => `Offer at least ${cost}.`,
+    funds: 'The city can’t pay that now.',
+    gone: 'That offer is gone.',
+    full: 'That’s the most you can have.',
+  },
+  giveUp: { ask: 'Give up your farm?', yes: 'Give up', no: 'Keep it' },
+};
