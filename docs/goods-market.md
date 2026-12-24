@@ -1,8 +1,8 @@
 # Goods market
 
-Mayors sell goods to each other on the Earth. The goods: helium 3, steel, glass and hydrogen; `shared/src/goods.ts` lists them
-all, with water, oxygen and food, which are free on the Earth (`free`): no city keeps them, a launch packs them for
-nothing, and they aren't sold there. Off the Earth they are a base's supplies.
+Mayors sell goods to each other on the Earth. The goods: helium 3, steel, glass and hydrogen; `shared/src/goods.ts`
+lists them all, with water, oxygen and food, which are free on the Earth (`free`): no city keeps them, a launch packs
+them for nothing, and they aren't sold there. Off the Earth they are a base's supplies.
 
 - **Opening it**: click your own seaport, Grand Central or container terminal. Tabs: Market, Network, In transit.
 - **Who you see**: cities a train or ship can reach from yours, directly or through others (`server/src/goodsnet.ts`).
@@ -30,32 +30,35 @@ nothing, and they aren't sold there. Off the Earth they are a base's supplies.
 
 `shared/src/steel.ts`, sold by the tonne.
 
-- **Made** by every city's industry: `STEEL_DAY_PER_IND` tonnes a real day for each unit (`stats.indPop`), 20 t a day per
-  1,000, also while its mayor is away, until the city is full (500 t, 1,500 t with a container terminal; what it has on
-  offer or on its way counts).
-- **Used** by every rocket: `LAUNCH_STEEL_T` (50 t; the server's `LAUNCH_STEEL`), a failed launch's too.
+- **Made** by every city's industry: `STEEL_DAY_PER_IND` tonnes a real day for each unit (`stats.indPop`), 100 t a day per
+  1,000 (Dec 23, for about 3 full Moon landers a day in a city of a million; was 20 t), also while its mayor is away, until the city is full (500 t, 1,500 t with a
+  container terminal; what it has on offer or on its way counts).
+- **Used** by every rocket, by its size: 10, 25 or 50 t (`ROCKET_STEEL_T`, docs/rockets.md; the server's `LAUNCH_STEEL`
+  sets one amount for all), a failed launch's too.
 - **At the start** (Dec 21 2026) every city with a spaceport got 500 t, once (`market.json` `steel`, now `stocked`).
 - **In space**: only to Mars, for a base's workshop (docs/mars-colony.md), on top of what the rocket itself takes.
-- **Looks**: flat wagons with coils, and coils in the terminal's yard from 100 t (`stacksOf`, half of the strip's frames).
+- **Looks**: flat wagons with coils, and coils in the terminal's yard from 100 t (`stacksOf`, half of the
+  strip's frames).
 
 ## Glass
 
 Made like steel, by the tonne (`GOODS.glass`). Defaults to confirm (Dec 22):
 
-- **Made** by every city's industry: 10 t a real day for each 1,000 (`GLASS_DAY_PER_IND`), half of steel, until the city
-  holds 250 t (750 t with a container terminal).
+- **Made** by every city's industry: 10 t a real day for each 1,000 (`GLASS_DAY_PER_IND`), a tenth of steel (half, till
+  steel went up five times on Dec 23), until the city holds 250 t (750 t with a container terminal).
 - **Used** when packed on a Mars rocket, for the base's workshop. A launch itself takes none.
 - **At the start** a city has none.
 - **Looks**: flat wagons with racks of panes, and racks in the terminal's yard from 50 t.
 
 ## Hydrogen
 
-For the fuel cells on a base. Made like steel (`GOODS.hydrogen`):
+Rocket fuel (docs/rockets.md, Fuel), and for the fuel cells on a base. Made like steel (`GOODS.hydrogen`):
 
-- **Made** by every city's industry: 50 kg a real day for each 1,000 (`perInd`), until the city holds 1,000 kg (3,000 kg
-  with a container terminal).
-- **Used** when packed on a lander, out of the city's stock, 100 kg at most a lander.
-- **At the start** (Dec 21 2026) every city with a spaceport got 500 kg, once (`market.json` `stocked`).
+- **Made** by every city's industry: 24 t a real day for each 1,000 (`perInd`), until the city holds 25 t (50 t with a
+  container terminal).
+- **Used** by launches past Earth orbit, for what they carry; and packed on a lander, 100 kg at most.
+- **At the start** (Dec 23) every city with a spaceport is topped up to 12 t, once, and a city's first spaceport brings
+  the same (`PlayerRecord.fuelled`).
 
 ## Container terminal
 

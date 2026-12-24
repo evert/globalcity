@@ -3,7 +3,7 @@ const crewOf = (n: number): string => `${n} crew`;
 
 export const rescue = {
   // why not
-  suppliesOnly: 'A rescue carries supplies only',
+  suppliesOnly: 'A rescue ship can only carry supplies',
   noOneStranded: 'No crew is stranded there',
   yourOwnBase: 'That’s your own base',
   tooLate: 'It would get there too late',
@@ -22,12 +22,12 @@ export const rescue = {
   crewStranded: (city: string, crew: number) => `🚨 ${city} · ${crewOf(crew)}`,
   out: (resource: string, left: string) => `Out of ${resource} · ${left} left`,
   onWay: (landers: number) => `${landers} ${landers === 1 ? 'lander' : 'landers'} on the way`,
-  noFreePad: (odds: number) => `⚠ No free landing pad: ${odds} in 4 landings crash`,
   rescue: 'Rescue',
   cancel: 'Cancel',
-  launch: (cost: string) => `🚀 Launch rescue · ${cost}`,
   fly: (city: string, time: string) => `🚀 Fly to ${city} · ${time}`,
   sendParked: (time: string) => `Send parked lander · ${time}`,
+  noRoom: 'There is no room to land there',
+  sendSure: '⚠ No free landing pad. Send it?',
   lastLander: '⚠ Last lander, crew can’t leave. Send it?',
   lander: (phase: string) => `Rescue lander · ${phase}`,
   to: (city: string) => `to ${city}’s base`,

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { BUDGET_YEARS_SENT, CHUNK, COMMS_INCOME_BONUS, MARS_STEPS, copy, scienceNews, type FlareInfo, type FlareWorld, type WorldId } from '@globalcity/shared';
 import { settings } from './settings.ts';
 import type { WorldMap } from './worldmap.ts';
-import { Players, grantMarsBase, grantMarsStep } from './players.ts';
+import { Players, grantMarsBase, grantMarsPeople, grantMarsStep } from './players.ts';
 import { marsRewards } from './depots.ts';
 import { Places } from './places.ts';
 import { Sim, type SimOptions } from './sim.ts';
@@ -163,6 +163,7 @@ export class Game {
       },
     };
     bases.hooks = hooks;
+    bases.milestone = (id) => this.mars?.moonBaseDone(id, launches.marsStarted(id));
     flights.changed = hooks.changed;
     const launches = (this.launches = new Launches(path.join(saveDir, 'launches.json'), players, Math.random, flights));
     launches.flares = () => this.flares.flashed(bases.now()); // (a storm at the Earth puts its satellites at risk)
@@ -212,6 +213,12 @@ export class Game {
       flight: (id) => launches.marsRoverFlight(id),
       sites: () => net.marsSitesChanged(),
       goals: (id) => this.marsRewards(id, true),
+      canBuild: (id) => {
+        const p = players.players.get(id);
+        return !!p && launches.canBuildMars(p);
+      },
+      yard: (id) => net.hasYard(id),
+      building: (id) => net.marsBuilding(id),
     };
     // (Mars' own solar storms. None that was over before the server started: a base's life catching up takes no dose)
     const boot = Date.now();
@@ -232,6 +239,7 @@ export class Game {
       },
       milestone: (id: string) => this.marsBaseMilestone(id),
       step: (id: string, k: number) => this.marsStep(id, k),
+      people: (id: string, people: number, news: boolean) => this.marsPeople(id, people, news),
     });
     // (the rewards of what the cities' rovers had done: no news)
     for (const p of players.players.values()) if (mars.doneOf(p.id).length || p.marsDone) this.marsRewards(p.id, false);
@@ -245,7 +253,10 @@ export class Game {
         if (owner) yards.add(owner.id);
       }
     launches.grantOldRovers(yards);
+    launches.grantOldLoads();
     bases.launches = launches;
+    launches.countOldLanders(bases.landersThere());
+    bases.landerThere = (id) => launches.landerThere(id);
     const market = (this.market = new GoodsMarket(path.join(saveDir, 'market.json'), this.earth.world, players, sim));
     market.toast = (t) => net.deliverToast(t);
     market.changed = () => net.shipmentsChanged();
@@ -286,6 +297,24 @@ export class Game {
       log(`${p.name} (${p.cityName}) reached the ${MARS_STEPS[i].id} milestone`);
       this.net.deliverToast({ playerId: p.id, kind: 'success', msg: copy.marsBase.steps.news(MARS_STEPS[i].name), ...at });
     }
+  }
+
+  /** Mayor id's Mars base has had `people` housed at once: the steps of its population ladder up to it (marsmilestone.ts
+   *  MARS_PEOPLE), with news of each (`news`). */
+  private marsPeople(id: string, people: number, news: boolean): void {
+    const p = this.players.players.get(id);
+    if (!p) return;
+    const got = grantMarsPeople(p, people);
+    if (!got.length) return;
+    this.players.dirty = true;
+    const at = this.mars?.base.newsAt(p.id) ?? {};
+    for (const s of got) {
+      log(`${p.name} (${p.cityName}) reached the ${s.id} milestone`);
+      if (news) this.net.deliverToast({ playerId: p.id, kind: 'success', msg: copy.marsBase.steps.news(s.name), ...at });
+    }
+    // (what it unlocks, at once: the Launch panel)
+    this.net.cityChanged(p);
+    this.net.moonBaseChangedFor(p.id);
   }
 
   /** Mayor id's city's Mars goals done, as Mars knows them: the repair depot's milestone, and what its crews do

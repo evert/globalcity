@@ -50,9 +50,7 @@ describe('research costs', () => {
     // for Mars rovers (Sojourner, 1997): lined up after Heat-proof electronics, the world already being that far. Buried
     // power lines (1882) came last of all, for the same reason
     const years = TECHS.filter((t) => t.id !== 'spaceflight' && t.id !== 'buried' && t.year !== null && !t.hiddenUntil).map((t) => t.year!);
-    const space = TECHS.filter((t) => t.hiddenUntil === 'spaceflight' && t.year !== null && t.id !== 'marsrovers' && t.id !== 'deepspace').map(
-      (t) => t.year!,
-    );
+    const space = TECHS.filter((t) => t.hiddenUntil === 'spaceflight' && t.year !== null && t.id !== 'marsrovers' && t.id !== 'deepspace').map((t) => t.year!);
     expect(years).toEqual([...years].sort((a, b) => a - b));
     expect(space).toEqual([...space].sort((a, b) => a - b));
   });

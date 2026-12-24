@@ -3,12 +3,14 @@ import { describe, it, expect } from 'vitest';
 import {
   advanceLife,
   crewJobs,
+  crewLuck,
   crewLeaving,
   doseFor,
   DOSE_HEAL,
   DOSE_IN,
   DOSE_LIMIT,
   DOSE_OUT,
+  DOSE_SPREAD,
   groundedOf,
   lifeFlows,
   LIFE_STEP_MS,
@@ -108,14 +110,15 @@ describe('a base in a storm', () => {
     expect(rate(false), 'some crew still at work by night').toBeGreaterThan(0);
     const d = run(day),
       n = run(night);
-    expect(d).toBeGreaterThan(6 * rate(true) - healed - 1e-9);
-    expect(n).toBeLessThanOrEqual(6 * rate(false) * NIGHT_DOSE + 1e-9);
-    expect(n).toBeGreaterThanOrEqual(6 * rate(false) * NIGHT_DOSE - healed);
+    expect(d).toBeGreaterThan(6 * rate(true) * (1 - DOSE_SPREAD) - healed - 1e-9);
+    expect(n).toBeLessThanOrEqual(6 * rate(false) * NIGHT_DOSE * (1 + DOSE_SPREAD) + 1e-9);
+    expect(n).toBeGreaterThanOrEqual(6 * rate(false) * NIGHT_DOSE * (1 - DOSE_SPREAD) - healed);
     // across sunset: three hours of day, three of night (to a step)
+    // (each of the crew takes DOSE_SPREAD more or less: so does the sum, at most)
     const x = run(sunset - 3 * H);
     const step = LIFE_STEP_MS / H;
     const mixed = 3 * rate(true) + 3 * rate(false) * NIGHT_DOSE;
-    expect(x).toBeLessThan(mixed + step * rate(true));
+    expect(x).toBeLessThan((mixed + step * rate(true)) * (1 + DOSE_SPREAD));
     expect(x).toBeGreaterThan(mixed - step * rate(true) - healed);
   });
 
@@ -127,14 +130,29 @@ describe('a base in a storm', () => {
   });
 
   it('working through it: the miners take DOSE_OUT, the lab and plant DOSE_IN, the same people all along', () => {
-    const r = advanceLife(base(6, { storms: [storm] }), FULL, storm[0] - H, storm[1] + H);
-    const near = (d: number, hours: number) => {
-      expect(d).toBeLessThanOrEqual(6 * hours + 1e-9);
-      expect(d).toBeGreaterThanOrEqual(6 * hours - (DOSE_HEAL * 8) / 24);
+    const b = base(6, { storms: [storm] });
+    const r = advanceLife(b, FULL, storm[0] - H, storm[1] + H);
+    const near = (d: number, rate: number, i: number) => {
+      const all = 6 * rate * crewLuck(b, storm[0], i);
+      expect(d).toBeLessThanOrEqual(all + 1e-9);
+      expect(d).toBeGreaterThanOrEqual(all - (DOSE_HEAL * 8) / 24);
     };
-    r.jobs.forEach((m, i) => (m < 0 ? expect(r.dose[i]).toBe(0) : near(r.dose[i], m === 2 ? DOSE_OUT : DOSE_IN)));
+    r.jobs.forEach((m, i) => (m < 0 ? expect(r.dose[i]).toBe(0) : near(r.dose[i], m === 2 ? DOSE_OUT : DOSE_IN, i)));
     expect(r.jobs.filter((m) => m === 2)).toHaveLength(3);
     expect(r.grounded).toBeNull();
+  });
+
+  it('each takes a bit more or less than the next at the same work, the same all through a storm, another in the next', () => {
+    const next: [number, number] = [storm[1] + DAY, storm[1] + DAY + 6 * H];
+    const b = base(6, { storms: [storm, next] });
+    const luck = (at: number) => Array.from({ length: 200 }, (_, i) => crewLuck(b, at, i));
+    const now = luck(storm[0]);
+    now.forEach((x) => expect(Math.abs(x - 1)).toBeLessThanOrEqual(DOSE_SPREAD));
+    expect(Math.max(...now) - Math.min(...now)).toBeGreaterThan(1.8 * DOSE_SPREAD);
+    expect(now.reduce((t, x) => t + x, 0) / now.length).toBeCloseTo(1, 1);
+    expect(luck(storm[1] - 1)).toEqual(now);
+    expect(luck(next[0])).not.toEqual(now);
+    expect(crewLuck(b, storm[1], 0), 'no storm').toBe(1);
   });
 
   it('a storm made stronger partway: twice the dose from then on, none of it before', () => {
@@ -147,7 +165,7 @@ describe('a base in a storm', () => {
     usual.forEach((d, i) => {
       if (!d) return expect(strong[i]).toBe(0);
       const rate = d > 100 ? DOSE_OUT : DOSE_IN;
-      expect(strong[i] - d).toBeCloseTo(3 * rate, 6);
+      expect(strong[i] - d).toBeCloseTo(3 * rate * crewLuck(base(6, { storms: [storm] }), storm[0], i), 6);
     });
     expect(run([{ ...hit, strength: { by: 2, from: storm[0] - H } }]).filter((d) => d > 500)).toHaveLength(3);
   });
@@ -166,8 +184,8 @@ describe('a base in a storm', () => {
     const b = base(6, { storms: [storm], seats: 8 });
     const modules = b.modules.map((m) => (m.id === 'habitat' ? { ...m, on: false } : m));
     const r = advanceLife({ ...b, modules }, FULL, storm[0], storm[1]);
-    r.dose.forEach((d) => expect(d).toBeGreaterThan(6 * DOSE_IN - DOSE_HEAL));
-    r.dose.forEach((d) => expect(d).toBeLessThanOrEqual(6 * DOSE_IN));
+    r.dose.forEach((d) => expect(d).toBeGreaterThan(6 * DOSE_IN * (1 - DOSE_SPREAD) - DOSE_HEAL));
+    r.dose.forEach((d) => expect(d).toBeLessThanOrEqual(6 * DOSE_IN * (1 + DOSE_SPREAD)));
   });
 
   it('a mine switched off in a storm: its crew take nothing, and keep their jobs', () => {

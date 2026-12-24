@@ -62,9 +62,9 @@ import type { Panels } from './panels.ts';
 import { CELL, ML, MT, Painter, loadArt, midX, midY, type Anim } from './roverpaint.ts';
 import { insertLine, moved, nudged, removeLine, spanOf } from './roveredit.ts';
 import type { YardHost } from './roverhost.ts';
-import { ProgramShelf, type ShelfHost } from './roverprograms.ts';
+import { ProgramShelf, clearButton, type ShelfHost } from './roverprograms.ts';
 import { ROW, drawListing, numberedText, showTextError, valueField } from './roverlisting.ts';
-import { button, elc as el } from './dom.ts';
+import { button, codeField, elc as el } from './dom.ts';
 
 const T = copy.roverYard.panel;
 /** How long a program sent takes to reach the rover (ms): Mars' light time, made short. */
@@ -210,6 +210,7 @@ export class RoverYardPanel {
   /** the mayor's stored programs: in the sandbox under its map, in a level over the program (Programs opens it) */
   private readonly shelf: ProgramShelf;
   private readonly shelfBtn: HTMLButtonElement;
+  private readonly clearBtn = clearButton(() => this.clear());
   private shelfOpen = false;
   private readonly left: HTMLElement;
   private readonly prog: HTMLElement;
@@ -320,7 +321,7 @@ export class RoverYardPanel {
     const prog = (this.prog = el(
       'section',
       'ry-prog',
-      el('div', 'ry-row', el('strong', '', T.program), el('span', 'ry-spacer'), this.count, this.shelfBtn, this.textBtn),
+      el('div', 'ry-row', el('strong', '', T.program), el('span', 'ry-spacer'), this.count, this.shelfBtn, this.clearBtn, this.textBtn),
       this.regs,
       this.listingBox,
       this.textBox,
@@ -333,8 +334,7 @@ export class RoverYardPanel {
     this.main = el('div', 'ry-main', left, el('div', 'ry-right', prog));
     this.root = page ? el('div', 'panel ry-page hidden', head, this.overBox, this.main) : el('div', 'panel card hidden', close, head, this.overBox, this.main);
     this.root.id = 'roverYard';
-    this.text.spellcheck = false;
-    this.text.setAttribute('autocapitalize', 'characters');
+    codeField(this.text);
     this.text.addEventListener('input', () => this.readText(false));
     this.view.addEventListener('click', (e) => this.clickMap(e));
     this.view.addEventListener('pointerdown', (e) => this.paintDown(e));
@@ -386,6 +386,7 @@ export class RoverYardPanel {
       }
       if (!this.onOverview && this.score?.pass.every(Boolean) && Object.hasOwn(this.solved, this.level.id)) host.boards?.askBoard(this.level.id);
       this.render();
+      this.goWanted();
     });
     host.on('board', () => {
       if (this.isOpen && (this.onOverview || this.score)) this.render();
@@ -399,14 +400,30 @@ export class RoverYardPanel {
     return this.panels.isOpen(this.root);
   }
   /** Open it on the overview of its levels. */
-  open(): void {
+  open(then?: () => void): void {
+    this.wanted = 0;
     this.host.askYard();
     this.panels.open(this.root);
     this.showOverview();
     loadArt(() => {
       this.ready = true;
       this.render();
+      then?.();
     });
+  }
+  /** Open it on level `id` (news of it), once its art is there and the levels solved are heard; if it is open. */
+  openLevel(id: number): void {
+    this.open(() => this.goWanted());
+    this.wanted = id;
+    this.goWanted();
+  }
+  /** the level openLevel waits to show (0: none) */
+  private wanted = 0;
+  private goWanted(): void {
+    const id = this.wanted;
+    if (!id || !this.ready || !this.host.yard() || !this.isLevelOpen(id)) return;
+    this.wanted = 0;
+    if (this.onOverview) this.begin(id);
   }
   /** Open it on the sandbox, with program `text` in it (the Mars rover's panel: try it before sending it). */
   openSandbox(text = ''): void {
@@ -431,7 +448,7 @@ export class RoverYardPanel {
     return this.host.yard()?.solved ?? {};
   }
   private isLevelOpen(id: number): boolean {
-    return levelOpen(id, (k) => Object.hasOwn(this.solved, k));
+    return levelOpen(id, (k) => Object.hasOwn(this.solved, k), !!this.host.yard()?.building);
   }
   /** the levels solved */
   private get solvedIds(): number[] {
@@ -468,6 +485,7 @@ export class RoverYardPanel {
   // --- a level -----------------------------------------------------------------------------------------------------------
   private begin(id: number): void {
     if (!this.ready) return;
+    this.wanted = 0;
     this.halt();
     this.onOverview = false;
     if (!this.frameId) this.frameId = requestAnimationFrame((t) => this.frame(t));
@@ -957,6 +975,15 @@ export class RoverYardPanel {
     showTextError(this.text, this.textErr, this.textMode ? r : null);
     this.changed();
   }
+  /** Clear: the whole program gone, listing or text. */
+  private clear(): void {
+    if (this.locked) return;
+    this.program = [];
+    this.sel = -1;
+    this.text.value = '';
+    showTextError(this.text, this.textErr, null);
+    this.changed();
+  }
   /** The listing changed: its tests not yet run (while what was sent runs, they are that program's). */
   private unjudged(): void {
     if (this.sending) return;
@@ -977,7 +1004,10 @@ export class RoverYardPanel {
   private readText(done: boolean): void {
     const r = parse(this.text.value, this.kit);
     showTextError(this.text, this.textErr, r);
-    if (r.error >= 0) return this.save();
+    if (r.error >= 0) {
+      this.save();
+      return this.buttons();
+    }
     this.program = r.program;
     if (done) {
       this.sel = this.program.length - 1;
@@ -1265,6 +1295,7 @@ export class RoverYardPanel {
   private buttons(): void {
     const m = this.run.m,
       bad = this.over || !this.program.length;
+    this.clearBtn.disabled = this.locked || !(this.textMode ? this.text.value : this.program.length);
     this.sendBtn.disabled = bad || !!this.uplink;
     this.sendBtn.classList.toggle('busy', !!this.uplink);
     this.stepBtn.disabled = bad || this.sending || this.mode === 'run' || !!this.anim || !!this.waiting;

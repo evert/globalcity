@@ -760,13 +760,16 @@ describe('rover test yard', () => {
     expect(parse('SMASH', roverKit(upTo(2))).error).toBe(0);
   });
 
-  it('has the base levels as their own track: its first always open, unlocking nothing, never on the roof', () => {
+  it('has the base levels as their own track: open once the city can build on Mars, unlocking nothing, never on the roof', () => {
     const none = (): boolean => false;
     expect(BASE_LEVELS.map((l) => l.id)).toEqual([21, 22, 23]);
     expect(BASE_LEVELS.map((l) => l.label)).toEqual(['B1', 'B2', 'B3']);
     expect(LEVELS.filter((l) => !l.base).every((l) => l.label === String(l.n))).toBe(true);
-    expect(LEVELS.filter((l) => levelOpen(l.id, none)).map((l) => l.id)).toEqual([LEVELS[0].id, 21]);
-    expect(levelOpen(22, (id) => id === 21)).toBe(true);
+    expect(LEVELS.filter((l) => levelOpen(l.id, none)).map((l) => l.id)).toEqual([LEVELS[0].id]);
+    expect(LEVELS.filter((l) => levelOpen(l.id, none, true)).map((l) => l.id)).toEqual([LEVELS[0].id, 21]);
+    // (one solved before the lock: open as before)
+    expect(BASE_LEVELS.map((l) => levelOpen(l.id, (id) => id === 21))).toEqual([true, true, false]);
+    expect(BASE_LEVELS.map((l) => levelOpen(l.id, (id) => id === 21, true))).toEqual([true, true, false]);
     expect(firmware([21, 22, 23]).ops.size).toBe(0);
     expect(topLevel({ 23: { size: 1, cycles: 1, power: 1, program: 'GRAB' } })).toBe(0);
     expect(kitOf(21).ops.has('GRAB')).toBe(true);

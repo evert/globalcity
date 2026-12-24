@@ -174,6 +174,12 @@ export class Predictor {
     this.placeOk = world.missing ? null : r.ok;
     return this.placeOk;
   }
+  /** What `tool` lays is at x,y already (a road tool on a road): nothing to build. False when the client can't tell. */
+  already(tool: ToolId, x: number, y: number): boolean {
+    const world = new ScratchWorld(this.map, this.customs);
+    const r = this.rules(world, tool, x, y, {}, () => 0);
+    return !world.missing && !r.ok && !!r.already;
+  }
   private placeKey = '';
   private placeOk: boolean | null = null;
 

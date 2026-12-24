@@ -248,3 +248,7 @@ Working answers, not yet confirmed by the user (Dec 19: taken as given to build 
 
 **One storm made stronger by hand** (Dec 22): `deploy/pi/admin.sh storm earth 2` doubles the dose of the storm on or
 coming there (`FlareHit.strength`), from that moment on. Later storms are as usual.
+
+**Doses differ from person to person** (Dec 22): in each storm, each of the crew takes up to 20% more or less than the
+usual (`DOSE_SPREAD`, `crewLuck`), so they reach the limit, and fly home, at different times. A helium 3 mine short of its shift of 3
+stops, which spares the rest of its crew.

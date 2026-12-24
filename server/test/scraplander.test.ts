@@ -58,9 +58,9 @@ function housed(crew: number) {
 }
 
 describe('scrapping a lander', () => {
-  it('frees its pad for a storage tank, and the next lander can fly', () => {
+  it('frees its pad for a storage tank', () => {
     const { mb, p, mine, scrap, build } = housed(4);
-    expect(mb.cantLaunch(p)).toMatch(/Every landing pad is taken/);
+    expect(mine().life).toMatchObject({ landers: 1, padsFree: 0 });
     expect(scrap()).toBeNull();
     expect(mine().life).toMatchObject({ landers: 0, padsFree: 1, crew: 4 });
     expect(mine().life!.stocks.he3, 'helium 3 stays').toBe(2);

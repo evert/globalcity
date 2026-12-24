@@ -36,5 +36,11 @@ export function takeSentSummary(top = 8): string {
   if (!all.length) return '';
   const total = all.reduce((s, [, e]) => s + e.bytes, 0);
   const kb = (b: number): string => `${Math.round(b / 1024)} KB`;
-  return `Sent ${kb(total)}: ` + all.slice(0, top).map(([t, e]) => `${t} ${kb(e.bytes)} (${e.n})`).join(', ');
+  return (
+    `Sent ${kb(total)}: ` +
+    all
+      .slice(0, top)
+      .map(([t, e]) => `${t} ${kb(e.bytes)} (${e.n})`)
+      .join(', ')
+  );
 }

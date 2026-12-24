@@ -8,6 +8,7 @@ import {
   WORLD_W,
   WORLD_H,
   LOMASK,
+  CONDBIT,
   CUSTOM_BUILDINGS,
   DIRT,
   RIVER,
@@ -27,6 +28,7 @@ import {
 } from '@globalcity/shared';
 import { TileMap } from '../src/map.ts';
 import { CustomLayer } from '../src/custom.ts';
+import { Actions } from '../src/actions.ts';
 import { Predictor, PREDICTION_TIMEOUT_MS } from '../src/predict.ts';
 
 // one owned chunk at (10,10), unowned (11,10) loaded beside it
@@ -288,5 +290,59 @@ describe('build prediction', () => {
     expect(map.get(X0 + 60, Y0 + 63), 'prediction survives a chunk reload').toBe(shown);
     predictor.ack(seq, false);
     expect(map.get(X0 + 60, Y0 + 63), 'and settles to the reloaded tile').toBe(ref.get(X0 + 60, Y0 + 63));
+  });
+
+  it('knows what a line tool lays is there already, where a drag passes over it', () => {
+    const m = new TileMap();
+    m.setChunk(CX, CY, new Uint32Array(CHUNK * CHUNK).fill(DIRT));
+    const me = {
+      funds: 100_000,
+      stats: { unlocked: ['bikelane', 'buried'] } as unknown as PlayerStats,
+      science: { pool: Infinity },
+      here: { ownsChunk: owned, myChunks: () => [{ cx: CX, cy: CY }] },
+    };
+    const p = new Predictor(m, new CustomLayer(), me, () => 0);
+    (['road', 'bikelane', 'rail', 'wire', 'buried'] as ToolId[]).forEach((tool, i) => {
+      const x = X0 + 10,
+        y = Y0 + 5 + 5 * i;
+      expect(p.already(tool, x, y), `${tool} on bare ground`).toBe(false);
+      expect(p.predict(p.next(), tool, x, y), tool).not.toBeNull();
+      expect(p.already(tool, x, y), `${tool} on its own`).toBe(true);
+    });
+    // (another reason it can't be built is still the server's to explain, and so is a tile not here)
+    const [road, rail] = [Y0 + 5, Y0 + 15];
+    expect(p.already('road', X0 + 10, rail), 'a crossing is still built').toBe(false);
+    expect(p.already('park', X0 + 10, road), 'no room for a park').toBe(false);
+    expect(p.already('road', X0 - 1, road), 'not loaded').toBe(false);
+    // a drag along the row: only the bare tiles are sent, the road is passed over
+    const sent: number[] = [];
+    const net = { send: (b: { x: number }) => sent.push(b.x) > 0 };
+    const actions = Object.assign(Object.create(Actions.prototype) as Actions, { predictor: p, net, state: { here: { world: 'earth' } } });
+    for (let dx = 8; dx <= 12; dx++) expect(actions.build('road', X0 + dx, road)).toBe(dx !== 10);
+    expect(sent).toEqual([8, 9, 11, 12].map((dx) => X0 + dx));
+    p.clear();
+  });
+
+  it('drags a power line from a zone over a road to the next zone, passing over the zones', () => {
+    const m = new TileMap();
+    m.setChunk(CX, CY, new Uint32Array(CHUNK * CHUNK).fill(DIRT));
+    const me = { funds: 100_000, stats: null, here: { ownsChunk: owned, myChunks: () => [{ cx: CX, cy: CY }] } };
+    const p = new Predictor(m, new CustomLayer(), me, () => 0);
+    const y = Y0 + 20;
+    const put = (tool: ToolId, dx: number, ty = y) => expect(p.predict(p.next(), tool, X0 + dx, ty), `${tool} ${dx}`).not.toBeNull();
+    // zones on 9..11 and 15..17, bare ground at 12 and 14, a road running north-south at 13
+    put('residential', 10);
+    put('industrial', 16);
+    for (let dy = -3; dy <= 3; dy++) put('road', 13, y + dy);
+    const passed: number[] = [];
+    for (let dx = 9; dx <= 17; dx++) {
+      if (p.already('wire', X0 + dx, y)) passed.push(dx);
+      else put('wire', dx);
+    }
+    expect(passed, 'the zones').toEqual([9, 10, 11, 15, 16, 17]);
+    for (let dx = 9; dx <= 17; dx++) expect(m.get(X0 + dx, y)! & CONDBIT, `power passes ${dx}`).toBeTruthy();
+    // (only the overhead line: a road into a zone is still refused aloud)
+    for (const tool of ['road', 'rail', 'buried'] as ToolId[]) expect(p.already(tool, X0 + 10, y), tool).toBe(false);
+    p.clear();
   });
 });

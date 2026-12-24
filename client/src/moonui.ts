@@ -15,7 +15,6 @@ import {
   FLIGHT_MS,
   TRACKED_TRIP,
   rocketArrives,
-  LAUNCH_COST,
   MISSION_SPEED,
   MODULES,
   moduleMinWorkers,
@@ -25,27 +24,27 @@ import {
   GOODS,
   goodOn,
   isGoodId,
-  SPACE_GOOD_IDS,
-  LAUNCH_STEEL_T,
+  LAUNCH_REGIONS,
+  launchPlace,
+  launchTakes,
+  placeMayFail,
+  placesIn,
+  regionsFor,
+  type LaunchPlace,
+  type LaunchRegion,
+  MACHINES_MAX,
   FC_KWH_PER_KG_H2,
   CHUNK,
   nextSunChange,
   tileToLonLat,
   RESOURCE_NAMES,
-  CREW_TONNES,
   LANDER_SEATS,
   MARS_CREW_LANDER_KIND,
   BARE_CRASH_ODDS,
   HABITAT_ROOM,
-  CREW_WATER_KG_DAY,
-  HYDRO_WATER_KG_DAY,
-  CREW_O2_KG_DAY,
-  CREW_FOOD_KG_DAY,
   SOLAR_KW,
-  REPEAT_SCIENCE,
   fmtHe3,
   shownHe3,
-  type SupplyId,
   type GoodId,
   type MaterialId,
   type PlayerStats,
@@ -65,22 +64,14 @@ import {
   PHASE_NAMES,
   MISSIONS,
   MISSION_KINDS,
-  missionKit,
-  missionPrice,
   flightMsAt,
-  planetKm,
   planetOf,
   isPlanetKind,
-  BODIES,
-  BODY,
   bodyInText,
-  type BodyId,
   VENUS_LANDERS,
   FIRST_LANDING_SCIENCE,
   missionLock,
   missionsShown,
-  deepSpaceOpen,
-  isDeepSpaceTarget,
   hasTech,
   DEPOSITS_MAX,
   RICH_BONUS,
@@ -126,18 +117,17 @@ import {
   MARS_BASE,
   baseWorldOf,
   type BaseWorld,
-  MARS_CREW_CARGO,
-  crewSupplies,
-  manifestCount,
   MARSBASE_MILESTONE,
+  marsModuleLock,
   onPad,
   type MyMarsBase,
   cargoIdsOf,
   defOf,
   isModuleId,
-  manifestPrice,
 } from '@globalcity/shared';
+import { afterPress } from './afterpress.ts';
 import { cargoThumb } from './marsbaseart.ts';
+import { craftPic, planet, rocketPic, SPIN_MS, spinPlanets } from './launchart.ts';
 import { artOf } from './custom.ts';
 import type { AppState } from './state.ts';
 import type { Actions } from './actions.ts';
@@ -148,7 +138,7 @@ import { PushBell } from './pushbell.ts';
 import type { PushPlayer } from './push.ts';
 import type { ToolIcons } from './icons.ts';
 import { ICON_GROUND, hasMoonToolIcon, moonToolName, paintArtIcon, paintMoonToolIcon } from './moontools.ts';
-import { goToWorld, worldLink } from './address.ts';
+import { goToWorld } from './address.ts';
 import { venusAsks } from './venuspanel.ts';
 import {
   baysLine,
@@ -211,7 +201,6 @@ export function fmtDuration(ms: number): string {
   return `${s} s`;
 }
 
-const money = (n: number): string => `$${n.toLocaleString('en-US')}`;
 /** The base def of the world I'm on (the Moon's off the Moon and Mars). */
 const baseWorldHere = (state: AppState): BaseWorld => baseWorldOf(state.here.world);
 /** What a rocket carries is called: the Moon's names (lunar.ts cargoName, goods.ts GOODS, CABLE), and the rover's. */
@@ -221,9 +210,9 @@ export function cargoLabel(id: string): string {
   if (id === 'cable') return CABLE.name;
   return isGoodId(id) ? GOODS[id].name : id;
 }
+/** "$2.4M", "$800k" */
+const shortMoney = (n: number): string => (n >= 1e6 ? `$${+(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}k`);
 const tonnes = (t: number): string => `${Number.isInteger(t) ? t : t.toFixed(1)} t`;
-/** `n` of good `id` (its own unit) in tonnes. */
-const goodTonnes = (id: GoodId, n: number): number => (GOODS[id].unit === 't' ? n : n / 1000);
 /** Tonnes of the workshop's materials: a tile of cable is 0.05 of one. */
 const shopT = (t: number): string => String(+t.toFixed(2));
 /** What a workshop takes for `n` of `id`, "Steel 9 t · Glass 1 t": red what `left` is short of. */
@@ -245,19 +234,26 @@ function thumb(id: ModuleId, kind = moduleKind(id), world = 'moon'): HTMLElement
   return c;
 }
 
-/** The goods a workshop works with. */
-const MATERIALS: ReadonlySet<GoodId> = new Set(MATERIAL_IDS);
-/** A Mars cargo item's picture, small. */
-const marsThumb = (id: CargoId): HTMLElement =>
-  isModuleId(id) ? thumb(id, id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleKind(id)) : cargoThumb(id);
+/** Power cable's picture, small. */
+function cableThumb(): HTMLElement {
+  const c = el('canvas', { class: 'mb-thumb', 'aria-hidden': 'true' });
+  paintMoonToolIcon(c, 'wire');
+  return c;
+}
+/** A Mars cargo item's picture, small: a module's own art, on Mars's ground (style.css; the toolbar's icons have the
+ *  Moon's painted in). */
+function marsThumb(id: CargoId): HTMLElement {
+  if (!isModuleId(id)) return cargoThumb(id);
+  const kind = (MARS_BASE.kinds as Partial<Record<ModuleId, string>>)[id] ?? moduleKind(id),
+    art = artOf(kind, 'mars');
+  // (Mars's drawing of a Moon module; what is only Mars's has its own)
+  const src = art === kind ? CUSTOM_BUILDINGS[kind]?.image : `/assets/buildings/${art}.png`;
+  return el('img', { class: 'mb-thumb', src: src ?? '', alt: '' });
+}
 
-/** What each supply is for: how much of it a crew member uses a day. */
-const SUPPLY_USE: Record<SupplyId, { perDay: number }> = {
-  water: { perDay: CREW_WATER_KG_DAY },
-  oxygen: { perDay: CREW_O2_KG_DAY },
-  food: { perDay: CREW_FOOD_KG_DAY },
-  hydrogen: { perDay: 0 }, // (for the fuel cells, not the crew)
-};
+/** A cargo item's picture, small, on world W. */
+const cargoPic = (id: CargoId, W: BaseWorld): HTMLElement => (W.id === 'mars' ? marsThumb(id) : id === 'cable' ? cableThumb() : thumb(id as ModuleId));
+
 /** What a city keeps of good `id` on the Earth, as its stats say. */
 const cityStock = (stats: PlayerStats | null | undefined, id: GoodId): number => (id === 'he3' ? (stats?.he3?.kg ?? 0) : (stats?.made?.[id]?.t ?? 0));
 /** Power cable packs this many tiles at a time. */
@@ -269,8 +265,8 @@ export interface FlightFinder {
   canFollow(): boolean;
   /** is space closed to us (no observatory yet)? */
   locked(): boolean;
-  /** follow flight `id` in the space view, as a double-click on it there does */
-  follow(id: string): void;
+  /** follow flight `id`, as a double-click on it does (`tell`: say so if space is closed to us) */
+  follow(id: string, tell?: boolean): void;
   /** to tile (x, y) of the Earth's flat map (a capsule at sea) */
   toSea(x: number, y: number): void;
   /** to Venus' map, with my landers' panel */
@@ -280,17 +276,49 @@ export interface FlightFinder {
   mayor(): PushPlayer;
   toast(msg: string, kind: 'error'): void;
 }
-type LaunchTab = 'missions' | 'custom' | 'active';
+type LaunchTab = 'launch' | 'active';
+interface Pack {
+  crew: number;
+  load: Manifest;
+}
+/** What a base of mine adds to packing its rocket, beyond its place's rules (launchplaces.ts). */
+interface PackRules {
+  /** the load it must be: a starter load */
+  first?: number;
+  /** lines over the list */
+  head?(): HTMLElement[];
+  /** why module `id` can't be packed yet, or ''; whether the one there may be is there */
+  lock?(id: ModuleId): string;
+  there?(id: ModuleId): boolean;
+  /** what the base holds of a good */
+  held?(id: GoodId): number;
+  /** what the crew needs there */
+  crew?(p: Pack): HTMLElement[];
+  /** what stops it, before its weight does; after */
+  before?(p: Pack): string | null;
+  after?(p: Pack): string | null;
+  /** the way there (ms), when not its mission's */
+  ms?(): number;
+}
+const EMPTY = (): Pack => ({ crew: 0, load: {} });
 
 /** An Active card's progress bar; none once it's full. */
 const flightBar = (pct: number): HTMLElement[] =>
   pct >= 100 ? [] : [el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` }))];
 
-/** The spaceport's Launch panel (the dock's Missions, on every world's page): the missions to launch, the custom
- *  missions (the Deep Space Probe, for science only, to a body picked from those found: once the city may, missions.ts
- *  deepSpaceOpen), and a tab for my city's flights under way, each a click from following it in space. */
+/** A launch is heard of within this long, or it was refused. */
+const LAUNCH_HEARD_MS = 10_000;
+/** My flight that wasn't there `before`, on its way out (not a crew's way home, which starts by itself); none: undefined. */
+export const launchedFlight = (flights: readonly FlightInfo[], me: string | undefined, before: ReadonlySet<string>): FlightInfo | undefined =>
+  flights.find((f) => !!me && f.ownerId === me && !f.home && !before.has(f.id));
+
+/** The spaceport's Launch panel (the dock's Missions, on every world's page): a destination (launchplaces.ts), what to
+ *  send there (a mission, or a rocket to pack for my base, or for a stranded one), and one foot for every launch; and
+ *  a tab for my city's flights under way, each a click from following it in space. */
 export class LaunchPanel {
   readonly root: HTMLElement;
+  /** the destinations */
+  private readonly dest: HTMLElement;
   private readonly body: HTMLElement;
   private readonly foot: HTMLElement;
   private readonly tabBtns = new Map<LaunchTab, HTMLButtonElement>();
@@ -299,33 +327,39 @@ export class LaunchPanel {
   private readonly activeList: HTMLElement;
   /** the Active tab's 🔔: push notifications of all my missions, those to come too */
   private readonly bell: PushBell;
-  /** the tab showing: Missions, but Active after a launch (to watch it go) */
-  private tab: LaunchTab = 'missions';
+  /** the tab showing: Launch, but Active after a launch (to watch it go) */
+  private tab: LaunchTab = 'launch';
   /** what each Active card does when clicked, by its craft's id */
   private goes = new Map<string, () => void>();
   /** the card pressed (it may be drawn anew before the press ends) */
   private pressed: string | null = null;
-  /** the cargo of the next lander */
-  private pack: Manifest = {};
-  private crew = 0;
+  /** the destination picked (null: where the next mission goes), and since when its planet turns */
+  private region: string | null = null;
+  private spinSince = 0;
+  /** the region last scrolled into view */
+  private inView = '';
+  /** at each region: the load place showing ('missions': its missions; none: the first), and the mission picked (none:
+   *  the next one), by place id */
+  private at: Partial<Record<string, string>> = {};
+  private picks: Partial<Record<string, string>> = {};
+  /** what the next rocket to each load place carries, and the row of it open to read about */
+  private packs: Partial<Record<string, Pack>> = {};
+  private about: string | null = null;
   /** the stranded base (its id) the next lander goes to, and its supplies; null: my own base's landers */
   private rescueId: string | null = null;
   private rescuePack: Manifest = {};
   /** Send parked lander pressed once with my base's last one: the next press does it */
   private hopSure = false;
-  /** the Mars cargo rocket's manifest being packed */
-  private marsPack: Manifest = {};
+  /** Launch pressed once with no free pad there (for which place, or rescue): the next press does it */
+  private launchSure: string | null = null;
   private askedBase = false;
-  /** the Mars crew rocket's seats to fill, and its cargo (missions.ts MARS_CREW_CARGO) */
-  private marsSeats = MARS_BASE.crewSeats;
-  private marsCrewPack: Manifest = {};
-  /** the mission picked (null: the next one to do); the Deep Space Probe's row open, and its target (null: none yet) */
-  private kind: MissionKind | null = null;
-  private deepOpen = false;
-  private customKind: MissionKind | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private spin: ReturnType<typeof setInterval> | null = null;
   /** what it says of the next rocket ('': it's on the pad) */
   private waiting = '';
+
+  /** render, for what isn't my own click (afterpress.ts) */
+  private readonly redraw: () => void;
 
   constructor(
     private readonly state: AppState,
@@ -335,13 +369,13 @@ export class LaunchPanel {
   ) {
     const close = el('button', { class: 'btn ghost round close', title: copy.moonPanel.launchPanel.close }, '×');
     close.onclick = () => this.panels.close(this.root);
+    this.dest = el('div', { class: 'lm-dest', role: 'tablist' });
     this.body = el('div', { class: 'mb-body' });
     this.foot = el('div', { class: 'mb-foot' });
     this.activeCount = el('span', { class: 'mb-tab-n hidden' });
     const tabs = el('div', { class: 'world-tabs mb-tabs', role: 'tablist' });
     for (const [t, label] of [
-      ['missions', copy.moonPanel.launchPanel.missions],
-      ['custom', copy.moonPanel.launchPanel.custom],
+      ['launch', copy.moonPanel.launchPanel.launch],
       ['active', copy.moonPanel.launchPanel.active],
     ] as const) {
       const b = el('button', { class: 'btn world-tab', type: 'button', role: 'tab' }, label, ...(t === 'active' ? [this.activeCount] : []));
@@ -350,6 +384,7 @@ export class LaunchPanel {
         this.tab = t;
         this.body.scrollTop = 0;
         this.render();
+        if (t === 'active') void this.bell.refresh();
       };
       this.tabBtns.set(t, b);
       tabs.append(b);
@@ -378,35 +413,61 @@ export class LaunchPanel {
       close,
       el('h2', { text: copy.moonPanel.launchPanel.spaceport }),
       tabs,
+      this.dest,
       this.body,
       this.foot,
     );
     this.panels.register(this.root);
-    state.on('moon', () => this.render());
-    state.on('venus', () => this.render());
-    state.on('mars', () => this.render());
+    // (never between a press and its click: the button would be gone)
+    this.redraw = afterPress(this.root, () => this.render());
+    state.on('moon', this.redraw);
+    state.on('venus', this.redraw);
+    state.on('mars', this.redraw);
+    state.on('moon', () => this.watchLaunch());
+  }
+
+  /** Launched: my flights before it, till the new one is heard of; not once that takes this long (it was refused). */
+  private launched: { before: Set<string>; until: number } | null = null;
+  /** Launched from here: the dialog out of the way, and the camera to the rocket on its pad as soon as it's there. */
+  private goWatch(): void {
+    this.launched = { before: new Set(this.state.flights.map((f) => f.id)), until: performance.now() + LAUNCH_HEARD_MS };
+    this.panels.close(this.root);
+  }
+  private watchLaunch(): void {
+    if (!this.launched) return;
+    const { before, until } = this.launched,
+      f = performance.now() < until ? launchedFlight(this.state.flights, this.state.me?.id, before) : null;
+    if (f === undefined) return;
+    this.launched = null;
+    if (f) this.finder.follow(f.id, false);
   }
 
   /** Open it to pack a rescue to stranded base `id`. */
   openRescue(id: string): void {
-    this.tab = 'missions';
-    this.kind = 'lander';
+    this.tab = 'launch';
+    this.region = launchPlace('lander').region;
     this.rescueId = id;
     this.rescuePack = {};
     this.hopSure = false;
+    this.launchSure = null;
     if (this.root.classList.contains('hidden')) this.toggle();
     else this.render();
   }
 
   toggle(): void {
     if (this.panels.toggle(this.root)) {
+      this.launchSure = null;
       this.actions.askMoonBase();
       this.actions.askVenus();
       this.actions.askMars();
-      // (Active, once nothing is under way any more: back to the missions)
-      if (this.tab === 'active' && !this.activeCards().length) this.tab = 'missions';
+      // (always opens on Launch)
+      this.tab = 'launch';
       this.render();
-      if (this.tab === 'active') void this.bell.refresh();
+      this.spin ??= setInterval(() => {
+        if (!this.root.classList.contains('hidden')) return spinPlanets(this.dest);
+        clearInterval(this.spin!);
+        this.spin = null;
+      }, SPIN_MS);
       this.timer ??= setInterval(() => {
         if (this.root.classList.contains('hidden')) {
           clearInterval(this.timer!);
@@ -419,7 +480,7 @@ export class LaunchPanel {
           this.myRescues().length ||
           this.myCapsules().length
         )
-          this.render();
+          this.redraw();
       }, 1000);
     }
   }
@@ -433,23 +494,16 @@ export class LaunchPanel {
     const ms = this.state.rocketWait(this.state.me?.id);
     return ms ? rocketArrives(ms) : '';
   }
-  /** That, where what stops a launch shows. */
-  private waitLine(): HTMLElement[] {
-    return this.waiting ? [el('p', { class: 'mb-why', text: `⚠ ${this.waiting}` })] : [];
-  }
-
   private render(): void {
     if (this.root.classList.contains('hidden')) return;
     this.waiting = this.rocketWait();
     const b = this.state.myMoonBase;
     const scroll = this.body.scrollTop;
-    const deep = this.deepSpace();
-    this.tabBtns.get('custom')!.classList.toggle('hidden', !deep);
-    if (this.tab === 'custom' && !deep) this.tab = 'missions';
     for (const [t, btn] of this.tabBtns) {
       btn.classList.toggle('selected', t === this.tab);
       btn.setAttribute('aria-selected', String(t === this.tab));
     }
+    this.dest.classList.toggle('hidden', b === undefined || this.tab === 'active');
     if (b === undefined) {
       this.body.replaceChildren(el('p', { class: 'muted', text: copy.moonPanel.launchPanel.askingMissionControl }));
       this.foot.replaceChildren();
@@ -474,50 +528,100 @@ export class LaunchPanel {
       this.body.scrollTop = scroll;
       return;
     }
-    if (this.tab === 'custom') {
-      // the one row, the Deep Space Probe; opened, its targets below it, and the one picked
-      const c = this.deepOpen ? this.customPicked() : null;
-      const targets = this.customShown();
-      const lower = !this.deepOpen
-        ? []
-        : !targets.length
-          ? [el('p', { class: 'muted', text: copy.moonPanel.launchPanel.noBodiesFound })]
-          : [el('div', { class: 'mb-probes-head', text: copy.moonPanel.launchPanel.target }), this.customList(targets, c), ...(c ? this.missionAbout(c) : [])];
-      this.body.replaceChildren(el('p', { class: 'mb-custom-head', text: copy.moonPanel.launchPanel.scienceOnly }), this.deepRow(), ...lower);
-      const foot = c ? this.missionFooter(c) : [];
-      this.foot.replaceChildren(...foot);
-      this.foot.classList.toggle('hidden', !foot.length);
-      this.body.scrollTop = scroll;
-      return;
-    }
-    const k = this.picked();
-    const stranded = this.state.strandedBases(),
-      to = k === 'lander' && this.landerOpen() ? stranded.find((q) => q.id === this.rescueId) : undefined;
-    if (to) {
-      this.body.replaceChildren(this.missionList(k), ...this.rescueCargo(to));
-      this.foot.replaceChildren(...this.rescueFooter(to));
-      this.foot.classList.remove('hidden');
-      this.body.scrollTop = scroll;
-      return;
-    }
+    this.renderRegions();
+    const region = this.regionNow(),
+      { loads, missions } = this.placesAt(region);
+    const stranded = loads.some((p) => p.flies(0) === 'lander') ? this.state.strandedBases() : [],
+      to = stranded.find((q) => q.id === this.rescueId);
+    const load = to || (missions.length && this.at[region.id] === 'missions') ? null : (loads.find((p) => p.id === this.at[region.id]) ?? loads[0] ?? null);
+    this.root.dataset.region = region.id;
     this.body.replaceChildren(
-      this.missionList(k),
-      ...(k !== 'lander' || !this.landerOpen()
-        ? this.missionAbout(k)
+      ...(to
+        ? this.rescueCargo(to)
         : [
             ...stranded.map((q) => this.strandedLine(q, copy.rescue.rescue, () => ((this.rescueId = q.id), (this.rescuePack = {}), (this.hopSure = false)))),
-            el('p', {
-              class: 'mb-sub muted',
-              text: copy.moonPanel.launchPanel.landerCarriesAndSeatsCrew(tonnes(PAYLOAD_PER_LAUNCH), LANDER_SEATS, this.landsIn(), this.landerScience()),
-            }),
-            ...this.site(),
-            ...this.cargo(),
+            ...this.placeList(region, loads, missions.length > 0, load),
+            ...(load ? this.packing(load) : this.missions(region, missions)),
           ]),
     );
-    const foot = k === 'lander' && this.landerOpen() ? this.footer() : this.missionFooter(k);
+    const foot = to ? this.rescueFooter(to) : load ? this.packFooter(load) : this.missionFooter(this.picked(region, missions));
     this.foot.replaceChildren(...foot);
     this.foot.classList.toggle('hidden', !foot.length);
     this.body.scrollTop = scroll;
+  }
+
+  /** The region showing: the one picked, or where the next mission to do goes. */
+  private regionNow(): LaunchRegion {
+    const all = regionsFor(this.state.space);
+    let now = all.find((r) => r.id === this.region);
+    if (!now) {
+      const ready = (k: MissionKind): boolean => !MISSIONS[k].needs || this.done(MISSIONS[k].needs);
+      const next = missionsShown(this.state.space).find((k) => k !== 'lander' && k !== 'venus' && !this.done(k) && !MISSIONS[k].satellite && ready(k));
+      const id = (next && launchPlace(next).region) ?? launchPlace('lander').region;
+      now = all.find((r) => r.id === id) ?? all[0] ?? LAUNCH_REGIONS[0];
+      this.region = now.id;
+      this.spinSince = performance.now();
+    }
+    return now;
+  }
+  /** What there is to launch to at region `r`: the loads that can be packed, and the missions (with the loads that
+   *  can't yet, locked). */
+  private placesAt(r: LaunchRegion): { loads: LaunchPlace[]; missions: LaunchPlace[] } {
+    const all = placesIn(r.id, this.state.space),
+      loads = all.filter((p) => p.pack && p.open(this.state.space));
+    return { loads, missions: all.filter((p) => !loads.includes(p)) };
+  }
+  /** The regions, a tab each, the one showing with its planet turning; they scroll sideways when they don't fit. */
+  private renderRegions(): void {
+    const now = this.regionNow(),
+      scroll = this.dest.scrollLeft;
+    let sel: HTMLElement | null = null;
+    this.dest.replaceChildren(
+      ...regionsFor(this.state.space).map((r) => {
+        const on = r === now;
+        const bodies = placesIn(r.id, this.state.space).map((p) => p.body);
+        const b = el(
+          'button',
+          { type: 'button', role: 'tab', 'aria-selected': String(on), class: on ? 'on' : '' },
+          planet(r.faces.find((id) => bodies.includes(id)) ?? bodies[0], on, this.spinSince),
+          r.name,
+        );
+        if (on) sel = b;
+        b.onclick = () => {
+          if (this.region !== r.id) this.spinSince = performance.now();
+          this.region = r.id;
+          this.about = null;
+          this.body.scrollTop = 0;
+          this.render();
+        };
+        return b;
+      }),
+    );
+    this.dest.scrollLeft = scroll;
+    if (sel && this.inView !== now.id) (sel as HTMLElement).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    this.inView = now.id;
+  }
+  /** The places at region `r` to choose from, when there are two or more: each load, and the missions together. */
+  private placeList(r: LaunchRegion, loads: LaunchPlace[], missions: boolean, now: LaunchPlace | null): HTMLElement[] {
+    if (loads.length + +missions < 2) return [];
+    const pick = (id: string, name: string, on: boolean): HTMLElement => {
+      const b = el('button', { class: `btn${on ? ' on' : ''}`, type: 'button', 'aria-pressed': String(on) }, name);
+      b.onclick = () => {
+        this.at[r.id] = id;
+        this.about = null;
+        this.body.scrollTop = 0;
+        this.render();
+      };
+      return b;
+    };
+    return [
+      el(
+        'div',
+        { class: 'lm-what' },
+        ...loads.map((p) => pick(p.id, p.name, p === now)),
+        ...(missions ? [pick('missions', copy.moonPanel.launchPanel.missions, !now)] : []),
+      ),
+    ];
   }
 
   /** The Active tab's cards: my flights under way and my satellites at work, my landers on their way to the Moon or
@@ -613,6 +717,7 @@ export class LaunchPanel {
         class: 'muted small',
         text: m.ownerId === this.state.me?.id ? copy.rescue.to(to?.cityName || to?.mayor || '') : copy.space.card.sLander(m.cityName, '', false),
       }),
+      ...(m.bare ? [padRisk(to?.noRoom ? 1 : BARE_CRASH_ODDS)] : []),
     );
   }
   /** A stranded base: whose, its crew, what ran out and how long they have, the landers on their way; and a button. */
@@ -624,34 +729,15 @@ export class LaunchPanel {
   /** A rescue's cargo: supplies, or none. */
   private rescueCargo(b: StrandedBase): HTMLElement[] {
     const left = PAYLOAD_PER_LAUNCH - manifestTonnes(this.rescuePack, 0);
-    const pads = this.state.moonBases.find((q) => q.id === b.id)?.padsFree ?? 0;
     return [
       this.strandedLine(b, copy.rescue.cancel, () => (this.rescueId = null)),
-      el('p', { class: 'mb-site muted', text: copy.moonPanel.landsIn.afterLiftoff(fmtDuration(FLIGHT_MS / MISSION_SPEED)) }),
-      ...(pads > 0 ? [] : [el('p', { class: 'mb-why', text: copy.rescue.noFreePad(Math.round(BARE_CRASH_ODDS * 4)) })]),
       sect(copy.moonPanel.cargo.supplies),
-      ...SUPPLY_IDS.map((id) => {
-        const good = GOODS[id],
-          n = this.rescuePack[id] ?? 0,
-          have = good.free ? Infinity : Math.floor(cityStock(this.state.stats, id) + 1e-6),
-          most = Math.max(0, Math.min(have, good.landerMax));
-        return this.row(
-          el('span', { class: 'mb-icon', text: good.icon }),
-          good.name,
-          good.free ? '' : copy.market.inStock(good.fmt(have)),
-          `${good.landerMax} kg`,
-          this.stepper(
-            n,
-            good.name,
-            { less: n > 0, more: n < most && Math.min(good.packStep, most - n) / 1000 <= left + 1e-9 },
-            (k) => {
-              this.rescuePack = { ...this.rescuePack, [id]: Math.min(k, most) };
-              this.render();
-            },
-            good.packStep,
-          ),
-        );
-      }),
+      ...SUPPLY_IDS.map((id) =>
+        this.goodRow(id, this.rescuePack, left, undefined, (n) => {
+          this.rescuePack = { ...this.rescuePack, [id]: n };
+          this.render();
+        }),
+      ),
     ];
   }
   /** With a lander parked at my own base: it, sent to `b` instead of one from the Earth (sooner, and no launch to pay). */
@@ -660,50 +746,60 @@ export class LaunchPanel {
       parked = life?.modules.filter((m) => m.lander === 'parked') ?? [],
       l = parked.find((m) => m.id === 'pad') ?? parked[0],
       ms = HOP_MS / MISSION_SPEED;
-    if (!life || !l || this.now() + ms >= b.stranded.until) return [];
-    const last = life.landers <= 1 && life.crew > 0;
-    const go = hopButton(copy.rescue.sendParked(fmtDuration(ms)), last && this.hopSure, () => {
-      if (last && !this.hopSure) {
+    if (!life || !l || this.now() + ms >= b.stranded.until || this.rescueFull(b)) return [];
+    const last = life.landers <= 1 && life.crew > 0,
+      ask = last ? copy.rescue.lastLander : this.rescueBare(b) ? copy.rescue.sendSure : null;
+    const go = hopButton(this.hopSure && ask ? ask : copy.rescue.sendParked(fmtDuration(ms)), !!ask && this.hopSure, () => {
+      if (ask && !this.hopSure) {
         this.hopSure = true;
         this.render();
         return;
       }
       if (!this.actions.moonHop(b.id, { x: l.x, y: l.y })) return;
       this.rescueId = null;
-      this.tab = 'active';
-      this.panels.close(this.root);
+      this.goWatch();
     });
     return [el('div', { class: 'mb-row' }, go)];
+  }
+  /** No free pad at stranded base `b`: a lander to it may crash. */
+  private rescueBare(b: StrandedBase): boolean {
+    return !this.state.moonBases.find((q) => q.id === b.id)?.padsFree;
+  }
+  /** No room there at all: none can go. */
+  private rescueFull(b: StrandedBase): boolean {
+    return !!this.state.moonBases.find((q) => q.id === b.id)?.noRoom;
+  }
+  /** The chance a lander to my own base crashes: 0 with a free pad, or its first. */
+  private moonOdds(): number {
+    const b = this.state.myMoonBase;
+    return !b || b.cx === null || b.life?.padsFree ? 0 : b.noRoom ? 1 : BARE_CRASH_ODDS;
   }
   /** What stops a rescue, and its Launch button. */
   private rescueFooter(b: StrandedBase): HTMLElement[] {
     const late = this.now() + FLIGHT_MS / MISSION_SPEED >= b.stranded.until;
-    const why = this.state.cantRescue ?? (late ? copy.rescue.tooLate : checkRescueCargo(this.rescuePack));
-    const go = el('button', { class: 'btn primary mb-go', type: 'button' }, copy.rescue.launch(money(LAUNCH_COST)));
-    go.disabled = !!why || !!this.waiting;
-    go.onclick = () => {
-      if (!this.actions.rescue(b.id, this.rescuePack)) return;
-      this.rescueId = null;
-      this.rescuePack = {};
-      this.tab = 'active';
-      this.panels.close(this.root);
-    };
+    const why = this.state.cantRescue ?? (late ? copy.rescue.tooLate : this.rescueFull(b) ? copy.rescue.noRoom : checkRescueCargo(this.rescuePack));
     return [
       ...this.rescueHop(b),
-      this.steelLine(),
-      ...this.waitLine(),
-      ...(why ? [el('p', { class: 'mb-why', text: `⚠ ${why}` })] : []),
-      el('div', { class: 'mb-row' }, go),
+      ...this.launchFoot({
+        place: launchPlace('lander'),
+        kind: 'lander',
+        why,
+        ms: FLIGHT_MS,
+        load: { crew: 0, load: this.rescuePack },
+        bare: this.rescueBare(b) && !this.rescueFull(b) ? BARE_CRASH_ODDS : 0,
+        clear: () => (this.rescuePack = {}),
+        launch: () => {
+          if (!this.actions.rescue(b.id, this.rescuePack)) return false;
+          this.rescueId = null;
+          this.rescuePack = {};
+          return true;
+        },
+      }),
     ];
   }
-  /** My city can send landers to the Moon: the mission before them is done (and any research they wait for). */
-  private landerOpen(): boolean {
-    const needs = MISSIONS.lander.needs;
-    return (!needs || this.done(needs)) && !this.state.space?.research?.lander;
-  }
-  /** What a lander's touchdown adds to the world's research: only my city's first adds any ('' once it's landed). */
+  /** What a lander's touchdown adds to the world's research: only my city's first adds any. */
   private landerScience(): string {
-    return this.done('lander') ? '' : copy.moonPanel.landerScience.yourCitysFirstLandingAdds(MISSIONS.lander.science + FIRST_LANDING_SCIENCE);
+    return copy.moonPanel.landerScience.yourCitysFirstLandingAdds(MISSIONS.lander.science + FIRST_LANDING_SCIENCE);
   }
   private done(k: MissionKind): boolean {
     return !!this.state.space?.done.includes(k);
@@ -757,15 +853,15 @@ export class LaunchPanel {
     };
     return [venusAsks(mine), el('div', { class: 'mb-field' }, b)];
   }
-  /** The mission picked, or the next one to do: the first open one not done yet, else the landers. */
-  private picked(): MissionKind {
-    const shown = missionsShown(this.state.space).filter((k) => !MISSIONS[k].researchOnly);
-    if (this.kind && shown.includes(this.kind)) return this.kind;
-    const ready = (k: MissionKind): boolean => !MISSIONS[k].needs || this.done(MISSIONS[k].needs);
-    return shown.find((k) => k !== 'lander' && k !== 'venus' && !this.done(k) && !MISSIONS[k].satellite && ready(k)) ?? 'lander';
+  /** The mission picked at region `r` of those there, or the next one to do: the first not done yet that may fly. */
+  private picked(r: LaunchRegion, there: LaunchPlace[]): LaunchPlace {
+    const p = there.find((q) => q.id === this.picks[r.id]);
+    if (p) return p;
+    const open = there.filter((q) => !this.finished(q.flies(0)) && !this.underWay(q.flies(0)));
+    return open.find((q) => this.state.space?.cant[q.flies(0)] === null) ?? open[0] ?? there[0];
   }
 
-  /** What mission k's row says on its right: done, in orbit, under way, locked, or its price. */
+  /** What mission k's row says on its right: done, in orbit, under way, locked, or its science. */
   private status(k: MissionKind): { text: string; cls: string; why?: string } {
     const m = MISSIONS[k];
     const rover = k === 'marsrover' ? this.roverMark() : null;
@@ -790,366 +886,370 @@ export class LaunchPanel {
     } else if (this.finished(k)) return { text: copy.moonPanel.status.done, cls: 'ok' };
     const lock = missionLock(k, this.state.space ?? null, this.state.stats?.unlocked ?? []);
     if (lock) {
-      // (a milestone's lock: what earns it, and how far the city is)
-      const have = lock.milestone === MARSBASE_MILESTONE.id ? this.crewHave() : null;
-      return { text: lock.text, cls: 'locked', why: have ? `${lock.why}. ${have}` : lock.why };
+      return { text: '🔒', cls: 'locked', why: lock.why };
     }
-    return { text: money(missionPrice(k)), cls: '' };
+    const sci = this.state.space?.nextScience?.[k] ?? m.science;
+    return { text: sci ? `🔬 +${sci.toLocaleString('en-US')}` : '', cls: '' };
   }
 
-  /** The missions, in the order they unlock. */
-  private missionList(picked: MissionKind): HTMLElement {
-    const list = el('div', { class: 'mb-missions', role: 'listbox', 'aria-label': copy.moonPanel.missionList.missions });
-    const shown = missionsShown(this.state.space);
-    for (const k of shown.filter((x) => !MISSIONS[x].researchOnly)) {
-      const m = MISSIONS[k];
-      const st = this.status(k);
+  /** The missions at region `r`: a row each, or a tile each where there are many bodies; the way to the one picked's
+   *  craft under them. */
+  private missions(r: LaunchRegion, there: LaunchPlace[]): HTMLElement[] {
+    const now = this.picked(r, there);
+    const list = el('div', { class: r.grid ? 'lm-bodies' : 'lm-list', role: 'listbox', 'aria-label': copy.moonPanel.launchPanel.missions });
+    for (const p of there) {
+      const k = p.flies(0),
+        m = MISSIONS[k],
+        st = this.status(k);
       const row = el(
         'button',
-        {
-          class: `mb-mission ${st.cls}${k === picked ? ' on' : ''}${m.needs && m.needs !== 'probe' ? ' later' : m.needs ? ' after' : ''}`,
-          type: 'button',
-          role: 'option',
-          'aria-selected': String(k === picked),
-        },
-        el('span', { class: 'mb-emoji', text: m.emoji }),
-        el('span', { class: 'mb-mname', text: m.name }),
-        el('span', { class: 'mb-mstate', text: st.text }),
+        { class: `lm-m ${st.cls}${p === now ? ' on' : ''}`, type: 'button', role: 'option', 'aria-selected': String(p === now) },
+        ...(r.grid
+          ? [planet(p.body), el('span', { text: p.name }), el('span', { class: 'st', text: st.text })]
+          : [craftPic(k), el('span', {}, m.name, el('small', { text: m.does })), el('span', { class: 'st', text: st.text })]),
       );
       if (st.why) row.title = st.why;
       row.onclick = () => {
-        this.kind = k;
+        this.picks[r.id] = p.id;
         this.render();
       };
       list.append(row);
     }
-    return list;
+    const k = now?.flies(0);
+    // (the deep space probes bring nothing but science)
+    return [
+      ...(r.grid ? [sect(copy.missions.researchProbe.does)] : []),
+      list,
+      ...(k === 'venus' ? this.venusWork() : k === 'marsrover' ? this.marsWork() : []),
+    ];
   }
 
-  /** Has my city the Custom missions tab: the world has Deep space probes, and my Mars and Venus probes got there? */
-  private deepSpace(): boolean {
-    const s = this.state.space;
-    return !!s && deepSpaceOpen(s.done, this.state.science?.pool ?? 0);
-  }
-  /** The Custom missions tab's row: the Deep Space Probe, under way while one of mine is on its way. */
-  private deepRow(): HTMLElement {
-    const flying = this.customShown().some((k) => {
-      const f = this.underWay(k);
-      return f && flightStage(f, this.now()) !== 'there';
-    });
-    const list = el('div', { class: 'mb-missions', role: 'listbox', 'aria-label': copy.moonPanel.launchPanel.custom });
-    const row = el(
-      'button',
-      { class: `mb-mission${flying ? ' go' : ''}${this.deepOpen ? ' on' : ''}`, type: 'button', role: 'option', 'aria-selected': String(this.deepOpen) },
-      el('span', { class: 'mb-emoji', text: DEEP_SPACE_EMOJI }),
-      el('span', { class: 'mb-mname', text: copy.moonPanel.launchPanel.deepSpaceProbe }),
-      el('span', { class: 'mb-mstate', text: flying ? copy.moonPanel.status.underWay : '' }),
-    );
-    row.onclick = () => {
-      this.deepOpen = !this.deepOpen;
-      this.render();
-    };
-    list.append(row);
-    return list;
-  }
-  /** May the Deep Space Probe be sent to k: not there, nor on its way? */
-  private pickable(k: MissionKind): boolean {
-    return !this.underWay(k) && !this.finished(k);
-  }
-
-  /** The Deep Space Probe's targets: the bodies found, out from the sun, each planet's moons after it. */
-  private customShown(): MissionKind[] {
-    const at = (id: BodyId): number => BODIES.findIndex((b) => b.id === id);
-    const order = (k: MissionKind): number => {
-      if (!isPlanetKind(k)) return 0;
-      const { id, parent } = BODY[planetOf(k)];
-      return parent ? at(parent) + at(id) / 100 : at(id);
-    };
-    return missionsShown(this.state.space)
-      .filter(isDeepSpaceTarget)
-      .sort((a, b) => order(a) - order(b));
-  }
-  /** The target picked, while it may still be sent there; null: none. */
-  private customPicked(): MissionKind | null {
-    const k = this.customKind;
-    return k && this.customShown().includes(k) && this.pickable(k) ? k : null;
-  }
-  /** The targets: a small button each, as there can be many; those there or on their way not to be picked. */
-  private customList(targets: MissionKind[], picked: MissionKind | null): HTMLElement {
-    const chips = el('div', { class: 'mb-probes', role: 'listbox', 'aria-label': copy.moonPanel.launchPanel.target });
-    for (const k of targets) {
-      const st = this.status(k),
-        body = isPlanetKind(k) ? BODY[planetOf(k)].name : MISSIONS[k].name;
-      const chip = el(
-        'button',
-        {
-          class: `mb-mission ${st.cls}${k === picked ? ' on' : ''}`,
-          type: 'button',
-          role: 'option',
-          'aria-selected': String(k === picked),
-          'aria-label': `${body}, ${st.text}`,
-          title: st.why ?? `${body} · ${st.text}`,
-        },
-        el('span', { class: 'mb-emoji', text: MISSIONS[k].emoji }),
-        el('span', { class: 'mb-mname', text: body }),
-      );
-      chip.disabled = !this.pickable(k);
-      chip.onclick = () => {
-        this.customKind = k;
-        this.render();
+  /** What my base at load place `p` adds to its rules. */
+  private rules(p: LaunchPlace): PackRules {
+    const moon = this.state.myMoonBase;
+    if (p.id === 'moonbase')
+      return {
+        head: () => this.site(),
+        // (its ice mine waits for the base's rover to find ice: rover.ts)
+        lock: (id) => (id === 'icemine' && !moon?.ice ? ICE_LOCK : ''),
+        there: (id) => !!moon?.uniques.includes(id),
+        held: (id) => moon?.goodsHeld?.[id] ?? 0,
+        before: () => this.state.cantLaunch ?? null,
+        after: (q) => (moon ? null : checkFirstLander(q.load, q.crew)) ?? this.crewProblem(q),
+        ms: () => FLIGHT_MS * (moon?.tracking ? TRACKED_TRIP : 1),
       };
-      chips.append(chip);
-    }
-    return chips;
+    if (p.id === 'marsbase')
+      return {
+        ...(this.state.space?.marsLoad !== undefined ? { first: this.state.space.marsLoad } : {}),
+        // (a module the city hasn't unlocked yet: marsmilestone.ts MARS_PEOPLE)
+        lock: (id) => marsModuleLock(id, this.state.stats?.unlocked ?? [])?.name ?? '',
+        crew: (q) => this.crewHave(q.crew),
+        before: (q) => this.marsProblem(q),
+      };
+    return {};
   }
-
-  /** What mission k is: what it brings, where it goes, how long it takes, and the odds. */
-  private missionAbout(k: MissionKind): HTMLElement[] {
-    const m = MISSIONS[k];
-    const fail = m.kit !== undefined ? 0 : (this.state.space?.failChance ?? 0); // (a Base Building rocket never fails)
-    const over = isPlanetKind(k) && this.finished(k); // (nothing more to send: nothing more about flying there)
-    const facts = over ? [m.where] : [m.where, copy.moonPanel.missionAbout.getThere(fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED))];
-    if (isPlanetKind(k) && !over) {
-      const far = planetKm(planetOf(k), this.now());
-      facts.splice(
-        1,
-        0,
-        far < 1e6 ? copy.moonPanel.missionAbout.kmAway(Math.round(far / 1000) * 1000) : copy.moonPanel.missionAbout.millionKmAway(Math.round(far / 1e6)),
-      );
-    }
-    if (m.stayMs !== null && m.homeMs)
-      facts.push(copy.moonPanel.missionAbout.backAfterLiftoff(fmtDuration((m.flightMs + m.stayMs + m.homeMs) / MISSION_SPEED)));
-    // its science for the world's research: the first time it makes it (a lander's, its city's first landing only; a
-    // repeatable one's, every flight)
-    const sci = (this.state.space?.nextScience?.[k] ?? m.science).toLocaleString('en-US');
-    const science =
-      m.science <= 0 || (k === 'lander' && !this.landerScience())
-        ? []
-        : [
-            el('p', {
-              class: 'mb-science',
-              text:
-                k === 'lander'
-                  ? `🔬 ${this.landerScience()}`
-                  : m.repeatable
-                    ? copy.moonPanel.missionAbout.scienceForWorldsResearch(sci, Math.round((1 - REPEAT_SCIENCE) * 100))
-                    : this.done(k)
-                      ? copy.moonPanel.missionAbout.scienceEarnedForWorldsResearch(sci)
-                      : copy.moonPanel.missionAbout.scienceForResearch(sci),
-            }),
-          ];
-    return [
-      el('h3', { class: 'mb-mtitle', text: `${m.emoji} ${m.name}` }),
-      el('p', { text: `${m.does}.` }),
-      ...(k === 'venus' ? this.venusWork() : []),
-      ...(k === 'marsrover' ? this.marsWork() : []),
-      ...(k === 'marscargo' ? this.marsCargo() : []),
-      ...this.marsKit(k),
-      ...(k === 'marscrew' ? this.crewFuel() : []),
-      ...science,
-      el('p', { class: 'muted small', text: facts.join(' · ') }),
-      ...(k === 'lander' || over
-        ? []
-        : [
-            el('p', {
-              class: 'muted small',
-              text: copy.moonPanel.missionAbout.aboutLaunchesFailOnWay(Math.round(fail * 100), m.crew),
-            }),
-          ]),
-    ];
+  /** What the rocket to load place `p` carries: my packing, or the load it must be. */
+  private aboard(p: LaunchPlace): Pack {
+    const { first } = this.rules(p);
+    return first === undefined ? (this.packs[p.id] ??= EMPTY()) : { crew: 0, load: p.pack!.kits![first] };
   }
-
-  /** The Mars cargo rocket's manifest (MARS_BASE), or the crew rocket's cargo (`crew`: MARS_CREW_CARGO): machines,
-   *  modules, cable and supplies, by the Moon's names, each with its weight and stepper; the payload left. */
-  private marsCargo(crew = false): HTMLElement[] {
-    const W = crew ? MARS_CREW_CARGO : MARS_BASE,
-      pack = crew ? this.marsCrewPack : this.marsPack;
-    const used = manifestTonnes(pack, 0, W),
-      left = W.payloadT - used;
+  /** What the rocket to `place` carries, to pack: crew, supplies, modules (and machines), by the world's rules;
+   *  each a row with its weight and stepper. */
+  private packing(place: LaunchPlace): HTMLElement[] {
+    const W = place.pack!,
+      rules = this.rules(place),
+      p = this.aboard(place),
+      M = copy.moonPanel.cargo;
+    if (rules.first !== undefined) return this.starter(rules.first, W);
+    const left = W.payloadT - manifestTonnes(p.load, p.crew, W),
+      fits = (t: number): boolean => t <= left + 1e-9;
     const set = (id: CargoId, n: number): void => {
-      const next = Object.fromEntries(Object.entries({ ...pack, [id]: n }).filter(([, k]) => k)) as Manifest;
-      if (crew) this.marsCrewPack = next;
-      else this.marsPack = next;
+      p.load = { ...p.load, [id]: n };
+      if (n <= 0) delete p.load[id];
       this.render();
     };
-    const M = copy.marsBase.manifest;
-    // (goods by the kg, a packing step at a time, up to Mars's cap: free from the Earth, or from the city's stock. The
-    // count by the tonne, as the weight beside it: kg don't fit)
-    const row = (id: CargoId, about: string): HTMLElement => {
-      const good = isGoodId(id) ? goodOn(id, W) : null,
-        step = good?.packStep ?? 1;
-      const t = manifestTonnes({ [id]: step }, 0, W),
-        n = pack[id] ?? 0,
-        max = good?.landerMax ?? Infinity;
-      return this.row(
-        marsThumb(id),
-        cargoLabel(id),
-        [about, W.prices[id] ? money(W.prices[id]) : ''].filter(Boolean).join(' · '),
-        tonnes(t),
-        this.stepper(
-          n,
-          cargoLabel(id),
-          { less: n > 0, more: t <= left + 1e-9 && n + step <= max },
-          (k) => set(id, k),
-          step,
-          isGoodId(id) ? (k) => String(goodTonnes(id, k)) : undefined,
-        ),
-      );
+    const counted = (id: CargoId, step: number, most: number, about: string, lock = '', there = false): HTMLElement => {
+      const n = p.load[id] ?? 0,
+        t = manifestTonnes({ [id]: step }, 0, W);
+      return this.row({
+        id,
+        pic: cargoPic(id, W),
+        name: cargoLabel(id),
+        note: lock,
+        tonnes: n ? manifestTonnes({ [id]: n }, 0, W) : t,
+        n,
+        ctl: lock
+          ? el('span', { class: 'mb-step muted mb-lock', text: '🔒' })
+          : there
+            ? el('span', { class: 'mb-step muted lm-there', text: M.alreadyThere })
+            : this.stepper(n, cargoLabel(id), { less: n > 0, more: n + step <= most && fits(t) }, (k) => set(id, k), step),
+        about,
+      });
     };
+    const modules = cargoIdsOf(W).filter((id): id is ModuleId => isModuleId(id) && id !== 'lander');
+    const moduleRow = (id: ModuleId): HTMLElement[] => {
+      const d = defOf(id, W);
+      // (one waiting on research is kept out of sight: the helium 3 mine)
+      if (d.tech && !hasTech(d.tech, this.state.science?.pool ?? 0)) return [];
+      const kw = id === 'solar' ? (W.id === 'moon' ? M.kwByDay(SOLAR_KW) : '') : d.kw ? `${d.kw} kW${d.workers > 1 ? ' a worker' : ''}` : '';
+      const about = [d.blurb, kw, workersText(d.workers, moduleMinWorkers(id, W)), `${d.w}×${d.h}`].filter(Boolean).join(' · ');
+      return [counted(id, 1, d.unique ? 1 : Infinity, about, rules.lock?.(id), d.unique && rules.there?.(id))];
+    };
+    const crewDays = W.crewSupplyDays ? copy.marsBase.manifest.crewSupplies(W.crewSupplyDays) : '';
     return [
-      el(
-        'div',
-        { class: 'mb-sect' },
-        el('h3', { text: crew ? M.cargo : M.payload }),
-        el('span', { class: 'muted small', text: `${tonnes(used)} / ${tonnes(W.payloadT)}` }),
-      ),
-      el('div', { class: 'mb-sect' }, el('h3', { text: M.machines })),
-      ...W.machines.map((id) => row(id, '')),
-      el('div', { class: 'mb-sect' }, el('h3', { text: M.modules })),
-      ...cargoIdsOf(W)
-        .filter(isModuleId)
-        .map((id) => {
-          const d = defOf(id, W),
-            kw = id === 'solar' ? 0 : moduleKw(id, moduleMinWorkers(id, W), W);
-          return row(id, [M.size(d.w, d.h), kw ? M.kw(kw) : ''].filter(Boolean).join(' · '));
-        }),
-      row('cable', ''),
-      el('div', { class: 'mb-sect' }, el('h3', { text: M.supplies })),
-      ...W.goods.map((id) => row(id, MATERIALS.has(id) ? copy.market.inStock(GOODS[id].fmt(cityStock(this.state.stats, id))) : '')),
+      ...(rules.head?.() ?? []),
+      sect(M.crewTitle),
+      this.row({
+        id: 'crew',
+        pic: el('span', { class: 'mb-icon', text: '🧑‍🚀' }),
+        name: copy.moonPanel.launchPanel.astronauts,
+        // (what my base holds for them, and needs)
+        note: (p.crew && rules.crew?.(p)) || '',
+        tonnes: (p.crew || 1) * W.seatT,
+        n: p.crew,
+        ctl: this.stepper(p.crew, M.crewTitle, { less: p.crew > 0, more: p.crew < W.crewSeats && fits(W.seatT) }, (n) => ((p.crew = n), this.render())),
+        about: crewDays,
+      }),
+      sect(M.supplies),
+      // (the base's supplies, and what else the city has of its goods for it)
+      ...W.goods
+        .filter((id) => GOODS[id].free || GOODS[id].supply || cityStock(this.state.stats, id) >= 1 || p.load[id])
+        .map((id) => this.goodRow(id, p.load, left, W, (n) => set(id, n), rules.held?.(id))),
+      ...(W.modules.length || W.machines.length
+        ? [
+            sect(W.machines.length ? copy.moonPanel.launchPanel.modulesAndRovers : M.modules),
+            ...W.machines.map((id) => counted(id, 1, MACHINES_MAX, '')),
+            ...modules.flatMap(moduleRow),
+            counted('cable', CABLE_STEP, CABLE.maxTiles, M.connectsModulesThatDontTouch),
+            // (the extra lander last)
+            ...(cargoIdsOf(W).includes('lander') ? moduleRow('lander') : []),
+          ]
+        : []),
     ];
   }
-  /** A Base Building rocket's fixed load (missionKit): what it carries, its weight, and the payload. */
-  private marsKit(k: MissionKind): HTMLElement[] {
-    const W = MARS_BASE,
-      kit = missionKit(k);
-    if (!kit) return [];
-    const M = copy.marsBase.manifest;
+  /** Starter load i of `W`, as it goes. */
+  private starter(i: number, W: BaseWorld): HTMLElement[] {
+    const load = W.kits![i];
     return [
-      el(
-        'div',
-        { class: 'mb-sect' },
-        el('h3', { text: M.payload }),
-        el('span', { class: 'muted small', text: `${tonnes(manifestTonnes(kit, 0, W))} / ${tonnes(W.payloadT)}` }),
-      ),
-      ...cargoIdsOf(W)
-        .filter((id) => kit[id])
-        .map((id) => {
-          const n = kit[id]!;
-          return this.row(
-            marsThumb(id),
-            cargoLabel(id),
-            '',
-            tonnes(manifestTonnes({ [id]: n }, 0, W)),
-            el('span', { class: 'mb-count', text: `× ${isGoodId(id) ? goodTonnes(id, n) : n}` }),
-          );
-        }),
+      sect(copy.moonPanel.launchPanel.starterLoad(i + 1)),
+      ...(Object.keys(load) as CargoId[]).map((id) => {
+        const good = isGoodId(id) ? goodOn(id, W) : null,
+          n = load[id]!;
+        return this.row({
+          id,
+          pic: good ? el('span', { class: 'mb-icon', text: good.icon }) : cargoPic(id, W),
+          name: good ? good.name : cargoLabel(id),
+          note: '',
+          tonnes: manifestTonnes({ [id]: n }, 0, W),
+          n,
+          ctl: el('span', { class: 'lm-count', text: String(good ? Math.ceil(n / good.packStep) : n) }),
+          about: '',
+        });
+      }),
     ];
   }
-  /** The crew rocket: its seats; the fuel to fly everyone home (on Mars, on the way, aboard) against what my base's
-   *  tanks hold; room in powered habitats. */
-  private crewFuel(): HTMLElement[] {
-    const B = copy.marsBase.panel,
-      M = copy.marsBase.manifest;
-    const n = this.crewNeeds();
-    const brings = crewSupplies(this.marsSeats, MARS_BASE.crewSupplyDays);
-    const line = (name: string, held: number, need: number, kg = true): HTMLElement =>
-      el(
-        'div',
-        { class: 'mb-fuel' },
-        el('span', { text: name }),
-        el('span', { class: held >= need ? 'ok' : 'muted', text: kg ? B.kg(Math.floor(held), need) : B.of(held, need) }),
-      );
-    return [
-      el(
-        'div',
-        { class: 'mb-crew' },
-        el('span', { text: M.seats }),
-        this.stepper(
-          this.marsSeats,
-          M.seats,
-          { less: this.marsSeats > 1, more: this.marsSeats < MARS_BASE.crewSeats },
-          (n) => ((this.marsSeats = Math.max(1, n)), this.render()),
-        ),
+  /** One of the goods aboard (`W`: the base's world; `held`: what the base has of it, against its room): its count by
+   *  packing steps, its weight beside it. */
+  private goodRow(id: GoodId, load: Manifest, left: number, W: BaseWorld | undefined, set: (n: number) => void, held = 0): HTMLElement {
+    const good = goodOn(id, W),
+      n = load[id] ?? 0,
+      step = good.packStep,
+      t = good.unit === 't' ? 1 : 0.001,
+      have = good.free ? Infinity : Math.floor(cityStock(this.state.stats, id) + 1e-6);
+    const room = good.baseMax === undefined ? Infinity : Math.floor(good.baseMax - held + 1e-6);
+    const most = Math.max(0, Math.min(have, room, good.landerMax));
+    return this.row({
+      id,
+      pic: el('span', { class: 'mb-icon', text: good.icon }),
+      name: good.name,
+      note: good.free ? '' : copy.moonPanel.launchPanel.inStock(good.fmt(have)),
+      tonnes: (n || step) * t,
+      n,
+      ctl: this.stepper(
+        n,
+        good.name,
+        { less: n > 0, more: n < most && Math.min(step, most - n) * t <= left + 1e-9 },
+        (k) => set(Math.min(k, most)),
+        step,
+        (k) => String(Math.ceil(k / step)),
       ),
-      // (the days of supplies it brings them, free, besides its cargo)
-      el('div', { class: 'mb-sect' }, el('h3', { text: M.crewSupplies(MARS_BASE.crewSupplyDays) })),
-      ...(['water', 'oxygen', 'food'] as const).map((id) =>
-        el('div', { class: 'mb-fuel' }, el('span', { text: cargoLabel(id) }), el('span', { class: 'muted', text: M.kg(brings[id]) })),
-      ),
-      el('div', { class: 'mb-sect' }, el('h3', { text: M.fuel })),
-      line(B.methane, ...n.methane),
-      line(B.oxygen, ...n.oxygen),
-      el('div', { class: 'mb-sect' }, el('h3', { text: M.room })),
-      line(MODULES.habitat.name, ...n.room, false),
-      ...this.marsCargo(true),
-    ];
+      about: id === 'hydrogen' ? copy.moonPanel.cargo.burnsWithOxygen(Math.round(good.landerMax * 8)) : '',
+    });
   }
-  /** What the crew rocket needs, held and needed: the fuel to fly everyone home (on Mars, on the way, aboard) in my
+  /** What a crew to Mars needs, held and needed: the fuel to fly everyone home (on Mars, on the way, aboard) in my
    *  base's tanks (kg), and room in its powered habitats. */
-  private crewNeeds(): Record<'methane' | 'oxygen' | 'room', [number, number]> {
+  private crewNeeds(crew: number): Record<'methane' | 'oxygen' | 'room', [number, number]> {
     const base = this.state.myBase;
     // (the Earth's pages hear of my base once asked: then as it changes)
     if (!base && !this.askedBase) this.askedBase = this.actions.askMarsBase();
     const s = base?.life?.stocks,
       f = MARS_BASE.returnFuel!;
-    const all = (base?.crew ?? 0) + (base?.crewComing ?? 0) + this.marsSeats;
+    const all = (base?.crew ?? 0) + (base?.crewComing ?? 0) + crew;
     return {
       methane: [s ? stockOf(s, 'methane') : 0, f.methane * all],
       oxygen: [base?.life ? inTanks(base.life, 'oxygen') : 0, f.oxygen * all],
       room: [base?.life?.room ?? 0, all],
     };
   }
-  /** The crew rocket's figures in a line, for its lock's tooltip. */
-  private crewHave(): string {
+  /** Those figures, a line each, what falls short marked. */
+  private crewHave(crew: number): HTMLElement[] {
     const B = copy.marsBase.panel,
-      n = this.crewNeeds();
+      n = this.crewNeeds(crew);
+    const line = (name: string, [held, need]: [number, number], text: string): HTMLElement =>
+      el('span', { class: held < need ? 'bad' : '', text: `${name} ${text}` });
     const kg = ([held, need]: [number, number]): string => B.kg(Math.floor(held), need);
-    return copy.marsBase.milestone.have(kg(n.methane), kg(n.oxygen), B.of(...n.room));
+    return [
+      line(B.methane, n.methane, kg(n.methane)),
+      line(B.oxygen, n.oxygen, kg(n.oxygen)),
+      line(copy.moonPanel.launchPanel.habitatRoom, n.room, B.of(...n.room)),
+    ];
   }
 
-  /** What stops mission k, and its Launch button. */
-  private missionFooter(k: MissionKind): HTMLElement[] {
-    if (isPlanetKind(k) && this.finished(k)) return []; // (its probe there, or the last lander sent)
-    if (k === 'marsrover' && this.roverMark()) return []; // (one rover a city: no price while it has one)
-    const m = MISSIONS[k];
-    const cargo = k === 'marscargo',
-      crew = k === 'marscrew';
-    let why = this.state.space ? (this.state.space.cant[k] ?? null) : copy.moonPanel.missionFooter.askingMissionControl;
-    // (the cargo rocket: the server says whether one can go at all; what is packed, here. The crew rocket's cargo too,
-    // if it has any)
-    if (cargo && !why) why = checkManifest(this.marsPack, 0, () => false, MARS_BASE);
-    if (crew && !why && manifestCount(this.marsCrewPack, MARS_CREW_CARGO)) why = checkManifest(this.marsCrewPack, 0, () => false, MARS_CREW_CARGO);
-    // (the materials aboard, the steel with the rocket's own)
-    const pack = cargo ? this.marsPack : crew ? this.marsCrewPack : {},
-      steel = LAUNCH_STEEL_T + (pack.steel ?? 0);
-    if (!why && pack.steel && cityStock(this.state.stats, 'steel') < steel) why = copy.market.launchNeedsSteel(GOODS.steel.fmt(steel));
-    if (!why && (pack.glass ?? 0) > cityStock(this.state.stats, 'glass')) why = copy.market.notInStock;
-    const mine = this.underWay(k);
-    const toFly = !(mine && m.satellite) && !this.finished(k);
-    const out: HTMLElement[] = toFly ? this.waitLine() : [];
-    if (why && toFly) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
-    const price = cargo ? manifestPrice(this.marsPack, MARS_BASE) : crew ? manifestPrice(this.marsCrewPack, MARS_CREW_CARGO) : missionPrice(k);
-    const go = el('button', { class: 'btn primary mb-go', type: 'button' }, copy.moonPanel.missionFooter.launch(money(price)));
-    go.disabled = !!why || !!this.waiting;
-    go.title = why ?? (this.waiting || copy.moonPanel.missionFooter.getThere(m.name, fmtDuration(flightMsAt(k, this.now()) / MISSION_SPEED)));
-    // (launched: the panel gets out of the way, to watch it go)
-    go.onclick = () => {
-      if (k !== 'lander' && this.actions.launchMission(k, cargo ? this.marsPack : crew ? this.marsCrewPack : undefined, crew ? this.marsSeats : undefined)) {
-        if (cargo) this.marsPack = {};
-        if (crew) this.marsCrewPack = {};
-        this.tab = 'active';
-        this.panels.close(this.root);
-      }
-    };
-    out.push(...(toFly ? [this.steelLine(pack.steel)] : []), el('div', { class: 'mb-row' }, go));
-    return out;
+  /** What stops the rocket packed for my base on Mars, if the client can tell (the server checks it all again). */
+  private marsProblem(p: Pack): string | null {
+    const cant = this.state.space?.cant ?? {},
+      C = copy.marsBase.cant;
+    if (!p.crew) {
+      if (cant.marscargo) return cant.marscargo;
+    } else if (!('marscrew' in cant)) return cant.marscargo ?? MARSBASE_MILESTONE.unlock;
+    else if (cant.marscrew) return cant.marscrew;
+    else {
+      const { methane, oxygen, room } = this.crewNeeds(p.crew);
+      if (methane[0] < methane[1] || oxygen[0] < oxygen[1]) return C.crewFuel;
+      if (room[0] < room[1]) return room[0] ? C.room(room[0]) : C.habitat;
+    }
+    const base = this.state.myBase;
+    const rovers = (base?.machines.filter((m) => !m.lost).length ?? 0) + (base?.cargo.reduce((n, c) => n + (c.manifest.rover ?? 0), 0) ?? 0);
+    if (p.load.rover && rovers + p.load.rover > MACHINES_MAX) return C.machines(MACHINES_MAX);
+    return null;
   }
-  /** The steel a launch takes (`packed`: aboard too), and what the city has. */
-  private steelLine(packed = 0): HTMLElement {
-    return el('p', {
-      class: 'muted small',
-      text: copy.market.launchSteel(GOODS.steel.fmt(LAUNCH_STEEL_T + packed), GOODS.steel.fmt(this.state.stats?.made?.steel?.t ?? 0)),
+  /** The foot of the rocket packed for `place`. */
+  private packFooter(place: LaunchPlace): HTMLElement[] {
+    const p = this.aboard(place),
+      rules = this.rules(place),
+      kind = place.flies(p.crew);
+    return this.launchFoot({
+      place,
+      kind,
+      why: rules.before?.(p) ?? checkManifest(p.load, p.crew, rules.there, place.pack) ?? rules.after?.(p) ?? null,
+      ms: rules.ms?.() ?? flightMsAt(kind, this.now()),
+      load: p,
+      starter: rules.first !== undefined,
+      bare: kind === 'lander' ? this.moonOdds() : kind === 'marscargo' && this.state.myBase?.nextBare ? MARS_BASE.bareCrashOdds : 0,
+      ...(rules.first === undefined ? { clear: () => (this.packs[place.id] = EMPTY()) } : {}),
+      launch: () => {
+        if (!(kind === 'lander' ? this.actions.launch(p.load, p.crew) : this.actions.launchMission(kind, p.load, p.crew))) return false;
+        this.packs[place.id] = EMPTY();
+        return true;
+      },
     });
+  }
+  /** Mission `place`'s foot: none with nothing more to launch (its craft there, or done for good). */
+  private missionFooter(place: LaunchPlace | undefined): HTMLElement[] {
+    if (!place) return [];
+    const k = place.flies(0),
+      mine = this.underWay(k);
+    if (this.finished(k) || (mine && MISSIONS[k].satellite) || (k === 'marsrover' && this.roverMark())) return [];
+    return this.launchFoot({
+      place,
+      kind: k,
+      why: this.state.space ? (this.state.space.cant[k] ?? null) : copy.moonPanel.launchPanel.askingMissionControl,
+      ms: flightMsAt(k, this.now()),
+      launch: () => k !== 'lander' && this.actions.launchMission(k),
+    });
+  }
+  /** Every launch's foot: its payload (`load`, `clear`: empty it), what stops it, its rocket, price, steel and hydrogen, the way
+   *  there (`ms`, at the real pace) and the odds, and Launch. `bare`: the chance it crashes for want of a free pad, which
+   *  Launch asks about first (0: none); `starter`: a starter load, which has no odds to tell. */
+  private launchFoot(f: {
+    place: LaunchPlace;
+    kind: MissionKind;
+    why: string | null;
+    ms: number;
+    load?: Pack;
+    clear?: () => void;
+    bare?: number;
+    starter?: boolean;
+    launch: () => boolean;
+  }): HTMLElement[] {
+    const B = copy.moonPanel.launchPanel,
+      { price } = f.place,
+      { steel, hydrogen } = launchTakes(f.place, f.load?.load, f.load?.crew),
+      stock = cityStock(this.state.stats, 'steel'),
+      held = cityStock(this.state.stats, 'hydrogen');
+    const out: HTMLElement[] = [];
+    if (f.load) {
+      const W = f.place.pack!,
+        { crew, load } = f.load,
+        all = manifestTonnes(load, crew, W),
+        goods = manifestTonnes(Object.fromEntries(Object.entries(load).filter(([id]) => isGoodId(id))) as Manifest, 0, W),
+        people = crew * W.seatT;
+      const clear = el('button', { class: 'lm-clear', type: 'button' }, copy.moonPanel.cargo.clear);
+      clear.onclick = () => (f.clear?.(), this.render());
+      const part = (cls: string, t: number): HTMLElement => el('i', { class: cls, style: `width:${((t / W.payloadT) * 100).toFixed(2)}%` });
+      out.push(
+        el(
+          'div',
+          { class: 'mb-load' },
+          el('span', { class: 'muted', text: copy.moonPanel.footer.payload }),
+          ...(all && f.clear ? [clear] : []),
+          el('span', { text: `${+all.toFixed(1)} / ${tonnes(W.payloadT)}` }),
+        ),
+        el('div', { class: 'lm-bar' }, part('crew', people), part('goods', goods), part('modules', all - people - goods)),
+      );
+    }
+    // (nothing aboard yet: the button is off, and nothing to say)
+    const why = f.why === copy.moonBuildings.checkManifest.packSomethingFirst ? null : f.why;
+    // (the server says so too, of what is packed only once it's launched)
+    const packed = f.load?.load.steel ?? 0;
+    const short =
+      packed && stock < steel
+        ? copy.market.launchNeedsSteel(GOODS.steel.fmt(steel))
+        : held < hydrogen
+          ? copy.market.launchNeedsHydrogen(GOODS.hydrogen.fmt(hydrogen))
+          : null;
+    const stop = why ?? short ?? this.waiting;
+    if (stop) out.push(el('p', { class: 'mb-why', text: `⚠ ${stop}` }));
+    if (f.bare) out.push(padRisk(f.bare));
+    const facts = [
+      B.flight(fmtDuration(f.ms / MISSION_SPEED)),
+      ...(placeMayFail(f.place) && !f.starter ? [B.fails(Math.round((this.state.space?.failChance ?? 0) * 100))] : []),
+    ];
+    const to = `${f.place.id} ${this.rescueId ?? ''}`,
+      sure = !!f.bare && this.launchSure === to;
+    const go = el('button', { class: `btn ${sure ? 'danger' : 'primary'}`, type: 'button' }, sure ? B.sure : B.launch);
+    go.disabled = !!f.why || !!stop;
+    // (launched: the panel gets out of the way, and the camera goes to it)
+    go.onclick = () => {
+      if (f.bare && !sure) {
+        this.launchSure = to;
+        this.render();
+        return;
+      }
+      if (!f.launch()) return;
+      this.launchSure = null;
+      this.goWatch();
+    };
+    // (what it takes / what the city has)
+    const uses = (amount: string, held: string, short: boolean): HTMLElement =>
+      el('div', { title: B.inStock(held) }, el('span', { class: short ? 'bad' : '', text: amount }), el('span', { class: 'muted', text: ` / ${held}` }));
+    out.push(
+      el(
+        'div',
+        { class: 'lm-foot' },
+        rocketPic(f.kind),
+        el(
+          'div',
+          { class: 'lm-cost' },
+          el('b', { class: this.state.funds < price ? 'bad' : '', text: shortMoney(price) }),
+          uses(B.steel(GOODS.steel.fmt(steel)), GOODS.steel.fmt(stock), stock < steel),
+          ...(!f.place.dv && !hydrogen ? [] : [uses(B.hydrogen(GOODS.hydrogen.fmt(hydrogen)), GOODS.hydrogen.fmt(held), held < hydrogen)]),
+          ...facts.map((text) => el('div', { class: 'muted', text })),
+        ),
+        go,
+      ),
+    );
+    return out;
   }
 
   /** One of my flights under way. */
@@ -1245,6 +1345,7 @@ export class LaunchPanel {
       el('div', { class: 'mb-flight-head' }, el('strong', { text: `${m.emoji} ${m.name}` }), el('span', { class: 'muted', text: line })),
       ...flightBar(pct),
       el('div', { class: 'muted small', text: copy.moonPanel.flightCard.crewAboard(head[0].toUpperCase(), head.slice(1), f.crew) }),
+      ...(this.state.myBase?.cargo.some((c) => c.id === f.id && c.bare) ? [padRisk(MARS_BASE.bareCrashOdds)] : []),
     );
   }
 
@@ -1297,45 +1398,23 @@ export class LaunchPanel {
         class: 'muted small',
         text: waiting ? copy.moonPanel.flight.orbitingMoon : copy.moonPanel.flight.kmFromEarthKmS(Math.round(f.km), f.kmS.toFixed(2), m.crew),
       }),
+      ...(m.bare ? [padRisk(this.state.myMoonBase?.noRoom ? 1 : BARE_CRASH_ODDS)] : []),
     );
   }
 
-  /** Where the lander goes (with no pad and no lander at the base: beside it, bare), and, packing the first, that the
-   *  ones after it each need a free pad (none at all: the launch is refused, moonbases.ts noPad). */
+  /** Where the first lander goes, and, packing it, that the
+   *  ones after it each need a free pad (or may crash). */
   private site(): HTMLElement[] {
     const b = this.state.myMoonBase;
-    if (b && b.cx !== null && !b.life?.pads && !b.life?.landers && !b.inFlight.length)
-      return [
-        el('p', {
-          class: 'mb-why',
-          text: copy.moonPanel.site.noLandingPadAtYour(Math.round(BARE_CRASH_ODDS * 4)),
-        }),
-      ];
-    if (b && b.cx !== null)
-      return [
-        el('p', {
-          class: 'mb-site muted',
-          text: copy.moonPanel.site.landsOnFreePadAt(b.cx, b.cy, b.life?.padsFree ?? 0, b.crew),
-        }),
-      ];
+    if (b && b.cx !== null) return [];
     return [
       el('p', { class: 'mb-site muted', text: copy.moonPanel.site.yourFirstLanderOrbitsMoon }),
-      ...(b || this.pack.pad ? [] : [el('p', { class: 'mb-site muted', text: copy.moonPanel.site.eachLanderAfterItNeeds })]),
+      ...(this.done('lander') ? [] : [el('p', { class: 'mb-science', text: `🔬 ${this.landerScience()}` })]),
+      ...(b || this.packs.moonbase?.load.pad ? [] : [el('p', { class: 'mb-site muted', text: copy.moonPanel.site.eachLanderAfterItNeeds })]),
     ];
   }
 
   /** My base has module `id` (one of those it gets just one of): placed, landed or on its way. */
-  private has(id: ModuleId): boolean {
-    return !!this.state.myMoonBase?.uniques.includes(id);
-  }
-  /** How long after liftoff a lander launched now touches down: shorter while my base's radio dish tracks it. */
-  private landsIn(): string {
-    const tracked = !!this.state.myMoonBase?.tracking;
-    const t = fmtDuration((FLIGHT_MS * (tracked ? TRACKED_TRIP : 1)) / MISSION_SPEED);
-    return tracked ? copy.moonPanel.landsIn.afterLiftoffTracked(t, Math.round((1 - TRACKED_TRIP) * 100)) : copy.moonPanel.landsIn.afterLiftoff(t);
-  }
-
-  /** a − n + control */
   private stepper(
     n: number,
     what: string,
@@ -1353,238 +1432,47 @@ export class LaunchPanel {
     return el('span', { class: 'mb-step' }, minus, el('span', { class: `mb-n${n ? ' on' : ''}`, text: show(n) }), plus);
   }
 
-  /** One row: a picture, a name with what it is under it, its weight, and its stepper. */
-  private row(pic: HTMLElement, name: string, about: string, weight: string, ctl: HTMLElement, cls = ''): HTMLElement {
+  /** One row to pack: a picture, its name (a press shows what it is) with a note under it, its weight, and its stepper. */
+  private row(r: {
+    id: string;
+    pic: HTMLElement;
+    name: string;
+    note: string | HTMLElement[];
+    tonnes: number;
+    n: number;
+    ctl: HTMLElement;
+    about: string;
+  }): HTMLElement {
+    const open = this.about === r.id && !!r.about;
+    const name = el(
+      'button',
+      { class: 'nm', type: 'button', ...(r.about ? { 'aria-expanded': String(open) } : {}) },
+      r.name,
+      ...(r.note.length ? [el('span', { class: 'note' }, ...[r.note].flat())] : []),
+    );
+    name.onclick = () => {
+      this.about = open ? null : r.id;
+      this.render();
+    };
     return el(
       'div',
-      { class: `mb-pack${cls}` },
-      pic,
-      el('span', { class: 'mb-what' }, el('span', { class: 'mb-name', text: name }), el('span', { class: 'mb-about', text: about })),
-      el('span', { class: 'mb-t', text: weight }),
-      ctl,
+      { class: `lm-row${r.n ? ' on' : ''}` },
+      r.pic,
+      name,
+      el('span', { class: 't', text: r.tonnes < 0.95 ? `${Math.round(r.tonnes * 1000)} kg` : tonnes(r.tonnes) }),
+      r.ctl,
+      ...(open ? [el('span', { class: 'more', text: r.about })] : []),
     );
-  }
-
-  /** The crew, supplies and modules to pack. */
-  private cargo(): HTMLElement[] {
-    const left = PAYLOAD_PER_LAUNCH - manifestTonnes(this.pack, this.crew);
-    const fits = (t: number): boolean => t <= left + 1e-9;
-    const out: HTMLElement[] = [];
-
-    // (no ready-made loads: working out what a base needs is the game)
-    const presets = el('div', { class: 'mb-presets' });
-    if (manifestTonnes(this.pack, this.crew)) {
-      const clear = el('button', { class: 'btn ghost', type: 'button' }, copy.moonPanel.cargo.clear);
-      clear.onclick = () => ((this.pack = {}), (this.crew = 0), this.render());
-      presets.append(clear);
-    }
-
-    // crew: the seats (those too heavy to fill off)
-    const seats = el('span', { class: 'mb-seats' });
-    for (let i = 0; i < LANDER_SEATS; i++) {
-      const s = el(
-        'button',
-        {
-          class: `mb-seat${i < this.crew ? ' on' : ''}`,
-          type: 'button',
-          title: copy.moonPanel.cargo.crew(i + 1),
-          'aria-label': copy.moonPanel.cargo.crew(i + 1),
-        },
-        '🧑‍🚀',
-      );
-      s.disabled = !fits((i + 1 - this.crew) * CREW_TONNES);
-      s.onclick = () => ((this.crew = this.crew === i + 1 ? i : i + 1), this.render());
-      seats.append(s);
-    }
-    out.push(
-      el(
-        'div',
-        { class: 'mb-sect' },
-        el('h3', { text: copy.moonPanel.cargo.crewTitle }),
-        el('span', { class: 'muted small', text: copy.moonPanel.cargo.kgEach(Math.round(CREW_TONNES * 1000)) }),
-      ),
-      el(
-        'div',
-        { class: 'mb-crew' },
-        seats,
-        el('span', { class: 'muted', text: copy.moonPanel.cargo.of(this.crew, LANDER_SEATS) }),
-        this.stepper(
-          this.crew,
-          copy.moonPanel.cargo.crewTitle,
-          { less: this.crew > 0, more: fits(CREW_TONNES) && this.crew < LANDER_SEATS },
-          (n) => ((this.crew = n), this.render()),
-        ),
-      ),
-    );
-    if (presets.childElementCount) out.splice(0, 0, presets);
-
-    // goods: the base's supplies (those free on the Earth, and the city's hydrogen), then the city's helium 3, each as
-    // far as the base has room for it (goods.ts)
-    const crewFor = Math.max(1, this.crew || LANDER_SEATS);
-    out.push(el('div', { class: 'mb-sect' }, el('h3', { text: copy.moonPanel.cargo.supplies })));
-    const base = this.state.myMoonBase ?? null;
-    for (const id of SPACE_GOOD_IDS) {
-      const good = GOODS[id],
-        n = this.pack[id] ?? 0,
-        have = good.free ? Infinity : Math.floor(cityStock(this.state.stats, id) + 1e-6);
-      if (!good.supply && have < 1 && !n) continue;
-      const room = good.baseMax === undefined ? Infinity : Math.floor(good.baseMax - (base?.goodsHeld?.[id] ?? 0) + 1e-6);
-      const most = Math.max(0, Math.min(have, room, good.landerMax));
-      const use = SUPPLY_USE[id as SupplyId];
-      const about = !use
-        ? ''
-        : id === 'hydrogen'
-          ? copy.moonPanel.cargo.burnsWithOxygen(Math.round(good.landerMax * 8))
-          : id === 'water'
-            ? copy.moonPanel.cargo.waterForDays(
-                crewFor,
-                Math.round(good.landerMax / use.perDay / crewFor),
-                Math.round(good.landerMax / (MODULES.hydroponics.workers * HYDRO_WATER_KG_DAY)),
-              )
-            : copy.moonPanel.cargo.crewForDays(crewFor, Math.round(good.landerMax / use.perDay / crewFor));
-      out.push(
-        this.row(
-          el('span', { class: 'mb-icon', text: good.icon }),
-          good.name,
-          [about, good.free ? '' : copy.market.inStock(good.fmt(have))].filter(Boolean).join(' · '),
-          `${good.supply ? good.landerMax : n} kg`,
-          this.stepper(
-            n,
-            good.name,
-            { less: n > 0, more: n < most && fits(Math.min(good.packStep, most - n) / 1000) },
-            (k) => this.setPack(id, Math.min(k, most)),
-            good.packStep,
-          ),
-        ),
-      );
-    }
-
-    // power cable
-    const cable = this.pack.cable ?? 0;
-    out.push(
-      this.row(
-        (() => {
-          const c = el('canvas', { class: 'mb-thumb mb-pl' });
-          paintMoonToolIcon(c, 'wire');
-          return c;
-        })(),
-        CABLE.name,
-        copy.moonPanel.cargo.connectsModulesThatDontTouch,
-        `${Math.round(CABLE.tonnesPerTile * 1000)} kg`,
-        this.stepper(
-          cable,
-          CABLE.name,
-          { less: cable > 0, more: cable + CABLE_STEP <= CABLE.maxTiles && fits(CABLE.tonnesPerTile * CABLE_STEP) },
-          (k) => this.setPack('cable', k),
-          CABLE_STEP,
-        ),
-      ),
-    );
-
-    // modules
-    out.push(
-      el(
-        'div',
-        { class: 'mb-sect' },
-        el('h3', { text: copy.moonPanel.cargo.modules }),
-        el('span', { class: 'muted small', text: copy.moonPanel.cargo.youPlaceThemAfterLanding }),
-      ),
-    );
-    // (the extra lander last)
-    for (const id of [...MODULE_IDS.filter((q) => q !== 'lander'), 'lander' as const]) {
-      const m = MODULES[id];
-      const name = cargoName(id);
-      // (one waiting on research is kept out of sight: the helium 3 mine)
-      if (!m.packable || (m.tech && !hasTech(m.tech, this.state.science?.pool ?? 0))) continue;
-      const n = this.pack[id] ?? 0;
-      const about = [
-        m.blurb,
-        id === 'solar' ? copy.moonPanel.cargo.kwByDay(SOLAR_KW) : m.kw ? `${m.kw} kW${m.workers > 1 ? ' a worker' : ''}` : '',
-        workersText(m.workers, moduleMinWorkers(id)),
-      ]
-        .filter(Boolean)
-        .join(' · ');
-      // (the ice mine waits for the base's rover to find ice: rover.ts)
-      const iceLocked = id === 'icemine' && !this.state.myMoonBase?.ice;
-      const ctl = iceLocked
-        ? el('span', { class: 'mb-step muted mb-lock', text: '🔒', title: ICE_LOCK })
-        : m.unique && this.has(id)
-          ? el('span', { class: 'mb-step muted', text: copy.moonPanel.cargo.alreadyThere })
-          : this.stepper(n, name, { less: n > 0, more: !(m.unique && n >= 1) && fits(m.tonnes) }, (k) => this.setPack(id, k));
-      const r = this.row(
-        thumb(id),
-        name,
-        iceLocked ? `🔒 ${ICE_LOCK}` : about,
-        tonnes(m.tonnes),
-        ctl,
-        m.unique && this.has(id) ? ' sent' : iceLocked ? ' sent' : '',
-      );
-      r.title = iceLocked ? copy.moonPanel.cargo.roverGarageWithPowerAnd(name, ICE_LOCK) : copy.moonPanel.cargo.tiles(name, m.blurb, m.w, m.h);
-      out.push(r);
-    }
-    return out;
   }
 
   /** Why the crew can't come, if the client can tell (the server checks it all again). */
-  private crewProblem(): string | null {
+  private crewProblem({ crew, load }: Pack): string | null {
     const b = this.state.myMoonBase ?? null;
-    if (!this.crew || b?.inFlight.length) return null;
-    const habitats = (b?.life?.modules.filter((x) => x.id === 'habitat').length ?? 0) + (b?.stock.habitat ?? 0) + (this.pack.habitat ?? 0);
+    if (!crew || b?.inFlight.length) return null;
+    const habitats = (b?.life?.modules.filter((x) => x.id === 'habitat').length ?? 0) + (b?.stock.habitat ?? 0) + (load.habitat ?? 0);
     const room = habitats * HABITAT_ROOM;
-    if ((b?.crew ?? 0) + this.crew <= room) return null;
+    if ((b?.crew ?? 0) + crew <= room) return null;
     return room === 0 ? copy.moonPanel.crewProblem.crewNeedsHabitat : copy.moonPanel.crewProblem.yourHabitatsHaveRoomFor(room);
-  }
-
-  /** The payload, what stops the launch, and the Launch button. */
-  private footer(): HTMLElement[] {
-    const t = manifestTonnes(this.pack, this.crew);
-    const full = t >= PAYLOAD_PER_LAUNCH - 1e-9;
-    const out: HTMLElement[] = [
-      el(
-        'div',
-        { class: 'mb-load' },
-        el('span', { text: copy.moonPanel.footer.payload }),
-        el('span', { class: full ? 'warn' : '', text: `${tonnes(t)} / ${tonnes(PAYLOAD_PER_LAUNCH)}` }),
-      ),
-      el('div', { class: 'mb-bar big' }, el('div', { class: `mb-fill${full ? ' warn' : ''}`, style: `width:${((t / PAYLOAD_PER_LAUNCH) * 100).toFixed(1)}%` })),
-    ];
-    const why = this.state.cantLaunch;
-    const bad =
-      checkManifest(this.pack, this.crew, (id) => this.has(id)) ??
-      (this.state.myMoonBase ? null : checkFirstLander(this.pack, this.crew)) ??
-      this.crewProblem();
-    out.push(this.steelLine(), ...this.waitLine());
-    if (why) out.push(el('p', { class: 'mb-why', text: `⚠ ${why}` }));
-    else if (bad) out.push(el('p', { class: 'mb-hint muted', text: bad }));
-    const go = el('button', { class: 'btn primary mb-go', type: 'button' }, copy.moonPanel.footer.launch(money(LAUNCH_COST)));
-    go.disabled = !!why || !!bad || !!this.waiting;
-    go.title = why ?? bad ?? (this.waiting || copy.moonPanel.footer.landerTouchesDown(this.landsIn()));
-    go.onclick = () => {
-      if (this.actions.launch(this.pack, this.crew)) {
-        this.pack = {};
-        this.crew = 0;
-        this.tab = 'active';
-        this.panels.close(this.root);
-      }
-    };
-    // (to the Moon, but from it)
-    out.push(
-      el(
-        'div',
-        { class: 'mb-row' },
-        go,
-        ...(this.state.baseHere ? [] : [worldLink(el('a', { class: 'btn', title: copy.moonPanel.footer.moonsPage }, copy.moonPanel.footer.moon), 'moon')]),
-      ),
-    );
-    return out;
-  }
-
-  private setPack(id: CargoId, n: number): void {
-    const next = { ...this.pack };
-    if (n > 0) next[id] = n;
-    else delete next[id];
-    this.pack = next;
-    this.render();
   }
 }
 
@@ -1657,6 +1545,9 @@ export class BasePanel {
   /** it opened (UI: a panel in the same place closes) */
   onOpen: () => void = () => {};
 
+  /** render, for what isn't my own click (afterpress.ts) */
+  private readonly redraw: () => void;
+
   constructor(
     private readonly state: AppState,
     private readonly actions: Actions,
@@ -1670,9 +1561,11 @@ export class BasePanel {
     this.head = el('h2', { text: copy.moonPanel.basePanel.moonBase });
     this.root = el('div', { id: 'basePanel', class: 'panel card mb-panel hidden' }, close, this.head, this.body);
     this.panels.register(this.root);
-    state.on('moon', () => this.render());
-    state.on('mars', () => this.render());
-    state.on('flares', () => this.render());
+    // (never between a press and its click: the button would be gone)
+    this.redraw = afterPress(this.root, () => this.render());
+    state.on('moon', this.redraw);
+    state.on('mars', this.redraw);
+    state.on('flares', this.redraw);
   }
 
   private now(): number {
@@ -1696,7 +1589,7 @@ export class BasePanel {
         if (this.root.classList.contains('hidden')) {
           clearInterval(this.timer!);
           this.timer = null;
-        } else this.render();
+        } else this.redraw();
       }, 15_000);
     }
   }
@@ -1977,6 +1870,9 @@ export class MoonHud {
   /** a click on the ⚡ line: the base's Energy panel (baseenergy.ts) */
   onEnergy: (() => void) | null = null;
 
+  /** render, for what isn't my own click (afterpress.ts) */
+  private readonly redraw: () => void;
+
   constructor(
     private readonly state: AppState,
     open: () => void,
@@ -1984,11 +1880,13 @@ export class MoonHud {
     this.stats = [this.crew.root, this.landers.root, this.pads.root, this.sun.root];
     this.box = el('div', { id: 'moonHud', class: 'panel mb-hud hidden', role: 'button', tabindex: '0', title: copy.moonPanel.moonHud.yourBase });
     this.box.onclick = open;
-    state.on('moon', () => this.render());
-    state.on('mars', () => this.render());
-    state.on('world', () => this.render());
-    state.on('flares', () => this.render());
-    setInterval(() => this.render(), 15_000); // (the countdowns)
+    // (never between a press and its click: the button would be gone)
+    this.redraw = afterPress(this.box, () => this.render());
+    state.on('moon', this.redraw);
+    state.on('mars', this.redraw);
+    state.on('world', this.redraw);
+    state.on('flares', this.redraw);
+    setInterval(this.redraw, 15_000); // (the countdowns)
     this.render();
   }
 
@@ -2040,9 +1938,7 @@ export class MoonHud {
         ? copy.moonPanel.moonHud.freeLandingPadS(life.padsFree, life.pads)
         : life.pads
           ? copy.moonPanel.moonHud.noFreeLandingPad
-          : life.landers || b.inFlight.length || mars
-            ? copy.moonPanel.moonHud.noLandingPad
-            : copy.moonPanel.moonHud.noLandingPadCrashRisk(Math.round(1 / BARE_CRASH_ODDS)),
+          : copy.moonPanel.moonHud.noLandingPadCrashRisk(Math.round(1 / (mars ? MARS_BASE.bareCrashOdds : BARE_CRASH_ODDS))),
       life.padsFree ? '' : 'warn',
     );
     const left = fmtDuration(life.sunChange.at - now);
@@ -2217,6 +2113,9 @@ export class ModulePanel {
   /** a fuel cell plant's mode picker's place in its dialog (empty: the plant follows the day and night) */
   readonly modeSlot = el('div', { class: 'mb-mode' });
 
+  /** render, for what isn't my own click (afterpress.ts) */
+  private readonly redraw: () => void;
+
   constructor(
     private readonly state: AppState,
     private readonly actions: Actions,
@@ -2239,8 +2138,10 @@ export class ModulePanel {
       this.body,
     );
     this.panels.register(this.root, { onClose: () => (this.at = null) });
-    state.on('moon', () => this.render());
-    state.on('mars', () => this.render());
+    // (never between a press and its click: the button would be gone)
+    this.redraw = afterPress(this.root, () => this.render());
+    state.on('moon', this.redraw);
+    state.on('mars', this.redraw);
   }
 
   /** Open the dialog of the module of custom-building `kind` at (x, y) (its top-left tile); false if it's no module.
@@ -2263,7 +2164,7 @@ export class ModulePanel {
       if (this.root.classList.contains('hidden')) {
         clearInterval(this.timer!);
         this.timer = null;
-      } else this.render();
+      } else this.redraw();
     }, 15_000);
     return true;
   }
@@ -2409,8 +2310,7 @@ export class ModulePanel {
           class: `btn mb-toggle${v === holds ? ' primary' : ''}`,
           type: 'button',
           'aria-pressed': String(v === holds),
-          title:
-            v === holds ? copy.moonPanel.tank.itHolds(name) : sw && !full ? copy.moonPanel.tank.holdInstead(name, sw.text) : copy.moonPanel.tank.hold(name),
+          title: v === holds ? copy.moonPanel.tank.itHolds(v) : sw && !full ? copy.moonPanel.tank.holdInstead(v, sw.text) : copy.moonPanel.tank.hold(v),
         },
         el('span', { class: 'mb-holds-name' }, el('span', { class: 'mb-holds-ico', text: icon }), ' ', name),
         el('span', { class: 'mb-holds-fill', text: fill }),
@@ -3001,8 +2901,10 @@ export class ModulePanel {
     return [
       sect(copy.rescue.title),
       ...to.map((b) => {
-        const go = hopButton(copy.rescue.fly(b.cityName || b.mayor, fmtDuration(ms)), last && this.hopSure === b.id, () => {
-          if (last && this.hopSure !== b.id) {
+        const ask = last ? copy.rescue.lastLander : b.padsFree ? null : copy.rescue.sendSure,
+          sure = !!ask && this.hopSure === b.id;
+        const go = hopButton(sure ? ask : copy.rescue.fly(b.cityName || b.mayor, fmtDuration(ms)), sure, () => {
+          if (ask && !sure) {
             this.hopSure = b.id;
             this.render();
             return;
@@ -3014,8 +2916,8 @@ export class ModulePanel {
           'div',
           { class: 'mb-stranded tall' },
           ...strandedText(this.state, b, now),
-          ...(b.padsFree ? [] : [el('p', { class: 'mb-why', text: copy.rescue.noFreePad(Math.round(BARE_CRASH_ODDS * 4)) })]),
-          go,
+          ...(b.padsFree ? [] : [padRisk(b.noRoom ? 1 : BARE_CRASH_ODDS)]),
+          ...(b.noRoom ? [] : [go]),
         );
       }),
     ];
@@ -3063,9 +2965,12 @@ export class ModulePanel {
 }
 
 const storeBase = (state: AppState, life: MoonLife): StoreBase => ({ life, goods: state.baseShown?.goods, world: baseWorldHere(state) });
-/** The button that flies a parked lander to a stranded base; `sure`: pressed once, with the last lander. */
+/** The warning that a landing with no free pad crashes, by its `odds`. */
+const padRisk = (odds: number): HTMLElement =>
+  el('p', { class: 'mb-why', text: odds >= 1 ? copy.moonPanel.launchPanel.noRoom : copy.moonPanel.launchPanel.noFreePad(Math.round(1 / odds)) });
+/** The button that flies a parked lander to a stranded base; `sure`: pressed once, with something to ask first. */
 function hopButton(label: string, sure: boolean, press: () => void): HTMLButtonElement {
-  const go = el('button', { class: `btn mb-go${sure ? ' danger' : ''}`, type: 'button' }, sure ? copy.rescue.lastLander : label);
+  const go = el('button', { class: `btn mb-go${sure ? ' danger' : ''}`, type: 'button' }, label);
   go.onclick = press;
   return go;
 }
@@ -3323,6 +3228,3 @@ const crewDose = (m: MoonModuleInfo): string =>
 
 /** Has this city's solar watch probe got to its place (sunwatch.ts)? Its storms are heard of at the flare. */
 export const watchesSun = (state: Pick<AppState, 'space'>): boolean => !!state.space?.done.includes('sunprobe');
-
-/** The Deep Space Probe's row in the Custom missions tab. */
-const DEEP_SPACE_EMOJI = '🌌';

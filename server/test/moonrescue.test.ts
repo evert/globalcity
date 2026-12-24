@@ -185,4 +185,112 @@ describe('a hop', () => {
     (mb.flights as unknown as { retime(): void }).retime();
     expect(mb.flights.list()[0].arriveAt).toBe(was);
   });
+
+  it('with no free pad when it left lands on one placed while it flies', () => {
+    config.bareCrashOdds = 1;
+    const { mb, p, q, id, theirs, run } = setup({ pads: 0, stranded: 4 });
+    expect(mb.rescue(p, id, {}, DAY_T)).toBeNull();
+    expect(mb.mine(q, DAY_T)!.inFlight[0].bare).toBe(true);
+    // (its stock has pads: unpacked by the crew)
+    expect(mb.build(q, moduleTool('pad'), ...T(THEIRS, 21, 21), DAY_T).ok).toBe(true);
+    run(DAY_T + 1000);
+    const [f] = mb.flights.list();
+    expect(f.bare).toBe(false);
+    expect(theirs().padsFree).toBe(0);
+    run(f.arriveAt + 1000);
+    expect(theirs(f.arriveAt + 1000)).toMatchObject({ crew: 0, lost: 0 });
+  });
+
+  it('counts as a launch once it reaches the Moon, landed or crashed; a hop and the flight home don’t', () => {
+    for (const crash of [0, 1]) {
+      config.bareCrashOdds = crash;
+      const { mb, p, id, at, run } = setup({ pads: 0, stranded: 4 });
+      const there: string[] = [];
+      mb.landerThere = (o) => void there.push(o);
+      // (its base's one launch, from before)
+      expect(mb.landersThere().get(p.id)).toBe(1);
+      expect(mb.rescue(p, id, {}, DAY_T)).toBeNull();
+      const [f] = mb.flights.list();
+      run(DAY_T + 1000);
+      expect(there).toEqual([]);
+      run(f.arriveAt + 1000);
+      expect(there).toEqual([p.id]);
+      // (its crew home on it, unless it crashed)
+      const home = mb.flights.list()[0];
+      expect(!!home?.home).toBe(!crash);
+      if (home) run(home.arriveAt + 1000);
+      expect(there).toEqual([p.id]);
+      if (!crash) continue;
+      expect(mb.hop(p, id, at, f.arriveAt + 2000)).toBeNull();
+      run(mb.flights.list()[0].arriveAt + 1000);
+      expect(there).toEqual([p.id]);
+    }
+  });
+});
+
+describe('a base with no room left', () => {
+  /** Solar arrays all over plot `at`. */
+  const fill = (mb: MoonBases, o: PlayerRecord, at: { cx: number; cy: number }) => {
+    const b = [...(mb as unknown as { bases: Map<string, { ownerId: string; stock: Record<string, number> }> }).bases.values()].find(
+      (q) => q.ownerId === o.id,
+    )!;
+    b.stock.solar = 1000;
+    for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) mb.build(o, moduleTool('solar'), ...T(at, x, y), DAY_T);
+    b.stock = {};
+  };
+
+  it('has any lander of its own crash, and what it comes down on destroyed', () => {
+    config.bareCrashOdds = 0;
+    const { mb, p, run, toasts } = setup();
+    expect(mb.mine(p, DAY_T)!.noRoom).toBeUndefined();
+    fill(mb, p, MINE);
+    expect(mb.mine(p, DAY_T)!.noRoom).toBe(true);
+    const before = mb.mine(p, DAY_T)!;
+    expect(mb.launch(p, { water: 100 }, 0, DAY_T)).toBeNull();
+    const [f] = mb.flights.list();
+    expect(f.bare).toBe(true);
+    // (where it comes down, for the map: on the building in the middle)
+    const down = f.land!;
+    const under = before.life!.modules.find((m) => m.x === down.x && m.y === down.y)!;
+    expect(under.id).toBe('solar');
+    run(f.arriveAt + 1000);
+    const after = mb.mine(p, f.arriveAt + 1000)!;
+    expect(after).toMatchObject({ landers: 1, crew: before.crew, inFlight: [] });
+    expect(after.life!.modules.filter((m) => m.id === 'solar').length).toBe(before.life!.modules.filter((m) => m.id === 'solar').length - 1);
+    expect(after.life!.modules.some((m) => m.x === under.x && m.y === under.y)).toBe(false);
+    expect(after.stock.solar ?? 0, 'gone, not taken up').toBe(0);
+    expect(toasts.filter((t) => t.playerId === p.id && t.msg.includes('💥'))).toHaveLength(1);
+  });
+
+  it('loses a pad with the lander parked on it, when that is what it comes down on', () => {
+    config.bareCrashOdds = 0;
+    const { mb, p, run } = setup();
+    const m = mb as unknown as { underLander: (b: unknown) => unknown; placed: (b: unknown) => { id: string; x: number; y: number }[]; full: () => boolean };
+    // (as if the pad were in the middle of a full plot)
+    m.full = () => true;
+    m.underLander = (b) => {
+      const hit = m.placed(b).find((q) => q.id === 'pad');
+      return hit ? { hit, x: hit.x, y: hit.y } : null;
+    };
+    expect(mb.launch(p, { water: 100 }, 0, DAY_T)).toBeNull();
+    const at = mb.flights.list()[0].arriveAt + 1000;
+    run(at);
+    expect(mb.mine(p, at)).toMatchObject({ landers: 0, life: { pads: 0 } });
+  });
+
+  it('gets no rescue; one already on its way crashes and leaves its buildings be', () => {
+    config.bareCrashOdds = 0;
+    const { mb, p, q, id, at, theirs, run } = setup({ pads: 0, stranded: 4 });
+    expect(mb.rescue(p, id, {}, DAY_T)).toBeNull();
+    const [f] = mb.flights.list();
+    fill(mb, q, THEIRS);
+    expect(mb.list().bases.find((b) => b.id === id)!.noRoom).toBe(true);
+    const n = theirs().life!.modules.length;
+    run(f.arriveAt + 1000);
+    const t = f.arriveAt + 1000;
+    expect(theirs(t)).toMatchObject({ crew: 4, landers: 0 });
+    expect(theirs(t).life!.modules).toHaveLength(n);
+    expect(mb.rescue(p, id, {}, t)).toBe(copy.rescue.noRoom);
+    expect(mb.hop(p, id, at, t)).toBe(copy.rescue.noRoom);
+  });
 });

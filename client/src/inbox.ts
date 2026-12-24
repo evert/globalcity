@@ -135,7 +135,7 @@ export class Inbox {
             { class: 'inbox-time' },
             el('span', { text: ago(now - i.time) }),
             i.open
-              ? el('span', { class: 'inbox-go', text: i.open === 'marsReport' ? copy.inbox.inbox.open : copy.inbox.inbox.follow })
+              ? el('span', { class: 'inbox-go', text: typeof i.open === 'string' ? copy.inbox.inbox.open : copy.inbox.inbox.follow })
               : i.at
                 ? el('span', { class: 'inbox-go', text: copy.inbox.inbox.goThere })
                 : '',

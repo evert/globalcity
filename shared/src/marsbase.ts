@@ -149,6 +149,8 @@ export interface MyCargo {
   stage: 'flying' | 'orbit' | 'landing';
   /** a landing pad is its own (taken at liftoff): it lands there by itself once at Mars */
   pad?: true;
+  /** as things stand it finds no free landing pad, and may crash (MARS_BASE bareCrashOdds) */
+  bare?: true;
   arriveAt: number;
   manifest: Manifest;
   landing: { at: number; arrives: number; down: number; x: number; y: number } | null;
@@ -157,8 +159,8 @@ export interface MyCargo {
 export interface MyMarsBase extends Omit<MyMoonBase, keyof MarsBaseInfo>, MarsBaseInfo {
   /** the clean-up (SMASH, FILL) open: the first cargo is down */
   clean: boolean;
-  /** the chance a cargo lander sent down now crashes: 0 with a free pad or as the base's first (MARS_BASE bareCrashOdds) */
-  bareOdds: number;
+  /** a rocket packed now would find no free landing pad at Mars, and may crash (MARS_BASE bareCrashOdds) */
+  nextBare?: true;
   cargo: MyCargo[];
   /** its machines (ids), each as a rover's panel shows it: 'marsMachine' messages carry each */
   machines: MachineSummary[];

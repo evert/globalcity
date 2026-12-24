@@ -28,7 +28,7 @@ import {
   type ModuleId,
 } from '@globalcity/shared';
 import { MarsRovers } from '../src/marsrovers.ts';
-import type { PlayerRecord } from '../src/players.ts';
+import { rocketShort, type PlayerRecord } from '../src/players.ts';
 import { World } from '../src/world.ts';
 
 const flat: Heights = { at: () => 0 };
@@ -251,7 +251,8 @@ describe('the Mars workshop', () => {
   it('its glass comes out of the city’s stock; the base takes any amount', () => {
     const w = setup({ glass: 30 });
     w.p.goods = { glass: 5 };
-    expect(w.base.cantCargo(w.p, { glass: 6 })).toBe(copy.market.notInStock);
+    expect(rocketShort(w.p, 'marscargo', { glass: 6 })).toBe(copy.market.notInStock);
+    expect(rocketShort(w.p, 'marscargo', { glass: 5 })).toBeNull();
     expect(w.base.cantCargo(w.p, { glass: 5 })).toBeNull();
   });
 

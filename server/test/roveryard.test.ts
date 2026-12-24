@@ -5,13 +5,16 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { ROVER_LAUNCH_MILESTONE, copy, techById, type ServerMsg } from '@globalcity/shared';
 import { TestClient, resetServer, settle, textRe, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
-import { boardOf, ranksOf, solveLevel } from '../src/roveryard.ts';
+import { boardOf, ranksOf, solveLevel, yardOf } from '../src/roveryard.ts';
 import type { PlayerRecord } from '../src/players.ts';
 
 type Yard = Extract<ServerMsg, { t: 'roverYard' }>;
 type Board = Extract<ServerMsg, { t: 'roverBoard' }>;
 // (by level id: Forward and Turning, the first two)
 const GOOD = { 12: 'FWD; FWD; FWD; FWD; DRL', 13: 'FWD; FWD; FWD; FWD; LFT; FWD; FWD; LFT; PIC' };
+// (the first two base levels)
+const B1 = 'GRAB; FWD; FWD; FWD; FWD; RGT; FWD; DROP',
+  B2 = '@A; FWD; CABLE; JMP @A';
 
 describe('rover test yard', () => {
   let a: TestClient, b: TestClient;
@@ -97,6 +100,20 @@ describe('rover test yard', () => {
     // another mayor sees the highest level on the city's claims (the yard's roof)
     const mine = (m: ServerMsg) => m.t === 'claims' && m.claims.some((c) => c.ownerId === a.id && c.yardLevel === 2);
     await waitFor(() => b.log.slice(seen).some(mine) || null, "the city's yard level");
+  });
+
+  it('opens the base levels once the city can build on Mars, or with one solved before', async () => {
+    // (no base site: refused, though its page asks)
+    expect(yards(a).at(-1)!.yard.building).toBeUndefined();
+    expect(await solve(a, 21, B1)).toBeNull();
+    const p = {} as PlayerRecord;
+    expect(yardOf(p).building).toBeUndefined();
+    expect(solveLevel(p, 21, B1)).toBe(false);
+    expect(yardOf(p, true).building).toBe(true);
+    expect(solveLevel(p, 22, B2, 1, true), 'B1 first').toBe(false);
+    expect(solveLevel(p, 21, B1, 1, true)).toBe(true);
+    // (solved before they waited for it: they stay open)
+    expect(solveLevel(p, 22, B2)).toBe(true);
   });
 
   it("doesn't take solutions from a city without a yard", async () => {

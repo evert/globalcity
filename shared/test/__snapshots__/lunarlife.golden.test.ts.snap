@@ -6870,7 +6870,7 @@ exports[`the Moon’s life model, pinned > everything 1`] = `
   {
     "at": 1799663400000,
     "dose": [
-      32.2916667,
+      34.7990169,
       0,
       0,
       0,
@@ -6959,7 +6959,7 @@ exports[`the Moon’s life model, pinned > everything 1`] = `
   {
     "at": 1799889600000,
     "dose": [
-      6.11111111,
+      8.61846131,
       0,
       0,
       0,
@@ -22580,7 +22580,7 @@ exports[`the Moon’s life model, pinned > storms 1`] = `
   {
     "at": 1799219400000,
     "dose": [
-      37.0138889,
+      39.9798657,
       67.0138889,
       537.013889,
       0,
@@ -22686,11 +22686,11 @@ exports[`the Moon’s life model, pinned > storms 1`] = `
   {
     "at": 1802419200000,
     "dose": [
-      16.6666667,
       0,
-      604.930556,
       0,
-      16.6666667,
+      602.968559,
+      0,
+      4.16040231,
     ],
     "dry": null,
     "dust": [
@@ -22707,7 +22707,7 @@ exports[`the Moon’s life model, pinned > storms 1`] = `
       0.208821793,
       0.208821793,
     ],
-    "grounded": 1800504600000,
+    "grounded": 1800502800000,
     "jobs": [
       4,
       1,
@@ -22719,7 +22719,7 @@ exports[`the Moon’s life model, pinned > storms 1`] = `
     "lander": null,
     "piece": 2,
     "ranOut": null,
-    "roverHours": 91.3333333,
+    "roverHours": 90.8333333,
     "stocks": {
       "food": 919,
       "he3": 0,
@@ -22745,11 +22745,11 @@ exports[`the Moon’s life model, pinned > storms 1`] = `
   {
     "at": 1804970400000,
     "dose": [
+      283.432042,
       0,
-      261.388889,
-      604.930556,
+      602.968559,
       0,
-      261.388889,
+      236.696358,
     ],
     "dry": null,
     "dust": [
@@ -22768,8 +22768,8 @@ exports[`the Moon’s life model, pinned > storms 1`] = `
     ],
     "grounded": null,
     "jobs": [
-      1,
       4,
+      1,
       -1,
       1,
       2,
@@ -22804,11 +22804,11 @@ exports[`the Moon’s life model, pinned > storms 1`] = `
   {
     "at": 1806415200000,
     "dose": [
+      116.209819,
       0,
-      94.1666667,
-      604.930556,
+      602.968559,
       0,
-      94.1666667,
+      69.4741361,
     ],
     "dry": null,
     "dust": [
@@ -22827,11 +22827,11 @@ exports[`the Moon’s life model, pinned > storms 1`] = `
     ],
     "grounded": null,
     "jobs": [
+      2,
       4,
-      1,
       -1,
       1,
-      2,
+      1,
     ],
     "labHours": 321.666667,
     "lander": null,
@@ -22864,7 +22864,7 @@ exports[`the Moon’s life model, pinned > storms 1`] = `
     "dustless": {
       "at": 1799220000000,
       "dose": [
-        36.9444444,
+        39.9104212,
         66.9444444,
         536.944444,
         0,

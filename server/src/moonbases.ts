@@ -14,7 +14,7 @@ import {
   DIRT,
   PWRBIT,
   HABITAT_ROOM,
-  LAUNCH_COST,
+  launchPlace,
   MOON_TECH,
   MISSIONS,
   FIRST_LANDING_SCIENCE,
@@ -82,14 +82,14 @@ import {
   type LifeResult,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
-import { madeStats, spend, steelShort, useSteel, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
+import { madeStats, spend, rocketShort, useGoods, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
 import type { Launches } from './launches.ts';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
 import { Splashdowns } from './splash.ts';
 import { SpaceFlights, flightNews, type FlightRec } from './spaceflights.ts';
 import { log, warn } from './util.ts';
-import { BaseCore, cityOf, gridFloor, key, ventedText, NO_ROOM, type BaseHooks, type BaseSays, type CoreRec, type LanderRec } from './basecore.ts';
+import { BaseCore, cityOf, gridFloor, key, ventedText, NO_ROOM, type BaseHooks, type BaseSays, type CoreRec, type LanderRec, type Placed } from './basecore.ts';
 
 export { RESCUE_MS, mapLink, type MissionPush } from './basecore.ts';
 import { mapLink } from './basecore.ts';
@@ -153,6 +153,8 @@ export type MoonBaseHooks = BaseHooks;
 export class MoonBases extends BaseCore<BaseRec> {
   /** the other missions (launches.ts): a city's crewed orbit opens its base */
   launches: Launches | null = null;
+  /** a lander mayor `id` launched from the Earth has reached the Moon */
+  landerThere: (id: string) => void = () => {};
   /** what a city has offered on the goods market and has coming (market.ts), kg: its tanks keep room for it */
   spokenFor: (id: string, good: GoodId) => number = () => 0;
   /** capsules down at sea (crews home from orbit and from the Moon) */
@@ -541,7 +543,8 @@ export class MoonBases extends BaseCore<BaseRec> {
     if (why) return why;
     const b = this.baseOf(p.id);
     if (b && b.cx === null) return copy.moonEvents.cantLaunch.yourFirstLanderHasLand;
-    return (b && this.noPad(b)) || this.cantPay(p);
+    // (with no free pad it comes down beside the base, and may crash, or surely does if there is no room: Dec 24, the user)
+    return this.cantPay(p);
   }
   /** Why p can't launch a lander to another city's base now (whatever its base: cantHelp), or null when they can. */
   cantRescue(p: PlayerRecord, at?: number): string | null {
@@ -559,8 +562,8 @@ export class MoonBases extends BaseCore<BaseRec> {
     return tech ? needsResearch(tech) : null;
   }
   private cantPay(p: PlayerRecord): string | null {
-    if (p.funds < LAUNCH_COST) return copy.moonEvents.cantLaunch.launchCosts(LAUNCH_COST);
-    return steelShort(p);
+    if (p.funds < launchPlace('lander').price) return copy.moonEvents.cantLaunch.launchCosts(launchPlace('lander').price);
+    return rocketShort(p, 'lander');
   }
 
   /** Launch for p: `manifest` and `crew` on the lander (the first goes into lunar orbit and waits there for p to pick
@@ -581,7 +584,7 @@ export class MoonBases extends BaseCore<BaseRec> {
     if (first) return first;
     // goods come out of the city's stock (those free on the Earth: from nowhere), as far as the base's store has room
     // for them (its supplies: what its stores can't hold goes into canisters, stow)
-    const short = this.cantLoad(p, man, b);
+    const short = this.cantLoad(p, man, b, crew);
     if (short) return short;
     if (crew > 0) {
       const room = ((b ? this.habitats(b) : 0) + (man.habitat ?? 0)) * HABITAT_ROOM;
@@ -602,7 +605,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       } as unknown as BaseRec);
       this.bases.set(b.id, b);
     }
-    this.pay(p, man);
+    this.pay(p, man, crew);
     // (it counts down on the pad first: the flight is from its ignition)
     const ignite = now + config.countdownMs;
     const flight = this.tripOf(b, FLIGHT_MS, ignite);
@@ -646,8 +649,8 @@ export class MoonBases extends BaseCore<BaseRec> {
     return null;
   }
 
-  /** Why the goods in `man` can't be loaded for base `b` (undefined: none yet), or null. */
-  private cantLoad(p: PlayerRecord, man: Manifest, b: BaseRec | undefined): string | null {
+  /** Why the goods in `man` can't be loaded for base `b` (undefined: none yet), or its rocket fuelled, or null. */
+  private cantLoad(p: PlayerRecord, man: Manifest, b: BaseRec | undefined, crew: number): string | null {
     for (const id of SPACE_GOOD_IDS) {
       const kg = man[id] ?? 0;
       if (!kg) continue;
@@ -657,13 +660,12 @@ export class MoonBases extends BaseCore<BaseRec> {
       const room = def.baseMax - (b ? this.goodsHeld(b, id) : 0);
       if (kg > room + 1e-9) return copy.moonEvents.launch.goodsRoom(def.fmt(Math.max(0, room)), def.name.toLowerCase());
     }
-    return null;
+    return rocketShort(p, 'lander', man, crew);
   }
-  /** p pays for a lander's launch: its price, steel, and the goods aboard that aren't free. */
-  private pay(p: PlayerRecord, man: Manifest): void {
-    spend(p, 'construction', LAUNCH_COST);
-    useSteel(p);
-    for (const id of SPACE_GOOD_IDS) if (man[id] && !GOODS[id].free) p.goods = addGood(p.goods, id, -man[id]!);
+  /** p pays for a lander's launch: its price, steel, fuel, and the goods aboard that aren't free. */
+  private pay(p: PlayerRecord, man: Manifest, crew: number): void {
+    spend(p, 'construction', launchPlace('lander').price);
+    useGoods(p, 'lander', man, crew);
     madeStats(p);
     this.earth.players.dirty = true;
   }
@@ -681,6 +683,8 @@ export class MoonBases extends BaseCore<BaseRec> {
     if (!b || b.cx === null || !b.ownerId || !b.emergency) return copy.rescue.noOneStranded;
     if (b.ownerId === p.id) return copy.rescue.yourOwnBase;
     if (arriveAt >= b.emergency.until) return copy.rescue.tooLate;
+    // (it would crash into another city's building: Dec 24, the user)
+    if (this.full(b)) return copy.rescue.noRoom;
     return b;
   }
   /** A rescue's landing at base `b`: on a free pad, or with none beside it, bare (and it may crash). */
@@ -722,9 +726,9 @@ export class MoonBases extends BaseCore<BaseRec> {
     const b = this.cantHelp(p, id, arriveAt);
     if (typeof b === 'string') return b;
     const man = (manifest ?? {}) as Manifest;
-    const bad = checkRescueCargo(man) ?? this.cantLoad(p, man, b);
+    const bad = checkRescueCargo(man) ?? this.cantLoad(p, man, b, 0);
     if (bad) return bad;
-    this.pay(p, man);
+    this.pay(p, man, 0);
     const spaceport = this.padOf(p) ?? undefined;
     const f: FlightRec = { ...this.rescueTo(b, p), launchAt: ignite, arriveAt, manifest: { ...man }, ...(spaceport ? { pad: spaceport } : {}) };
     this.flights.launch(f, now);
@@ -807,14 +811,46 @@ export class MoonBases extends BaseCore<BaseRec> {
     return null;
   }
 
+  /** The pads that came free go to the landers on their way to b with none, the first to get there first. Whether any
+   *  did. */
+  private claimPads(b: BaseRec): boolean {
+    if (b.cx === null) return false;
+    const waiting = this.out(b).filter((f) => f.bare);
+    if (!waiting.length) return false;
+    const free = this.freePads(b);
+    if (!free.length) return false;
+    waiting.sort((f, g) => f.arriveAt - g.arriveAt);
+    for (const [i, f] of waiting.entries())
+      if (free[i]) {
+        f.landPad = free[i];
+        delete f.bare;
+      }
+    this.save();
+    for (const id of new Set([b.ownerId, ...waiting.map((f) => f.ownerId)])) if (id) this.hooks.changedFor(id);
+    return true;
+  }
+
   /** Life on the bases goes on (the landers' flights are the store's: spaceflights.ts, which brings their steps). */
   tick(now = this.now()): void {
-    for (const b of this.bases.values()) this.live(b, now);
+    for (const b of this.bases.values()) {
+      this.live(b, now);
+      if (this.claimPads(b)) this.hooks.changed();
+    }
     this.stormNews(now);
   }
 
+  /** The landers from the Earth that have reached the Moon, by who sent them, as far as the bases there now and the
+   *  flights tell: each base's launches but those still on their way, and the rescues in orbit there. */
+  landersThere(): Map<string, number> {
+    const n = new Map<string, number>();
+    const add = (id: string | null | undefined, k: number): void => void (id && k > 0 && n.set(id, (n.get(id) ?? 0) + k));
+    for (const b of this.bases.values()) add(b.ownerId, b.launches - this.out(b).filter((f) => !f.rescue && !f.near).length);
+    for (const f of this.flights.all()) if (f.kind === 'lander' && f.rescue && !f.hop && f.near) add(f.ownerId, 1);
+    return n;
+  }
   /** Lander `f` is in lunar orbit: a base's first, with no plot yet, waits there for its mayor to pick one. */
   private nearMoon(f: FlightRec, _now: number): void {
+    if (f.ownerId && !f.hop) this.landerThere(f.ownerId);
     const b = f.base ? this.bases.get(f.base) : undefined;
     if (!b || b.cx !== null) return;
     log(`Moon base ${b.cityName}: its lander is in lunar orbit, waiting for a plot`);
@@ -849,10 +885,14 @@ export class MoonBases extends BaseCore<BaseRec> {
    *  parked, as a lifeboat. */
   private touchDown(b: BaseRec, m: FlightRec, now: number): void {
     this.live(b, now);
+    this.claimPads(b);
     const spot = this.landSpot(b, m);
     this.flights.drop(m);
     this.blast(b, m.landPad ?? null, spot);
-    if (m.bare && Math.random() < config.bareCrashOdds) return this.crash(b, m);
+    // (no room at all: it comes down on a building, and both are lost, Dec 24, the user; a rescue, its base filled up since
+    // it left, alone)
+    const under = m.bare && this.full(b) ? this.underLander(b) : null;
+    if (m.bare && (under || Math.random() < config.bareCrashOdds)) return this.crash(b, m, now, m.rescue ? undefined : under?.hit);
     const first = m.landPad === undefined && !m.bare;
     if (m.landPad === undefined) this.placeLander(b);
     b.landers.push({ pad: m.landPad ?? null, ...(m.n ? { n: m.n } : {}) });
@@ -960,8 +1000,18 @@ export class MoonBases extends BaseCore<BaseRec> {
     this.hooks.changed();
   }
 
-  /** Lander `m`, coming down with no pad, crashes: it, its cargo and its crew are lost. */
-  private crash(b: BaseRec, m: FlightRec): void {
+  /** Lander `m`, coming down with no pad, crashes: it, its cargo and its crew are lost, and building `hit` under it. */
+  private crash(b: BaseRec, m: FlightRec, now: number, hit?: Placed): void {
+    if (hit) {
+      // (one on its way to that pad has none now)
+      for (const f of this.out(b))
+        if (f.landPad === hit.key) {
+          delete f.landPad;
+          f.bare = true;
+        }
+      this.destroy(b, hit, now);
+      this.changedNow(b, now);
+    }
     const crew = m.crew ?? 0;
     b.lost += crew;
     log(`Moon base ${b.cityName}: lander ${m.n ?? '?'} crashed landing without a pad, ${crew} crew lost`);
@@ -988,7 +1038,10 @@ export class MoonBases extends BaseCore<BaseRec> {
       return;
     }
     const lost = crew ? copy.moonEvents.crash.crewAndCargoWereLost(crew) : copy.moonEvents.crash.noOneWasAboard;
-    this.tell(b, copy.moonEvents.crash.yourLanderCrashedLandingWithout(lost), { title: copy.moonEvents.crash.landerLost, flight: m.id, url: MOON_PAGE });
+    const what = hit
+      ? copy.moonEvents.crash.yourLanderCrashedInto(this.def(hit.id).name.toLowerCase(), lost)
+      : copy.moonEvents.crash.yourLanderCrashedLandingWithout(lost);
+    this.tell(b, what, { title: copy.moonEvents.crash.landerLost, flight: m.id, url: MOON_PAGE });
     this.hooks.toast({
       playerId: '*',
       except: b.ownerId ?? undefined,
@@ -1006,7 +1059,7 @@ export class MoonBases extends BaseCore<BaseRec> {
   private landSpot(b: BaseRec, f: FlightRec): { x: number; y: number } | null {
     if (f.home) return f.liftoff ?? null;
     if (b.cx === null) return null;
-    if (!f.landPad) return f.bare ? (this.roomForLander(b)?.at ?? null) : null;
+    if (!f.landPad) return f.bare ? (this.roomForLander(b)?.at ?? this.underLander(b)) : null;
     const [x, y] = f.landPad.split(',').map(Number);
     return onPad({ x, y });
   }
@@ -1153,6 +1206,8 @@ export class MoonBases extends BaseCore<BaseRec> {
 
   // ---- building ----
 
+  /** mayor `id` reached the Moon base milestone (game.ts: a Mars base may open) */
+  milestone: (id: string) => void = () => {};
   /** The core base stands: the Moon base milestone, for good. */
   private checkMilestone(b: BaseRec, p: PlayerRecord): void {
     if (b.complete || !this.moon || b.cx === null || b.cy === null) return;
@@ -1170,6 +1225,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       msg: copy.moonEvents.checkMilestone.yourMoonBaseComplete,
       ...this.atBase(b),
     });
+    this.milestone(p.id);
     this.hooks.toast({
       playerId: '*',
       except: p.id,
@@ -1278,7 +1334,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       complete: !!b.complete,
       crew: b.crew,
       stranded: b.emergency ? { resource: b.emergency.resource, until: b.emergency.until } : null,
-      ...(b.emergency ? { padsFree: this.freePads(b).length } : {}),
+      ...(b.emergency ? { padsFree: this.freePads(b).length, ...(this.full(b) ? { noRoom: true as const } : {}) } : {}),
       lost: b.lost,
       modules: this.placed(b).filter((p) => p.id !== 'lander' && p.id !== 'canister').length,
       landers: b.landers.length,
@@ -1318,6 +1374,7 @@ export class MoonBases extends BaseCore<BaseRec> {
     if (!b) return null;
     return {
       ...this.info(b),
+      ...(this.full(b) ? { noRoom: true as const } : {}),
       stock: { ...b.stock },
       ...(b.goods ? { goods: { ...b.goods } } : {}),
       goodsHeld: Object.fromEntries(SPACE_GOOD_IDS.filter((id) => GOODS[id].baseMax !== undefined).map((id) => [id, this.goodsHeld(b, id)])),

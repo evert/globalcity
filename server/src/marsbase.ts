@@ -19,6 +19,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import {
+  type CargoId,
   AHEAD,
   CARGO_FLYING_MAX,
   CARGO_LANDING_MS,
@@ -35,10 +36,12 @@ import {
   HEAT_PER_H,
   MACHINES_MAX,
   MARS_BASE,
-  MARS_CREW_CARGO,
+  launchPlace,
   MARS_CREW_LANDER_KIND,
+  MARS_PEOPLE,
+  marsModuleLock,
+  marsPeopleSteps,
   crewSupplies,
-  manifestCount,
   MARS_STEPS,
   MINE,
   PLANS_MAX,
@@ -67,7 +70,6 @@ import {
   lifeFlows,
   lightMs,
   machineKit,
-  manifestPrice,
   moduleOfKind,
   moduleTool,
   noProgress,
@@ -77,7 +79,6 @@ import {
   manifestFromUnits,
   OLD_MARS_SUPPLY_UNIT_KG,
   SUPPLY_IDS,
-  MATERIAL_IDS,
   onPad,
   parse,
   planAt,
@@ -201,6 +202,8 @@ interface Cargo {
   /** a crew rocket's: the crew aboard, and its flight's length (the way home takes as long) */
   crew?: number;
   trip?: number;
+  /** the starter load it carries (MARS_BASE.kits, by number) */
+  load?: number;
   pad?: string;
   land?: { x: number; y: number; at: number; arrives: number; down: number; pad?: string; bare?: true };
 }
@@ -225,9 +228,14 @@ export interface MarsRec extends CoreRec {
   ready?: true;
   /** the steps before it (marsmilestone.ts MARS_STEPS) it reached, told once each: how many */
   steps?: number;
+  /** the people of the last step of the population ladder (marsmilestone.ts MARS_PEOPLE) it reached, told once each */
+  people?: number;
   /** its drilled site made a landing pad (Dec 22), once: the pad's key, or null (none fitted). None yet: a base saved
    *  before, or its site not drilled yet (zoneUp) */
   zone?: string | null;
+  /** the starter loads (MARS_BASE.kits, by number) sent. None yet: a base saved
+   *  before Dec 23 (oldLoads) */
+  loads?: number[];
 }
 interface SaveFile {
   /** 4 since a new storage tank holds nothing till its mayor picks (Dec 22; before, one with none picked held water);
@@ -239,6 +247,10 @@ interface SaveFile {
 }
 
 const poseKey = (m: Machine): string => `${m.pose.x},${m.pose.y},${m.pose.dir}`;
+/** Is manifest m just `load`? */
+export const sameLoad = (m: Manifest, load: Manifest): boolean =>
+  ([...Object.keys(m), ...Object.keys(load)] as CargoId[]).every((id) => (m[id] ?? 0) === (load[id] ?? 0));
+
 /** Is wreck w on (x, y)? A machine's on its tile, a crashed lander's on its 3x3. */
 const wreckOn = (w: { x: number; y: number; lander?: true }, x: number, y: number): boolean =>
   w.lander ? wrapX(x - w.x) < 3 && y >= w.y && y < w.y + 3 : w.x === wrapX(x) && w.y === y;
@@ -283,6 +295,9 @@ export interface MarsBaseHooks {
   milestone(id: string): void;
   /** mayor `id`'s base reached step `k` of those before it (marsmilestone.ts MARS_STEPS), with those before */
   step(id: string, k: number): void;
+  /** mayor `id`'s base has `people` housed at once, a new step of the population ladder (marsmilestone.ts MARS_PEOPLE),
+   *  or (`news` false) has what that step unlocks from before it was locked */
+  people(id: string, people: number, news: boolean): void;
 }
 
 export class MarsBases extends BaseCore<MarsRec> {
@@ -317,6 +332,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     moveOff: () => {},
     milestone: () => {},
     step: () => {},
+    people: () => {},
   };
   /** every tile cleared, and by whom (key: tileKey): everyone's ground, clear now (the heights' `cleared`, read by
    *  groundAt) */
@@ -573,28 +589,25 @@ export class MarsBases extends BaseCore<MarsRec> {
   /** Why p can't send a cargo rocket with `manifest` now (the launch's own checks are launches.ts'), or null. */
   cantCargo(p: PlayerRecord, manifest: Manifest): string | null {
     if (!this.marsHooks.site(p.id)) return copy.marsBase.cant.noSite;
-    return this.cantLoad(p, manifest, MARS_BASE);
+    return this.cantLoad(p, manifest, 0);
   }
-  /** Why `manifest` can't fly to p's base on a rocket that carries as `world` says (MARS_BASE: a cargo rocket's;
-   *  missions.ts MARS_CREW_CARGO: a crew rocket's), or null. */
-  private cantLoad(p: PlayerRecord, manifest: Manifest, world: typeof MARS_CREW_CARGO): string | null {
+  /** Why `manifest` and `crew` aboard can't fly to p's base, or null. */
+  private cantLoad(p: PlayerRecord, manifest: Manifest, crew: number): string | null {
     const C = copy.marsBase.cant;
     const b = this.baseOf(p.id);
-    // (a crew rocket may fly with nothing but its crew)
-    const crew = world !== MARS_BASE;
-    if (!crew || manifestCount(manifest, world)) {
-      const why = checkManifest(manifest, 0, (id) => !!b && this.hasModule(b, id), world);
-      if (why) return why;
+    const why = checkManifest(manifest, crew, (id) => !!b && this.hasModule(b, id), MARS_BASE);
+    if (why) return why;
+    // (a module its city hasn't unlocked yet: marsmilestone.ts MARS_PEOPLE)
+    const unlocked = marsPeopleSteps(p.marsPeople ?? 0).map((s) => s.id);
+    for (const [id, n] of Object.entries(manifest)) {
+      const lock = n ? marsModuleLock(id, unlocked) : null;
+      if (lock) return lock.unlock;
     }
     const coming = Object.values(b?.cargo ?? {});
     if (coming.length >= CARGO_FLYING_MAX) return C.tooMany;
     const machines = (b?.machines.filter((r) => !r.lost).length ?? 0) + coming.reduce((a, c) => a + (c.manifest.rover ?? 0), 0);
     if (machines + (manifest.rover ?? 0) > MACHINES_MAX) return C.machines(MACHINES_MAX);
-    const price = manifestPrice(manifest, world);
-    if (p.funds < price) return copy.launchEvents.cantLaunch.thisLaunchCosts(price);
-    // (the workshop's materials, out of the city's stock; the steel with the rocket's own: players.ts steelShort. The
-    // lander holds what the base has no room for)
-    for (const id of MATERIAL_IDS) if (id !== 'steel' && (manifest[id] ?? 0) > (p.goods?.[id] ?? 0) + 1e-9) return copy.market.notInStock;
+    if (p.funds < launchPlace('marscargo').price) return copy.launchEvents.cantLaunch.thisLaunchCosts(launchPlace('marscargo').price);
     return null;
   }
   /** p's rocket `fid` lifted off with `manifest` (and a crew rocket's crew) (launches.ts): their base starts with it. */
@@ -629,6 +642,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         told: now,
         home: [],
         trip: TRIP_MS,
+        loads: [],
       };
       this.bases.set(b.id, b);
       log(`${p.name} (${p.cityName}) started a Mars base at ${site.x},${site.y}`);
@@ -636,11 +650,15 @@ export class MarsBases extends BaseCore<MarsRec> {
     Object.assign(b, { cityName: p.cityName, mayor: p.name, color: p.color });
     b.launches++;
     b.cargo[fid] = { manifest: { ...manifest }, ...(crew ? { crew: crew.n, trip: crew.trip } : {}) };
+    const next = this.nextLoad(p.id);
+    if (next !== null && !crew && sameLoad(manifest, MARS_BASE.kits![next])) {
+      (b.loads ??= []).push(next);
+      b.cargo[fid].load = next;
+    }
     // (its drilled site a landing pad first: the first rocket takes it, Dec 22)
     this.zoneUp(b, now);
-    // (a free pad: it's this rocket's, and it lands there by itself once at Mars: arrived; Dec 21, the user)
-    const pad = this.freePads(b)[0];
-    if (pad) b.cargo[fid].pad = pad;
+    // (a free pad, those under way with none served first: it's this rocket's, and it lands there by itself once at Mars: arrived; Dec 21, the user)
+    this.claimPads(b);
     this.saveNow();
     this.marsHooks.mine(p.id);
   }
@@ -648,7 +666,7 @@ export class MarsBases extends BaseCore<MarsRec> {
   private crewOf(b: MarsRec): { here: number; coming: number } {
     return { here: b.crew, coming: Object.values(b.cargo).reduce((a, c) => a + (c.crew ?? 0), 0) };
   }
-  /** Why p can't send a crew rocket with `n` aboard (and `cargo`: missions.ts MARS_CREW_CARGO) now, or null: the tanks
+  /** Why p can't send a crew rocket with `n` aboard (and `cargo`) now, or null: the tanks
    *  hold the fuel to fly everyone home (on Mars, on the way, aboard), and the habitats with power have room for them
    *  all. */
   cantCrew(p: PlayerRecord, n: number, now = this.now(), cargo: Manifest = {}): string | null {
@@ -661,7 +679,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (Object.keys(b.cargo).length >= CARGO_FLYING_MAX) return C.tooMany;
     // (and a free landing pad: a crew never comes down on the bare ground, Dec 21, the user)
     if (!this.freePads(b).length) return this.noPad(b) ?? copy.moonEvents.noPad.yourBaseHasNoLanding;
-    return this.cantLoad(p, cargo, MARS_CREW_CARGO);
+    return this.cantLoad(p, cargo, n);
   }
   /** The crew aboard mayor id's rocket `fid` on its way (a crew rocket's), if any. */
   crewAboard(id: string, fid: string): number | undefined {
@@ -731,6 +749,27 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.dirty = true;
     log(`Mars base ${b.cityName}: ready for a crew (the Mars base milestone)`);
     this.marsHooks.milestone(b.ownerId);
+  }
+  /** The population ladder (marsmilestone.ts MARS_PEOPLE): base b's people with a bed, against its next steps; its city's
+   *  for good once reached. */
+  private checkPeople(b: MarsRec, now: number): void {
+    const had = b.people ?? 0,
+      next = MARS_PEOPLE.filter((s) => s.people > had);
+    const id = b.ownerId;
+    if (!next.length || !id) return;
+    const reach = (people: number, news: boolean): void => {
+      b.people = people;
+      this.dirty = true;
+      log(`Mars base ${b.cityName}: ${news ? `${people} people housed` : `has what ${people} people unlock already`}`);
+      this.marsHooks.people(id, people, news);
+    };
+    if (b.crew >= next[0].people) {
+      const most = marsPeopleSteps(this.flowsNow(b, now).f.housed).at(-1);
+      if (most && most.people > had) return reach(most.people, true);
+    }
+    // (one that has a step's module, or has it on its way, from before it was locked, keeps it: that step is reached)
+    const old = next.filter((s) => this.hasModule(b, s.module) || b.machines.some((r) => !r.lost && r.carry === s.module)).at(-1);
+    if (old) reach(old.people, false);
   }
   /** Mayor id's survey rover, parked (its survey complete), joins their base at t as one of its rovers. Whether it did. */
   private join(b: MarsRec, id: string, t: number): boolean {
@@ -804,10 +843,36 @@ export class MarsBases extends BaseCore<MarsRec> {
   private firstLanding(b: MarsRec): boolean {
     return !b.landers.length && !Object.values(b.cargo).some((q) => q.land);
   }
-  /** The chance a cargo lander sent down now crashes: none on a free pad or as the base's first (MARS_BASE
-   *  bareCrashOdds). */
-  private bareOdds(b: MarsRec): number {
-    return this.freePads(b).length || this.firstLanding(b) ? 0 : MARS_BASE.bareCrashOdds;
+  /** May rocket c of b crash for want of a free landing pad, as things stand? Not one with a pad, the first down, or a
+   *  starter load. */
+  private comesBare(b: MarsRec, fid: string, c: Cargo): boolean {
+    if (c.crew || c.load !== undefined || c.pad) return false;
+    if (c.land) return !!c.land.bare;
+    if (this.freePads(b).length) return false;
+    const at = this.arrivals(b);
+    return b.landers.length > 0 || Object.entries(b.cargo).some(([id, q]) => id !== fid && (q.land || (at.get(id) ?? 0) < (at.get(fid) ?? 0)));
+  }
+  /** The same of a rocket packed now. */
+  private nextBare(b: MarsRec): boolean {
+    return !!b.ownerId && this.nextLoad(b.ownerId) === null && !this.freePads(b).length && (b.landers.length > 0 || Object.keys(b.cargo).length > 0);
+  }
+  /** When each of b's rockets gets to Mars. */
+  private arrivals(b: MarsRec): Map<string, number> {
+    return new Map(this.marsHooks.flights(b.ownerId ?? '').map((f) => [f.id, f.arriveAt]));
+  }
+  /** The pads that came free go to b's rockets under way with none, a crew's first, then the first to get there. Whether
+   *  any did. */
+  private claimPads(b: MarsRec): boolean {
+    const waiting = Object.entries(b.cargo).filter(([, c]) => !c.pad && !c.land);
+    if (!waiting.length) return false;
+    const free = this.freePads(b);
+    if (!free.length) return false;
+    const at = this.arrivals(b);
+    waiting.sort(([i, p], [j, q]) => Number(!!q.crew) - Number(!!p.crew) || (at.get(i) ?? 0) - (at.get(j) ?? 0));
+    for (const [k, [, c]] of waiting.entries()) if (free[k]) c.pad = free[k];
+    this.dirty = true;
+    if (b.ownerId) this.marsHooks.mine(b.ownerId);
+    return true;
   }
   /** Can a lander come down on the bare ground with its top-left on (x, y)? (Tried on the world as it is.) */
   private bareFits(b: MarsRec, x: number, y: number): boolean {
@@ -1238,11 +1303,13 @@ export class MarsBases extends BaseCore<MarsRec> {
         }
       // (its site a landing pad: a base saved before, or its site drilled since)
       if (b.zone === undefined && this.zoneUp(b, now)) map = true;
+      this.claimPads(b);
       // the base's life (basecore.ts): power, the ice mine and fuel plant, the crew; then the crew's way out
       const was = b.lifeAt;
       this.live(b, now);
       this.evac(b, now);
       this.checkMilestone(b, now);
+      this.checkPeople(b, now);
       this.prunePlans(b);
       this.raiseMade(b, now);
       if (b.lifeAt !== was) this.dirty = true;
@@ -1315,7 +1382,8 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.live(b, t);
     // (any rover under it, any city's, is crushed: Dec 22, the user)
     this.crush({ x: l.x, y: l.y, w: 3, h: 3 }, t);
-    if (l.bare && this.rand() < MARS_BASE.bareCrashOdds) return this.crash(b, l, t);
+    // (a starter load comes down whole, pad or no pad: Dec 23, the user)
+    if (l.bare && c.load === undefined && this.rand() < MARS_BASE.bareCrashOdds) return this.crash(b, l, t);
     const world = this.surface?.world;
     let at: Rect = { x: l.x, y: l.y, w: 3, h: 3 };
     if (l.pad) {
@@ -1778,6 +1846,31 @@ export class MarsBases extends BaseCore<MarsRec> {
   infos(): MarsBaseInfo[] {
     return [...this.bases.values()].map((b) => this.info(b));
   }
+  /** The starter load (MARS_BASE.kits, by number) mayor id's next rocket carries, and nothing else; null: all sent, any
+   *  cargo and crew from then on. */
+  nextLoad(id: string): number | null {
+    const sent = this.baseOf(id)?.loads ?? [];
+    const i = (MARS_BASE.kits ?? []).findIndex((_, k) => !sent.includes(k));
+    return i < 0 ? null : i;
+  }
+  /** At the start: the starter loads of the bases saved before they were kept (Dec 23). `flown`: those the city
+   *  launched. All of them once a rocket went with anything else or a crew could come; else those launched. Those
+   *  still under way are known by what they carry. */
+  oldLoads(flown: (id: string) => readonly number[]): void {
+    const kits = MARS_BASE.kits ?? [];
+    let any = false;
+    for (const b of this.bases.values()) {
+      if (b.loads) continue;
+      any = true;
+      const sent = b.ownerId ? flown(b.ownerId) : [];
+      b.loads = b.ready || b.launches > sent.length || sent.length >= kits.length ? kits.map((_, i) => i) : [...sent];
+      for (const c of Object.values(b.cargo)) {
+        const i = c.crew ? -1 : kits.findIndex((k, n) => sent.includes(n) && sameLoad(c.manifest, k));
+        if (i >= 0) c.load = i;
+      }
+    }
+    if (any) this.saveNow();
+  }
   /** Mayor p's base, for them (null: none). */
   mine(p: PlayerRecord, now = this.now()): MyMarsBase | null {
     const b = this.baseOf(p.id);
@@ -1794,6 +1887,7 @@ export class MarsBases extends BaseCore<MarsRec> {
           manifest: { ...c.manifest },
           ...(c.crew ? { crew: c.crew } : {}),
           ...(c.pad ? { pad: true as const } : {}),
+          ...(this.comesBare(b, id, c) ? { bare: true as const } : {}),
           landing: c.land ? { at: c.land.at, arrives: c.land.arrives, down: c.land.down, x: c.land.x, y: c.land.y } : null,
         },
       ];
@@ -1808,7 +1902,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       tracking: false,
       life: this.life(b, now),
       clean: b.clean,
-      bareOdds: this.bareOdds(b),
+      ...(this.nextBare(b) ? { nextBare: true as const } : {}),
       cargo,
       machines: b.machines.map((r) => this.summary(r)),
       home: b.home.map((h) => ({ ...h })),

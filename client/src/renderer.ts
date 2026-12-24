@@ -114,6 +114,9 @@ import {
   HELI_PARKED,
   OFFSHORE_ROTOR,
   OFFSHORE_ROTOR_FRAMES,
+  PLANT_FRAMES,
+  PLANT_FRAME_MS,
+  PLANT_LOOKS,
   ROCKET_IMAGE,
   VENUS_LANDER_IMAGE,
   VENUS_SCRAP_IMAGE,
@@ -1844,6 +1847,8 @@ export class Renderer extends Emitter<RendererEvents> {
     const bases = rovers ?? (onMars ? this.marsBasesHere() : null);
     const dusty = new Map(bases?.flatMap((b) => (b.dust ?? []).map(([x, y, look]) => [`${x},${y}`, look] as const)));
     const stopped = bases ? this.stoppedModules(bases) : null;
+    // (and what the fuel cell plants make)
+    const making = new Map(bases?.flatMap((b) => (b.making ?? []).map(([x, y, makes]) => [`${x},${y}`, makes] as const)));
     {
       const v = this.viewRect();
       g.imageSmoothingEnabled = false;
@@ -1865,9 +1870,11 @@ export class Renderer extends Emitter<RendererEvents> {
         const mod = at ? mods?.get(at) : undefined;
         // at work (a module its base doesn't list as standing still): its work frames (CustomDef.workFrames), each on its own frame
         const still = !!at && stopped.has(at);
-        const wn = def?.workFrames ?? 0,
-          wms = def?.workFrameMs ?? 0;
-        const work = img && at && wn && wms && !still ? this.customs.ready(workKey(b.kind)) : null;
+        // (a fuel cell plant: those for what it makes)
+        const makes = at ? making.get(at) : undefined;
+        const wn = makes ? PLANT_FRAMES : (def?.workFrames ?? 0),
+          wms = makes ? PLANT_FRAME_MS : (def?.workFrameMs ?? 0);
+        const work = img && at && wn && wms && !still ? this.customs.ready(makes ? PLANT_LOOKS[makes] : workKey(b.kind)) : null;
         if (work) {
           const fw = work.naturalWidth / wn;
           const f = (Math.floor(Date.now() / wms) + b.x * 7 + b.y * 13) % wn;
@@ -2024,12 +2031,17 @@ export class Renderer extends Emitter<RendererEvents> {
           if (!def || !this.lightsOnAt(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK))) continue;
           if (!def.noPower && !((this.map.get(b.x + 1, b.y + 1) ?? 0) & PWRBIT)) continue; // no power, no lights
           if (stopped?.has(`${b.x},${b.y}`)) continue;
-          const art = this.state.here.world === 'mars' ? artOf(b.kind, 'mars') : b.kind;
-          const frames = lights.forCustom(art === b.kind ? def.image : `/assets/buildings/${art}.png`, def.nightFrames ?? 1);
+          const makes = making.get(`${b.x},${b.y}`);
+          const art = makes ? PLANT_LOOKS[makes] : this.state.here.world === 'mars' ? artOf(b.kind, 'mars') : b.kind;
+          const frames = lights.forCustom(art === b.kind ? def.image : `/assets/buildings/${art}.png`, makes ? PLANT_FRAMES : (def.nightFrames ?? 1));
           if (!frames) continue;
           // blinking lights: every player sees the same frame (wall clock); draw again when the next one is due
           let f = 0;
-          if (def.nightFrames && def.nightFrameMs) {
+          if (makes) {
+            // (in step with its frames by day)
+            f = (Math.floor(Date.now() / PLANT_FRAME_MS) + b.x * 7 + b.y * 13) % frames.length;
+            blinkMs = Math.min(blinkMs, PLANT_FRAME_MS - (Date.now() % PLANT_FRAME_MS) + 5);
+          } else if (def.nightFrames && def.nightFrameMs) {
             f = Math.floor(Date.now() / def.nightFrameMs) % frames.length;
             blinkMs = Math.min(blinkMs, def.nightFrameMs - (Date.now() % def.nightFrameMs) + 5);
           }

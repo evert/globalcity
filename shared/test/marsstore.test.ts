@@ -9,7 +9,6 @@ import {
   checkManifest,
   defOf,
   lifeCaps,
-  manifestPrice,
   manifestTonnes,
   materialCap,
   newModuleOn,
@@ -47,7 +46,7 @@ describe('the Mars store', () => {
     );
   });
 
-  it('is cargo on a Mars rocket, with a weight and a price; needs no power or crew', () => {
+  it('is cargo on a Mars rocket, with a weight; needs no power or crew', () => {
     expect(MARS_BASE.modules).toContain('store');
     const d = defOf('store', MARS_BASE);
     expect(d.packable).toBe(true);
@@ -55,6 +54,5 @@ describe('the Mars store', () => {
     expect(checkManifest({ store: 1 }, 0, undefined, MARS_BASE)).toBeNull();
     expect(checkManifest({ store: 1 }, 0)).not.toBeNull();
     expect(manifestTonnes({ store: 1 }, 0, MARS_BASE)).toBe(d.tonnes);
-    expect(manifestPrice({ store: 1 }, MARS_BASE)).toBe(MARS_BASE.launchPrice + MARS_BASE.prices.store!);
   });
 });

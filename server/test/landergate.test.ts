@@ -1,5 +1,5 @@
-// Moon base landers need crewed orbit, base or not (the Moon base research they also needed went Dec 15). A landed base needs a free
-// landing pad for the next, unless it has no pad and no lander: then one comes down beside it.
+// Moon base landers need crewed orbit, base or not (the Moon base research they also needed went Dec 15). With no free
+// landing pad at the base they go all the same (Dec 24).
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -48,20 +48,19 @@ describe('Moon base landers', () => {
       expect(mb.cantLaunch(p), base ? 'a base' : 'no base').toBeNull();
     }
   });
-  it('need a free landing pad at a landed base, unless it has no pad and no lander', () => {
+  it('go to a landed base with a free landing pad or none', () => {
     const why = (base: object, pads: number): string | null => {
       const { mb, p, done } = setup(techById('spaceflight')!.cost, true, base, pads);
       done.add('crewed');
       return mb.cantLaunch(p);
     };
+    const at = `${PAD.x},${PAD.y}`;
     expect(why({}, 1), 'a free pad').toBeNull();
-    expect(why({ landers: [{ pad: `${PAD.x},${PAD.y}` }] }, 1)).toBe('Every landing pad is taken: place another pad, scrap a lander or fly one home');
-    expect(why({ landers: [], missions: [{ manifest: {}, crew: 0, launchAt: 0, landAt: 1, pad: `${PAD.x},${PAD.y}` }] }, 1), 'one on its way to it').toMatch(
-      /Every landing pad is taken/,
-    );
-    expect(why({}, 0), 'no pad, a lander parked').toBe('Your base has no landing pad: scrap a lander or fly one home first, and pack a pad on the next');
-    expect(why({ stock: { pad: 1 } }, 0), 'and a pad in its cargo').toBe('Place your landing pad first: a lander needs a free one');
-    expect(why({ landers: [] }, 0), 'no pad and no lander: it comes down beside the base').toBeNull();
+    expect(why({ landers: [{ pad: at }] }, 1), 'taken').toBeNull();
+    expect(why({ landers: [], missions: [{ manifest: {}, crew: 0, launchAt: 0, landAt: 1, pad: at }] }, 1), 'one on its way to it').toBeNull();
+    expect(why({}, 0), 'no pad, a lander parked').toBeNull();
+    expect(why({ stock: { pad: 1 } }, 0), 'and a pad in its cargo').toBeNull();
+    expect(why({ landers: [] }, 0), 'no pad and no lander').toBeNull();
   });
   it('count down on the pad before their ignition: the flight from then, the pad told when it was launched', () => {
     const { mb, p, done } = setup(techById('spaceflight')!.cost, true);
