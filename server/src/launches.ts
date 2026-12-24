@@ -644,8 +644,8 @@ export class Launches {
         msg,
         ...flightNews(f),
       });
-    // (a crew home from Mars)
-    if (home) return toast(copy.marsBase.news.home(f.crew ?? 0), true);
+    // (a crew home from Mars; an empty lander: no news)
+    if (home) return void (f.crew && toast(copy.marsBase.news.home(f.crew), true));
     // (what the first crew opens, said once)
     toast(copy.launchEvents.ended.splashdownYourAstronautsHome(first ? ` ${this.afterCrewed()}` : '', sci), true);
     toast(copy.launchEvents.ended.sAstronautsSplashedDown(this.cityOf(id)), false);

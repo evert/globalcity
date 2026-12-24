@@ -53,7 +53,7 @@ export function baseBlock(base: MyMarsBase, now: number): HTMLElement {
         'mr-stats',
         stat(C.here, String(base.crew)),
         ...(base.crewComing ? [stat(C.coming, String(base.crewComing))] : []),
-        ...base.home.map((q) => stat(C.homeIn, `${q.n} · ${fmtDuration(Math.max(0, q.at - now))}`)),
+        ...base.home.filter((q) => q.n > 0).map((q) => stat(C.homeIn, `${q.n} · ${fmtDuration(Math.max(0, q.at - now))}`)),
       ),
     );
   }

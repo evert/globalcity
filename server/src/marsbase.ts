@@ -448,11 +448,12 @@ export class MarsBases extends BaseCore<MarsRec> {
     const f = MARS_BASE.returnFuel!;
     b.stocks.methane = Math.max(0, stockOf(b.stocks, 'methane') - f.methane * crew);
     b.stocks.oxygen = Math.max(0, b.stocks.oxygen - f.oxygen * crew);
-    const flight = (b.ownerId && liftoff && crew > 0 && this.marsHooks.flyHome(b.ownerId, crew, liftoff, now, now + b.trip)) || null;
+    const flight = (b.ownerId && liftoff && this.marsHooks.flyHome(b.ownerId, crew, liftoff, now, now + b.trip)) || null;
     b.home.push({ n: crew, at: now + b.trip, ...(flight ? { flight } : {}) });
     if (b.home.length > HOME_MAX) b.home.splice(0, b.home.length - HOME_MAX);
     log(`${b.cityName}'s Mars crew: ${crew} lifted off for home${this.evacuating ? ' (evacuated)' : ''}`);
-    if (b.ownerId) {
+    // (one sent home empty: no news of a crew)
+    if (b.ownerId && crew > 0) {
       const N = copy.marsBase.news;
       this.marsHooks.toast({
         playerId: b.ownerId,
@@ -1211,7 +1212,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         const h = b.home.shift()!;
         this.dirty = true;
         // (one with a flight: its splashdown says so, launches.ts)
-        if (!h.flight) this.marsHooks.toast({ playerId: id, kind: 'success', big: true, msg: copy.marsBase.news.home(h.n) });
+        if (!h.flight && h.n > 0) this.marsHooks.toast({ playerId: id, kind: 'success', big: true, msg: copy.marsBase.news.home(h.n) });
         this.marsHooks.mine(id);
       }
       let changed = false;

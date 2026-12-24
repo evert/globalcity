@@ -1341,6 +1341,11 @@ describe('a crew home from its Mars base', () => {
     expect(toasts).toEqual([]);
     l.tick(T0 + DAY);
     expect(toasts).toEqual([copy.marsBase.news.home(8)]);
+    // (an empty lander: there to follow, and no news)
+    l.marsHome('p1', 0, { x: 10, y: 20 }, T0 + DAY, T0 + 2 * DAY);
+    expect(l.list()).toHaveLength(1);
+    l.tick(T0 + 2 * DAY);
+    expect(toasts).toHaveLength(1);
     expect(science).toEqual([]);
     expect(l.list()).toEqual([]);
   });

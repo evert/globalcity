@@ -1289,6 +1289,18 @@ describe('the crew', () => {
     ).toBe(false);
   });
 
+  it('gives a lander sent home empty its flight too, with no news of a crew', () => {
+    const { w, a, t } = crewBase(3);
+    const down = crewDown(w, a, 3, t);
+    const flown: number[] = [];
+    w.r.base.marsHooks.flyHome = (_id, crew) => (flown.push(crew), 'h1');
+    const had = w.news.length;
+    expect(w.r.base.sendHome(a, 0, undefined, down)).toBeNull();
+    expect(flown).toEqual([0]);
+    expect(rec(w, 'a').crew).toBe(3);
+    expect(w.news.slice(had).some((n) => n.msg === copy.marsBase.news.leave(0))).toBe(false);
+  });
+
   it('sends a lander home when asked, burning its fuel; not with too little', () => {
     const { w, a, t } = crewBase(3);
     const down = crewDown(w, a, 3, t);
