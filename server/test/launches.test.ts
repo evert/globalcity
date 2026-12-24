@@ -1167,7 +1167,7 @@ describe('the Mars base waits for the Moon base', () => {
     return { l, p, mars, news, opened, t, file };
   }
   const N = copy.marsRover.news;
-  const TOLD: string[] = [N.claimed, N.claimedOpen, N.claimedYard, N.open, N.openYard];
+  const TOLD: string[] = [N.claimed, N.baseOpen];
 
   it('the site first, then the Moon base', async () => {
     const { l, p, mars, news, opened, t } = await landed();
@@ -1185,7 +1185,7 @@ describe('the Mars base waits for the Moon base', () => {
     p.moonBase = true;
     mars.hooks.yard = () => true;
     mars.moonBaseDone(p.id, l.marsStarted(p.id));
-    expect(told()).toEqual([N.claimed, N.openYard]);
+    expect(told()).toEqual([N.claimed, N.baseOpen]);
     expect(news.at(-1)!.open).toBe('baseLevels');
     expect(opened).toEqual([p.id]);
     expect(l.canBuildMars(p)).toBe(true);
@@ -1199,7 +1199,7 @@ describe('the Mars base waits for the Moon base', () => {
     expect(opened, 'no site yet').toEqual([]);
     expect(l.canBuildMars(p)).toBe(false);
     expect(mars.devDone(p.id, t)).toBe(true);
-    expect(news.map((n) => n.msg).filter((m) => TOLD.includes(m))).toEqual([N.claimedOpen]);
+    expect(news.map((n) => n.msg).filter((m) => TOLD.includes(m))).toEqual([N.baseOpen]);
     expect(opened).toEqual([p.id]);
     expect(l.cantLaunch(p, 'marscargo', t)).toBeNull();
   });

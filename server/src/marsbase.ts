@@ -256,7 +256,6 @@ export interface MarsBaseHooks {
   mine(id: string): void;
   /** machine `mid` of mayor `id` changed (its panel, for the pages watching it) */
   machine(id: string, mid: string): void;
-  /** the starter load mayor `id` sends next changed (a lost one) */
   /** what everyone sees of the bases changed */
   bases(): void;
   /** the machines on the map moved or changed */
@@ -1725,7 +1724,6 @@ export class MarsBases extends BaseCore<MarsRec> {
   infos(): MarsBaseInfo[] {
     return [...this.bases.values()].map((b) => this.info(b));
   }
-  /** Mayor p's base, for them (null: none). */
   /** The starter load (MARS_BASE.kits, by number) mayor id's next rocket carries, and nothing else; null: all sent, any
    *  cargo and crew from then on. */
   nextLoad(id: string): number | null {
@@ -1751,6 +1749,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     }
     if (any) this.saveNow();
   }
+  /** Mayor p's base, for them (null: none). */
   mine(p: PlayerRecord, now = this.now()): MyMarsBase | null {
     const b = this.baseOf(p.id);
     if (!b) return null;
