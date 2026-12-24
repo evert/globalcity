@@ -158,7 +158,10 @@ export class Predictor {
   track = false;
   /** ground no base module goes on (Mars' rocks and sand) */
   blocked: ((x: number, y: number) => boolean) | undefined = undefined;
+  /** what a click of a tool places, and by what click (a Mars freight station's turns to a dome's gate: Actions) */
+  placeAs: (tool: ToolId, x: number, y: number) => { tool: ToolId; x: number; y: number } = (tool, x, y) => ({ tool, x, y });
   private rules(world: ScratchWorld, tool: ToolId, x: number, y: number, opts: BuildOpts, rng: BuildRng, funds?: number): BuildResult {
+    ({ tool, x, y } = this.placeAs(tool, x, y));
     const p = funds === undefined ? this.player(world) : { ...this.player(world), funds };
     // (an extra lander goes on a free pad)
     if (this.moonBase && (tool === 'moon_lander' || tool === 'mars_lander')) {
@@ -187,6 +190,7 @@ export class Predictor {
     return out;
   }
   canPlace(tool: ToolId, x: number, y: number, opts: BuildOpts = {}): boolean | null {
+    ({ tool, x, y } = this.placeAs(tool, x, y));
     const key = `${tool}|${x}|${y}|${opts.variant ?? ''}|${opts.max ?? ''}|${this.map.revision}|${this.state.funds}|${this.pending.length}|${this.state.stats?.unlocked?.length ?? 0}|${this.state.baseHere?.life?.padsFree ?? 0}`;
     if (key === this.placeKey) return this.placeOk;
     const world = new ScratchWorld(this.map, this.customs);

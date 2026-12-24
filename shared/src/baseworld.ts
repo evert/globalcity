@@ -240,7 +240,7 @@ export const MARS_BASE: BaseWorld = {
     solar: { steel: 0.5, glass: 1 },
     dome7: { steel: 20, glass: 40 },
     airplant: { steel: 9, glass: 0 },
-    freight: { steel: 4, glass: 0 },
+    freight: { steel: 5, glass: 1 },
     // (a tile of each)
     cable: { steel: CABLE.tonnesPerTile, glass: 0 },
     track: { steel: 0.1, glass: 0 },

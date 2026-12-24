@@ -7,6 +7,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   AHEAD,
   CHUNK,
+  CONDBIT,
+  CUSTOMCENTRE,
+  CUSTOMFILL,
+  LOMASK,
+  copy,
   DOMES_MAX,
   MARS_BASE,
   MARS_PEOPLE,
@@ -104,7 +109,11 @@ function setup({ crew = 16, habitats = 2, cargo = {} }: { crew?: number; habitat
     return click(id === 'pad' ? 'mars_pad' : moduleTool(id), x + (d.w > 1 ? 1 : 0), y + (d.h > 1 ? 1 : 0));
   };
   const plans = () => r.base.mine(p, t)!.plans ?? [];
-  const built = (id: string) => world.buildings.list().filter((b) => moduleOfKind(b.kind) === id);
+  const built = (id: string) =>
+    world.buildings
+      .list()
+      .filter((b) => moduleOfKind(b.kind) === id)
+      .map((b) => world.buildings.at(b.x, b.y)!);
   /** all it needs of a dome's own, in store: steel and glass at these, tonnes */
   const rec = () => (r.base as unknown as { baseOf(id: string): MarsRec }).baseOf('a');
   const goods = (steel: number, glass: number) => (rec().goods = { steel, glass });
@@ -118,7 +127,7 @@ function setup({ crew = 16, habitats = 2, cargo = {} }: { crew?: number; habitat
     run(31);
     expect(built('dome7')).toHaveLength(1);
   };
-  /** ... with an air plant and a pipe from it past the water tanks, a station and track */
+  /** ... with an air plant and a pipe from it past the water tanks, a station at its east gate and the base's, and track */
   const pipe = () => {
     for (let x = 7; x <= 9; x++) expect(click('pipe', x, 23)).toEqual({ ok: true, cost: 0 });
   };
@@ -126,15 +135,26 @@ function setup({ crew = 16, habitats = 2, cargo = {} }: { crew?: number; habitat
     withDome();
     goods(40, 60);
     expect(put('airplant', 6, 20).ok).toBe(true);
-    expect(put('freight', 20, 21).ok).toBe(true);
-    for (let x = 17; x <= 21; x++) expect(click('rail', x, 23).ok).toBe(true);
-    for (let x = 17; x <= 20; x++) click('wire', x, 20);
+    // (a click by its gate: turned to it; and one away from it)
+    expect(click('moon_freight', 17, 23)).toEqual({ ok: true, cost: 0 });
+    expect(put('freight', 20, 28)).toEqual({ ok: true, cost: 0 });
+    for (let x = 16; x <= 20; x++) expect(click('wire', x, 27).ok).toBe(true);
+    for (const [x, y] of [
+      [18, 26],
+      [18, 27],
+      [18, 28],
+      [19, 28],
+    ])
+      expect(click('rail', x, y).ok).toBe(true);
     expect(put('tank', 6, 24).ok).toBe(true);
     r.base.setTank(p, plot.x + 6, plot.y + 24, 'water', t);
     pipe();
-    run(9);
+    run(13);
     expect(built('airplant')).toHaveLength(1);
-    expect(built('freight')).toHaveLength(1);
+    expect(built('freight').map((s) => [s.kind, s.x - plot.x, s.y - plot.y, s.w, s.h])).toEqual([
+      ['mars_station_e', 17, 21, 2, 5],
+      ['moon_freight', 20, 28, 5, 2],
+    ]);
   };
   const reopen = () => {
     r.flush();
@@ -346,6 +366,123 @@ describe('the first dome', () => {
     expect(w.rec().goods).toEqual({ steel: 30, glass: 40 });
     expect(w.built('dome7')).toEqual([]);
     expect(w.rec().domes).toEqual({});
+  });
+});
+
+describe('the stations', () => {
+  it('say what a dome’s train is short of', () => {
+    const w = setup();
+    w.withDome();
+    expect(w.dome()!.train).toBe('none');
+    w.goods(40, 60);
+    expect(w.click('moon_freight', 13, 28).ok).toBe(true);
+    w.run(6);
+    expect(w.dome()!.train).toBe('track');
+    // (the base's under it, its track along that of the dome's: a tile between)
+    expect(w.put('freight', 19, 28).ok).toBe(true);
+    w.click('rail', 16, 28);
+    w.run(6);
+    expect(w.built('freight').map((s) => s.kind)).toEqual(['mars_station_s', 'moon_freight']);
+    expect(w.dome()!.train, 'its end is at x 15').toBe('track');
+    for (const x of [16, 17, 18]) w.click('rail', x, 28);
+    w.run(1);
+    expect(w.dome()!.train, 'the base’s has no power').toBe('dark');
+    for (const [x, y] of [
+      [16, 27],
+      [17, 27],
+      [18, 27],
+      [19, 27],
+    ])
+      expect(w.click('wire', x, y).ok).toBe(true);
+    w.run(1);
+    expect(w.dome()!.train).toBe('runs');
+    expect(w.base.infos()[0].freight![0].stops).toHaveLength(2);
+    const at = w.built('freight').find((s) => s.kind === 'mars_station_s')!;
+    expect(w.base.setSwitch(w.p, at.x, at.y, false, undefined, undefined, undefined, w.now())).toBeNull();
+    w.run(1);
+    expect(w.dome()!.train).toBe('off');
+  });
+
+  it('go at a gate without a pipe, at most two of the base’s own besides, and keep their dome', () => {
+    const w = setup();
+    w.withDome();
+    w.goods(40, 60);
+    w.click('pipe', 9, 23);
+    w.run(1);
+    expect(w.click('moon_freight', 9, 23)).toMatchObject({ ok: false, msg: copy.marsBase.cant.gatePiped });
+    for (const [x, y] of [
+      [13, 18],
+      [18, 23],
+      [13, 28],
+    ])
+      expect(w.click('moon_freight', x, y).ok).toBe(true);
+    expect(w.plans().map((k) => k.side)).toEqual(['n', 'e', 's']);
+    for (const x of [30, 36]) expect(w.put('freight', x, 50)).toEqual({ ok: true, cost: 0 });
+    expect(w.put('freight', 42, 50)).toMatchObject({ ok: false, msg: copy.marsBase.cant.stations(2) });
+    w.run(4);
+    expect(w.built('freight').map((s) => s.kind)).toEqual(['mars_station_n']);
+    // (its dome is taken up after it, the outlines at its gates with it)
+    w.goods(0, 0);
+    expect(w.click('bulldozer', 13, 23)).toMatchObject({ ok: false, msg: copy.marsBase.cant.domeStations });
+    expect(w.click('bulldozer', 13, 18).ok).toBe(true);
+    expect(w.rec().goods).toMatchObject({ steel: 5, glass: 1 });
+    expect(w.click('bulldozer', 13, 23).ok).toBe(true);
+    expect(w.plans().map((k) => k.side)).toEqual([undefined, undefined]);
+  });
+});
+
+/** A base with a station of before Dec 24 at (30, 30), 3x2, and track along its south side; opened again. */
+function oldStation(block: (w: ReturnType<typeof setup>) => void = () => {}) {
+  const w = setup(),
+    { plot, world } = w;
+  w.goods(30, 10);
+  w.staff(2);
+  for (let x = 28; x <= 36; x++) expect(w.click('rail', x, 32).ok).toBe(true);
+  block(w);
+  w.run(3);
+  const was = { ...w.rec().goods };
+  world.buildings.load([...world.buildings.saveList(), { kind: 'moon_freight', x: plot.x + 30, y: plot.y + 30, w: 3, h: 2 }] as never);
+  for (let y = 30; y < 32; y++) for (let x = 30; x < 33; x++) world.set(plot.x + x, plot.y + y, x === 31 && y === 31 ? CUSTOMCENTRE : CUSTOMFILL);
+  w.reopen();
+  return { w, was, tiles: (y: number) => Array.from({ length: 9 }, (_, i) => (isRail(world.get(plot.x + 28 + i, plot.y + y)) ? '=' : '.')).join('') };
+}
+
+describe('a freight station of before it was a hall', () => {
+  it('is one over its track, the rest of it joined to both ends, its steel back', () => {
+    const { w, was, tiles } = oldStation();
+    expect(w.built('freight')).toMatchObject([{ kind: 'moon_freight', x: w.plot.x + 29, y: w.plot.y + 32, w: 5, h: 2 }]);
+    expect(tiles(32)).toBe('=.....===');
+    expect(w.world.get(w.plot.x + 31, w.plot.y + 30) & LOMASK).toBe(0);
+    expect(w.rec().goods!.steel).toBeCloseTo(was.steel! + 0.5, 6);
+    expect(w.world.buildings.resized()).toEqual([]);
+    w.reopen();
+    expect(w.built('freight')).toHaveLength(1);
+    expect(w.rec().goods!.steel).toBeCloseTo(was.steel! + 0.5, 6);
+  });
+  it('keeps its power: the cable that came to its side goes on to the hall', () => {
+    const { w } = oldStation((q) => {
+      for (let y = 27; y <= 30; y++) expect(q.click('wire', 29, y).ok).toBe(true);
+    });
+    const { x, y } = w.built('freight')[0];
+    expect(y).toBe(w.plot.y + 32);
+    expect(w.world.get(w.plot.x + 29, w.plot.y + 31) & CONDBIT).toBeTruthy();
+    expect(x).toBe(w.plot.x + 29);
+  });
+  it('is on its own ground where its track turns off under it', () => {
+    const { w, tiles } = oldStation((q) => {
+      for (const x of [29, 33]) q.click('rail', x, 33);
+    });
+    expect(tiles(32)).toBe('=========');
+    expect(w.built('freight')).toMatchObject([{ y: w.plot.y + 30, w: 5, h: 2 }]);
+  });
+  it('comes back as steel where none fits', () => {
+    const { w, was, tiles } = oldStation((q) => {
+      for (const x of [29, 33]) q.click('rail', x, 33);
+      for (const x of [29, 33]) for (const y of [30, 31]) expect(q.click('wire', x, y).ok).toBe(true);
+    });
+    expect(tiles(32)).toBe('=========');
+    expect(w.built('freight')).toEqual([]);
+    expect(w.rec().goods!.steel).toBeCloseTo(was.steel! + 4, 6);
   });
 });
 

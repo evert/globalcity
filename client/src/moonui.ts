@@ -134,6 +134,8 @@ import {
   DOME_STOCKS,
   DOMES_MAX,
   STATIONS_MAX,
+  STATION_SIDES,
+  stationSide,
   domeBeds,
   domeJobs,
   roomsKw,
@@ -2558,8 +2560,16 @@ export class ModulePanel {
       ];
     }
     if (m.id === 'freight') {
-      const domes = (b.freight?.find((l) => l.stops[0].id === `${m.x},${m.y}`)?.stops.length ?? 1) - 1;
-      return [row(T.train, T.stops(domes), !domes)];
+      const id = `${m.x},${m.y}`,
+        line = b.freight?.find((l) => l.stops.some((s) => s.id === id));
+      // (the base's own: the domes its train goes to; one at a dome: what is missing, or what comes)
+      if (!stationSide(this.at?.kind ?? '')) {
+        const domes = new Set(line?.stops.slice(1).map((s) => s.dome)).size;
+        return [row(T.train, T.stops(domes), !domes)];
+      }
+      const ends = line ? [id, line.stops[0].id].map((k) => b.life?.modules.find((q) => `${q.x},${q.y}` === k)) : [];
+      const at = !line ? 'track' : ends.every((q) => q?.state === 'running') ? 'runs' : ends.every((q) => q?.on) ? 'dark' : 'off';
+      return [row(T.train, T.trains[at], at !== 'runs')];
     }
     const d: DomeInfo | undefined = b.domeLife?.find((q) => q.x === m.x && q.y === m.y);
     if (!d) return [];
@@ -3363,7 +3373,8 @@ export class MoonToolbar {
             d = at && b.domes?.find((q) => q.x === at.x && q.y === at.y);
           return !!d && roomFits(d.id, d.rooms, id);
         }
-        const most = isDomeId(id) ? DOMES_MAX : id === 'freight' ? STATIONS_MAX : Infinity;
+        // (freight stations: so many of the base's own, and one at each gate of its domes)
+        const most = isDomeId(id) ? DOMES_MAX : id === 'freight' ? STATIONS_MAX + STATION_SIDES.length * (b.domes?.length ?? 0) : Infinity;
         if (count(id) + placed.filter((m) => m.id === id).length >= most) return false;
         return !defOf(id, MARS_BASE).unique || !(count(id) || placed.some((m) => m.id === id));
       },

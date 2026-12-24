@@ -1,5 +1,5 @@
 """Two concepts for a train that could only be on Mars, for the user to pick from, with the station they go into
-(train_station.py). Nothing here goes into the game.
+(train_station.py). The user picked the maglev (Dec 24): maglev.py bakes it.
 
 python3 art/prototype/mars/train_concepts.py          # the comparison sheet, $SHEETS/concepts3.png
 

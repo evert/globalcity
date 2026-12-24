@@ -390,13 +390,14 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     kw: 30,
     blurb: copy.moonBuildings.modules.airplant.blurb,
   }),
-  // (its train comes with it: marsfreight.ts)
+  // (its train comes with it: marsfreight.ts; at a dome's gate it has a kind for each side: marsstation.ts)
   freight: mod({
     id: 'freight',
     name: copy.moonBuildings.modules.freight.name,
-    w: 3,
+    w: 5,
     h: 2,
-    tonnes: 4,
+    oldSizes: [{ w: 3, h: 2 }],
+    tonnes: 6,
     unique: false,
     packable: false,
     kw: 2,
@@ -475,6 +476,7 @@ export const moduleOfKind = (kind: string): ModuleId | null => {
   // (Mars's own landers, cargo and crew, and pads: bigger than the Moon's)
   if (kind === MARS_LANDER_KIND || kind === MARS_CREW_LANDER_KIND) return 'lander';
   if (kind === MARS_PAD_KIND) return 'pad';
+  if (isStationKind(kind)) return 'freight';
   const id = kind.startsWith('moon_') ? kind.slice(5) : '';
   return isModuleId(id) ? id : null;
 };
@@ -482,6 +484,12 @@ export const moduleOfKind = (kind: string): ModuleId | null => {
 export const MARS_LANDER_KIND = 'mars_lander',
   MARS_CREW_LANDER_KIND = 'mars_lander_crew',
   MARS_PAD_KIND = 'mars_pad';
+/** The gates of a dome: north, east, south, west. A freight station at one has a kind of its own (marsstation.ts); the
+ *  base's is the module's (moduleKind). */
+export const STATION_SIDES = ['n', 'e', 's', 'w'] as const;
+export type StationSide = (typeof STATION_SIDES)[number];
+export const stationKind = (side: StationSide): `mars_station_${StationSide}` => `mars_station_${side}`;
+export const isStationKind = (kind: string): boolean => kind === 'moon_freight' || (kind.startsWith('mars_station_') && kind.length === 14);
 /** A module set down packed, as cargo on Mars (a crate: a rover or the crew sets it up): its kind. */
 export const crateKind = (id: ModuleId): `moon_crate_${ModuleId}` => `moon_crate_${id}`;
 /** The module a crate's kind holds, if it is one. */

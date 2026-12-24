@@ -15,8 +15,9 @@ import {
   isLineId,
   isRoomId,
   planRect,
+  stationKind,
+  type StationSide,
   plotOf,
-  type RoomId,
   type Dir,
   type MarsBaseInfo,
   type MarsWreck,
@@ -27,6 +28,7 @@ import {
 } from '@globalcity/shared';
 import { FLAME, drawAloft, liftOf, onDevice, partsOf } from './landings.ts';
 import { domeBuild, domeStage, roomLayer } from './marsdome.ts';
+import { stationPicture } from './marsstation.ts';
 import type { RoverView } from './rovers.ts';
 
 /** A lander's footprint (tiles a side): on its pad's middle, or on the bare ground. */
@@ -273,6 +275,8 @@ export interface PlanGhost {
   image: string;
   x: number;
   y: number;
+  /** a freight station's: the gate of a dome it goes at */
+  side?: StationSide;
   lit: boolean;
   /** the workshop's: how much of it is made, 0..1 */
   done?: number;
@@ -438,10 +442,10 @@ export function drawMarsBases(
       y0 = Math.round(v.dy(q.y));
     const w = Math.round(v.dx(x + d.w)) - x0,
       h = Math.round(v.dy(q.y + d.h)) - y0;
-    // (a room's picture stands out past its floor: marsdome.ts)
-    const room = isRoomId(q.id) && close ? img(q.image) : null;
+    // (a room's picture stands out past its floor: marsdome.ts; a freight station's too: marsstation.ts)
+    const room = (isRoomId(q.id) || q.id === 'freight') && close ? img(q.image) : null;
     if (room) {
-      const l = roomLayer({ id: q.id as RoomId, x: 0, y: 0 }),
+      const l = isRoomId(q.id) ? roomLayer({ id: q.id, x: 0, y: 0 }) : stationPicture(q.side ? stationKind(q.side) : 'moon_freight', 0, 0),
         done = Math.round(room.naturalHeight * (q.done ?? 0));
       g.imageSmoothingEnabled = false;
       const at = (from: number, rows: number, a: number): void => {

@@ -2,7 +2,7 @@
 // world only holds generic fill tiles there). The server sends the full list on connect and every
 // add/remove after that. A predicted build (predict.ts) adds or hides one ahead of the server, until settled.
 import { DOME_IMAGES } from './marsdome.ts';
-import { MARS_PIPE, MARS_TRACK, MARS_TRAIN } from './marsfreight.ts';
+import { MARS_PIPE, MARS_TRACK, MARS_TRAIN, MARS_TRAIN_LIGHTS } from './marsfreight.ts';
 import { CUSTOM_BUILDINGS, workImage, type CustomBuilding, type PlantMakes } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { CREW_WALK, SOLAR_CLEANER } from './cleaner.ts';
@@ -108,6 +108,7 @@ export class CustomLayer {
     for (const [name, dir] of [
       ...DOME_IMAGES.map((n: string) => [n, 'buildings']),
       [MARS_TRAIN, 'vehicles'],
+      [MARS_TRAIN_LIGHTS, 'vehicles'],
       [MARS_TRACK, 'vehicles'],
       [MARS_PIPE, 'vehicles'],
     ]) {

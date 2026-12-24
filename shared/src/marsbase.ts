@@ -11,11 +11,12 @@ import type { Kit, Op } from './rovervm.ts';
 import { MARS_W, marsPlotKey, offMap, wrapX } from './marsground.ts';
 import { CHUNK } from './constants.ts';
 import { CLEAN_OPS, roverKit } from './marsrover.ts';
-import { defOf, type Manifest, type MoonBaseInfo, type MyMoonBase } from './lunar.ts';
+import { defOf, type StationSide, type Manifest, type MoonBaseInfo, type MyMoonBase } from './lunar.ts';
 import { MARS_BASE } from './baseworld.ts';
 import { ROOMS, isRoomId, type DomeId, type DomeRoom } from './dome.ts';
 import type { DomeInfo } from './domebase.ts';
 import type { FreightLine } from './marsfreight.ts';
+import { stationSize } from './marsstation.ts';
 import { isLineId, type ShopItem } from './workshop.ts';
 
 // --- bounds (the server runs for months; a dozen cities) ---------------------------------------------------------------
@@ -43,10 +44,12 @@ export interface MarsPlan extends ShopItem {
   /** its footprint's top-left tile */
   x: number;
   y: number;
+  /** a freight station's: the gate of a dome it goes at (none: the base's) */
+  side?: StationSide;
 }
 /** A blueprint's footprint. */
 export function planRect(p: MarsPlan): { x: number; y: number; w: number; h: number } {
-  const d = isLineId(p.id) ? { w: 1, h: 1 } : isRoomId(p.id) ? ROOMS[p.id] : defOf(p.id, MARS_BASE);
+  const d = isLineId(p.id) ? { w: 1, h: 1 } : isRoomId(p.id) ? ROOMS[p.id] : p.side ? stationSize(p.side) : defOf(p.id, MARS_BASE);
   return { x: p.x, y: p.y, w: d.w, h: d.h };
 }
 /** The outlines among blueprints, in the workshop's order. */

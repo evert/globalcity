@@ -4,10 +4,21 @@ import {
   AIR_PLANT,
   LVRAIL,
   LHPOWER,
+  STATION_SIDES,
+  gateAt,
+  gateStation,
+  hallTrack,
+  isRail,
+  portTiles,
+  stationDome,
+  stationKind,
+  stationSize,
+  stationStop,
   PIPEBASE,
   PIPEHRAILV,
   LHRAIL,
   CHUNK,
+  CUSTOM_BUILDINGS,
   fillDomes,
   trackNet,
   CAR_KG,
@@ -29,12 +40,12 @@ import {
   haul,
   isSustained,
   kept,
+  lineLength,
   mustLeave,
   newDomeLife,
-  portTiles,
-  stationTile,
   type DomeLife,
   type DomeRoom,
+  type FreightStop,
   type RailNet,
 } from '../src/index.ts';
 
@@ -67,48 +78,91 @@ const blank = (w: number, h: number): string[][] => Array.from({ length: h }, ()
 const put = (g: string[][], x0: number, y0: number, x1: number, y1: number): void => {
   for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) g[y][x] = '#';
 };
-// a station at (1, 8), its stop (2, 10); domes at (6, 1) and (16, 1), their south ports (9, 8) and (19, 8)
-const station = { id: 's', x: 1, y: 8 },
-  a = { id: 'a', dome: 'dome7' as const, x: 6, y: 1 },
-  b = { id: 'b', dome: 'dome7' as const, x: 16, y: 1 };
+// the base's station at (0, 10), its track on row 10; domes at (6, 1) and (16, 1), each with a station at its south gate,
+// their track on row 9
+const station: FreightStop = { id: 's', x: 2, y: 10 },
+  a: FreightStop = { id: 'a', dome: 'A', x: 9, y: 9 },
+  b: FreightStop = { id: 'b', dome: 'B', x: 19, y: 9 };
 const grid = (): string[][] => {
   const g = blank(30, 14);
-  put(g, 2, 10, 19, 10);
-  put(g, 9, 8, 9, 10);
-  put(g, 19, 8, 19, 10);
+  put(g, 0, 10, 6, 10);
+  put(g, 6, 9, 24, 9);
   return g;
 };
-const lines = (g: string[][], domes = [a, b]) => freightLines(net(g.map((r) => r.join(''))), [station], domes);
+const lines = (g: string[][], stops = [a, b]) => freightLines(net(g.map((r) => r.join(''))), [station, ...stops]);
 
 describe('the lines', () => {
-  it('start at the station and take in every dome on the track, the nearest first', () => {
-    expect(stationTile(1, 8)).toEqual({ x: 2, y: 10 });
-    expect(portTiles('dome7', 6, 1)[2]).toEqual({ x: 9, y: 8 });
+  it('start at the base’s station and take in those at every dome on the track, the nearest first', () => {
     expect(lines(grid(), [b, a]).map((l) => l.stops.map((s) => s.id))).toEqual([['s', 'a', 'b']]);
   });
-  it('are none without a station on the track, or a dome', () => {
+  it('are none without a station of the base’s on the track, or one at a dome', () => {
     const g = grid();
     g[10][5] = '.';
     expect(lines(g)).toEqual([]);
     expect(lines(grid(), [])).toEqual([]);
-    expect(freightLines(net(grid().map((r) => r.join(''))), [], [a])).toEqual([]);
+    expect(freightLines(net(grid().map((r) => r.join(''))), [a, b])).toEqual([]);
   });
   it('are one a piece of track, however many stations', () => {
-    const two = freightLines(net(grid().map((r) => r.join(''))), [station, { id: 't', x: 4, y: 8 }], [a, b]);
+    const two = freightLines(net(grid().map((r) => r.join(''))), [station, { id: 't', x: 4, y: 10 }, a, b]);
     expect(two.map((l) => l.stops[0].id)).toEqual(['s']);
   });
 });
 
+/** Tiles and buildings by "x,y", a building on every tile of its footprint. */
+const world = (tiles: Record<string, number>, stations: { kind: string; x: number; y: number }[] = []) => {
+  const on = new Map<string, { kind: string; x: number; y: number }>();
+  for (const s of stations) {
+    const { w, h } = CUSTOM_BUILDINGS[s.kind];
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) on.set(`${s.x + i},${s.y + j}`, s);
+  }
+  return { W: 1024, H: 1024, get: (x: number, y: number) => tiles[`${x},${y}`] ?? 0, buildings: { at: (x: number, y: number) => on.get(`${x},${y}`) } };
+};
+
 describe('track that crosses', () => {
-  const world = (tiles: Record<string, number>) => ({ W: 1024, H: 1024, get: (x: number, y: number) => tiles[`${x},${y}`] ?? 0 });
-  it('goes straight over a pipe, and past a gate with a pipe into it', () => {
+  it('goes straight over a pipe', () => {
     const n = trackNet(world({ '5,4': LVRAIL, '5,5': PIPEHRAILV, '5,6': LVRAIL, '6,5': LHRAIL, '4,5': PIPEBASE + 10, '7,5': LHPOWER }), 0, 0);
     expect(n.track(5, 4)).toBe(n.track(5, 6));
     expect(n.track(6, 5)).not.toBe(n.track(5, 5));
-    expect(n.past!(5, 5, true)).toBe(true);
-    expect(n.past!(5, 5, false)).toBe(false);
     expect(n.track(4, 5)).toBeUndefined();
     expect(n.track(CHUNK, 5)).toBeUndefined();
+  });
+});
+
+describe('a station', () => {
+  const dome = { kind: 'moon_dome7', id: 'dome7' as const, x: 20, y: 20 };
+  const none = (): boolean => false;
+  it('goes at the gate the pointer is near, its door on the gate, and elsewhere is the base’s', () => {
+    portTiles('dome7', dome.x, dome.y).forEach((port, i) => {
+      const side = STATION_SIDES[i],
+        { w, h } = stationSize(side);
+      const g = gateAt([dome], port.x, port.y, none)!;
+      expect(g).toMatchObject({ side, port, ...gateStation(7, dome.x, dome.y, side) });
+      // (against the dome, the gate behind its middle, and its track on the far side)
+      expect([w, h]).toEqual(i % 2 ? [2, 5] : [5, 2]);
+      expect(port.x >= g.x && port.x < g.x + w && port.y >= g.y && port.y < g.y + h).toBe(true);
+      const s = stationStop(side);
+      expect(Math.hypot(g.x + s.x - port.x, g.y + s.y - port.y)).toBe(1);
+      expect(stationDome(world({}, [dome, { kind: stationKind(side), x: g.x, y: g.y }]).buildings, { kind: stationKind(side), x: g.x, y: g.y })).toEqual({
+        x: 20,
+        y: 20,
+      });
+      // (one gate taken: from inside the dome, the next nearest)
+      expect(gateAt([dome], port.x, port.y, (x, y) => x === port.x && y === port.y)).toBeNull();
+    });
+    expect(gateAt([dome], 23, 25, none)!.side).toBe('s');
+    expect(gateAt([dome], 23, 25, (_, y) => y === 27)!.side).not.toBe('s');
+    expect(gateAt([dome], 40, 23, none)).toBeNull();
+    expect(stationDome(world({}).buildings, { kind: 'mars_station_n', x: 21, y: 18 })).toBeNull();
+  });
+  it('has track through its outer row, joined at its ends only', () => {
+    const at = { kind: 'mars_station_e', x: 27, y: 21 },
+      w = world({ '28,20': LVRAIL, '28,26': LVRAIL, '29,23': LHRAIL, '27,26': LHRAIL }, [dome, at]);
+    expect([hallTrack(w.buildings, 28, 23), hallTrack(w.buildings, 27, 23), hallTrack(w.buildings, 22, 22)]).toEqual(['ns', undefined, undefined]);
+    const n = trackNet(w, 0, 0);
+    expect(n.track(28, 20)).toBe(n.track(28, 26));
+    expect(n.track(28, 23)).toBe(n.track(28, 20));
+    expect(n.track(29, 23)).not.toBe(n.track(28, 23));
+    expect(isRail(w.get(28, 23))).toBe(false);
   });
 });
 
@@ -119,16 +173,22 @@ describe('the train', () => {
     // (in the same order whichever way it goes: the engine first)
     return at.back ? c.reverse() : c;
   };
-  it('never jumps, stands at each stop, and comes round to where it began', () => {
-    // (straight on past a dome's port as well as in and out of one: dome c's north port on the line itself)
-    const c = { id: 'c', dome: 'dome7' as const, x: 10, y: 11 },
-      g = [...grid(), ...blank(30, 6)];
-    for (const l of [...lines(grid()), ...freightLines(net(g.map((r) => r.join(''))), [station], [c, b])]) {
+  it('never jumps, stands inside each station, and comes round to where it began', () => {
+    // (through one station and out by the other end, and back out of the last by the end it came in at)
+    const c: FreightStop = { id: 'c', dome: 'C', x: 27, y: 4 },
+      g = grid();
+    put(g, 24, 9, 27, 9);
+    put(g, 27, 2, 27, 9);
+    for (const l of [...lines(grid()), ...lines(grid(), [a]), ...lines(g, [a, b, c])]) {
       const ms = freightRoundMs(l);
       expect(ms).toBeGreaterThan(2 * (l.stops.length - 1) * FREIGHT_STOP_MS);
       let was = cars(l, 0);
       for (let t = 50; t <= ms; t += 50) {
-        const now = cars(l, t);
+        const now = cars(l, t),
+          at = freightAt(l, t)!;
+        // (standing: its cars all in the hall, 2.5 tiles to either side)
+        if (at.left > ((lineLength(at.pts) - FREIGHT_GAP * (FREIGHT_CARS - 1)) / FREIGHT_SPEED) * 1000 + 100)
+          for (const p of now) expect(Math.hypot(p.x - at.from.x - 0.5, p.y - at.from.y - 0.5)).toBeLessThan(2.5 - 10 / 16);
         now.forEach((p, i) => {
           expect(p, `car ${i} at ${t}`).toBeTruthy();
           expect(Math.hypot(p.x - was[i].x, p.y - was[i].y), `car ${i} at ${t} of ${ms}`).toBeLessThan((FREIGHT_SPEED * 50) / 1000 + 1e-6);
@@ -137,6 +197,12 @@ describe('the train', () => {
       }
       expect(freightAt(l, ms + 1234)).toEqual(freightAt(l, 1234));
     }
+  });
+  it('leaves the base’s station with its engine in front, and pushes where it came in', () => {
+    const [l] = lines(grid()),
+      ms = freightRoundMs(l);
+    expect(freightAt(l, FREIGHT_STOP_MS + 1)!.back).toBe(false);
+    expect(freightAt(l, ms - 1)!.back).toBe(true);
   });
   it('counts its rounds by the clock, the same in one step or many', () => {
     const [l] = lines(grid()),

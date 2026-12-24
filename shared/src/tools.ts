@@ -14,9 +14,13 @@ import {
   MARS_ONLY_MODULES,
   MODULES,
   MOONBASE_MILESTONE,
+  STATION_SIDES,
+  stationKind,
   type CrateHolds,
   type ModuleId,
+  type StationSide,
 } from './lunar.ts';
+import { stationSize } from './marsstation.ts';
 import {
   UPKEEP_OFFSHORE,
   CHRISTMAS_TREE_RANGE,
@@ -99,6 +103,7 @@ export type ToolId =
   | 'mars_lander'
   | 'mars_lander_crew'
   | 'mars_pad'
+  | `mars_station_${StationSide}`
   | `mars_room_${RoomId}`
   | `moon_crate_${ModuleId}`
   | 'moon_dish'
@@ -374,8 +379,15 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   ...moduleTools(),
 };
 /** The Moon base's modules as tools (lunar.ts MODULES): free to place, from what has landed. */
-function moduleTools(): Record<MarsKind | `mars_room_${RoomId}` | `moon_${ModuleId}` | `moon_canister_${CrateHolds}` | `moon_crate_${ModuleId}`, ToolDef> {
-  const out = {} as Record<MarsKind | `mars_room_${RoomId}` | `moon_${ModuleId}` | `moon_canister_${CrateHolds}` | `moon_crate_${ModuleId}`, ToolDef>;
+type ModuleTool =
+  | MarsKind
+  | `mars_station_${StationSide}`
+  | `mars_room_${RoomId}`
+  | `moon_${ModuleId}`
+  | `moon_canister_${CrateHolds}`
+  | `moon_crate_${ModuleId}`;
+function moduleTools(): Record<ModuleTool, ToolDef> {
+  const out = {} as Record<ModuleTool, ToolDef>;
   // (a 1x1 is placed where it's clicked: footprintOrigin)
   const size = (w: number, h: number): ToolDef['size'] => (w === 1 && h === 1 ? 1 : w === 4 && h === 4 ? 4 : w === 5 && h === 5 ? 5 : 3);
   for (const m of Object.values(MODULES)) {
@@ -394,6 +406,11 @@ function moduleTools(): Record<MarsKind | `mars_room_${RoomId}` | `moon_${Module
   }
   // Mars's landers and pads (bigger than the Moon's: baseworld.ts MARS_BASE), and its crates: the server puts them down
   for (const [id, w, of] of MARS_KINDS) out[id] = { ...out[`moon_${of}`], id, size: size(w, w), w, h: w, custom: id };
+  // (a freight station at a dome's gate: the station's own tool puts it there, marsstation.ts gateAt)
+  for (const side of STATION_SIDES) {
+    const id = stationKind(side);
+    out[id] = { ...out.moon_freight, id, ...stationSize(side), custom: id };
+  }
   for (const m of Object.values(MODULES)) {
     const id = crateKind(m.id);
     out[id] = { ...out.moon_canister, id, name: m.name, custom: id };
@@ -1045,6 +1062,8 @@ function moduleBuildings(): Record<string, CustomDef> {
   for (const id of MARS_ONLY_MODULES) out[`moon_${id}`] = { ...out[`moon_${id}`], image: `/assets/buildings/mars_${id}.png` };
   for (const [kind, w, of] of MARS_KINDS)
     out[kind] = { ...out[`moon_${of}`], w, h: w, image: `/assets/buildings/${kind}.png`, ...(night[of] ? { nightFrames: night[of], nightFrameMs: 700 } : {}) };
+  for (const side of STATION_SIDES)
+    out[stationKind(side)] = { ...out.moon_freight, oldSizes: undefined, ...stationSize(side), image: `/assets/buildings/${stationKind(side)}.png` };
   for (const m of Object.values(MODULES)) out[crateKind(m.id)] = { name: m.name, w: 1, h: 1, image: '/assets/buildings/mars_crate.png', noPower: true };
   // a supply canister: a kind for each contents, each in its colours (moon_canister itself: the water one's picture)
   // (steel's and glass's: only on Mars, their Mars pictures)

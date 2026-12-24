@@ -322,14 +322,20 @@ export const moonPanel = {
     filling: 'Filling with air',
     makes: (kg: string) => `${kg} kg a day`,
     train: 'Train',
-    stops: (domes: number) => (domes ? `${domes} ${domes === 1 ? 'dome' : 'domes'}` : 'No track to a dome'),
+    stops: (domes: number) => (domes ? `${domes} ${domes === 1 ? 'dome' : 'domes'}` : 'No track to a dome’s station'),
     pipe: 'Pipe',
     // an air plant's pipe: how many domes it goes to
     pipeTo: (domes: number) => (domes ? `${domes} ${domes === 1 ? 'dome' : 'domes'}` : 'No pipe to a dome'),
     // what the pipes at a dome's gates bring it
     piped: { none: 'No pipe at a gate', empty: 'No air plant or water on it', air: 'Air, no water', water: 'Water, no air', both: 'Air and water' },
-    // the train that comes to a dome
-    trains: { none: 'No track to a station', still: 'Its station isn’t running', runs: 'Food' },
+    // the train that comes to a dome, or to a station at one: what is missing, or what it brings
+    trains: {
+      none: 'No station at a gate',
+      track: 'No track to a base station',
+      dark: 'No power at a station',
+      off: 'A station is off',
+      runs: 'Food',
+    },
   },
   canister: {
     bases: (canisterNameName: string) => 'The base’s ' + canisterNameName,

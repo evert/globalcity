@@ -463,7 +463,7 @@ One dome, a day. Power is for the dome, its rooms, the station and the air plant
 | Water                           | 300 kg                  | 480 kg           | 960 kg          |
 | Food: needed / grown            | 43 / 86 kg              | 86 / 0 kg        | 173 / 0 kg      |
 | Dome and rooms                  | 72 t                    | 68 t             | 76 t            |
-| Air plant, station, 20 of track | 15 t                    | 15 t             | 15 t            |
+| Air plant, 2 stations, 20 track | 23 t                    | 23 t             | 23 t            |
 | Arrays and batteries to live    | 5 and 2 (13.5 t)        | 5 and 1 (10.5 t) | 6 and 2 (15 t)  |
 | ... to fill it night and day    | 14 and 3 (30 t)         | 12 and 3 (27 t)  | 14 and 4 (33 t) |
 | **Rockets of 30 t**             | **4**                   | **4**            | **4**           |
@@ -515,24 +515,32 @@ Decided by the user (Dec 24): one shared pipe carries air and water, and ends at
 
 ### Trains
 
-- Robot trains bring a dome its food, on track to one of its gates. Air and water come by pipe (above; Dec 24, the user).
+- Robot trains bring a dome its food, from the base's freight station to one at the dome's gate. Air and water come by pipe (above; Dec 24, the user).
 - Steel goes by train too, once Mars makes it. (Not in the rules yet: `FREIGHT_CARGO` is the list of what they carry.)
 - A dome cut off from its trains lives on its stores until they run out.
 
 How (`shared/src/marsfreight.ts`; to confirm):
 
 - **The mayor lays the track** by hand, as on the Earth: 0.1 t of steel a tile, at most 200 tiles. It links itself up.
-- **Trains run by themselves.** A freight station (3x2, 4 t of steel, 2 kW, its train with it, at most 2 a base) loads food
-  from the base's stores, which need no track. Its train goes to every dome on its piece of track, the
-  nearest next, and back. One train a piece of track.
-- **Track ends at a dome's gate**: the tile outside the middle of each side. A gate takes track or a pipe. The station's stop is the tile south of its
-  middle.
+- **Freight stations** (Dec 24, the user: enclosed, long, at the gates; `shared/src/marsstation.ts`): a closed hall, 5x2, 5 t
+  of steel and 1 t of glass, 2 kW, the track through its outer row and out of both its short ends. Against a dome's gate it
+  is that dome's, turned to suit, its airlock on the gate; anywhere else it is the base's own, with a loading dock. One tool:
+  near a free gate it goes there by itself.
+- **Trains run by themselves.** The base's station (its train with it, at most 2 a base) loads food from the base's stores,
+  which need no track. Its train, a maglev, goes to the station of every dome on its piece of track, the
+  nearest next, and back. One train a piece of track. A station without power or switched off isn't served.
+- **Track goes from station to station**, and through them: it joins a hall at its two ends only. A gate (the tile outside
+  the middle of each side of a dome) takes a pipe or a station. The train stops in the middle of the hall, out of sight.
+- **A dome is taken up after its stations.**
+- **Saves from before** (3x2 stations beside their track, 4 t of steel): each becomes the base's new one, over the track it
+  loaded at or on its own ground; where none fits, its steel comes back. Track stays. A dome that had track to its bare
+  gate gets no food until it has a station there.
 - **What a round brings**: up to 250 kg of food, shared by the room each dome has. It comes up to 60% of a dome's store; what it grows over 80% goes back to the base.
 - **Where a train is** follows from its line and the server's clock, as the Earth's passenger trains (`trainround.ts`, the
   same code), and what it brought from the rounds it has done. Its way along the track is theirs too (`trackline.ts`).
-  In a branch shorter than the train it backs out past the points.
+  It leaves a hall by the far end where the way on is there, else backs out by the end it came in at.
 - **Track joins the track beside it.** It crosses a power line or a pipe at a right angle. Power reaches a dome
-  anywhere on its edge; the gates are for trains and pipes.
+  anywhere on its edge; the gates are for stations and pipes.
 
 ### In the Earth city
 

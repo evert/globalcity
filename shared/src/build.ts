@@ -99,7 +99,8 @@ import {
   isPipe,
   isPlainPipe,
 } from './tiles.ts';
-import { pipeSides } from './marspipe.ts';
+import { SIDES as PIPE_SIDES, pipeSides } from './marspipe.ts';
+import { hallTrack } from './marsstation.ts';
 import { CHUNK, HELIPORTS_MAX } from './constants.ts';
 import { discoveryFor, discoveryUnlock } from './discover.ts';
 import { crateOfKind, moduleOfKind, MOONBASE_MILESTONE } from './lunar.ts';
@@ -409,6 +410,13 @@ export function fixSinkhole(world: BuildWorld, x: number, y: number): void {
     for (const dy of [-1, 1]) if (inWorld(x + dx, y + dy, world.W, world.H) && isSinkhole(world.get(x + dx, y + dy))) fixTile(world, x + dx, y + dy);
 }
 
+/** The sides of (x, y) at which the track of a Mars freight station comes out (marsstation.ts). */
+const hallMask = (world: BuildWorld, x: number, y: number): number =>
+  PIPE_SIDES.reduce((m, s) => {
+    const [tx, ty] = [x + s.dx, y + s.dy];
+    if (!inWorld(tx, ty, world.W, world.H) || !isCustomTile(world.get(tx, ty))) return m;
+    return hallTrack(world.buildings, tx, ty) === (s.dy ? 'ns' : 'ew') ? m | s.bit : m;
+  }, 0);
 /** Re-table a plain road/rail/wire tile from its same-kind neighbours (Micropolis fixSingle). */
 export function fixTile(world: BuildWorld, x: number, y: number): void {
   if (!inWorld(x, y, world.W, world.H)) return;
@@ -423,7 +431,7 @@ export function fixTile(world: BuildWorld, x: number, y: number): void {
     let m = neighbourMask(world, x, y, railLike);
     if (m & 1 && !railJoined(world, x, y, x, y - 1)) m &= ~1;
     if (m & 4 && !railJoined(world, x, y, x, y + 1)) m &= ~4;
-    world.set(x, y, RAIL_TABLE[m] | flags);
+    world.set(x, y, RAIL_TABLE[m | hallMask(world, x, y)] | flags);
   } else if (isPlainWire(id)) world.set(x, y, WIRE_TABLE[neighbourMask(world, x, y, wireLike)] | flags);
   else if (isUnderwaterWireId(id)) {
     const uw = underwaterWire(neighbourMask(world, x, y, wireLike), id);
@@ -597,7 +605,7 @@ export function applyBuildRules(
         for (let dx = 0; dx < toolW(tool); dx++) if (opts.blocked(x0 + dx, y0 + dy)) return fail(copy.marsBase.cant.land.blocked, 'info');
     if (mod || crateOfKind(tool.custom ?? '')) {
       const r = placeCustom(world, p, tool.custom!, 0, x0, y0);
-      if (r.ok) fixPipes(world, x0, y0, toolW(tool), toolH(tool));
+      if (r.ok) fixLines(world, x0, y0, toolW(tool), toolH(tool));
       return r;
     }
     const v = world.get(x, y);
@@ -634,7 +642,7 @@ export function applyBuildRules(
     if (!b || !bm) return fail(copy.buildRules.applyBuildRules.nothingPickUpHere, 'info');
     if (bm === 'lander') return fail(copy.buildRules.applyBuildRules.landerCantBeMoved, 'info');
     clearFootprint(world, { cx: b.x + 1, cy: b.y + 1, w: b.w, h: b.h }, () => DIRT);
-    fixPipes(world, b.x, b.y, b.w, b.h);
+    fixLines(world, b.x, b.y, b.w, b.h);
     return { ok: true, cost: 0 };
   }
   if (mod || toolId === 'pipe') return fail(copy.buildRules.applyBuildRules.moonBaseModulesBuiltOn, 'info');
@@ -948,10 +956,10 @@ function overPipe(world: BuildWorld, x: number, y: number, what: 'wire' | 'rail'
   fixZone(world, x, y);
   return { ok: true, cost: 0 };
 }
-/** The pipes round a building that was placed or went: they end at it, or no longer. */
-function fixPipes(world: BuildWorld, x0: number, y0: number, w: number, h: number): void {
+/** The pipes and track round a building that was placed or went: they go into it, or no longer. */
+function fixLines(world: BuildWorld, x0: number, y0: number, w: number, h: number): void {
   const fix = (x: number, y: number): void => {
-    if (inWorld(x, y, world.W, world.H) && isPlainPipe(world.get(x, y) & LOMASK)) fixTile(world, x, y);
+    if (inWorld(x, y, world.W, world.H) && (isPlainPipe(world.get(x, y) & LOMASK) || isPlainRail(world.get(x, y) & LOMASK))) fixTile(world, x, y);
   };
   for (let x = x0; x < x0 + w; x++) for (const y of [y0 - 1, y0 + h]) fix(x, y);
   for (let y = y0; y < y0 + h; y++) for (const x of [x0 - 1, x0 + w]) fix(x, y);

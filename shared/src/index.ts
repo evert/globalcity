@@ -66,6 +66,7 @@ export * from './trackline.ts';
 export * from './trade.ts';
 export * from './trainround.ts';
 export * from './marsfreight.ts';
+export * from './marsstation.ts';
 export * from './marspipe.ts';
 export * from './terminal.ts';
 export * from './passenger.ts';

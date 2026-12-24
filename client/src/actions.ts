@@ -15,6 +15,9 @@ import {
   roomOfTool,
   cantRoom,
   footprintOrigin,
+  gateAt,
+  isStationKind,
+  stationKind,
   isRoomId,
 } from '@globalcity/shared';
 import type { Net } from './net.ts';
@@ -41,7 +44,18 @@ export class Actions {
     };
     rules();
     state.on('world', rules);
+    this.predictor.placeAs = renderer.placeAs = (tool, x, y) => this.placeAs(tool, x, y);
     renderer.canPlace = (tool, x, y) => (roomOfTool(tool) ? this.canRoom(tool, x, y) : this.predictor.canPlace(tool, x, y));
+  }
+
+  /** What a click of `tool` at (x, y) places, and by what click: near a free gate of a dome of mine a freight station is
+   *  that gate's (shared marsstation.ts, as the server has it); all else is as it is. */
+  private placeAs(tool: ToolId, x: number, y: number): { tool: ToolId; x: number; y: number } {
+    if (tool !== 'moon_freight') return { tool, x, y };
+    const base = this.state.myBase,
+      { customs } = this.renderer;
+    const g = gateAt(base?.domes ?? [], x, y, (tx, ty) => isStationKind(customs.at(tx, ty)?.kind ?? '') || planAt(base?.plans, tx, ty)?.id === 'freight');
+    return g ? { tool: stationKind(g.side), x: g.x + 1, y: g.y + 1 } : { tool, x, y };
   }
 
   /** Does room `tool` fit in my dome at (x, y), beside those there and those to come? */
@@ -98,7 +112,7 @@ export class Actions {
     // (with none of it in stock: an outline for the workshop, the same)
     // (and Pick up on a dome takes a room in it, or none at all)
     const id = tool === 'wire' ? 'cable' : moduleOfKind(TOOLS[tool].custom ?? '');
-    const outline = tool === 'rail' || tool === 'pipe' || !!roomOfTool(tool) || (id && !base?.stock[id]);
+    const outline = tool === 'rail' || tool === 'pipe' || id === 'freight' || !!roomOfTool(tool) || (id && !base?.stock[id]);
     const dome = (): boolean => isDomeId(moduleOfKind(this.renderer.customs.at(x, y)?.kind ?? ''));
     if (base && (!base.crew || outline || (tool === 'bulldozer' && (planAt(base.plans, x, y) || this.wreckAt(x, y) || dome())))) return true;
     this.predictor.predict(seq, tool, x, y, opts);

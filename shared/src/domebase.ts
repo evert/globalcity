@@ -111,8 +111,9 @@ export interface DomeInfo {
   alone: number;
   /** what pipes bring it */
   piped: PipedTo;
-  /** its train: none comes, its station stands still, or it runs */
-  train: 'none' | 'still' | 'runs';
+  /** its train: no station at a gate, no track from one to the base's, one of the two without power or switched off, or it
+   *  runs */
+  train: 'none' | 'track' | 'dark' | 'off' | 'runs';
 }
 /** What it has of a stock, kg, and holds; made and used a day; days left (null: it lasts). */
 export interface DomeStockInfo {

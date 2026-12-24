@@ -64,6 +64,9 @@ import {
   tankVent,
   moduleMinWorkers,
   moduleOfKind,
+  isStationKind,
+  stationSide,
+  stationSize,
   moduleTool,
   newModuleOn,
   noStocks,
@@ -466,7 +469,7 @@ export abstract class BaseCore<B extends CoreRec> {
     for (const pb of this.surface.world.buildings.list()) {
       const id = moduleOfKind(pb.kind);
       if (!id) continue;
-      const { w, h } = this.def(id);
+      const { w, h } = isStationKind(pb.kind) ? stationSize(stationSide(pb.kind)) : this.def(id);
       // (the plot it stands on: its hot-spot tile's, (1, 1) in; a 1x1's own)
       if (Math.floor((pb.x + Math.min(1, w - 1)) / CHUNK) !== b.cx || Math.floor((pb.y + Math.min(1, h - 1)) / CHUNK) !== b.cy) continue;
       const contents = canisterOfKind(pb.kind);

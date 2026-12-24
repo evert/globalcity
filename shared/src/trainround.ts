@@ -8,8 +8,6 @@ export interface Leg<S> {
   pts: number[];
   d0: number;
   d1: number;
-  /** it doesn't stand before it (a train backing out of a branch) */
-  goes?: boolean;
 }
 export interface Run<S> extends Leg<S> {
   /** when it is off, and there (ms into the round; before it is off it stands at its stop) */
@@ -20,11 +18,11 @@ export interface Round<S> {
   runs: Run<S>[];
   ms: number;
 }
-/** The round along `legs`, at `speed` tiles a second, standing `stopMs` before each that doesn't go straight on. */
+/** The round along `legs`, at `speed` tiles a second, standing `stopMs` before each. */
 export function makeRound<S>(legs: readonly Leg<S>[], speed: number, stopMs: number): Round<S> {
   let ms = 0;
   const runs = legs.map((l): Run<S> => {
-    const off = ms + (l.goes ? 0 : stopMs);
+    const off = ms + stopMs;
     ms = off + ((l.d1 - l.d0) / speed) * 1000;
     return { ...l, off, there: ms };
   });

@@ -44,7 +44,11 @@ export const marsBase = {
     track: (max: number) => `At most ${max} tiles of track`,
     pipePlans: (max: number) => `At most ${max} tiles of pipe to build`,
     pipe: (max: number) => `At most ${max} tiles of pipe`,
-    // domes, freight stations: `name` as its tool has it
+    // freight stations not at a dome's gate
+    stations: (max: number) => `At most ${max} freight stations at the base`,
+    // a freight station at a gate that has a pipe
+    gatePiped: 'This gate has a pipe',
+    // domes: `name` as its tool has it
     most: (max: number, name: string) => `At most ${max} ${name.toLowerCase()}s`,
     // what only a workshop makes, with none at the base
     noShop: 'No workshop',
@@ -52,6 +56,8 @@ export const marsBase = {
     roomSpot: { edge: 'Goes on a dome’s floor', taken: 'Something stands there' },
     // taking a dome down with rooms in it
     domeInUse: 'Not empty',
+    // ... with freight stations at its gates
+    domeStations: 'Pick up its freight stations first',
     // the base site can't be moved once a base is on it
     baseThere: 'Your base is there',
   },
