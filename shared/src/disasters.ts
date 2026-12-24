@@ -15,6 +15,8 @@ export enum Disaster {
   Blizzard = 5,
   /** not a natural disaster: a nuclear plant that an earthquake or a tornado brings down melts down (MELTDOWN_*); fire can't touch it */
   Meltdown = 6,
+  /** not random over the hazard map either: asteroid.ts */
+  Asteroid = 9,
 }
 /** the natural disasters (0..DISASTER_COUNT-1): these strike at random, where the hazard map allows */
 export const DISASTER_COUNT = 6;
@@ -36,6 +38,7 @@ export const DISASTERS: Record<Disaster, DisasterInfo> = {
   [Disaster.Wildfire]: { name: copy.disasters.disasters.Wildfire.name, emoji: '🔥', verb: copy.disasters.disasters.Wildfire.verb },
   [Disaster.Blizzard]: { name: copy.disasters.disasters.Blizzard.name, emoji: '❄️', verb: copy.disasters.disasters.Blizzard.verb },
   [Disaster.Meltdown]: { name: copy.disasters.disasters.Meltdown.name, emoji: '☢️', verb: copy.disasters.disasters.Meltdown.verb },
+  [Disaster.Asteroid]: { name: copy.disasters.disasters.Asteroid.name, emoji: '☄️', verb: copy.disasters.disasters.Asteroid.verb },
 };
 
 // ---- nuclear meltdown ----

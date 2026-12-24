@@ -269,6 +269,9 @@ export const buildings = {
     roadsWithBikeLanes: 'Roads with bike lanes',
   },
   customBuildings: {
+    crater: {
+      name: 'Crater',
+    },
     university: {
       name: 'University',
     },

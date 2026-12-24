@@ -30,6 +30,7 @@ import {
   TIDAL_TYPICAL_SHARE,
 } from './weatherpower.ts';
 import { VENUS_LANDERS } from './venus.ts';
+import { IMPACT } from './asteroid.ts';
 import { FUSION_BURN_KG_DAY, FUSION_MILESTONE, HELIUM3_MILESTONE } from './helium3.ts';
 
 export type ToolId =
@@ -927,6 +928,15 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
     biomeArt: true,
   },
   // the rover test yard (art/prototype/mars/roveryard.py): its panel is client/src/roveryard.ts
+  // an asteroid's (asteroid.ts IMPACT; art/prototype/terrain/crater.py): no tool builds one, and none clears it
+  crater: {
+    name: copy.buildings.customBuildings.crater.name,
+    w: IMPACT.crater,
+    h: IMPACT.crater,
+    image: '/assets/buildings/crater.png',
+    noPower: true,
+    biomeArt: 'ground',
+  },
   roveryard: {
     name: copy.buildings.customBuildings.roveryard.name,
     w: 5,

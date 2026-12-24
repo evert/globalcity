@@ -42,6 +42,8 @@ export interface LaunchPlace {
 
 const R = copy.moonPanel.launchPanel.places;
 export const LAUNCH_REGIONS: LaunchRegion[] = [
+  // (while one is on its way: asteroid.ts. Its face: Deimos, a rock too)
+  { id: 'asteroid', name: copy.asteroid.space.name, faces: ['deimos'] },
   { id: 'orbit', name: R.orbit, faces: ['earth'] },
   { id: 'moon', name: R.moon, faces: ['moon'] },
   { id: 'mars', name: R.mars, faces: ['mars'] },
@@ -55,23 +57,23 @@ const TO_MOON = 5.9,
 /** Into orbit round each body (a moon's as its planet's). */
 const TO_ORBIT: Partial<Record<BodyId, number>> = { sun: 3.3, mars: 4.6, venus: 4.4, mercury: 6, moon: 4, jupiter: 7.2, saturn: 8, uranus: 8.9, neptune: 9.3 };
 /** What the fixed missions weigh, tonnes (the others: 1). */
-const WEIGHT_T: Partial<Record<MissionKind, number>> = { mars: 2, marsrover: 4, venusprobe: 2, venus: 8 };
+const WEIGHT_T: Partial<Record<MissionKind, number>> = { mars: 2, marsrover: 4, venusprobe: 2, venus: 8, asteroid: 4 };
 
 /** The place mission k goes to by itself, nothing packed. */
 function fixed(k: MissionKind): LaunchPlace {
   const m = MISSIONS[k],
-    body: BodyId = m.earthOrbit ? 'earth' : isPlanetKind(k) ? planetOf(k) : 'sun';
+    body: BodyId = m.earthOrbit ? 'earth' : isPlanetKind(k) ? planetOf(k) : k === 'asteroid' ? 'deimos' : 'sun';
   const deep = k === 'sunprobe' || isDeepSpaceTarget(k);
   return {
     id: k,
-    region: m.earthOrbit ? 'orbit' : deep ? 'deep' : body === 'mars' || body === 'venus' ? body : null,
+    region: k === 'asteroid' ? k : m.earthOrbit ? 'orbit' : deep ? 'deep' : body === 'mars' || body === 'venus' ? body : null,
     body,
     name: deep ? BODY[body].name : m.name,
     flies: () => k,
     weightT: WEIGHT_T[k] ?? 1,
     price: m.price,
     size: m.earthOrbit ? 'small' : 'medium',
-    dv: m.earthOrbit ? 0 : k === 'marsrover' ? TO_MARS : (TO_ORBIT[body] ?? TO_ORBIT[BODY[body].parent!] ?? 0),
+    dv: m.earthOrbit ? 0 : k === 'marsrover' ? TO_MARS : k === 'asteroid' ? TO_ORBIT.sun! : (TO_ORBIT[body] ?? TO_ORBIT[BODY[body].parent!] ?? 0),
     shown: (space) => missionsShown(space).includes(k),
     open: () => true,
   };

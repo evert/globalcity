@@ -106,6 +106,8 @@ import {
   dropId,
   dropPath,
   type DropPath,
+  type AsteroidInfo,
+  asteroidAt,
   type FlareInfo,
   eclipticDir,
   flareFront,
@@ -128,6 +130,7 @@ import {
   FLIGHT_SPEED,
   SHIP_SPEED,
 } from '@globalcity/shared';
+import { BLAST_MS, drawRock } from './asteroidview.ts';
 import { perfEnd, perfNow } from './perf.ts';
 import { versioned } from './assets.ts';
 import { fmtDuration } from './moonui.ts';
@@ -484,6 +487,8 @@ export interface GlobeHost {
   traffic?(): { planes: readonly Craft[]; ships: readonly Craft[]; cargo: readonly Craft[] };
   /** the solar flares that have flashed and still show (flares.ts), the server's clock less ours */
   flares?(): { list: readonly FlareInfo[]; offset: number };
+  /** the asteroid on its way to the Earth, or just over (asteroid.ts), the server's clock less ours */
+  asteroid?(): { a: AsteroidInfo | null; offset: number };
   /** has this city's solar watch probe got to its place (sunwatch.ts)? Only then a flare's cone shows */
   sunWatch?(): boolean;
   /** a body of the solar system found for the first time (double-clicked: flown to) */
@@ -1275,7 +1280,10 @@ export class GlobeView {
     this.drawNames(top, dpr);
     // (no city yet: no flights, no paths, no arrows to give space away)
     if (this.host.noCity?.()) this.flightHits = [];
-    else this.drawFlights(top, dpr);
+    else {
+      this.drawAsteroid(top, dpr);
+      this.drawFlights(top, dpr);
+    }
     // (every craft's name asked for above: placed now, over all the sprites)
     this.placeNames(top, dpr);
     // (inside a craft: the view alone, no other players' names on it, no card)
@@ -3268,6 +3276,60 @@ export class GlobeView {
     const { w, h } = this.mapSize('earth');
     return applyFrame(this.frameOf('earth', sunAt(t - offset)), unitOf(tileToLonLat(tile.x + 0.5, tile.y + 0.5, w, h)), true);
   }
+  /** Where asteroid `a` is at server time `t` (km from the Earth's centre). */
+  private asteroidPos(a: AsteroidInfo, t: number, offset: number): number[] {
+    return asteroidAt(a, this.earthTileAt(a, a.hitsAt, offset), this.earthPole(), t);
+  }
+  /** The asteroid on its way in (asteroid.ts), the way it goes, and its flash where it hits. */
+  private drawAsteroid(g: CanvasRenderingContext2D, dpr: number): void {
+    const h = this.host.asteroid?.(),
+      a = h?.a,
+      earth = this.sys.get('earth');
+    if (!h || !a || !earth || this.host.spaceLocked?.(false)) return;
+    const now = Date.now() + h.offset;
+    const W = (p: readonly number[]): number[] => add(earth.pos, p);
+    if (a.end === 'hit') {
+      const t = now - a.hitsAt;
+      if (t > BLAST_MS) return;
+      const at = this.place(W(this.earthTileAt(a, now, h.offset).map((v) => v * EARTH_KM * 1.001)));
+      this.invalidate();
+      if (!at) return;
+      const x = at.x * dpr,
+        y = at.y * dpr,
+        k = 1 - t / BLAST_MS,
+        r = (10 + 34 * (1 - k ** 3)) * dpr;
+      const glow = g.createRadialGradient(x, y, 0, x, y, r);
+      glow.addColorStop(0, `rgba(255,255,235,${k})`);
+      glow.addColorStop(0.35, `rgba(255,190,80,${0.8 * k})`);
+      glow.addColorStop(1, 'rgba(255,90,20,0)');
+      g.fillStyle = glow;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+      return;
+    }
+    const pos = this.asteroidPos(a, now, h.offset);
+    if (!this.apart(earth, len(pos))) return;
+    // the way ahead: down to where it hits, or on past the Earth
+    const last = a.end ? a.hitsAt + (a.hitsAt - a.foundAt) * 0.15 : a.hitsAt;
+    const way = Array.from({ length: 65 }, (_, i) => W(this.asteroidPos(a, now + ((last - now) * i) / 64, h.offset)));
+    const place = (p: readonly number[]) => this.place(p);
+    if (now < last) this.dashed(g, dpr, place, way, a.end ? 'rgba(150,220,150,0.6)' : 'rgba(255,110,80,0.75)');
+    const p = this.place(W(pos));
+    if (!p) return;
+    const s = Math.max(1, Math.round(dpr)),
+      x = p.x * dpr,
+      y = p.y * dpr;
+    drawRock(g, x, y, s, now);
+    this.solid(x, y, x, y, 12 * s, 'asteroid');
+    g.save();
+    g.font = `${Math.round(11 * dpr)}px ui-sans-serif, system-ui, sans-serif`;
+    this.nameBeside(g, dpr, 'asteroid', x, y, 15 * s, copy.asteroid.space.name, NAME_TINT, undefined, { dist: p.dist });
+    g.restore();
+    // (it turns: a frame of it at a time)
+    clearTimeout(this.asteroidTimer);
+    this.asteroidTimer = setTimeout(() => this.invalidate(), 9000 / 12);
+  }
+  private asteroidTimer: ReturnType<typeof setTimeout> | undefined;
+
   /** Flight `f`'s orbit (orbits.ts), from its city's spaceport where it was at liftoff and, for crew, the splashdown
    *  spot where it will be when they come down; worked out again once the flight is news or the clocks drift apart. */
   private orbitPlanOf(f: FlightInfo, offset: number): OrbitPlan {
@@ -3288,7 +3350,11 @@ export class GlobeView {
     const spot = f.slot !== undefined ? { x: ((f.slot + 180) / 360) * w - 0.5, y: h / 2 - 0.5 } : f.pad;
     const over =
       f.kind === 'comms' && spot ? { at: this.earthTileAt(spot, f.arriveAt, offset), hourLater: this.earthTileAt(spot, f.arriveAt + 3_600_000, offset) } : null;
-    return orbitPlan(f, P, pad, splash, over);
+    const plan = orbitPlan(f, P, pad, splash, over);
+    // (a rocket to the asteroid: where the two meet)
+    const a = f.kind === 'asteroid' ? this.host.asteroid?.().a : null;
+    if (a) plan.meet = this.asteroidPos({ ...a, end: undefined, pushedAt: undefined }, f.arriveAt, offset);
+    return plan;
   }
   /**
    * A satellite (satellite.png) at `at` (km from the sun) going to `ahead`, its middle at (x, y) (device px), in
@@ -3773,7 +3839,8 @@ export class GlobeView {
           if (m.marsLand) line(copy.space.card.touchdownIn(fmtDuration(Math.max(0, m.marsLand.down - serverNow))));
         } else if (earth) line(copy.space.card.upFromEarth(km(Math.max(0, len(sub(l.at, earth)) - EARTH_KM))));
         if (m.crew) line(copy.space.card.crewAboard(m.crew));
-        if (stage === 'up') line(copy.space.card.atMarsInOrbitIn(TO_MARS.has(m.kind), fmtDuration(m.arriveAt - serverNow)));
+        if (m.kind === 'asteroid') line(copy.asteroid.flight.hitsIn(fmtDuration(m.arriveAt - serverNow)));
+        else if (stage === 'up') line(copy.space.card.atMarsInOrbitIn(TO_MARS.has(m.kind), fmtDuration(m.arriveAt - serverNow)));
         else if (stage === 'there' && m.leaveAt !== null) line(copy.space.card.reEntersHeadsHomeIn(m.kind === 'probe', fmtDuration(m.leaveAt - serverNow)));
         else if (stage === 'home' && m.endAt !== null) line(copy.space.card.splashdownIn(fmtDuration(m.endAt - serverNow)));
         line(copy.space.card.atWorkSinceMayor(stage === 'there', m.leaveAt === null, when(m.arriveAt), m.mayor), true);

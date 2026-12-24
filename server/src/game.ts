@@ -21,6 +21,7 @@ import { VenusMissions } from './venusmissions.ts';
 import { MarsRovers, readMarsPlaces } from './marsrovers.ts';
 import { SpaceFlights } from './spaceflights.ts';
 import type { StormResult } from './admin.ts';
+import { Asteroids } from './asteroids.ts';
 import { Flares, stormsFrom } from './flares.ts';
 import { moonReset } from './moonreset.ts';
 import { missionNotice, type Notify } from './notify.ts';
@@ -69,6 +70,8 @@ export class Game {
   flights: SpaceFlights | null = null;
   /** the Sun's active regions and their flares (docs/solar-storms.md) */
   readonly flares: Flares;
+  /** the asteroid on its way to a city, if any (docs/asteroid.md) */
+  readonly asteroids: Asteroids;
   private readonly places = new Places();
   private readonly simOptions: SimOptions;
   /** the parts of the save it booted from (the players, worlds built on): devReset refuses then */
@@ -91,6 +94,7 @@ export class Game {
     );
     this.history = new History(path.join(saveDir, 'history.db'));
     this.flares = new Flares(path.join(saveDir, 'flares.json'));
+    this.asteroids = new Asteroids(path.join(saveDir, 'asteroid.json'));
     this.simOptions = {
       randomFires: !devHooks,
       hazards: this.loadHazards(),
@@ -169,6 +173,16 @@ export class Game {
     launches.flares = () => this.flares.flashed(bases.now()); // (a storm at the Earth puts its satellites at risk)
     launches.hooks = { ...hooks, discover: (id, world) => net.discoverByMission(id, world), cityChanged: (p) => net.cityChanged(p) };
     launches.site = bases;
+    launches.asteroids = this.asteroids;
+    this.asteroids.hooks = {
+      changed: () => net.asteroidChanged(),
+      toast: (t) => net.deliverToast(t),
+      spot: (p) => this.sim.disasters.impactSpot(p),
+      impact: (x, y, now) => net.impact(x, y, now),
+      // (a city that can: its probe flown, played these last days)
+      ready: () =>
+        [...players.players.values()].filter((p) => p.chunks.length && !p.monument && launches.hasDone(p.id, 'probe') && !this.sim.isFrozen(p.id)).length,
+    };
     const venusMap = this.maps.get('venus');
     const venus =
       (this.venus =
@@ -369,6 +383,7 @@ export class Game {
     }
     if (this.mars?.busy()) this.watchMars();
     if (this.flares.tick(Date.now(), settings.solarFlares)) this.flaresChanged();
+    this.asteroids.tick(Date.now());
   }
 
   /** A flare flashed or one is over: every page hears, and the mayors on the worlds its storms hit. */
@@ -465,6 +480,7 @@ export class Game {
     this.mars?.reset();
     this.flights?.reset();
     this.flares.reset();
+    this.asteroids.reset();
     this.startSpace(); // (with the new players)
     resetConfig();
     this.opts.weather.override = null;

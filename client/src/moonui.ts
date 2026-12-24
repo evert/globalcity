@@ -1194,18 +1194,22 @@ export class LaunchPanel {
     if (stage === 'up') {
       head = toMars
         ? copy.moonPanel.flightCard.onWayMars
-        : f.kind === 'sunprobe' && now >= climbEnd(f)
-          ? copy.moonPanel.flightCard.onWaySun
-          : isPlanetKind(f.kind)
-            ? copy.moonPanel.flightCard.onWayVenus
-            : copy.moonPanel.flightCard.climbingOrbit;
+        : f.kind === 'asteroid' && now >= climbEnd(f)
+          ? copy.asteroid.flight.onWay
+          : f.kind === 'sunprobe' && now >= climbEnd(f)
+            ? copy.moonPanel.flightCard.onWaySun
+            : isPlanetKind(f.kind)
+              ? copy.moonPanel.flightCard.onWayVenus
+              : copy.moonPanel.flightCard.climbingOrbit;
       line = toMars
         ? copy.moonPanel.flightCard.reachesMarsIn(fmtDuration(f.arriveAt - now))
         : f.kind === 'venus' || f.kind === 'venusprobe'
           ? copy.moonPanel.flightCard.reachesVenusIn(fmtDuration(f.arriveAt - now))
-          : f.kind === 'sunprobe'
-            ? copy.moonPanel.flightCard.reachesPlaceIn(fmtDuration(f.arriveAt - now))
-            : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
+          : f.kind === 'asteroid'
+            ? copy.asteroid.flight.hitsIn(fmtDuration(f.arriveAt - now))
+            : f.kind === 'sunprobe'
+              ? copy.moonPanel.flightCard.reachesPlaceIn(fmtDuration(f.arriveAt - now))
+              : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
     } else if (stage === 'there' && m.satellite) {
       // (at work for good: no bar)
       from = to = f.arriveAt;

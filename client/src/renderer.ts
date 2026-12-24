@@ -7,6 +7,7 @@ import {
   WORLD_W,
   WORLD_H,
   TILE_PX,
+  IMPACT,
   VENUS_SQUARE,
   MAX_SUBSCRIBED_CHUNKS,
   LOMASK,
@@ -43,6 +44,7 @@ import {
   MELTDOWN_RADIUS,
   TICK_MS,
   type ActiveDisaster,
+  type AsteroidInfo,
   type FlareInfo,
   stormsOn,
   DIRT,
@@ -98,6 +100,7 @@ import type { SpriteEngine } from './sprites.ts';
 import { FireHeliLayer, drawFireHeli, drawSteam } from './firehelis.ts';
 import { FlightLayer, ShipLayer, SantaLayer } from './flights.ts';
 import { drawBurst } from './burst.ts';
+import { FALL_MS, asteroidMoves, drawAsteroid } from './asteroidview.ts';
 import { LANDING_REACH_TILES, LandingLayer, drawLanderFar, drawLanding } from './landings.ts';
 import { SplashLayer, drawCapsuleDown, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels, drawToSea } from './capsule.ts';
@@ -1276,6 +1279,38 @@ export class Renderer extends Emitter<RendererEvents> {
     else this.invalidate();
   }
 
+  /** The asteroid on its way (asteroidview.ts), the server's clock less ours: drawn on the Earth. */
+  private asteroid: AsteroidInfo | null = null;
+  private asteroidOffset = 0;
+  private asteroidTimer: ReturnType<typeof setTimeout> | undefined;
+  setAsteroid(a: AsteroidInfo | null, offset: number): void {
+    this.asteroid = a;
+    this.asteroidOffset = offset;
+    clearTimeout(this.asteroidTimer);
+    // (still till it comes down)
+    const wait = a ? a.hitsAt - FALL_MS - (Date.now() + offset) : 0;
+    if (wait > 0 && wait < 2 ** 31) this.asteroidTimer = setTimeout(() => this.invalidate(), wait);
+    this.invalidate();
+  }
+  private renderAsteroid(g: CanvasRenderingContext2D): void {
+    const a = this.asteroid;
+    if (!a || this.state.here.world !== 'earth') return;
+    const now = Date.now() + this.asteroidOffset,
+      d = this.dpr,
+      tile = this.tilePx() * d,
+      s = Math.max(1, this.cam.zoom) * d,
+      margin = Math.max(IMPACT.reach * 2 * tile, 700 * s);
+    const y = this.dy(a.y + 0.5);
+    if (y < -margin || y > this.canvas.height + margin) return;
+    for (const off of [0, -FLIGHT_WORLD_W, FLIGHT_WORLD_W]) {
+      const x = this.dx(a.x + 0.5 + off);
+      if (x < -margin || x > this.canvas.width + margin) continue;
+      const night = this.nightAtChunk(Math.floor(a.x / CHUNK), Math.floor(a.y / CHUNK)) >= LIGHTS_ON;
+      drawAsteroid(g, a, now, x, y, tile, s, d, night, reducedMotion());
+      if (asteroidMoves(a, now)) this.invalidate();
+    }
+  }
+
   /** The solar flares that show (flares.ts), the server's clock less ours: auroras while a storm is at the Earth. */
   setFlares(list: readonly FlareInfo[], offset: number): void {
     this.aurora.setFlares(list, offset);
@@ -1312,7 +1347,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const v = this.viewRect(),
       now = Date.now();
     for (const { d } of this.disasters) {
-      if (d.kind !== Disaster.Earthquake || now > d.until) continue;
+      if ((d.kind !== Disaster.Earthquake && d.kind !== Disaster.Asteroid) || now > d.until) continue;
       if (d.x < v.x0 - 64 || d.x > v.x1 + 64 || d.y < v.y0 - 64 || d.y > v.y1 + 64) continue;
       const a = Math.min(1, (d.until - now) / 3000) * 4 * this.dpr;
       return { x: Math.round((Math.random() - 0.5) * a * 2), y: Math.round((Math.random() - 0.5) * a * 2) };
@@ -1460,6 +1495,7 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     if (this.trackedFar) this.drawTracked(g);
     this.renderDisasters(g, now);
+    this.renderAsteroid(g);
     if (!this.scenic) {
       this.renderPresence(g, now);
       this.renderFlash(g, now);

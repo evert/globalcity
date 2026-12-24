@@ -46,6 +46,9 @@ import {
   MELTDOWN_UNIVERSITY_FACTOR,
   TICK_MS,
   copy,
+  CUSTOMCENTRE,
+  CUSTOMFILL,
+  IMPACT,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import type { Players, PlayerRecord } from './players.ts';
@@ -337,6 +340,8 @@ export class Disasters {
       }
       case Disaster.Meltdown:
         return false; // not started like the others: a nuclear plant burns (meltdown, meltdownIn)
+      case Disaster.Asteroid:
+        return false; // (nor this: asteroids.ts)
     }
     run.x ||= at % this.world.W;
     run.y ||= Math.floor(at / this.world.W);
@@ -424,6 +429,86 @@ export class Disasters {
       at: where,
       big: true,
     });
+  }
+
+  /** Where in city p an asteroid would come down: something built, with room for its crater round it if there is any. */
+  impactSpot(p: PlayerRecord): { x: number; y: number } | null {
+    const W = this.world.W,
+      built = this.cityTiles(p).filter((i) => {
+        const v = this.world.tiles[i];
+        return (v & BULLBIT) !== 0 && !isWater(v) && !isOverWater(v) && !isTree(v) && !isDirt(v);
+      });
+    if (!built.length) return null;
+    const at = (i: number) => ({ x: i % W, y: Math.floor(i / W) });
+    for (let k = 0; k < 300; k++) {
+      const c = at(built[randInt(built.length)]);
+      if (this.craterFits(p, c.x, c.y)) return c;
+    }
+    return at(built[randInt(built.length)]);
+  }
+  private craterFits(p: PlayerRecord, x: number, y: number): boolean {
+    const n = IMPACT.crater,
+      x0 = x - Math.floor(n / 2),
+      y0 = y - Math.floor(n / 2);
+    for (let yy = y0; yy < y0 + n; yy++)
+      for (let xx = x0; xx < x0 + n; xx++) {
+        if (!this.inCity(p, xx, yy)) return false;
+        const v = this.world.get(xx, yy);
+        if (isWater(v) || isOverWater(v) || isOffshoreTile(v)) return false;
+      }
+    return true;
+  }
+
+  /** An asteroid comes down on (x, y) (asteroids.ts): all is gone in the middle, less and less further out, some of it on
+   *  fire, and a crater is left for good; in the city there alone, unless IMPACT.crossesCities. False when it is nobody's land. */
+  impact(x0: number, y0: number, now: number): boolean {
+    const w = this.world,
+      p = this.ownerAt(x0, y0);
+    if (!p || p.monument) return false;
+    const R = IMPACT.reach;
+    for (let y = y0 - R; y <= y0 + R; y++)
+      for (let x = x0 - R; x <= x0 + R; x++) {
+        const d = Math.hypot(x - x0, y - y0);
+        if (d > R || rand() > (d <= IMPACT.core ? 1 : (R - d) / (R - IMPACT.core))) continue;
+        const o = this.ownerAt(x, y);
+        if (!o || o.monument || (o !== p && !IMPACT.crossesCities)) continue;
+        if (d <= IMPACT.core || rand() < 0.7 || !this.hooks.ignite(x, y)) this.smash(o, x, y, true);
+      }
+    const n = IMPACT.crater,
+      cx = x0 - Math.floor(n / 2),
+      cy = y0 - Math.floor(n / 2);
+    let clear = this.craterFits(p, x0, y0);
+    for (let y = cy; y < cy + n && clear; y++) for (let x = cx; x < cx + n && clear; x++) clear = !isBuildingTile(w.get(x, y));
+    if (clear) {
+      // (no BULLBIT nor BURNBIT: no fire, flood or other disaster takes it away either)
+      for (let y = cy; y < cy + n; y++)
+        for (let x = cx; x < cx + n; x++) {
+          w.unbury(x, y);
+          w.set(x, y, x === cx + 1 && y === cy + 1 ? CUSTOMCENTRE | ZONEBIT : CUSTOMFILL);
+        }
+      w.buildings.add('crater', cx, cy);
+    }
+    this.runs.push({ id: this.nextId++, kind: Disaster.Asteroid, p, x: x0, y: y0, until: now + QUAKE_SHAKE_MS, steps: 0 });
+    this.version++;
+    p.lastDisaster = this.lastStrike = now;
+    this.remember(Disaster.Asteroid, now);
+    this.players.dirty = true;
+    const info = DISASTERS[Disaster.Asteroid],
+      at = { x: x0, y: y0 };
+    this.toasts.push({ playerId: p.id, kind: 'error', msg: copy.disasterEvents.start.yourCity(info.emoji, info.verb, p.cityName, false), at, big: true });
+    this.toasts.push({
+      playerId: '*',
+      except: p.id,
+      kind: 'info',
+      msg: copy.disasterEvents.start.sCity(info.emoji, info.verb, p.cityName, p.name),
+      at,
+      big: true,
+    });
+    return true;
+  }
+  private ownerAt(x: number, y: number): PlayerRecord | undefined {
+    if (x < 0 || y < 0 || x >= this.world.W || y >= this.world.H) return undefined;
+    return this.players.players.get(this.players.claims.get(chunkKey(Math.floor(x / CHUNK), Math.floor(y / CHUNK))) ?? '');
   }
 
   /** A nuclear plant of city p fails by itself (MELTDOWN_RANDOM_MS; test servers start it at will): it falls to rubble

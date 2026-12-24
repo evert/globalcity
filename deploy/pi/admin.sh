@@ -20,6 +20,9 @@
 #                                              # Moon, at Mars, at neither, or at a heliocentric longitude
 #   deploy/pi/admin.sh storm earth|mars <times>  # the storm on or coming there (earth: the Moon's too): its dose times
 #                                              # this from now on, that storm only (1: as usual)
+#   deploy/pi/admin.sh asteroid <city | mayor id prefix> [3d|12h|90m] [rockets]  # an asteroid on its way to that city (docs/asteroid.md),
+#                                              # there in so long (default 3d; a rocket takes a day), stopped by so many rockets
+#                                              # (default: by how many cities can send one). None comes by itself
 #   deploy/pi/admin.sh reset-at 2026-12-03T12:00:00-05:00 | none   # move (or cancel) the world reset countdown
 #   deploy/pi/admin.sh notify-reset [--again]  # send "the new world is open" to everyone who signed up
 #
@@ -68,8 +71,18 @@ case "$cmd" in
   storm)
     usage="usage: admin.sh storm earth|mars <times>"; world="${2:?$usage}"; by="${3:?$usage}"
     python3 -c 'import json,sys; print(json.dumps({"world": sys.argv[1], "by": float(sys.argv[2])}))' "$world" "$by" | call POST /admin/storm ;;
+  asteroid)
+    who="${2:?usage: admin.sh asteroid <city | mayor id prefix> [3d|12h|90m] [rockets]}"
+    python3 -c 'import json,re,sys
+w,t,n=(sys.argv[1:]+["",""])[:3]
+d={"id" if re.fullmatch(r"[0-9a-f]{6,}", w) else "city": w}
+if t:
+    m=re.fullmatch(r"([0-9.]+)([dhm])", t) or sys.exit("warning time: 3d, 12h or 90m")
+    d["minutes"]=float(m[1])*{"d":1440,"h":60,"m":1}[m[2]]
+if n: d["need"]=int(n)
+print(json.dumps(d))' "$who" "${3:-}" "${4:-}" | call POST /admin/asteroid ;;
   notify-reset)
     again=false; [ "${2:-}" = "--again" ] && again=true
     echo "{\"again\": $again}" | call POST /admin/notify-reset ;;
-  *) echo "unknown command: $cmd (announce | clear | status | grant | science | build | signups | mayors | settings | set | flare | storm | reset-at | notify-reset)"; exit 1 ;;
+  *) echo "unknown command: $cmd (announce | clear | status | grant | science | build | signups | mayors | settings | set | flare | storm | asteroid | reset-at | notify-reset)"; exit 1 ;;
 esac

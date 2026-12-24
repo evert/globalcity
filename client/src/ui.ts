@@ -107,7 +107,7 @@ import {
   chunkOf,
   lonLatToTile,
 } from '@globalcity/shared';
-import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
+import { DISASTERS, Disaster, asteroidHits, type WorldStats } from '@globalcity/shared';
 import {
   DISCOVERIES,
   ROVER_LAUNCH_MILESTONE,
@@ -1712,6 +1712,12 @@ export class UI {
       this.refreshAlerts();
     });
     this.state.on('flares', () => this.refreshAlerts());
+    this.state.on('asteroid', () => {
+      this.refreshAlerts();
+      // (the last minutes by the second)
+      clearInterval(this.asteroidTick);
+      if (this.state.asteroid && !this.state.asteroid.end) this.asteroidTick = setInterval(() => this.refreshAlerts(), 1000);
+    });
     // a Moon base's supplies and a solar storm's countdown run down by the clock, not by messages
     setInterval(() => {
       if (this.state.myMoonBase || this.state.flares.length) this.refreshAlerts();
@@ -2097,7 +2103,27 @@ export class UI {
         base: (w) => ((this.state.here.world === 'mars') === (w === 'mars') ? this.moon.base.toggle() : goToWorld(w, true)),
       }),
     );
+    out.unshift(...this.asteroidAlert());
     this.alerts.set(out);
+  }
+
+  private asteroidTick: ReturnType<typeof setInterval> | undefined;
+  /** The asteroid on its way (asteroid.ts): when it hits, and how many rockets have hit it. */
+  private asteroidAlert(): Alert[] {
+    const a = this.state.asteroid,
+      left = a ? a.hitsAt - Date.now() - this.state.asteroidOffset : 0;
+    if (!a || a.end || left <= 0) return [];
+    // (minutes and more: without the seconds)
+    const when = fmtDuration(left < 5 * 60_000 ? left : Math.floor(left / 60_000) * 60_000);
+    return [
+      {
+        id: 'asteroid',
+        icon: '☄️',
+        text: copy.asteroid.alert(a.city, when, asteroidHits(a), a.need),
+        level: a.ownerId === this.state.me?.id ? 'bad' : 'warn',
+        act: { label: copy.asteroid.show, run: () => this.goToEarthTile(a.x, a.y, 1) },
+      },
+    ];
   }
 
   private refreshStats(): void {
@@ -2434,8 +2460,9 @@ export class UI {
       el('option', { value: 'here' }, 'The city in the middle of the screen'),
       el('option', { value: 'random' }, 'A random city'),
     );
-    const kinds = Array.from({ length: DISASTER_KINDS }, (_, kind) => {
-      const d = DISASTERS[kind as Disaster];
+    const kinds = Object.keys(DISASTERS).map((k) => {
+      const kind = Number(k),
+        d = DISASTERS[kind as Disaster];
       const b = el('button', { class: 'btn td-kind', type: 'button' }, el('span', { class: 'td-emoji', text: d.emoji }), el('span', { text: d.name }));
       b.onclick = () => {
         const msg = where.value === 'here' ? { t: 'testDisaster' as const, kind, ...this.renderer.centerChunk() } : { t: 'testDisaster' as const, kind };
@@ -4558,7 +4585,7 @@ export class UI {
     q.replaceChildren(
       el('div', { class: 'qname', text: info.name }),
       el('div', { class: 'qrow', text: copy.query.query.tile(info.x, info.y, info.tile) }),
-      ...(here.grid
+      ...(here.grid && info.name !== CUSTOM_BUILDINGS.crater.name
         ? [el('div', { class: `qrow ${info.powered ? 'good' : 'bad'}`, text: info.powered ? copy.query.query.powered : copy.query.query.unpowered })]
         : []),
       el('div', { class: 'qrow', text: this.ownerLine(info) }),

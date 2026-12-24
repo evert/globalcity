@@ -6,7 +6,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHUNK, TECHS, isRoad, type MyMoonBase, type ServerMsg } from '@globalcity/shared';
+import { CHUNK, CUSTOMCENTRE, LOMASK, TECHS, isRoad, type MyMoonBase, type ServerMsg } from '@globalcity/shared';
 import { TestClient, closeAll, server, settle, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
@@ -182,6 +182,30 @@ describe('a save across restarts', () => {
     expect(m.welcome!.claims).toMatchObject([{ cx: PX, cy: PY }]);
     expect(months(m.welcome!.time), 'one calendar, not the old Moon clock').toBeGreaterThanOrEqual(before.time);
     expect(fs.readFileSync(moonState, 'utf8'), 'an older server can still run on the save').toBe(OLD_MOON_STATE);
+    await closeAll();
+  });
+
+  it('an asteroid’s crater is there for good, and the next one still on its way', async () => {
+    const a = await join('Keeper', { resume: mayor });
+    await a.subscribe([[site.cx, site.cy]]);
+    const rock = (c: TestClient) => c.log.filter((m): m is Of<'asteroid'> => m.t === 'asteroid').at(-1)?.asteroid;
+    a.sendRaw({ t: 'devAsteroid', minutes: 0.03 });
+    await waitFor(() => rock(a)?.end === 'hit', 'it hits', 8000);
+    await a.waitTicks(1);
+    a.sendRaw({ t: 'devAsteroid', minutes: 600, need: 3 });
+    await waitFor(() => rock(a)?.need === 3, 'another one found');
+    const next = rock(a)!;
+    const craters = (c: TestClient) => (c.buildings ?? []).filter((b) => b.kind === 'crater');
+    await closeAll();
+    await stop();
+    await boot(dataDir);
+    const b = await join('Keeper', { resume: mayor });
+    await b.subscribe([[site.cx, site.cy]]);
+    expect(craters(b)).toHaveLength(1);
+    const { x, y } = craters(b)[0];
+    expect((b.tile(x + 1, y + 1) ?? 0) & LOMASK).toBe(CUSTOMCENTRE);
+    expect((await b.build('bulldozer', x + 1, y + 1)).ok).toBe(false);
+    expect(rock(b)).toEqual(next);
     await closeAll();
   });
 

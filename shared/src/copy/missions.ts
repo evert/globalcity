@@ -52,6 +52,11 @@ export const missions = {
       where: 'Venus orbit',
       does: 'Takes five landers to Venus. You land them one at a time',
     },
+    asteroid: {
+      name: 'Asteroid rocket',
+      where: 'The asteroid',
+      does: 'Hits the asteroid to push it off course',
+    },
     crewed: {
       name: 'Crewed orbit',
       where: 'Low Earth orbit, a day of orbits',

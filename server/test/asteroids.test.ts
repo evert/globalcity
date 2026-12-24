@@ -1,0 +1,317 @@
+// An asteroid (docs/asteroid.md): the cities' rockets push it off its way, or it comes down; across a restart too. Then
+// on a real server: found by hand, it wrecks the city it hits and that one alone, and leaves a crater that nothing clears.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it, expect } from 'vitest';
+import {
+  ASTEROID_NEED,
+  ASTEROID_SHOWN_MS,
+  ASTEROID_WARN_MS,
+  CHUNK,
+  CUSTOMCENTRE,
+  DISASTER_COUNT,
+  Disaster,
+  IMPACT,
+  LOMASK,
+  MISSIONS,
+  asteroidAt,
+  asteroidHits,
+  asteroidNeed,
+  copy,
+  orbitAt,
+  orbitPlan,
+} from '@globalcity/shared';
+import { Disasters } from '../src/disasters.ts';
+import { Asteroids } from '../src/asteroids.ts';
+import { Launches } from '../src/launches.ts';
+import { config } from '../src/config.ts';
+import type { Players, PlayerRecord } from '../src/players.ts';
+import { TestClient, httpUrl, resetServer, server, waitFor } from './support/client.ts';
+import { at } from './support/fixture.ts';
+
+const DAY = 86_400_000,
+  T0 = Date.UTC(2026, 11, 24);
+
+/** Two cities with a probe flown, their launches and the asteroid, saved in `dir`. */
+function setup(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asteroid-')), done = true) {
+  const mayor = (id: string, cityName: string) =>
+    ({
+      id,
+      name: id,
+      cityName,
+      color: '#ff0000',
+      funds: 50_000_000,
+      stats: { funds: 50_000_000 },
+      chunks: ['1,1'],
+      goods: { steel: 1000 },
+    }) as unknown as PlayerRecord;
+  const a = mayor('a', 'Alfa'),
+    b = mayor('b', 'Bravo');
+  const players = { players: new Map([a, b].map((p) => [p.id, p])), dirty: false, science: 0 } as unknown as Players;
+  const clock = { now: T0 };
+  const l = new Launches(path.join(dir, 'launches.json'), players, () => 0.999);
+  const ast = new Asteroids(path.join(dir, 'asteroid.json'));
+  const toasts: string[] = [],
+    impacts: [number, number][] = [];
+  l.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => void toasts.push(t.msg), science: () => {}, discover: () => false };
+  l.site = { cantFly: () => null, now: () => clock.now };
+  l.asteroids = ast;
+  ast.hooks = {
+    changed: () => {},
+    toast: (t) => void toasts.push(t.msg),
+    spot: () => ({ x: 100, y: 200 }),
+    impact: (x, y) => !!impacts.push([x, y]),
+    ready: () => 2,
+  };
+  if (done) for (const p of [a, b]) l.devDone(p, ['probe']);
+  /** the server's ticks up to `t`, one each `step` */
+  const run = (t: number, step = 3_600_000): void => {
+    for (clock.now += step; clock.now < t; clock.now += step) tick();
+    clock.now = t;
+    tick();
+  };
+  const tick = (): void => {
+    l.store.tick(clock.now);
+    l.tick(clock.now);
+    ast.tick(clock.now);
+  };
+  return { dir, a, b, l, ast, toasts, impacts, clock, run, stop: () => ast.stop() };
+}
+
+describe('an asteroid on its way', () => {
+  it('takes a rocket for each city that can send one, within limits', () => {
+    expect(asteroidNeed(0)).toBe(ASTEROID_NEED[0]);
+    expect(asteroidNeed(4)).toBe(4);
+    expect(asteroidNeed(40)).toBe(ASTEROID_NEED[1]);
+  });
+
+  it('is the only time its rocket is offered', () => {
+    const s = setup();
+    expect(s.l.knows(s.a, 'asteroid')).toBe(false);
+    expect(s.l.launch(s.a, 'asteroid', T0)).not.toBeNull();
+    expect(s.ast.find(s.a, T0)).toBe(true);
+    expect(s.ast.find(s.b, T0), 'one at a time').toBe(false);
+    expect(s.l.knows(s.b, 'asteroid'), 'any city can help').toBe(true);
+  });
+
+  it('is pushed off its way by the cities together', () => {
+    const s = setup();
+    s.ast.find(s.a, T0);
+    expect(s.ast.now!.hitsAt).toBe(T0 + ASTEROID_WARN_MS);
+    expect(s.l.launch(s.a, 'asteroid', T0)).toBeNull();
+    s.run(T0 + DAY / 2);
+    expect(s.l.launch(s.b, 'asteroid', s.clock.now)).toBeNull();
+    s.run(T0 + 1.2 * DAY);
+    expect(asteroidHits(s.ast.now!), 'the first one there').toBe(1);
+    expect(s.ast.now!.end).toBeUndefined();
+    expect(
+      s.l.list().some((f) => f.kind === 'asteroid' && f.ownerId === 'a'),
+      'nothing left of it',
+    ).toBe(false);
+    s.run(T0 + 2 * DAY);
+    expect(s.ast.now).toMatchObject({
+      end: 'missed',
+      hits: [
+        { city: 'Alfa', n: 1 },
+        { city: 'Bravo', n: 1 },
+      ],
+    });
+    expect(s.toasts).toContain(copy.asteroid.news.missed(['Alfa', 'Bravo']));
+    expect(s.l.knows(s.a, 'asteroid')).toBe(false);
+    s.run(T0 + ASTEROID_WARN_MS + ASTEROID_SHOWN_MS + 1);
+    expect(s.impacts).toEqual([]);
+    expect(s.ast.now).toBeNull();
+  });
+
+  it('hits, once, with too few rockets', () => {
+    const s = setup();
+    s.ast.find(s.a, T0);
+    expect(s.l.launch(s.a, 'asteroid', T0)).toBeNull();
+    s.run(T0 + ASTEROID_WARN_MS);
+    expect(s.impacts).toEqual([[100, 200]]);
+    expect(s.ast.now!.end).toBe('hit');
+    s.run(T0 + ASTEROID_WARN_MS + ASTEROID_SHOWN_MS + 1);
+    expect(s.impacts).toHaveLength(1);
+    expect(s.ast.now).toBeNull();
+  });
+
+  it('takes no rocket that would be too late', () => {
+    const s = setup();
+    s.ast.find(s.a, T0);
+    s.clock.now = T0 + ASTEROID_WARN_MS - MISSIONS.asteroid.flightMs / config.missionSpeed;
+    expect(s.l.launch(s.a, 'asteroid', s.clock.now)).toBe(copy.asteroid.cant.late);
+  });
+
+  it('goes on after a restart, its rockets too', () => {
+    const s = setup();
+    s.ast.find(s.a, T0);
+    s.l.launch(s.a, 'asteroid', T0);
+    s.run(T0 + 1.5 * DAY);
+    s.l.launch(s.b, 'asteroid', s.clock.now);
+    s.run(T0 + 1.6 * DAY);
+    s.stop();
+    const again = setup(s.dir, false);
+    expect(again.ast.now).toEqual(s.ast.now);
+    expect(asteroidHits(again.ast.now!)).toBe(1);
+    again.clock.now = T0 + 1.6 * DAY;
+    again.run(T0 + 2.8 * DAY);
+    expect(again.ast.now!.end).toBe('missed');
+    expect(again.impacts).toEqual([]);
+  });
+
+  it('that was due while the server was down hits as it is back', () => {
+    const s = setup();
+    s.ast.find(s.a, T0);
+    s.stop();
+    const again = setup(s.dir, false);
+    again.clock.now = T0 + 5 * DAY;
+    again.run(T0 + 5 * DAY + 1);
+    expect(again.impacts).toHaveLength(1);
+  });
+
+  it('never comes by itself: not with time, nor from the random disasters', () => {
+    const s = setup();
+    s.a.stats.population = 5_000_000;
+    s.run(T0 + 60 * DAY);
+    expect(s.ast.now).toBeNull();
+    // every hazard there is on its land, and a disaster each step: only the natural ones are picked
+    const world = { W: 1, H: 1, CX: 1 };
+    const d = new Disasters(world as never, { players: new Map() } as never, new Uint8Array([0xff]), {} as never, {
+      ignite: () => false,
+      isFrozen: () => false,
+    });
+    const picked = new Set<Disaster>();
+    d.start = (_p, kind) => !!picked.add(kind);
+    const was = config.disasterEveryMs;
+    config.disasterEveryMs = 1;
+    try {
+      const p = { ...s.a, chunks: ['0,0'] } as PlayerRecord;
+      for (let i = 1; i <= 5000; i++) d.step([p], T0 + i * 1000, true);
+    } finally {
+      config.disasterEveryMs = was;
+    }
+    expect([...picked].sort((a, b) => a - b)).toEqual(Array.from({ length: DISASTER_COUNT }, (_, k) => k));
+    expect(Disaster.Asteroid).toBeGreaterThanOrEqual(DISASTER_COUNT);
+    delete (d as Partial<Disasters>).start;
+    expect(d.start(s.a, Disaster.Asteroid, T0), 'nor started as one of them').toBe(false);
+  });
+
+  it('is met by its rocket in space, and comes down on its spot', () => {
+    const s = setup();
+    s.ast.find(s.a, T0);
+    s.l.launch(s.a, 'asteroid', T0);
+    const f = s.l.list().find((x) => x.kind === 'asteroid')!,
+      a = s.ast.now!;
+    const pole = [0, 0, 1],
+      spot = [0.6, 0, 0.8];
+    const plan = { ...orbitPlan(f, pole, [1, 0, 0], null, null), meet: asteroidAt(a, spot, pole, f.arriveAt) };
+    const end = orbitAt(f, plan, f.arriveAt - 1).pos;
+    expect(Math.hypot(...end.map((v, i) => v - plan.meet[i]))).toBeLessThan(100);
+    const down = asteroidAt(a, spot, pole, a.hitsAt);
+    expect(Math.hypot(...down)).toBeCloseTo(6371, -2);
+    const by = asteroidAt({ ...a, end: 'missed', pushedAt: T0 + DAY }, spot, pole, a.hitsAt);
+    expect(Math.hypot(...by), 'well clear of the Earth').toBeGreaterThan(20_000);
+  });
+});
+
+describe('an asteroid on a city', () => {
+  it('wrecks that city alone and leaves a crater for good', async () => {
+    await resetServer();
+    const A = await TestClient.connect('Hit', { v: 'test' });
+    const B = await TestClient.connect('Next door', { v: 'test' });
+    const s = (await A.findFree(...at('inland')))!;
+    const chunks: [number, number][] = [
+      [s.cx, s.cy],
+      [s.cx + 1, s.cy],
+    ];
+    await A.subscribe(chunks);
+    await B.subscribe(chunks);
+    await A.claim(s.cx, s.cy);
+    await B.claim(s.cx + 1, s.cy);
+    const x0 = s.cx * CHUNK,
+      y0 = s.cy * CHUNK;
+    // (a road across both plots)
+    const mid = y0 + Math.floor(CHUNK / 2);
+    for (let x = x0; x < x0 + CHUNK; x++) await A.build('road', x, mid);
+    for (let x = x0 + CHUNK; x < x0 + CHUNK * 2; x++) await B.build('road', x, mid);
+    await A.waitTicks(1);
+    await B.waitTicks(1);
+    const before = [...B.chunk(s.cx + 1, s.cy)].map((v) => v & LOMASK);
+    const got = (c: TestClient) => c.log.filter((m) => m.t === 'asteroid').at(-1)?.asteroid;
+
+    A.sendRaw({ t: 'devAsteroid', minutes: 0.05, need: 2 });
+    await waitFor(() => !!got(A) && !!got(B), 'both hear of it');
+    expect(got(B)).toMatchObject({ ownerId: A.id, need: 2, hits: [] });
+    const t0 = B.toasts.length;
+    await waitFor(() => got(A)?.end === 'hit', 'it hits', 8000);
+    await A.waitTicks(1);
+    const { x, y } = got(A)!;
+    const i = (tx: number, ty: number): number => (ty - y0) * CHUNK + (tx - x0);
+    const cx = x - Math.floor(IMPACT.crater / 2),
+      cy = y - Math.floor(IMPACT.crater / 2);
+    expect(A.chunk(s.cx, s.cy)[i(cx + 1, cy + 1)] & LOMASK, 'its crater').toBe(CUSTOMCENTRE);
+    expect(A.log.some((m) => m.t === 'disasters' && m.list.some((d) => d.kind === Disaster.Asteroid))).toBe(true);
+    expect(B.toasts.slice(t0).some((t) => t.msg.includes(copy.disasters.disasters.Asteroid.verb))).toBe(true);
+    expect(
+      [...B.chunk(s.cx + 1, s.cy)].map((v) => v & LOMASK),
+      'next door as it was',
+    ).toEqual(before);
+
+    // no tool clears it or builds on it, no fire takes it
+    const crater = (c: TestClient): number[] =>
+      Array.from({ length: IMPACT.crater ** 2 }, (_, k) => c.chunk(s.cx, s.cy)[i(cx + (k % IMPACT.crater), cy + Math.floor(k / IMPACT.crater))] & LOMASK);
+    const was = crater(A);
+    for (const tool of ['bulldozer', 'road', 'rail', 'wire', 'park', 'residential'] as const)
+      for (let k = 0; k < IMPACT.crater ** 2; k++)
+        expect((await A.build(tool, cx + (k % IMPACT.crater), cy + Math.floor(k / IMPACT.crater))).ok, `${tool} on tile ${k}`).toBe(false);
+    A.sendRaw({ t: 'devIgnite', x, y });
+    for (const kind of [Disaster.Earthquake, Disaster.Tornado]) A.sendRaw({ t: 'devDisaster', kind });
+    await A.waitTicks(3);
+    expect(crater(A)).toEqual(was);
+    // (the rest is rebuilt: the road beside it, once its rubble is cleared)
+    const rubble = [...A.chunk(s.cx, s.cy)].findIndex((v) => (v & LOMASK) >= 44 && (v & LOMASK) < 48);
+    expect(rubble).toBeGreaterThanOrEqual(0);
+    const [rx, ry] = [x0 + (rubble % CHUNK), y0 + Math.floor(rubble / CHUNK)];
+    await A.build('bulldozer', rx, ry);
+    expect((await A.build('road', rx, ry)).ok).toBe(true);
+
+    // abandoned: the crater stays, whoever comes next
+    A.send({ t: 'abandon' });
+    await A.waitTicks(2);
+    expect(crater(B)).toEqual(was);
+    A.close();
+    B.close();
+  }, 60_000);
+
+  it('is sent by the admin: a city, how long ahead, how many rockets', async () => {
+    await resetServer();
+    const token = fs.readFileSync(path.join(server().dataDir, 'admin-token'), 'utf8').trim();
+    const admin = (body: unknown, withToken = true) =>
+      fetch(`${httpUrl()}/admin/asteroid`, {
+        method: 'POST',
+        headers: { ...(withToken ? { 'x-admin-token': token } : {}), 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }).then(async (r) => ({ status: r.status, body: withToken ? ((await r.json()) as Record<string, unknown>) : {} }));
+    const A = await TestClient.connect('Target', { v: 'test' });
+    const s = (await A.findFree(...at('inland')))!;
+    await A.subscribe([[s.cx, s.cy]]);
+    await A.claim(s.cx, s.cy);
+    A.send({ t: 'renameCity', name: 'Bullseye' });
+    await A.sync();
+    expect((await admin({ city: 'Bullseye' }, false)).status, 'only with the token').toBe(404);
+    expect((await admin({})).status).toBe(400);
+    expect((await admin({ city: 'Nowhere' })).status).toBe(400);
+    expect((await admin({ city: 'Bullseye', minutes: 0 })).status).toBe(400);
+    expect((await admin({ city: 'Bullseye', need: 1.5 })).status).toBe(400);
+    expect((await admin({ city: 'Bullseye' })).status, 'nothing built there').toBe(400);
+    for (let k = 0; k < 6; k++) await A.build('road', s.cx * CHUNK + 20 + k, s.cy * CHUNK + 20);
+    const t = Date.now();
+    const r = await admin({ city: 'bullseye', minutes: 720, need: 4 });
+    expect(r.body).toMatchObject({ ok: true, city: 'Bullseye', need: 4 });
+    expect(Math.abs(Date.parse(r.body.hitsAt as string) - t - 720 * 60_000)).toBeLessThan(5000);
+    await waitFor(() => A.log.some((m) => m.t === 'asteroid' && m.asteroid?.need === 4), 'everyone hears');
+    expect((await admin({ city: 'Bullseye' })).status, 'one at a time').toBe(400);
+    A.close();
+  });
+});

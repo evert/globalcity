@@ -17,6 +17,7 @@
 //   MISSION_SPEED          launches to the Moon (lunar.ts) fly this many times faster than Apollo 11 (default MISSION_SPEED: 10, about 10 hours)
 //   TRADE_SPEED            goods bought on the market travel this many times faster (default 1)
 //   LANDER_MINUTE_MS       a minute of a Venus lander's run takes this long (default LANDER_MINUTE_MS: 750 ms)
+//   ASTEROID_WARN_MS       an asteroid is found this long before it hits (default ASTEROID_WARN_MS: 3 days)
 //   BARE_CRASH_ODDS        the chance a lander with no pad to land on crashes (lunar.ts BARE_CRASH_ODDS: 0.25)
 //   COUNTDOWN_MS           how long a rocket counts down on its pad before ignition (PAD_COUNTDOWN_MS); 0 in the tests
 //   NEW_MAYOR_LIMIT        on unless "0": new mayors (a hello without a valid key) are rate limited, per address and in all
@@ -26,6 +27,7 @@ import {
   MISSION_SPEED,
   FLIGHT_LEAST_MS,
   PAD_COUNTDOWN_MS,
+  ASTEROID_WARN_MS,
   BARE_CRASH_ODDS,
   LANDER_MINUTE_MS,
   RADIATION_MEAN_MS,
@@ -59,6 +61,7 @@ export interface Config {
   countdownMs: number;
   landerMinuteMs: number;
   bareCrashOdds: number;
+  asteroidWarnMs: number;
   /** launches other than the landers fail now and then (missions.ts failChance); off for tests */
   launchFails: boolean;
   /** tonnes of steel each rocket takes (LAUNCH_STEEL); null: by its size (launchplaces.ts) */
@@ -103,6 +106,7 @@ export function configFromEnv(): Config {
     countdownMs: envZeroOk('COUNTDOWN_MS', PAD_COUNTDOWN_MS),
     landerMinuteMs: envNum('LANDER_MINUTE_MS', LANDER_MINUTE_MS),
     bareCrashOdds: envNum('BARE_CRASH_ODDS', BARE_CRASH_ODDS),
+    asteroidWarnMs: envNum('ASTEROID_WARN_MS', ASTEROID_WARN_MS),
     launchFails: process.env.LAUNCH_FAILS !== '0',
     launchSteel: process.env.LAUNCH_STEEL ? envZeroOk('LAUNCH_STEEL', 0) : null,
     launchFuel: process.env.LAUNCH_FUEL !== '0',

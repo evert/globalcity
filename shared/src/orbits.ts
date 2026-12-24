@@ -11,6 +11,7 @@
 // at their real periods.
 import { climbAt, climbMs } from './liftoff.ts';
 import { EARTH_KM } from './lunar.ts';
+import { asteroidOut } from './asteroid.ts';
 import { haloAt, sunProbeOut } from './sunwatch.ts';
 import { flightMsAt, isPlanetKind, MISSIONS, type FlightInfo, type MissionKind, type PlanetKind } from './missions.ts';
 
@@ -32,6 +33,7 @@ export const ORBIT_INC: Partial<Record<MissionKind, number>> = {
   venusprobe: 51.6,
   venus: 51.6,
   sunprobe: 28.5,
+  asteroid: 28.5,
 };
 /** How far round the Earth the climb goes, its pull and the speed it gains bending it over (radians, ~2,200 km). */
 export const CLIMB_RAD = 0.35;
@@ -51,7 +53,9 @@ export function climbEnd(f: Pick<FlightInfo, 'kind' | 'launchAt' | 'arriveAt'>):
         ? planetClimb(f.kind, f.launchAt)
         : f.kind === 'sunprobe'
           ? (10 * 60_000) / MISSIONS.sunprobe.flightMs
-          : 1;
+          : f.kind === 'asteroid'
+            ? (10 * 60_000) / MISSIONS.asteroid.flightMs
+            : 1;
   return f.launchAt + climbMs(f.arriveAt - f.launchAt, share);
 }
 /** How far round the Earth the way down goes, the burn out of orbit to the splashdown (radians, ~5,500 km). */
@@ -110,6 +114,8 @@ export interface OrbitPlan {
   r: number;
   /** where it comes down (unit, at splashdown), for crew */
   splash: number[] | null;
+  /** where it meets the asteroid (km from the Earth's centre), for a rocket to one (asteroid.ts) */
+  meet?: number[];
 }
 
 /** The point at angle `u` round a plane (N, E, P, inc), `r` km out. */
@@ -151,7 +157,7 @@ export function orbitPlan(
 ): OrbitPlan {
   const def = MISSIONS[f.kind];
   const seed = seedOf(f.id);
-  const r = EARTH_KM + (isPlanetKind(f.kind) || f.kind === 'sunprobe' ? PARK_ALT_KM : def.altKm);
+  const r = EARTH_KM + (isPlanetKind(f.kind) || f.kind === 'sunprobe' || f.kind === 'asteroid' ? PARK_ALT_KM : def.altKm);
   let inc = ((ORBIT_INC[f.kind] ?? (isPlanetKind(f.kind) ? 28.5 : 0)) * Math.PI) / 180;
   const north = seed % 2 === 0;
   if (!pad) {
@@ -275,6 +281,14 @@ export function orbitAt(f: Pick<FlightInfo, 'kind' | 'launchAt' | 'arriveAt' | '
     const k = (t - up) / Math.max(1, f.arriveAt - up);
     return { pos: sunProbeOut(from, way, up, f.arriveAt, t), step: 'transfer', burning: k < 0.01 || k > 0.99, fire: 0, chutes: 0 };
   }
+  // a rocket to an asteroid: out of its parking orbit to where the two meet (asteroid.ts)
+  if (f.kind === 'asteroid' && plan.meet && t >= climbEnd(f)) {
+    const up = climbEnd(f),
+      at = (u: number): number[] => onPlane(plan, plan.inc, plan.uPad + CLIMB_RAD + plan.rate * (u - up), plan.r);
+    const from = at(up),
+      k = (t - up) / Math.max(1, f.arriveAt - up);
+    return { pos: asteroidOut(from, norm(plus(at(up + 1000), from, -1)), plan.meet, k), step: 'transfer', burning: k < 0.01, fire: 0, chutes: 0 };
+  }
   if (t < f.arriveAt) {
     const up = climbEnd(f);
     // (to a planet: only its climb is round the Earth, its parking orbit reached at the end of it)
@@ -318,7 +332,7 @@ export function flightPath(f: Parameters<typeof orbitAt>[0], plan: OrbitPlan, t0
 
 /** Its orbit once there, whole, `n` + 1 points (km from the Earth's centre). */
 export function orbitRing(f: Pick<FlightInfo, 'kind'>, plan: OrbitPlan, n: number): number[][] {
-  if (f.kind === 'sunprobe') return []; // (its parking orbit only for a moment: no ring to go to)
+  if (f.kind === 'sunprobe' || f.kind === 'asteroid') return []; // (its parking orbit only for a moment: no ring to go to)
   const inc = f.kind === 'comms' ? 0 : plan.inc;
   return Array.from({ length: n + 1 }, (_, i) => onPlane(plan, inc, (2 * Math.PI * i) / n, plan.r));
 }

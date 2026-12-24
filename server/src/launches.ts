@@ -57,6 +57,7 @@ import { SpaceFlights, flightNews, type FlightRec } from './spaceflights.ts';
 import type { Splashdowns } from './splash.ts';
 import type { VenusMissions } from './venusmissions.ts';
 import type { MarsRovers } from './marsrovers.ts';
+import type { Asteroids } from './asteroids.ts';
 import { config } from './config.ts';
 import { log, warn } from './util.ts';
 
@@ -128,6 +129,8 @@ export class Launches {
   venus: VenusMissions | null = null;
   /** the cities' rovers on Mars */
   mars: MarsRovers | null = null;
+  /** the asteroid on its way, if any */
+  asteroids: Asteroids | null = null;
 
   /** file: where they are saved; players: the Earth's mayors; rand: the dice (failures, hazards; seeded in tests);
    *  store: every flight (spaceflights.ts; by default one of its own, beside `file`). */
@@ -284,6 +287,8 @@ export class Launches {
     // (the solar watch probe: a secret till the Sun is found in space, or one has flown)
     if (kind === 'sunprobe')
       return !!p.bodiesSeen?.includes('sun') || this.flights.some((f) => f.ownerId === p.id && f.kind === kind) || this.hasDone(p.id, kind);
+    // (only while one is on its way: every city's)
+    if (kind === 'asteroid') return !!this.asteroids?.coming(this.now());
     if (kind === 'marsrover') return this.found(p, 'mars') || this.hasDone(p.id, 'mars') || !!this.mars?.hasRover(p.id);
     // (the Mars base: once the city's rover has claimed a base site, its survey complete or not (Dec 22: then the Base
     // Building rockets, since Dec 23 loads of this one); with crew aboard once the survey is complete, locked till the
@@ -370,6 +375,7 @@ export class Launches {
       const kit = MARS_BASE.kits![next];
       if (kind === 'marscrew' || crew || !sameLoad((cargo ??= kit), kit)) return copy.marsBase.cant.starterFirst(next + 1);
     }
+    if (kind === 'asteroid' && this.arrival(kind, at ?? this.now()) >= this.asteroids!.now!.hitsAt) return copy.asteroid.cant.late;
     if (kind === 'venus') {
       if (this.venus?.allAnswered(p.id)) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind && f.arrived)) return copy.venusMissions.cantDrop.landersLeft;
@@ -395,6 +401,12 @@ export class Launches {
     return rocketShort(p, kind, cargo, crew);
   }
 
+  /** When mission `kind` launched at `now` gets there: it counts down on its pad first. */
+  private arrival(kind: LaunchKind, now: number): number {
+    const ignite = now + config.countdownMs;
+    return ignite + Math.max(Math.round(flightMsAt(kind, ignite) / Math.max(1e-6, config.missionSpeed)), config.liftoffMs);
+  }
+
   /** Launch mission `kind` for p: paid for, its failure rolled now. Returns why not, or null. `cargo`: a Mars cargo
    *  (or crew) rocket's manifest. */
   launch(p: PlayerRecord, kind: LaunchKind, now = this.now(), cargo?: Manifest, crew?: number): string | null {
@@ -410,7 +422,7 @@ export class Launches {
     // (it counts down on the pad first: the flight is from its ignition, no sooner over than its rocket is seen to leave
     // the pad, however fast missions fly)
     const ignite = now + config.countdownMs;
-    const arriveAt = ignite + Math.max(pace(flightMsAt(kind, ignite)), config.liftoffMs);
+    const arriveAt = this.arrival(kind, now);
     const leaveAt = m.stayMs === null ? null : arriveAt + pace(m.stayMs);
     const f: FlightRec = {
       id: crypto.randomUUID(),
@@ -581,6 +593,18 @@ export class Launches {
       this.succeeded(id, 'marsrover');
       this.own(f, copy.marsRover.news.orbitTitle, copy.marsRover.news.orbit(m.emoji));
       this.all(f, copy.marsRover.news.sOrbit(m.emoji, this.cityOf(id)));
+    } else if (f.kind === 'asteroid') {
+      // (it hits the rock: nothing of it is left)
+      this.store.drop(f);
+      const o = this.players.players.get(id),
+        r = o && this.asteroids?.struck(o, f.arriveAt);
+      if (r) {
+        const N = copy.asteroid.news,
+          sci = this.succeeded(id, 'asteroid');
+        this.own(f, N.hitTitle, N.yourHit(r.hits, r.need, sci));
+        this.all(f, N.sHit(this.cityOf(id), r.hits, r.need));
+        this.asteroids!.missNews();
+      } else this.own(f, null, copy.asteroid.news.late, 'info', false);
     } else if (f.kind === 'probe') {
       const sci = this.succeeded(id, 'probe');
       this.own(f, copy.launchEvents.arrived.probeInOrbit, copy.launchEvents.arrived.yourProbeInOrbitAnd(this.afterProbe(), sci));
