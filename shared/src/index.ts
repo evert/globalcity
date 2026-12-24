@@ -48,6 +48,8 @@ export * from './depot.ts';
 export * from './solar.ts';
 export * from './liftoff.ts';
 export * from './missions.ts';
+export * from './places.ts';
+export * from './route.ts';
 export * from './fuel.ts';
 export * from './launchplaces.ts';
 export * from './splash.ts';
