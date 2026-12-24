@@ -1,7 +1,8 @@
 // Natural disasters (shared/src/disasters.ts): which kinds a city can get comes from the world's hazard map; at
 // most one strikes every 10 minutes in the whole world (about one every 15 on average), always in a city whose mayor is online (for
 // 10 minutes or more: DISASTER_JOIN_GRACE_MS, sim.ts) and that hasn't been struck in the last 4 hours (DISASTER_CITY_GAP_MS), and everyone playing is
-// told; a disaster only ever touches the plots of the city it strikes. Damage is Micropolis-style: buildings hit become rubble (or catch fire),
+// told; a disaster only ever touches the plots of the city it strikes, but for a tornado and a monster, which can cross into
+// the next (mayStrike). A monster never comes by itself, only by an admin's command (admin.ts). Damage is Micropolis-style: buildings hit become rubble (or catch fire),
 // floods cover low land next to water and then recede, a tornado tears a path across town. A nuclear plant melts down
 // (meltdown) when an earthquake or tornado brings it down, and very rarely by itself (MELTDOWN_RANDOM_MS); it is
 // fire-proof (sim.ts ignite).
@@ -58,6 +59,7 @@ import {
 import type { World } from './world.ts';
 import type { Players, PlayerRecord } from './players.ts';
 import type { Elevation } from './elevation.ts';
+import { MONSTER_MAX_STEPS, newMonster, pollutedSpots, stepMonster, type Monster, type MonsterGround } from './monster.ts';
 import { findZoneCenter, clearFootprint, isBuildingTile } from './zones.ts';
 import { config } from './config.ts';
 import { settings } from './settings.ts';
@@ -81,6 +83,8 @@ const TORNADO_STEPS = 36,
   TORNADO_SPEED = 1.6,
   TORNADO_HIT_P = 0.7;
 const QUAKE_SHAKE_MS = 12_000;
+/** What a monster treads on burns, now and then, instead of falling to rubble. */
+const MONSTER_FIRE_P = 0.08;
 /** A blizzard brings lines down this far round its middle (tiles, the least and how much more it can be): wider than
  *  an earthquake (10-17), within the snow the map draws (48), never all over a big city. */
 const BLIZZARD_RADIUS = 28,
@@ -125,6 +129,9 @@ interface Run {
   wider?: number;
   /** its city's weather satellite gave warning: half the damage (WARNED_SHARE) */
   warned?: boolean;
+  /** one that moves: the cities it has been in (ids) */
+  been: Set<string>;
+  monster?: Monster;
 }
 
 export interface DisasterHooks {
@@ -161,6 +168,8 @@ export class Disasters {
   /** announcements not yet delivered (the simulation hands them on every step; the dev hook straight away) */
   private toasts: DisasterToast[] = [];
   private nextId = 1;
+  /** the mayors playing now, and for a while (as of the last step): whose cities can be struck, or crossed into */
+  private online = new Set<string>();
   /** bumps when the active list changes (the network layer re-publishes) */
   version = 0;
 
@@ -222,9 +231,10 @@ export class Disasters {
    * `online` are the cities whose mayor is playing right now (and not frozen).
    */
   step(online: PlayerRecord[], now: number, random: boolean): void {
+    this.online = new Set(online.map((p) => p.id));
     const before = this.runs.length;
     for (const r of this.runs) this.advance(r, now);
-    const moved = this.runs.some((r) => r.kind === Disaster.Tornado);
+    const moved = this.runs.some((r) => r.kind === Disaster.Tornado || r.kind === Disaster.Monster);
     this.runs = this.runs.filter((r) => !this.done(r, now));
     // at most one disaster per gap in the whole world: once the gap is up, now and then one strikes a city
     // that can be struck (its mayor online, big enough, a hazard on its land, not struck in the last few hours),
@@ -269,7 +279,7 @@ export class Disasters {
     const tiles = this.cityTiles(p);
     if (!tiles.length) return false;
     const info = DISASTERS[kind];
-    const run: Run = { id: this.nextId++, kind, p, x: 0, y: 0, until: now + 60_000, steps: 0 };
+    const run: Run = { id: this.nextId++, kind, p, x: 0, y: 0, until: now + 60_000, steps: 0, been: new Set() };
     if (WEATHER_KINDS.has(kind) && this.hooks.warned?.(p.id)) run.warned = true;
     const share = (n: number): number => (run.warned ? Math.ceil(n * WARNED_SHARE) : n);
     const pick = (pred: (v: number, i: number) => boolean): number | null => {
@@ -346,6 +356,19 @@ export class Disasters {
         run.radius = BLIZZARD_RADIUS + randInt(BLIZZARD_RADIUS_MORE);
         run.hits = share(15 + Math.min(45, Math.floor(tiles.length / 600)));
         run.until = now + 2 * 60_000;
+        break;
+      }
+      case Disaster.Monster: {
+        const i = pick(built);
+        if (i === null) return false;
+        const W = this.world.W;
+        const to = pollutedSpots(this.world.tiles, W, p.chunks)[0] ?? { x: i % W, y: Math.floor(i / W) };
+        const m = newMonster(this.world.tiles, W, tiles, to, this.monsterGround(run, now));
+        if (!m) return false;
+        run.monster = m;
+        run.been.add(p.id);
+        run.until = now + MONSTER_MAX_STEPS * TICK_MS;
+        at = m.y * W + m.x;
         break;
       }
       case Disaster.Sinkhole: {
@@ -431,7 +454,7 @@ export class Disasters {
       n++;
     }
     this.players.dirty = true;
-    const run: Run = { id: this.nextId++, kind: Disaster.Meltdown, p, x, y, until: now + 2 * 60_000, steps: 0 };
+    const run: Run = { id: this.nextId++, kind: Disaster.Meltdown, p, x, y, until: now + 2 * 60_000, steps: 0, been: new Set() };
     this.runs.push(run);
     this.version++;
     this.remember(Disaster.Meltdown, now);
@@ -482,7 +505,9 @@ export class Disasters {
       case Disaster.Storm:
         return (r.rise ?? 0) <= 0 && (r.hits ?? 0) <= 0 && !this.anyFlood(r);
       case Disaster.Tornado:
-        return r.steps >= TORNADO_STEPS || (!this.inCity(r.p, Math.round(r.x), Math.round(r.y)) && r.steps > 3);
+        return r.steps >= TORNADO_STEPS || (!this.mayStrike(r, Math.round(r.x), Math.round(r.y), now) && r.steps > 3);
+      case Disaster.Monster:
+        return r.monster!.gone;
       case Disaster.Blizzard:
         return now >= r.until; // snows for its whole time, bringing lines down while there are any
       default:
@@ -492,6 +517,13 @@ export class Disasters {
 
   private advance(r: Run, now: number): void {
     r.steps++;
+    if (r.monster) {
+      stepMonster(r.monster, this.monsterGround(r, now));
+      r.x = r.monster.x;
+      r.y = r.monster.y;
+      this.crossed(r, r.x, r.y, now);
+      return;
+    }
     if (r.kind === Disaster.Tornado) {
       // wander a little, smash what's under the funnel
       const a = (rand() - 0.5) * 0.5,
@@ -502,8 +534,15 @@ export class Disasters {
       r.y += r.dy!;
       const x = Math.round(r.x),
         y = Math.round(r.y);
+      this.crossed(r, x, y, now);
       for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++) if (rand() < TORNADO_HIT_P * (r.warned ? WARNED_SHARE : 1)) this.smash(r.p, x + dx, y + dy, true);
+        for (let dx = -1; dx <= 1; dx++) {
+          const p = this.mayStrike(r, x + dx, y + dy, now);
+          if (!p) continue;
+          // (each city by its own weather satellite)
+          const warned = p === r.p ? r.warned : this.hooks.warned?.(p.id);
+          if (rand() < TORNADO_HIT_P * (warned ? WARNED_SHARE : 1)) this.smash(p, x + dx, y + dy, p === r.p);
+        }
       return;
     }
     if (r.kind === Disaster.Flood || r.kind === Disaster.Storm) {
@@ -543,6 +582,84 @@ export class Disasters {
     }
     if (r.kind === Disaster.Sinkhole && r.steps <= SINKHOLE_WIDER_STEPS) this.widen(r);
     void now;
+  }
+
+  /**
+   * The city at (x, y), if a disaster that moves may strike there, else null: the city it struck, or, once it has been
+   * there, one it crosses into, whose mayor is online. That one is spared as from a disaster of its own: a mayor who just
+   * came online (`online`), a small town, a city struck in the last few hours.
+   */
+  private mayStrike(r: Run, x: number, y: number, now: number): PlayerRecord | null {
+    const p = this.cityAt(x, y);
+    if (!p || p === r.p) return p;
+    if (!r.been.has(r.p.id) || !this.online.has(p.id) || p.monument) return null;
+    if (r.been.has(p.id)) return p;
+    return p.stats.population >= DISASTER_MIN_POP && now - (p.lastDisaster ?? 0) >= cityGapMs() ? p : null;
+  }
+
+  /** A disaster that moves is at (x, y) now: the first time in a city other than the one it struck, its mayor is told,
+   *  and it counts as that city's disaster. A nuclear plant a tornado brings down there falls to
+   *  rubble without melting down; under a monster it melts down in any city. */
+  private crossed(r: Run, x: number, y: number, now: number): void {
+    const p = this.mayStrike(r, x, y, now);
+    if (!p || r.been.has(p.id)) return;
+    r.been.add(p.id);
+    if (p === r.p) return;
+    p.lastDisaster = now;
+    this.players.dirty = true;
+    const info = DISASTERS[r.kind];
+    this.toasts.push({
+      playerId: p.id,
+      kind: 'error',
+      msg: copy.disasterEvents.start.yourCity(info.emoji, info.verb, p.cityName, WEATHER_KINDS.has(r.kind) && !!this.hooks.warned?.(p.id)),
+      at: { x, y },
+      big: true,
+    });
+  }
+
+  /** The city that owns the plot at (x, y). */
+  private cityAt(x: number, y: number): PlayerRecord | null {
+    if (x < 0 || y < 0 || x >= this.world.W || y >= this.world.H) return null;
+    const id = this.players.claims.get(chunkKey(Math.floor(x / CHUNK), Math.floor(y / CHUNK)));
+    return (id !== undefined && this.players.players.get(id)) || null;
+  }
+
+  /** Where a monster may walk, what it wrecks and what it smells: in the city it struck, and beyond by the same rule as
+   *  a tornado (mayStrike). It may always walk home out of a city whose mayor has left, but wrecks nothing there. */
+  private monsterGround(r: Run, now: number): MonsterGround {
+    return {
+      mayEnter: (x, y) => this.mayStrike(r, x, y, now) !== null,
+      sameCity: (a, b) => {
+        const p = this.cityAt(a.x, a.y);
+        return !!p && p === this.cityAt(b.x, b.y);
+      },
+      trample: (x, y) => {
+        const p = this.mayStrike(r, x, y, now);
+        if (p && (rand() >= MONSTER_FIRE_P || !this.hooks.ignite(x, y))) this.smash(p, x, y, true);
+      },
+      smell: () => {
+        // the city it struck, the one it is in, and those beside that one
+        const here = (r.monster && this.cityAt(r.monster.x, r.monster.y)) || r.p;
+        const near = new Set([r.p, here]);
+        for (const key of here.chunks) {
+          const { cx, cy } = parseChunkKey(key);
+          for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ]) {
+            const p = this.mayStrike(r, (cx + dx) * CHUNK, (cy + dy) * CHUNK, now);
+            if (p) near.add(p);
+          }
+        }
+        return pollutedSpots(
+          this.world.tiles,
+          this.world.W,
+          [...near].flatMap((p) => p.chunks),
+        );
+      },
+    };
   }
 
   /** Where a sinkhole can open in city p, each with its weight (shared sinkhole.ts). */

@@ -19,6 +19,8 @@
 // A stronger storm: POST /admin/storm {world: 'earth' (the Moon's too) | 'mars', by}: the one on or coming there takes
 // its dose times `by` from now on.
 // A sinkhole in a city: POST /admin/sinkhole {name | id (prefix) | city}: opens there now; its mayor has to be online.
+// A monster in a city: POST /admin/monster {name | id (prefix) | city}: loose there now (monster.ts); its mayor has to be
+// online. The only way one comes on a live server.
 // Only from the machine itself (loopback, and never through the Cloudflare tunnel, which also connects
 // from loopback but adds cf-* headers) and with the token in <data dir>/admin-token (created at boot, 0600).
 import fs from 'node:fs';
@@ -53,6 +55,8 @@ export type StormResult = { ok: true; world: string; by: number; start: number; 
 
 /** the sinkhole opened: in whose city, and where */
 export type SinkholeResult = { ok: true; id: string; name: string; cityName: string; x: number; y: number } | { ok: false; error: string };
+/** the monster let loose: in whose city, and where it is */
+export type MonsterResult = { ok: true; id: string; name: string; cityName: string; x: number; y: number } | { ok: false; error: string };
 
 export class Admin {
   version = '';
@@ -76,6 +80,7 @@ export class Admin {
     private readonly onBuild: (tool: string, x: number, y: number) => AdminBuildResult = () => ({ ok: false, error: 'builds not available' }),
     private readonly onStorm: (world: 'earth' | 'mars', by: number) => StormResult = () => ({ ok: false, error: 'storms not available' }),
     private readonly onSinkhole: (who: Who) => SinkholeResult = () => ({ ok: false, error: 'sinkholes not available' }),
+    private readonly onMonster: (who: Who) => MonsterResult = () => ({ ok: false, error: 'monsters not available' }),
   ) {
     this.versionFile = path.join(clientDist, 'version.json');
     this.readVersion();
@@ -380,7 +385,7 @@ export class Admin {
       });
       return true;
     }
-    if (req.method === 'POST' && pathname === '/admin/sinkhole') {
+    if (req.method === 'POST' && (pathname === '/admin/sinkhole' || pathname === '/admin/monster')) {
       let body = '';
       req.on('data', (c) => {
         body += c;
@@ -400,8 +405,9 @@ export class Admin {
           reply(400, { error: 'city, name or id required' });
           return;
         }
-        const r = this.onSinkhole(who);
-        if (r.ok) log(`admin: a sinkhole in ${r.cityName || 'the city'} of ${r.name} (${r.id.slice(0, 8)}) at ${r.x},${r.y}`);
+        const monster = pathname === '/admin/monster';
+        const r = monster ? this.onMonster(who) : this.onSinkhole(who);
+        if (r.ok) log(`admin: a ${monster ? 'monster' : 'sinkhole'} in ${r.cityName || 'the city'} of ${r.name} (${r.id.slice(0, 8)}) at ${r.x},${r.y}`);
         reply(r.ok ? 200 : 400, r);
       });
       return true;
