@@ -44,8 +44,8 @@ describe('a city’s hydrogen', () => {
   it('fills 25 t, 50 t with a container terminal', () => {
     expect([cityHolds('hydrogen', {}), cityHolds('hydrogen', { terminal: 1 })]).toEqual([25_000, 50_000]);
   });
-  it('shows by the kg, and by the tonne from one up', () => {
-    expect([950, 1000, 12_100, 24_990].map(GOODS.hydrogen.fmt)).toEqual(['950 kg', '1 t', '12.1 t', '24.9 t']);
+  it('shows by the tonne, always', () => {
+    expect([0, 72, 500, 950, 1000, 12_100, 24_990].map(GOODS.hydrogen.fmt)).toEqual(['0 t', '0.07 t', '0.5 t', '0.9 t', '1 t', '12.1 t', '24.9 t']);
   });
   it('and its steel last a city of a million (about 1,500 of industry) 3 full Moon landers a day, together', () => {
     const full = { habitat: 3 };
