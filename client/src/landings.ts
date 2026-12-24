@@ -173,7 +173,7 @@ export function drawAloft(
   const w = img.naturalWidth * s,
     h = img.naturalHeight * s;
   g.imageSmoothingEnabled = false;
-  g.globalAlpha = fade * (0.35 + 0.65 * (1 - up / HIGH_PX) ** 2);
+  g.globalAlpha = fade * (0.35 + 0.65 * Math.max(0, 1 - up / HIGH_PX) ** 2);
   g.drawImage(shadow, x + Math.round(up * 0.6 * s), y, w, h);
   g.globalAlpha = 1;
   dust?.();

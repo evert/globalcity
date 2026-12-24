@@ -17,6 +17,9 @@ export const homeTime = (f: Pick<FlightInfo, 'launchAt' | 'endAt'>, t: number): 
 const outArrives = (f: Home): number => Math.max(f.endAt! - LANDER_UP_MS - MARS_ENTRY_MS, f.launchAt + (f.endAt! - f.launchAt) * 0.4);
 /** How long flight `f` home takes through the Earth's air to its splashdown (ms). */
 export const homeEntryMs = (f: Home): number => climbEnd({ kind: f.kind, launchAt: f.launchAt, arriveAt: outArrives(f) }) - f.launchAt;
+/** `t` ms into the way down of a flight out (marsentry.ts, MARS_ENTRY_MS long), as the climb home has it: backwards the
+ *  way down starts under a parachute, hardly moving; the climb is quickly through that part. */
+export const homeClimb = (t: number): number => (t >= MARS_ENTRY_MS || t <= 0 ? t : MARS_ENTRY_MS * (1 - (1 - t / MARS_ENTRY_MS) ** 0.75));
 /** Flight `f` home as the flight out it is the reverse of. */
 export function homeOut(f: FlightInfo): FlightInfo {
   const { marsUp, splash, ...rest } = f;

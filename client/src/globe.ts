@@ -48,6 +48,7 @@ import {
   type BodyState,
   MISSIONS,
   flightStage,
+  homeClimb,
   homeEntryMs,
   homeFromMars,
   homeOut,
@@ -3152,7 +3153,7 @@ export class GlobeView {
       path = marsEntryPath(ship, sub(planetOrbitAt(tr, start + 60_000), ship), spot);
       this.marsEntryPaths.set(f.id, path);
     }
-    return { path, t: t - start };
+    return { path, t: f.mirror === undefined ? t - start : homeClimb(t - start) };
   }
   /** A Mars rover on its way down (marsentry.ts), `t` ms in: on its dashed way, flown fainter, ahead brighter; its craft
    *  turned round, the cruise stage's thrusters firing; the cruise stage let go, drifting off, tumbling; the aeroshell

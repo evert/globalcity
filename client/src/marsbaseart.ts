@@ -332,7 +332,9 @@ export function drawMarsBases(
   for (const b of bases) {
     const p = plotOf(b.site);
     const px = near(p.x, v);
-    if (!inView(px - 4, p.y - 4, p.w + 8, p.h + 8, v)) continue;
+    // (its landers in the air are up and to the right of it)
+    const air = b.leaving?.length ? CLIMB_PX / 16 : b.coming?.length ? 13 : 0;
+    if (!inView(px - 4, p.y - 4 - air, p.w + 8 + air, p.h + 8 + air, v)) continue;
     const dxw = px - p.x;
     const list: { y: number; f: () => void }[] = [];
     if (close) {
@@ -356,7 +358,7 @@ export function drawMarsBases(
       next = 0;
       list.push({ y: c.y + LANDER, f: () => drawDescent(g, v, img, c.crew ? 'crew' : 'cargo', c.x + dxw, c.y, { down: 1 - left / CARGO_LANDING_MS }) });
     }
-    // landers lifting off: the way down backwards, for LANDER_UP_MS
+    // landers lifting off, for LANDER_UP_MS
     for (const q of b.leaving ?? []) {
       const l = liftoffNow(q, now);
       if (!l) continue;
@@ -446,7 +448,15 @@ const flameLength = (t: number): number => 9 + (Math.floor(t / 70) % 3) * 2;
 export const descentLift = (left: number): number => liftOf(1 - left);
 /** How far a lander coming down is drawn from its spot (tiles): up the oblique view's up, to the right. */
 export const descentOffset = (left: number): { x: number; y: number } => ({ x: descentLift(left) / 16, y: -descentLift(left) / 16 });
-/** A lander on its way down or up: `down` of its way down done (0 .. 1); `up`: lifting off, the way down backwards
+/** How high a lander lifting off is (art px), a share `s` of LANDER_UP_MS after its engines light: faster and faster, its
+ *  tanks emptying. */
+const CLIMB_PX = 420;
+const climbLift = (s: number): number => CLIMB_PX * s ** 2.2;
+/** How far it is drawn from its spot (tiles), as descentOffset. */
+export const climbOffset = (s: number): { x: number; y: number } => ({ x: climbLift(s) / 16, y: -climbLift(s) / 16 });
+/** How high lander `l` is (art px), on its way down or up. */
+const aloftLift = (l: Aloft): number => (l.up ? climbLift(1 - l.down) : liftOf(l.down));
+/** A lander on its way down or up: `down` of its way down done (0 .. 1); `up`: lifting off
  *  (`down` then the share of its way up still to go), `age` ms since it lit its engines. As the Moon's LanderNow. */
 type Aloft = { down: number; up?: true; age?: number };
 /** Lander q of a base lifting off, at `now`: on its way up, or null (not yet, or gone). */
@@ -462,7 +472,7 @@ export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img,
   const im = img(LANDER_IMAGE[kind]);
   if (!im) return;
   const u = v.tile / 16,
-    up = onDevice(liftOf(l.down), u);
+    up = onDevice(aloftLift(l), u);
   const dusty =
     up < DUST_PX ? () => dust(g, v, img, kind, x, y, up > 24 ? 0 : up > 10 ? 1 : up > 3 ? 2 : 3, Math.min(1, (DUST_PX - up) / 10, up / 3)) : undefined;
   // (it comes into view, not out of nothing; lifting off, it goes out of it)
@@ -471,7 +481,7 @@ export function drawDescent(g: CanvasRenderingContext2D, v: RoverView, img: Img,
 /** The flames of lander `kind` over the 3x3 from (x, y), on its way down or up (`l`: drawDescent), on its engine all
  *  the way: bright by night too (drawn over the night's shade, as the Moon's). `t` (ms): they flicker. */
 function flamesOf(g: CanvasRenderingContext2D, v: RoverView, kind: LanderKind, x: number, y: number, l: Aloft, t: number): void {
-  const up = onDevice(liftOf(l.down), v.tile / 16);
+  const up = onDevice(aloftLift(l), v.tile / 16);
   // (lifting off: lit a moment after, from as it stood)
   if (l.up ? (l.age ?? 0) < 100 : up <= 0) return;
   const u = v.tile / 16,
@@ -603,7 +613,7 @@ export function drawMarsLit(
     for (const q of b.leaving ?? []) {
       const l = liftoffNow(q, now);
       const x = near(q.x, v);
-      if (!l || !inView(x, q.y - 13, LANDER + 13, LANDER + 13, v)) continue;
+      if (!l || !inView(x, q.y - CLIMB_PX / 16, LANDER + CLIMB_PX / 16, LANDER + CLIMB_PX / 16, v)) continue;
       flamesOf(g, v, q.crew ? 'crew' : 'cargo', x, q.y, l, now);
       next = 0;
     }
