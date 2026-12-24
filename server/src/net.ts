@@ -24,7 +24,6 @@ import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
   cleanManifest,
   MARS_BASE,
-  MARS_CREW_CARGO,
   levelById,
   isWorldId,
   type MarsMapState,
@@ -1028,6 +1027,18 @@ export class Net {
       this.sendRaw(client, { t: 'devSpace', ok });
       return true;
     }
+    if (m.t === 'devFresh') {
+      // {t:'devFresh', goods?}: this player's city as if it had never launched anything, with these goods if given
+      // (launches.ts); answered {t:'devFresh', ok}
+      const l = this.moonBases?.launches;
+      if (l) {
+        this.moonBases!.cityEnded(client.player, null);
+        l.devFresh(client.player);
+        if (m.goods && typeof m.goods === 'object') client.player.goods = { ...client.player.goods, ...(m.goods as Record<string, number>) };
+      }
+      this.sendRaw(client, { t: 'devFresh', ok: !!l });
+      return true;
+    }
     if (m.t === 'devVenus') {
       // {t:'devVenus', fresh?, asks?, answer?, ship?}: this player's work on Venus over again (with these requests), so
       // many of its requests answered, a new ship there at once, full; answered {t:'devVenus', ok}
@@ -2023,6 +2034,7 @@ export class Net {
           nextScience: Object.fromEntries(MISSION_KINDS.filter((k) => MISSIONS[k].repeatable).map((k) => [k, l.nextScience(p.id, k)])),
           fireLevel: p.fireLevel ?? 0,
           ...(l.marsStarted(p.id) ? { marsStarted: true as const } : {}),
+          ...(l.marsLoad(p) !== null ? { marsLoad: l.marsLoad(p)! } : {}),
         }
       : null;
     return { t: 'myMoonBase', base, cantLaunch, cantRescue, space, now: Date.now() };
@@ -2254,8 +2266,7 @@ export class Net {
       this.marsFeed.mine(c, mine, false, now);
     }
   }
-  /** p's base to one socket (nothing while they aren't told of the cargo rocket (launches.ts knows), nor have a base:
-   *  a Base Building rocket's, before the survey is complete). */
+  /** p's base to one socket (nothing while they aren't told of the cargo rocket (launches.ts knows), nor have a base). */
   private myMarsBaseMsg(p: PlayerRecord, now = Date.now()): ServerMsg {
     const told = !!this.moonBases?.launches?.knows(p, 'marscargo') || !!this.mars?.base.has(p.id);
     return { t: 'marsBase', base: told && this.mars ? this.mars.base.mine(p, now) : null, now };
@@ -2745,7 +2756,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       }
       if (kind === 'marscrew') {
         // (and what it carries besides its crew, if anything)
-        const cargo = cleanManifest(m.cargo, MARS_CREW_CARGO);
+        const cargo = cleanManifest(m.cargo, MARS_BASE);
         return isInt(m.crew) ? { t: 'launch', kind, crew: m.crew, ...(cargo ? { cargo } : {}) } : null;
       }
       if (kind !== 'lander') return { t: 'launch', kind };
@@ -2882,7 +2893,5 @@ const LAUNCH_NEWS: Partial<Record<MissionKind, string>> = {
   venusprobe: copy.replies.launchNews.venusprobe,
   venus: copy.replies.launchNews.venus,
   sunprobe: copy.replies.launchNews.sunprobe,
-  marsbuild1: copy.replies.launchNews.marscargo,
-  marsbuild2: copy.replies.launchNews.marscargo,
 };
 const launchNews = (k: MissionKind): string => LAUNCH_NEWS[k] ?? (isPlanetKind(k) ? copy.replies.launchNews.researchProbe(bodyInText(planetOf(k))) : '');

@@ -15,13 +15,13 @@ export const marsBase = {
   lander: {
     cargo: (k: number) => (k ? `Cargo lander ${k}` : 'Cargo lander'),
     crew: (k: number) => (k ? `Crew lander ${k}` : 'Crew lander'),
-    // (no free pad: it comes down on the bare ground)
-    risk: (n: number) => `No free landing pad: a 1 in ${n} chance it crashes`,
   },
   // why the server refused
   cant: {
     noSite: 'No base site claimed',
     empty: 'Nothing packed',
+    // the first rockets carry the starter loads, in order
+    starterFirst: (i: number) => `Starter load ${i} goes first`,
     tooMany: 'Too many rockets on the way',
     machines: (max: number) => `At most ${max} rovers`,
     notInOrbit: 'No cargo waiting in orbit',
@@ -134,8 +134,6 @@ export const marsBase = {
     // its news, to the mayor and to everyone else
     news: '🔴 Your Mars base is ready for a crew! You can build Mars mission control back on Earth.',
     sNews: (cityName: string, name: string) => `🔴 ${cityName} (${name}) has a Mars base ready for a crew`,
-    // the crew rocket's tooltip while locked: what the base holds and needs (the Launch panel's figures)
-    have: (methane: string, oxygen: string, room: string) => `Methane ${methane}, oxygen ${oxygen}, habitat room ${room}`,
   },
   // the milestones before the Mars base, in order: a name, and what earns it
   steps: {
@@ -149,24 +147,8 @@ export const marsBase = {
     // its news, to the mayor
     news: (name: string) => `🔴 Mars milestone: ${name}`,
   },
-  // the cargo rocket's manifest (the Launch panel)
   manifest: {
-    machines: 'Machines',
-    modules: 'Modules',
-    // a module's footprint, its power
-    size: (w: number, h: number) => `${w}×${h}`,
-    kw: (kw: number) => `${n(kw)} kW`,
-    payload: 'Payload',
-    // the crew rocket's fuel: needed and held
-    fuel: 'Fuel in your tanks',
-    seats: 'Seats',
-    // what a crew needs: room in powered habitats
-    room: 'Room',
-    supplies: 'Supplies',
-    // the crew rocket: the supplies it brings its crew, free (days), and how much of each
+    // the supplies a crew brings along, in days
     crewSupplies: (days: number) => `Supplies for ${n(days)} days`,
-    kg: (kg: number) => `${n(kg)} kg`,
-    // what the crew rocket carries besides its crew
-    cargo: 'Cargo',
   },
 };

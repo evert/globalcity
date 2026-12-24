@@ -2493,13 +2493,9 @@ a.btn {
   padding: 8px 10px;
   margin-bottom: 8px;
 }
-/* Missions | Active (the flights under way), the Active tab's count, and its cards that follow their craft */
+/* Launch | Active (the flights under way), the Active tab's count, and its cards that follow their craft */
 #launchPanel .mb-tabs {
   margin: 6px 0 8px;
-}
-/* (three tabs, the Active one with its count: a little narrower, to fit) */
-#launchPanel .world-tab {
-  padding: 4px 9px;
 }
 #launchPanel .mb-tab-n {
   display: inline-block;
@@ -2570,11 +2566,6 @@ a.btn {
   line-height: 1.4;
   margin: 0 0 8px;
 }
-#launchPanel .mb-presets {
-  display: flex;
-  gap: 6px;
-  margin: 4px 0 2px;
-}
 .mb-panel .mb-sect {
   flex-wrap: wrap;
   column-gap: 12px;
@@ -2637,22 +2628,6 @@ a.btn {
   border-color: #d9a441;
   opacity: 0.6;
 }
-#launchPanel .mb-pack {
-  display: grid;
-  grid-template-columns: 32px 1fr auto auto;
-  align-items: center;
-  gap: 4px 10px;
-  padding: 4px 0;
-}
-/* a Base Building rocket's fixed load: its count where a stepper would be */
-#launchPanel .mb-pack > .mb-count {
-  min-width: 5ch;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-#launchPanel .mb-pack.sent {
-  opacity: 0.5;
-}
 #launchPanel .mb-icon {
   width: 32px;
   height: 32px;
@@ -2671,11 +2646,6 @@ a.btn {
   font-size: 11px;
   color: var(--muted);
   line-height: 1.3;
-}
-#launchPanel .mb-t {
-  color: var(--muted);
-  text-align: right;
-  white-space: nowrap;
 }
 .mb-panel .mb-step {
   display: inline-grid;
@@ -2697,15 +2667,7 @@ a.btn {
   color: var(--fg);
   font-weight: bold;
 }
-#launchPanel .mb-bar.big {
-  height: 8px;
-  border-radius: 4px;
-}
-#launchPanel .mb-load .warn {
-  color: var(--warn);
-}
-#launchPanel .mb-why,
-#launchPanel .mb-hint {
+#launchPanel .mb-why {
   font-size: 12px;
   line-height: 1.4;
   margin: 6px 0 0;
@@ -2785,99 +2747,308 @@ a.btn {
   flex-wrap: wrap;
   margin-top: 8px;
 }
-/* the missions to pick from, in the order they unlock (missions.ts) */
-#launchPanel .mb-missions {
+/* the Launch tab: the destinations, what goes there, and one foot for every launch */
+#launchPanel .lm-dest {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 8px 0 10px;
+  gap: 4px;
+  margin: 0 0 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
-#launchPanel .mb-mission {
-  display: grid;
-  grid-template-columns: 26px 1fr auto;
-  align-items: center;
-  gap: 6px;
-  text-align: left;
-  padding: 4px 8px;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.04);
-  color: inherit;
+#launchPanel .lm-dest button {
+  flex: 1 0 60px;
+  max-width: 20%;
   font: inherit;
+  font-size: 11px;
+  letter-spacing: -0.02em;
+  color: var(--muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 7px 0 5px;
+  cursor: pointer;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+}
+#launchPanel .lm-dest button:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+#launchPanel .lm-dest button.on {
+  color: var(--fg);
+  background: rgba(88, 196, 255, 0.1);
+  border-color: rgba(88, 196, 255, 0.4);
+}
+#launchPanel .lm-dest canvas {
+  width: 60px;
+  margin: 0 -4px;
+  height: 50px;
+  image-rendering: pixelated;
+}
+#launchPanel .lm-what {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 8px;
+}
+#launchPanel .lm-what .btn {
+  flex: 1;
+}
+#launchPanel .lm-what .btn.on {
+  background: rgba(88, 196, 255, 0.14);
+  border-color: rgba(88, 196, 255, 0.5);
+}
+/* a cargo row: picture, name, weight, stepper */
+#launchPanel .lm-row {
+  display: grid;
+  grid-template-columns: 32px 1fr auto 82px;
+  align-items: center;
+  gap: 0 10px;
+  padding: 3px 0;
+}
+#launchPanel .lm-row .nm {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--muted);
+  text-align: left;
   cursor: pointer;
 }
-#launchPanel .mb-mission:hover {
-  background: rgba(255, 255, 255, 0.08);
+#launchPanel .lm-row.on .nm {
+  color: var(--fg);
 }
-#launchPanel .mb-mission.after {
-  margin-left: 14px;
+#launchPanel .lm-row .note {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
 }
-#launchPanel .mb-mission.later {
-  margin-left: 28px;
+#launchPanel .lm-row .t {
+  text-align: right;
+  color: var(--muted);
+  opacity: 0.65;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-#launchPanel .mb-mission .mb-emoji {
-  font-size: 18px;
-  line-height: 1;
-  text-align: center;
-}
-/* the custom missions: the Deep Space Probe, and its targets, a small button each, as there can be many */
-#launchPanel .mb-custom-head {
-  margin: 0 0 8px;
-  font-weight: 600;
-}
-#launchPanel .mb-probes-head {
-  margin: 0 0 4px;
-  font-size: 12px;
-  color: #9fb3c8;
-}
-#launchPanel .mb-probes {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-  gap: 4px;
-}
-#launchPanel .mb-probes .mb-mission {
-  grid-template-columns: 20px 1fr;
-}
-#launchPanel .mb-probes .mb-mission:disabled {
-  cursor: default;
-}
-#launchPanel .mb-probes .mb-mission:disabled:hover {
-  background: rgba(255, 255, 255, 0.04);
-}
-#launchPanel .mb-probes .mb-emoji {
-  font-size: 14px;
-}
-#launchPanel .mb-probes .ok .mb-mname {
-  color: #7ddc8a;
-}
-#launchPanel .mb-probes .go .mb-mname {
-  color: #ffd27a;
-}
-#launchPanel .mb-mission .mb-mstate {
-  font-size: 12px;
-  color: #9fb3c8;
-}
-#launchPanel .mb-mission.ok .mb-mstate {
-  color: #7ddc8a;
-}
-#launchPanel .mb-mission.go .mb-mstate {
-  color: #ffd27a;
-}
-#launchPanel .mb-mission.locked {
-  opacity: 0.55;
-}
-#launchPanel .mb-mission.on {
-  border-color: #7fb2ff;
-  background: rgba(127, 178, 255, 0.15);
+#launchPanel .lm-row.on .t {
+  color: var(--fg);
   opacity: 1;
 }
-#launchPanel .mb-mtitle {
-  margin: 4px 0;
+#launchPanel .lm-row .mb-thumb,
+#launchPanel .lm-row .mb-icon {
+  opacity: 0.6;
+}
+#launchPanel .lm-row.on .mb-thumb,
+#launchPanel .lm-row.on .mb-icon {
+  opacity: 1;
+}
+#launchPanel[data-region='mars'] .mb-thumb {
+  background: #b5734a;
+}
+#launchPanel .lm-row .more {
+  grid-column: 2 / -1;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  padding: 1px 0 4px;
+}
+#launchPanel .mb-step {
+  grid-template-columns: 26px 30px 26px;
+}
+#launchPanel .mb-sect {
+  margin-top: 10px;
+}
+/* a mission to pick */
+#launchPanel .lm-m {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  gap: 0 10px;
+  align-items: center;
+  text-align: left;
+  font: inherit;
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+#launchPanel .lm-m:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+#launchPanel .lm-m.on {
+  background: rgba(88, 196, 255, 0.1);
+  border-color: rgba(88, 196, 255, 0.5);
+}
+#launchPanel .lm-m.locked {
+  opacity: 0.5;
+}
+#launchPanel .lm-m canvas {
+  width: 38px;
+  height: 38px;
+  image-rendering: pixelated;
+}
+#launchPanel .lm-m small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+#launchPanel .lm-m .st {
+  font-size: 11px;
+  color: var(--muted);
+}
+#launchPanel .lm-m.ok .st {
+  color: var(--good);
+}
+#launchPanel .lm-bodies {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+#launchPanel .lm-bodies .lm-m {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  gap: 5px;
+  font-size: 11px;
+  margin: 0;
+  padding: 8px 2px 6px;
+}
+/* the same foot for every launch */
+#launchPanel .mb-load {
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+#launchPanel .lm-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.1);
+  margin-bottom: 10px;
+}
+#launchPanel .lm-bar i {
+  display: block;
+  box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.35);
+}
+#launchPanel .lm-foot {
+  display: grid;
+  grid-template-columns: 84px 1fr auto;
+  gap: 0 12px;
+  align-items: center;
+  min-height: 88px;
+}
+#launchPanel .lm-foot canvas {
+  justify-self: center;
+  image-rendering: pixelated;
+}
+#launchPanel .lm-cost b {
+  display: block;
+  font-size: 18px;
+  line-height: 1.3;
+}
+#launchPanel .lm-cost div {
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+#launchPanel .lm-row .note > span {
+  display: block;
+}
+#launchPanel .lm-row .note .bad,
+#launchPanel .lm-cost .bad {
+  color: var(--bad);
+}
+#launchPanel .lm-foot .btn {
+  padding: 11px 24px;
+  font-weight: bold;
+  font-size: 14px;
+}
+#launchPanel .mb-why {
+  margin: 0 0 8px;
+}
+#launchPanel .lm-foot .btn.danger {
+  white-space: normal;
+  width: min-content;
+  padding: 6px 16px;
+}
+#launchPanel .mb-flight .mb-why {
+  margin-top: 6px;
+}
+@media (max-width: 520px) {
+  #launchPanel .lm-foot {
+    grid-template-columns: 60px 1fr auto;
+    gap: 0 8px;
+  }
+  #launchPanel .lm-foot canvas {
+    width: 60px;
+    height: 60px;
+  }
+  #launchPanel .lm-row {
+    grid-template-columns: 32px 1fr auto auto;
+    gap: 0 8px;
+  }
+  #launchPanel .lm-foot .btn {
+    padding: 11px 16px;
+  }
+  #launchPanel .lm-cost div {
+    font-size: 11px;
+  }
+}
+
+#launchPanel .lm-m canvas.lm-planet {
+  width: 60px;
+  margin: 0 -4px;
+  height: 50px;
+}
+#launchPanel .lm-count {
+  color: #fff;
+  font-weight: bold;
+  text-align: right;
+  min-width: 40px;
+}
+#launchPanel .lm-clear {
+  margin: 0 auto 0 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+#launchPanel .lm-dest.hidden {
+  display: none;
+}
+#launchPanel .lm-m.go .st {
+  color: #ffd27a;
+}
+#launchPanel .lm-m.locked.on {
+  opacity: 0.8;
+}
+#launchPanel .lm-bodies .st:empty {
+  display: none;
+}
+#launchPanel .lm-bar .crew {
+  background: #ffd27a;
+}
+#launchPanel .lm-bar .goods {
+  background: #58c4ff;
+}
+#launchPanel .lm-bar .modules {
+  background: #a9b4c8;
+}
+#launchPanel .lm-there {
+  display: block;
+  font-size: 10px;
+  text-align: center;
 }
 #launchPanel .mb-field {
   margin: 6px 0;
 }
 #launchPanel .mb-science {
+  font-size: 12px;
+  line-height: 1.4;
   color: #c9b3ff;
 }
 

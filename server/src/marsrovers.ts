@@ -1108,7 +1108,7 @@ export class MarsRovers {
     this.hooks.toast({
       playerId: id,
       kind: 'success',
-      msg: yard ? N.claimedYard : open ? N.claimedOpen : N.claimed,
+      msg: open ? N.baseOpen : N.claimed,
       at,
       ...(yard ? { open: 'baseLevels' as const } : {}),
     });
@@ -1123,7 +1123,7 @@ export class MarsRovers {
     this.hooks.toast({
       playerId: id,
       kind: 'success',
-      msg: yard ? copy.marsRover.news.openYard : copy.marsRover.news.open,
+      msg: copy.marsRover.news.baseOpen,
       at: { world: 'mars', x: s.x, y: s.y },
       ...(yard ? { open: 'baseLevels' as const } : {}),
     });

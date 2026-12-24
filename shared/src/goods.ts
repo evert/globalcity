@@ -39,6 +39,8 @@ export interface GoodDef {
   fmt: (kg: number) => string;
 }
 const fmtKg = (kg: number): string => `${Math.floor(kg + 1e-6).toLocaleString('en-US')} kg`;
+/** "800 kg", "12.1 t" */
+const fmtKgOrT = (kg: number): string => (kg < 1000 - 1e-6 ? fmtKg(kg) : `${(Math.floor(kg / 100 + 1e-6) / 10).toLocaleString('en-US')} t`);
 /** A supply free on the Earth: 100 kg of each a lander (Dec 14), so a base has to make its own soon. */
 const freeSupply = (id: SupplyId, name: string, icon: string): GoodDef => ({
   id,
@@ -82,23 +84,23 @@ export const GOODS: Record<GoodId, GoodDef> = {
     packStep: 0,
     fmt: (t) => `${Math.floor(t + 1e-6).toLocaleString('en-US')} t`,
   },
-  // (for the fuel cells, which burn it with 8 times its weight of oxygen. Made by industry as steel is (Dec 21), and as
-  // many landers' worth a day as steel makes launches' worth: 50 kg a day for each 1,000 of industry, the most a city
-  // keeps 10 landers' worth, and 5 to start with)
+  // (rocket fuel, fuel.ts, and for the fuel cells, which burn it with 8 times its weight of oxygen. Made by industry as
+  // steel is: 24 t a day for each 1,000 of industry, so a city of a million makes about 3 full Moon landers' worth, as
+  // of steel; it keeps two (Dec 23). Till rockets
+  // burned it: 50 kg a day, 1 t kept)
   hydrogen: {
     id: 'hydrogen',
     name: copy.moonBuildings.supplies.hydrogen.name,
     icon: '🔋',
     unit: 'kg',
     step: 1,
-    cityMax: 1000,
-    terminalMax: 3000,
-    perInd: 0.05,
-    startWith: 500,
+    cityMax: 25_000,
+    terminalMax: 50_000,
+    perInd: 24,
     landerMax: 100,
     packStep: 100,
     supply: true,
-    fmt: fmtKg,
+    fmt: fmtKgOrT,
   },
   water: freeSupply('water', copy.moonBuildings.supplies.water.name, '💧'),
   oxygen: freeSupply('oxygen', copy.moonBuildings.supplies.oxygen.name, '🫧'),

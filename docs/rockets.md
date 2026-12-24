@@ -25,8 +25,9 @@ sometimes fails.
 Decided Dec 10 2026, and changed Dec 13:
 
 1. **Per city.** Each city works through the chain itself. A fresh start begins it again.
-2. **Fixed prices, a small chance of failure.** A launch fails on its climb with a chance that starts at 20% and
-   drops by 5 points for each of the city's launches that made it, down to 5%. A failure costs the money and leaves
+2. **Fixed prices, a small chance of failure.** A launch fails on its climb with a chance that goes 10, 8, 6, 5, 4, 3, 2%
+   (`FAIL_CHANCES`) by how many the city has launched so far, failed ones and Moon landers from the Earth too (Dec 23;
+   before, 20% less 5 points for each that made it, down to 5%). A failure costs the money and leaves
    the mission still to do. The news never mentions the crew.
 3. **The probe is temporary.** It beeps in orbit for a few days, then burns up. Reaching orbit unlocks crewed flight
    and both satellites.
@@ -53,7 +54,7 @@ Times are at the real pace; the server flies them `MISSION_SPEED` (10) times fas
 | Mars probe               | probe (Mars found)                                                      |    $2.0M |        200,000 | 30 days from 157M km (Dec 15), stays     | No row until Mars is found (Dec 16); sends pictures back                                 |
 | Venus probe              | probe (Venus found)                                                     |    $2.0M |        200,000 | 20 days from 120M km (Dec 16), stays     | No row until Venus is found; sends pictures back                                         |
 | Venus landers            | probe, Heat-proof electronics (Venus found)                             |    $4.0M |           none | 20 days from 120M km (Dec 15), stays     | A ship with five landers; the next once they are gone: docs/venus.md                     |
-| Deep Space Probe         | Mars and Venus probes there, Deep space probes (Dec 21), the body found |  $2M/$1M | 200,000/50,000 | up to 16 days (Neptune)                  | Custom missions tab: the planets / the moons; science only. Below                        |
+| Deep Space Probe         | Mars and Venus probes there, Deep space probes (Dec 21), the body found |  $2M/$1M | 200,000/50,000 | up to 16 days (Neptune)                  | Deep space: the planets / the moons; science only. Below                                 |
 
 **Rules**
 
@@ -148,12 +149,12 @@ How the amounts were first sized:
 - The space view draws it on its way and in its orbit round Mars (see Flight paths above). Being in orbit it doesn't
   open Mars' flat map, which nobody can look at till something lands there (`canLookAt`, docs/one-simulation.md).
 
-**Custom missions (Dec 17, as a tab Dec 20).** A probe to each body of the solar system its mayor has found in space
+**Deep space probes (Dec 17).** A probe to each body of the solar system its mayor has found in space
 (`RESEARCH_BODIES`: the other planets and the moons, ours too; not Mars, Venus or the Sun, which have their own), by the
 same rule as Mars and Venus below:
 
 - **Science only:** science once, and nothing else: no milestone, nothing unlocked (`MissionDef.researchOnly`). They
-  have their own tab in the Missions dialog, "Custom missions", which says so at its top.
+  are the Launch panel's Deep space.
 - **Price and science:** the planets as the Mars probe ($2M, 200,000), the moons $1M and 50,000. All 21: 1,800,000
   science for $26M a city.
 - **Flight:** the Mars probe's month at 157 million km, longer with the square root of the distance: about 7 real days to
@@ -379,17 +380,82 @@ low fan cooling cells (no towers, no plume) to the north-east, the helium 3 tank
 mine) by the gate in the north-west, the transformer yard and the line out in the south-west. At night the band of
 windows round the reactor glows violet and pulses (2 frames).
 
+## What a launch costs (Dec 23)
+
+One price a rocket, whatever is aboard: the contents are free, the cost is taking them up. Each also takes steel and
+hydrogen out of the city's stock. The server checks all three and takes all or nothing (`players.ts` `rocketShort`,
+`useGoods`); a launch that fails on its climb gives nothing back.
+
+| Rocket (`rocketSize`) | Steel | Flies                                     | Fails?                               |
+| --------------------- | ----: | ----------------------------------------- | ------------------------------------ |
+| small                 |  10 t | to Earth orbit                            | now and then                         |
+| medium                |  25 t | probes, the Mars rover, the Venus landers | now and then                         |
+| heavy                 |  50 t | Moon landers, rescues                     | never on its climb                   |
+| heavy                 |  50 t | Mars base rockets                         | now and then, but not a starter load |
+
+- The Mars rocket is $6M, with crew or without. A seat weighs 2.5 t with its 14 days of supplies, 8 at most, and shares
+  the 30 t. Inside, one without crew is still `marscargo` and one with crew `marscrew`; the fuel home, habitat room,
+  free pad and milestone are asked only of the second.
+- **Landing with no free pad** is the big risk: days of flight lost, not just money. 1 in 4 crash on the Moon, 1 in 10 on
+  Mars (a base's first lander is safe). The Launch panel says so over Launch, which then takes a second press
+  (`launchSure`), and the flight's Active card says so till it has a pad. A pad that comes free goes to the flights under
+  way with none, the first to get there first (`claimPads`), before any new rocket.
+- A Mars base's first two rockets carry the starter loads (`MARS_BASE.kits`), in order and as they are: no other cargo,
+  no crew (`marsbase.ts` `nextLoad`; `SpaceProgram.marsLoad` tells the client). After the second lifts off, any cargo and
+  crew. These two alone can't be lost, at launch or landing, pad or no pad, so a base always gets started; the player
+  isn't told (Dec 23, the user). Until Dec 23 they were missions of their own (`marsbuild1`,
+  `marsbuild2`): a save's count as the cargo rocket (`launches.ts` `OLD_KINDS`) and as sent; a city past them packs
+  freely at once (`oldLoads`).
+
+## Fuel
+
+`shared/src/fuel.ts`. A launch burns hydrogen for the weight it carries on from Earth orbit. The climb there is in the
+price, so missions to Earth orbit burn none.
+
+    kg of hydrogen = payload kg x (e^(delta-v / 4.4) - 1) / 7
+
+4.4 km/s is a hydrogen engine's exhaust; a seventh of its propellant is hydrogen, the rest oxygen, free on the Earth.
+Rounded in one place (`launchFuelKg`) to 100 kg, or 10 under a tonne.
+
+| To                 | Delta-v (km/s) | Weight             |      Hydrogen |
+| ------------------ | -------------: | ------------------ | ------------: |
+| Earth orbit        |              0 | any                |          none |
+| the Moon's surface |            5.9 | packed, up to 30 t |  up to 12.1 t |
+| Mars's surface     |            4.4 | packed, up to 30 t |   up to 7.4 t |
+| Mars rover         |            4.4 | 4 t                |        980 kg |
+| round Mars         |            4.6 | 2 t                |        530 kg |
+| round Venus        |            4.4 | 2 t, landers 8 t   |   490 kg, 2 t |
+| solar watch probe  |            3.3 | 1 t                |        160 kg |
+| research probes    |     4.6 to 9.3 | 1 t                | 260 kg to 1 t |
+
+- Hydrogen packed for a base comes out of the same stock: fuel and cargo together must fit it.
+- Flights home, hops between bases and the fuel made on Mars stay as they were.
+- **Stock**: 25 t a city, 50 t with a container terminal (`GOODS.hydrogen`). Industry makes 24 t a real day for each
+  1,000, and 100 t of steel: about 3 full Moon landers a day in a city of a million (1,500 of industry). A city with a spaceport is topped up to 12 t once (`FIRST_FUEL_KG`, `PlayerRecord.fuelled`): at the first boot
+  with this in it, or with its first spaceport.
+- `LAUNCH_FUEL=0` turns it off for tests, as `LAUNCH_STEEL=0` does the steel.
+
+## Launch places
+
+`shared/src/launchplaces.ts` is one table of where rockets go: the region (tab) and body, a load to pack (its payload,
+seats, goods and modules) or a fixed mission, price, rocket size and delta-v, and who is told of it. The price, steel,
+fuel, the panel and the server's checks read it.
+
 ## The Launch panel
 
-The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) is the 🚀 Spaceport:
+The spaceport's Launch panel (`client/src/moonui.ts`, `LaunchPanel`) has two tabs. **Active**: the flights under way and
+the satellites at work. **Launch**:
 
-1. The flights under way, each with a progress bar, and the satellites at work.
-2. The missions, in the order they unlock, indented as the chain goes, each with its state on the right: its price,
-   🔒 and what it needs, Under way, In orbit, or ✓ Done. The next mission to do is picked to start with.
-3. The mission picked: what it brings, where it goes, how long it takes, and the chance it fails. For the Moon base
-   lander, the cargo as before.
-4. Launch, with its price, or why not. While the spaceport waits for its next rocket: "Next rocket arrives in 8 min",
-   counting down; the missions and the lander's cargo stay open. The spaceport's card says it too, on anyone's.
+1. The regions: Earth orbit, the Moon, Mars, Venus, deep space. One shows once its mayor is told of a place there; deep
+   space wears the face of a body they have found. The planets are drawn by
+   `art/ui/planets/strip.mjs`.
+2. The places there, when there are two or more (Your base, Missions). Then a mission to pick, each with what it brings and its science, or why it is locked; or, for the Moon
+   and Mars bases, one packing list of crew, supplies and modules. Stranded crews show at the top of the Moon's.
+3. One foot for every launch: the payload, what stops it, the price, steel and hydrogen against the city's stock, the
+   flight time, the chance it fails, and Launch. The hydrogen changes as you pack.
+
+While the spaceport waits for its next rocket the foot says when it arrives. Deep space bodies found before their probes
+are open show locked, with what they wait for, to a mayor who has found Mars and Venus.
 
 ## The code
 

@@ -2,7 +2,20 @@
 // no school) loses a floor now and then, over game years, and grows back once the cause is gone; a small city's don't.
 // The share of residents in smog is in the stats (stats.smog), and the query tool says why a home isn't growing.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FACILITY_NAG_MONTHS, FACILITY_PARK_CAP, FACILITY_SHOW_WITHOUT, LOMASK, copy, inTen, RES_DECLINE_FROM, RZB, SMOG_FROM_PEAK, STEPS_PER_MONTH, lotHash, resBuildingCenter } from '@globalcity/shared';
+import {
+  FACILITY_NAG_MONTHS,
+  FACILITY_PARK_CAP,
+  FACILITY_SHOW_WITHOUT,
+  LOMASK,
+  copy,
+  inTen,
+  RES_DECLINE_FROM,
+  RZB,
+  SMOG_FROM_PEAK,
+  STEPS_PER_MONTH,
+  lotHash,
+  resBuildingCenter,
+} from '@globalcity/shared';
 import { World } from '../src/world.ts';
 import { Players } from '../src/players.ts';
 import { Places } from '../src/places.ts';
@@ -141,7 +154,18 @@ describe('homes without a park', () => {
   it('in a big city, grow no taller than FACILITY_PARK_CAP and come down to it', () => {
     const c = city(2_000_000);
     const sim = c.sim as unknown as {
-      stepRes(x: number, y: number, v: number, served: boolean, demand: number, civic: boolean, noSchool: boolean, noPark: boolean, shrinkTo?: number, parkCap?: boolean): number;
+      stepRes(
+        x: number,
+        y: number,
+        v: number,
+        served: boolean,
+        demand: number,
+        civic: boolean,
+        noSchool: boolean,
+        noPark: boolean,
+        shrinkTo?: number,
+        parkCap?: boolean,
+      ): number;
     };
     const step = (shrinkTo = 3, parkCap = true): void =>
       void sim.stepRes(c.h.x, c.h.y, c.world.get(c.h.x, c.h.y), true, 1, false, false, true, shrinkTo, parkCap);

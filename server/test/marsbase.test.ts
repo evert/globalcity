@@ -20,8 +20,7 @@ import {
   MOON_BASE,
   MACHINES_MAX,
   MARS_BASE,
-  MARS_CREW_CARGO,
-  MISSIONS,
+  MARS_LAUNCH_COST,
   PLANS_MAX,
   ROVER_CAP,
   ROVER_LANDING_MS,
@@ -40,7 +39,6 @@ import {
   landable,
   landingGoals,
   lightMs,
-  manifestPrice,
   manifestTonnes,
   moduleOfKind,
   moduleTool,
@@ -174,6 +172,8 @@ function noZone(w: W, id: string): void {
   const [x, y] = z!.split(',').map(Number);
   clearFootprint(w.world, { cx: x + 1, cy: y + 1, w: 5, h: 5 }, () => 0);
 }
+/** Mayor id's starter loads all sent. */
+const packsFreely = (w: W, id: string): void => void ((rec(w, id) as unknown as { loads: number[] }).loads = [0, 1]);
 const toolOf = (id: ModuleId): ToolId => (id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleTool(id));
 /** Module `id` set up with its top-left on (x, y), as a rover would (its width back). */
 function put(w: W, id: string, mod: ModuleId, x: number, y: number, t: number): number {
@@ -202,7 +202,7 @@ describe('the Mars base', () => {
     expect(rec(w, 'a')).toMatchObject({ cx: plotOf(w.r.baseSite('a')!).cx, cy: plotOf(w.r.baseSite('a')!).cy });
   });
 
-  it('packs by the Moon’s rules with Mars’s payload, prices and machine cap', () => {
+  it('packs by the Moon’s rules with Mars’s payload and machine cap', () => {
     const w = setup();
     const a = mayor('a');
     const t = survey(w.r, a, 200, 2000, T0);
@@ -251,8 +251,10 @@ describe('the Mars base', () => {
     expect(landed).toHaveLength(2);
     for (const n of landed) expect(n.at).toEqual({ world: 'mars', x: mid.x, y: mid.y });
     expect(w.news.find((n) => n.msg === copy.marsBase.news.clean)?.at).toMatchObject({ world: 'mars' });
-    // (the next has no pad to land on: it comes down on the bare ground, and may crash)
-    expect(w.r.base.mine(a, t)!.bareOdds).toBe(MARS_BASE.bareCrashOdds);
+    // (the next has no pad to land on: it comes down on the bare ground, and may crash; a starter load can't)
+    expect(w.r.base.mine(a, t)!.nextBare).toBeUndefined();
+    packsFreely(w, 'a');
+    expect(w.r.base.mine(a, t)!.nextBare).toBe(true);
   });
 
   it('lands a later cargo with no pad on the bare ground, where 1 in 10 crash; a crew needs a pad', () => {
@@ -304,6 +306,85 @@ describe('the Mars base', () => {
     }
   });
 
+  it('keeps the starter loads sent; they come down whole with no pad, those from before Dec 23 too, and a twin of one may crash', () => {
+    const [k1, k2] = MARS_BASE.kits!;
+    const w = setup();
+    const a = mayor('a');
+    const next = () => w.r.base.nextLoad('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    expect(next()).toBe(0);
+    // (a rover down first, as from the dev hooks: the next ones aren't the first)
+    inOrbit(w, a, 'f0', { rover: 1 }, t);
+    noZone(w, 'a');
+    clearPlot(w, 'a');
+    const plot = plotOf(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f0', plot.x + 50, plot.y + 50, t);
+    // (every landing that can crash does)
+    (w.r.base as unknown as { rand: () => number }).rand = () => 0;
+    const b = rec(w, 'a') as unknown as { loads?: number[]; ready?: true; launches: number; cargo: Record<string, { load?: number }> };
+    const crashed = () => w.r.base.map(t).wrecks.filter((q) => q.lander).length;
+    const bare = (fid: string) => w.r.base.mine(a, t)!.cargo.find((c) => c.id === fid)!.bare;
+    inOrbit(w, a, 'f1', k1, t);
+    expect([next(), bare('f1')]).toEqual([1, undefined]);
+    t = landAt(w, a, 'f1', plot.x + 20, plot.y + 20, t);
+    expect([crashed(), rec(w, 'a').landers.length]).toEqual([0, 2]);
+    inOrbit(w, a, 'f2', k2, t);
+    expect(next()).toBeNull();
+    // (under way in a save from before they were kept)
+    delete b.cargo.f2.load;
+    delete b.loads;
+    b.launches = 2;
+    w.r.base.oldLoads(() => [0, 1]);
+    expect([next(), bare('f2')]).toEqual([null, undefined]);
+    t = landAt(w, a, 'f2', plot.x + 20, plot.y + 5, t);
+    expect([crashed(), rec(w, 'a').landers.length]).toEqual([0, 3]);
+    inOrbit(w, a, 'f3', { ...k1, rover: 0 }, t);
+    expect(bare('f3')).toBe(true);
+    t = landAt(w, a, 'f3', plot.x + 5, plot.y + 5, t);
+    expect(crashed()).toBe(1);
+    // a base saved before they were kept: past them once anything else went, or a crew could come
+    const old = (sent: number[], launches: number, ready?: true) => {
+      delete b.loads;
+      delete b.ready;
+      Object.assign(b, { launches, cargo: {} }, ready ? { ready } : {});
+      w.r.base.oldLoads(() => sent);
+      return next();
+    };
+    expect(old([], 1)).toBeNull();
+    expect(old([], 0, true)).toBeNull();
+    expect(old([0, 1], 2)).toBeNull();
+    expect(old([0], 1)).toBe(1);
+  });
+
+  it('gives a pad that comes free to the rockets under way with none, the first there first; till then they may crash', () => {
+    const w = setup();
+    const a = mayor('a');
+    let t = survey(w.r, a, 200, 2000, T0);
+    inOrbit(w, a, 'f1', { rover: 1 }, t);
+    noZone(w, 'a');
+    clearPlot(w, 'a');
+    packsFreely(w, 'a');
+    const plot = plotOf(w.r.baseSite('a')!);
+    t = landAt(w, a, 'f1', plot.x + 50, plot.y + 50, t);
+    w.flights.set('a', [
+      { id: 'late', arriveAt: t + 2 * DAY, arrived: false },
+      { id: 'soon', arriveAt: t + DAY, arrived: false },
+    ]);
+    for (const id of ['late', 'soon']) w.r.base.launched(a, id, { solar: 1 }, t);
+    const seen = () => Object.fromEntries(w.r.base.mine(a, t)!.cargo.map((c) => [c.id, [!!c.pad, !!c.bare]]));
+    expect(seen()).toEqual({ late: [false, true], soon: [false, true] });
+    put(w, 'a', 'pad', plot.x + 1, plot.y + 20, t);
+    w.r.tick(t + 1000);
+    expect(seen()).toEqual({ late: [false, true], soon: [true, false] });
+    expect(w.r.base.mine(a, t)!.nextBare, 'that pad is spoken for').toBe(true);
+    put(w, 'a', 'pad', plot.x + 1, plot.y + 30, t);
+    w.r.tick(t + 2000);
+    expect(seen()).toEqual({ late: [true, false], soon: [true, false] });
+    expect(w.r.base.mine(a, t)!.nextBare).toBe(true);
+    put(w, 'a', 'pad', plot.x + 1, plot.y + 40, t);
+    expect(w.r.base.mine(a, t)!.nextBare).toBeUndefined();
+  });
+
   it('takes a free pad at liftoff and lands on it by itself once at Mars', () => {
     const w = setup();
     const a = mayor('a');
@@ -317,7 +398,8 @@ describe('the Mars base', () => {
     w.flights.set('a', [{ id: 'f2', arriveAt: t, arrived: false }]);
     w.r.base.launched(a, 'f2', { rover: 1 }, t);
     expect(w.r.base.mine(a, t)!.cargo[0]).toMatchObject({ id: 'f2', stage: 'flying', pad: true });
-    expect(w.r.base.mine(a, t)!.bareOdds).toBe(MARS_BASE.bareCrashOdds); // (its pad is taken)
+    packsFreely(w, 'a');
+    expect(w.r.base.mine(a, t)!.nextBare).toBe(true); // (its pad is taken)
     w.flights.set('a', [{ id: 'f2', arriveAt: t, arrived: true }]);
     expect(w.r.base.arrived('a', 'f2', t)).toBe(true);
     expect(w.r.base.mine(a, t)!.cargo[0]).toMatchObject({ stage: 'landing', landing: { down: t + CARGO_LANDING_MS } });
@@ -1127,18 +1209,20 @@ describe('the crew', () => {
     expect(b.crew).toBe(0);
   });
 
-  it('a crew rocket carries up to its crew cargo allowance besides them; it lands as crates, the lander a crew lander', () => {
+  it('crew and cargo share the payload; it lands as crates, the lander a crew lander', () => {
     const { w, a, t } = crewBase(4);
-    const W = MARS_CREW_CARGO;
-    expect(W.payloadT).toBe(MARS_BASE.crewPayloadT);
-    expect(W.payloadT).toBeLessThan(MARS_BASE.payloadT);
-    // (the most solar arrays that fit, and one more)
-    const most = Math.floor(W.payloadT / manifestTonnes({ solar: 1 }, 0, MARS_BASE));
+    const W = MARS_BASE;
+    // (all eight leave 10 t)
+    expect(W.payloadT - W.crewSeats * W.seatT).toBe(10);
+    // (the most solar arrays that fit beside four, and one more)
+    const most = Math.floor((W.payloadT - 4 * W.seatT) / manifestTonnes({ solar: 1 }, 0, W));
     expect(w.r.base.cantCrew(a, 4, t, { solar: most + 1 })).toBe(
-      copy.moonBuildings.checkManifest.tooHeavy(W.payloadT, manifestTonnes({ solar: most + 1 }, 0, W)),
+      copy.moonBuildings.checkManifest.tooHeavy(W.payloadT, manifestTonnes({ solar: most + 1 }, 4, W)),
     );
     expect(w.r.base.cantCrew(a, 4, t, { solar: most })).toBeNull();
-    expect(manifestPrice({ solar: most }, W)).toBe(MISSIONS.marscrew.price + most * MARS_BASE.prices.solar!);
+    a.funds = MARS_LAUNCH_COST - 1;
+    expect(w.r.base.cantCrew(a, 4, t, { solar: 1 })).toBe(copy.launchEvents.cantLaunch.thisLaunchCosts(MARS_LAUNCH_COST));
+    a.funds = 1e9;
     const b = rec(w, 'a');
     const stocked = b.stock.solar ?? 0;
     inOrbit(w, a, 'c1', { solar: most }, t, 4);
@@ -1350,16 +1434,14 @@ describe('one machine kind (Dec 21)', () => {
     expect(cleanManifest({ robot: 2, rover: 1, solar: 1 }, MARS_BASE)).toEqual({ rover: 3, solar: 1 });
     expect(cleanManifest({ robot: 1 }, MARS_BASE)).toEqual({ rover: 1 });
     expect(cleanManifest({ robot: -1 }, MARS_BASE)).toBeNull();
-    expect(Object.keys(MARS_BASE.prices)).not.toContain('robot');
   });
 });
 
 describe('supplies are goods (Dec 22)', () => {
   it('packs them by the kg, free, up to 10,000 kg of each; no hydrogen', () => {
     const w = setup();
-    const a = mayor('a', MARS_BASE.launchPrice);
+    const a = mayor('a', MARS_LAUNCH_COST);
     const t = survey(w.r, a, 200, 2000, T0);
-    expect(manifestPrice({ water: 10_000, oxygen: 10_000 }, MARS_BASE)).toBe(MARS_BASE.launchPrice);
     expect(w.r.base.cantCargo(a, { water: 10_000, oxygen: 5_000 })).toBeNull();
     expect(w.r.base.cantCargo(a, { food: 10_001 })).toBe(copy.moonBuildings.checkManifest.landerCarriesAtMostKg(10_000, GOODS.food.name.toLowerCase()));
     expect(w.r.base.cantCargo(a, { hydrogen: 100 })).toBe(copy.moonBuildings.checkManifest.cantBePacked('hydrogen'));
