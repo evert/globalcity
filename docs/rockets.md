@@ -409,24 +409,25 @@ hydrogen out of the city's stock. The server checks all three and takes all or n
 
 ## Fuel
 
-`shared/src/fuel.ts`. A launch burns hydrogen for the weight it carries on from Earth orbit. The climb there is in the
-price, so missions to Earth orbit burn none.
+`shared/src/fuel.ts`. A launch burns hydrogen to get its rocket up, by the rocket's size (`LIFT_FUEL_KG`: 500 kg small,
+1 t medium, 2 t heavy; Dec 24), and for the weight it carries on from Earth orbit.
 
-    kg of hydrogen = payload kg x (e^(delta-v / 4.4) - 1) / 7
+    kg of hydrogen = the rocket's own + payload kg x (e^(delta-v / 4.4) - 1) x 5/42
 
-4.4 km/s is a hydrogen engine's exhaust; a seventh of its propellant is hydrogen, the rest oxygen, free on the Earth.
+4.4 km/s is a hydrogen engine's exhaust; a seventh of its propellant is hydrogen, the rest oxygen, free on the Earth. The
+5/42 is that seventh less a sixth, for what the rocket's own covers, so a full Moon lander takes 12.1 t as before.
 Rounded in one place (`launchFuelKg`) to 100 kg, or 10 under a tonne.
 
-| To                 | Delta-v (km/s) | Weight             |      Hydrogen |
-| ------------------ | -------------: | ------------------ | ------------: |
-| Earth orbit        |              0 | any                |          none |
-| the Moon's surface |            5.9 | packed, up to 30 t |  up to 12.1 t |
-| Mars's surface     |            4.4 | packed, up to 30 t |   up to 7.4 t |
-| Mars rover         |            4.4 | 4 t                |        980 kg |
-| round Mars         |            4.6 | 2 t                |        530 kg |
-| round Venus        |            4.4 | 2 t, landers 8 t   |   490 kg, 2 t |
-| solar watch probe  |            3.3 | 1 t                |        160 kg |
-| research probes    |     4.6 to 9.3 | 1 t                | 260 kg to 1 t |
+| To                 | Delta-v (km/s) | Weight             |     Hydrogen |
+| ------------------ | -------------: | ------------------ | -----------: |
+| Earth orbit        |              0 | any                |       500 kg |
+| the Moon's surface |            5.9 | packed, up to 30 t |  2 to 12.1 t |
+| Mars's surface     |            4.4 | packed, up to 30 t |   2 to 8.1 t |
+| Mars rover         |            4.4 | 4 t                |        1.8 t |
+| round Mars         |            4.6 | 2 t                |        1.4 t |
+| round Venus        |            4.4 | 2 t, landers 8 t   | 1.4 t, 2.6 t |
+| solar watch probe  |            3.3 | 1 t                |        1.1 t |
+| research probes    |     4.6 to 9.3 | 1 t                | 1.2 to 1.9 t |
 
 - Hydrogen packed for a base comes out of the same stock: fuel and cargo together must fit it.
 - Flights home, hops between bases and the fuel made on Mars stay as they were.
@@ -454,8 +455,9 @@ the satellites at work. **Launch**:
 3. One foot for every launch: the payload, what stops it, the price, steel and hydrogen against the city's stock, the
    flight time, the chance it fails, and Launch. The hydrogen changes as you pack.
 
-While the spaceport waits for its next rocket the foot says when it arrives. Deep space bodies found before their probes
-are open show locked, with what they wait for, to a mayor who has found Mars and Venus.
+While the spaceport waits for its next rocket the foot says when it arrives. Deep space shows once the world has
+researched Deep space probes (Dec 24); its bodies are locked, with what they wait for, till the city's own Mars and Venus
+probes have got there. The solar watch probe is among the Earth's missions: it keeps between the Sun and the Earth.
 
 ## The code
 
