@@ -752,8 +752,7 @@ export class Input {
       // an area fill's tile the rules refuse now (nothing left to bulldoze, a park on water) is skipped quietly
       if (next.fill && this.actions.predictor.canPlace(next.tool, next.x, next.y, { fill: true, variant: next.variant }) === false) continue;
       if (!PAINT_TOOLS.has(next.tool) && !ZONE_TOOLS.has(next.tool) && next.tool !== 'bigpark') continue;
-      this.actions.build(next.tool, next.x, next.y, { fill: next.fill, variant: next.variant });
-      this.buildTokens--;
+      if (this.actions.build(next.tool, next.x, next.y, { fill: next.fill, variant: next.variant })) this.buildTokens--;
     }
     if (!this.buildQueue.length) return;
     this.buildTimer = setTimeout(

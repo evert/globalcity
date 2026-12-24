@@ -190,9 +190,11 @@ export interface BuildOpts {
   variant?: number;
 }
 
-export type BuildResult = { ok: true; cost: number; msg?: string } | { ok: false; msg: string; kind: 'error' | 'info' };
+/** `already`: what the tool lays is there already (a drag over a stretch of road): nothing to do, nothing to say. */
+export type BuildResult = { ok: true; cost: number; msg?: string } | { ok: false; msg: string; kind: 'error' | 'info'; already?: true };
 
 const fail = (msg: string, kind: 'error' | 'info' = 'error'): BuildResult => ({ ok: false, msg, kind });
+const already = (msg: string): BuildResult => ({ ok: false, msg, kind: 'info', already: true });
 
 // ---- zone geometry ----
 // Micropolis convention: a zone's hot-spot (ZONEBIT tile) is at offset (1,1) from the footprint's top-left for
@@ -540,7 +542,7 @@ export function applyBuildRules(
     const v = world.get(x, y);
     if (toolId === 'wire') {
       // power cable: modules it touches share power (the base's grids: moonbases.ts)
-      if (wireLike(v)) return fail(copy.buildRules.applyBuildRules.theresAlreadyPowerLineHere, 'info');
+      if (wireLike(v)) return already(copy.buildRules.applyBuildRules.theresAlreadyPowerLineHere);
       if (world.buildings.at(x, y) || !isDirt(v)) return fail(copy.buildRules.applyBuildRules.powerLinesGoOnOpen, 'info');
       world.set(x, y, LHPOWER | CONDBIT | BULLBIT);
       fixZone(world, x, y);
@@ -769,7 +771,7 @@ function layRoad(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
     else return fail(copy.buildRules.layRoad.roadsCrossStraightRail);
     cost = TOOLS.road.cost;
   } else if (isRoad(v) || id === HRAILROAD || id === VRAILROAD) {
-    return fail(copy.buildRules.layRoad.alreadyRoad, 'info');
+    return already(copy.buildRules.layRoad.alreadyRoad);
   } else {
     const extra = clearCost(v);
     if (extra < 0) return fail(copy.buildRules.layRoad.cantBuildRoadHere);
@@ -788,7 +790,7 @@ function layRoad(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
 function layBikeLane(world: BuildWorld, p: BuildPlayer, x: number, y: number): BuildResult {
   const set: RoadSet = p.bikeSet ?? 1;
   const v = world.get(x, y);
-  if (isBikeRoad(v)) return fail(copy.buildRules.layBikeLane.thisRoadAlreadyHasBike, 'info');
+  if (isBikeRoad(v)) return already(copy.buildRules.layBikeLane.thisRoadAlreadyHasBike);
   let extra = 0;
   if (!isRoad(v)) {
     if (isWater(v)) return fail(copy.buildRules.layBikeLane.bikeLanesCantGoOn, 'info');
@@ -830,7 +832,7 @@ function layRail(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
     else return fail(copy.buildRules.layRail.railCrossesStraightPowerLines);
     cost = TOOLS.rail.cost;
   } else if (isRail(v)) {
-    return fail(copy.buildRules.layRail.alreadyRail, 'info');
+    return already(copy.buildRules.layRail.alreadyRail);
   } else {
     const extra = clearCost(v);
     if (extra < 0) return fail(copy.buildRules.layRail.cantBuildRailHere);
@@ -866,7 +868,7 @@ function layWire(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
     else return fail(copy.buildRules.layWire.powerLinesCrossStraightRail);
     cost = TOOLS.wire.cost;
   } else if (wireLike(v)) {
-    return fail(copy.buildRules.layWire.alreadyPowerLine, 'info');
+    return already(copy.buildRules.layWire.alreadyPowerLine);
   } else {
     const extra = clearCost(v);
     if (extra < 0) return fail(copy.buildRules.layWire.cantBuildPowerLineHere);
@@ -883,7 +885,7 @@ function layWire(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
  *  built on it, and it carries power under that (BURIEDBIT, kept by the server's World.set). */
 function layBuried(world: BuildWorld, p: BuildPlayer, x: number, y: number): BuildResult {
   const v = world.get(x, y);
-  if (isBuried(v) || world.buriedAt?.(x, y)) return fail(copy.buildRules.layBuried.alreadyBuried, 'info');
+  if (isBuried(v) || world.buriedAt?.(x, y)) return already(copy.buildRules.layBuried.alreadyBuried);
   if ((v & LOMASK) !== DIRT || world.buildings.at(x, y)) return fail(copy.buildRules.layBuried.onlyOnBareGround, 'info');
   const cost = TOOLS.buried.cost;
   if (p.funds < cost) return fail(copy.buildRules.layBuried.notEnoughFunds);
