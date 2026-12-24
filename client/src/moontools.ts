@@ -61,9 +61,11 @@ export function paintMoonToolIcon(c: HTMLCanvasElement, name: MoonToolIcon, css 
   g.drawImage(up, 0, 0, box, box);
 }
 
+/** The regolith the toolbar's icons stand on (art/prototype/moon/toolicons.py). */
+export const ICON_GROUND = '#9b9892';
 /** A building's own picture (`image`: an images key under /assets/buildings, Mars's module art) as an icon, whole and
  *  centred in the box, pixels kept sharp. */
-export function paintArtIcon(c: HTMLCanvasElement, image: string, css = ART): void {
+export function paintArtIcon(c: HTMLCanvasElement, image: string, css = ART, ground?: string): void {
   const box = Math.round(css * iconDpr());
   c.width = c.height = box;
   const img = new Image();
@@ -73,6 +75,10 @@ export function paintArtIcon(c: HTMLCanvasElement, image: string, css = ART): vo
       h = Math.round(img.naturalHeight * k);
     const g = c.getContext('2d')!;
     g.clearRect(0, 0, box, box);
+    if (ground) {
+      g.fillStyle = ground;
+      g.fillRect(0, 0, box, box);
+    }
     g.imageSmoothingEnabled = false;
     g.drawImage(img, Math.round((box - w) / 2), Math.round((box - h) / 2), w, h);
   };

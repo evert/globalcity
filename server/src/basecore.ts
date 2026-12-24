@@ -18,6 +18,8 @@ import {
   DIRT,
   CANISTER_HOLDS,
   CANISTERS_MAX,
+  CRATE_HOLDS,
+  CRATES_EACH,
   canisterChange,
   canisterKind,
   canisterOfKind,
@@ -26,6 +28,7 @@ import {
   isDirt,
   HABITAT_ROOM,
   LANDER_SCRAP,
+  LANDER_STEEL,
   LIFE_STEP_MS,
   LAB_SCIENCE_PER_RESEARCHER,
   RESOURCE_NAMES,
@@ -49,6 +52,15 @@ import {
   lifeCaps,
   isFuelCellMode,
   isAnyTankHolds,
+  isCanisterHolds,
+  isStoreHolds,
+  inCrates,
+  noRoomWithout,
+  emptyLoses,
+  overStored,
+  materialCap,
+  stockOf,
+  withAboard,
   tankVent,
   moduleMinWorkers,
   moduleOfKind,
@@ -71,6 +83,8 @@ import {
   type BuildPlayer,
   type BuildResult,
   type CanisterHolds,
+  type CrateHolds,
+  type Stores,
   type FuelCellMode,
   type IceFind,
   type LifeBase,
@@ -79,6 +93,7 @@ import {
   type LifeResult,
   type LifeStocks,
   type Manifest,
+  type MarsPlan,
   type ModuleDef,
   type ModuleId,
   type MoonBaseInfo,
@@ -86,6 +101,8 @@ import {
   type MoonLife,
   type MoonModuleInfo,
   type Resource,
+  type ScrapInto,
+  type StoreHolds,
   type TankHolds,
   type ToolId,
   type FlareInfo,
@@ -103,7 +120,16 @@ import {
   copy,
   type NewsAt,
   type ToastOpen,
-  SPACE_GOOD_IDS,
+  GOODS,
+  GOOD_IDS,
+  MATERIAL_IDS,
+  SUPPLY_IDS,
+  isShopId,
+  shopBusy,
+  shopMade,
+  shopPlans,
+  shopTake,
+  shopWork,
   addGood,
   isSupplyId,
   type GoodId,
@@ -129,6 +155,11 @@ export interface LanderRec {
   n?: number;
   /** (Mars) a cargo lander: no seats */
   cargo?: true;
+  /** (Mars) one on the bare ground: where it stands (its top-left tile's key); absent in old saves */
+  at?: string;
+  /** (baseworld.ts landerHolds) the goods it brought that are still aboard: a share of the base's stocks and goods.
+   *  Absent: none */
+  aboard?: GoodsStock;
 }
 /** A base as every world keeps it (the Moon's field names: moonbases.json is the first of them). */
 export interface CoreRec {
@@ -150,16 +181,24 @@ export interface CoreRec {
   crew: number;
   /** its stocks, kg, as of lifeAt (a step on lunarlife's grid) */
   stocks: LifeStocks;
-  /** goods from the Earth in its store (goods.ts), kg: they stay till its mayor sends them on. What its mines dig is
+  /** goods from the Earth in its store (goods.ts), each in its unit: they stay till its mayor sends them on. What its mines dig is
    *  in `stocks` */
   goods?: GoodsStock;
+  /** its blueprints (marsbase.ts MarsPlan), in the order placed: modules for its rovers to build (at most PLANS_MAX),
+   *  and its workshop's outlines */
+  plans?: MarsPlan[];
+  /** the modules its workshop built (their keys): taken up, they give back what they were made of */
+  made?: string[];
   lifeAt: number;
   /** landers parked there */
   landers: LanderRec[];
   /** the placed modules' switches (by the module's key, padKey); absent: on, with its kind's night setting. A solar
    *  array's: its dust (lunardust.ts; absent: clean, as all in saves from before dust). A storage tank's `holds`:
    *  absent, none picked yet (tanksHoldWater: saves from before, Dec 22, said water) */
-  switches: Record<string, { on: boolean; night: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds; dust?: number; storm?: StormSwitch }>;
+  switches: Record<
+    string,
+    { on: boolean; night: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds | StoreHolds; dust?: number; storm?: StormSwitch }
+  >;
   /** the solar array its crew is cleaning (its key) */
   cleaning?: string;
   /** the dust on the solar arrays in its stock, all told: one taken up is no cleaner when it's placed again */
@@ -256,6 +295,8 @@ export const ventedText = (v: Partial<Record<CanisterHolds, number>>): string =>
 };
 /** Why supplies were vented rather than put in canisters. */
 export const NO_ROOM = copy.moonEvents.noRoom(CANISTERS_MAX);
+/** The supplies (goods.ts) in `goods`. */
+const suppliesOf = (goods: GoodsStock): GoodsStock => Object.fromEntries(Object.entries(goods).filter(([id]) => isSupplyId(id)));
 /** A footprint on a plot (a module's: where new supply canisters go next to). */
 export interface Rect {
   x: number;
@@ -267,7 +308,7 @@ export interface Rect {
 export interface Placed extends Rect {
   key: string;
   id: ModuleId;
-  contents?: CanisterHolds;
+  contents?: CrateHolds;
 }
 /** What to do about modules with no power (the build toasts). */
 const LINK_IT = (n: number): string => copy.moonEvents.linkIt.linkItThemSolarArray(n);
@@ -342,8 +383,9 @@ export abstract class BaseCore<B extends CoreRec> {
   protected seats(b: B): number {
     return b.landers.reduce((n, l) => n + this.seatsIn(l), 0);
   }
-  /** Crew the base has the fuel to fly home (the Moon: no limit). */
-  protected fuelFor(_b: B): number {
+  /** Crew the base has the fuel to fly home (the Moon: no limit); on lander `l`: what is still aboard it comes off
+   *  first. */
+  protected fuelFor(_b: B, _l?: LanderRec): number {
     return Infinity;
   }
   /** Why `crew` can't fly home in parked lander `l` (no fuel, a cargo lander), or null. */
@@ -358,6 +400,10 @@ export abstract class BaseCore<B extends CoreRec> {
   protected stocked(_b: B, _id: ModuleId, _at: Rect): void {}
   /** A module `id` of the base's cargo was set up (Mars: a crate of it gone). */
   protected unstocked(_b: B, _id: ModuleId): void {}
+  /** The workshop's outline `k` is made: set up there, no longer an outline. False: something is in its way. */
+  protected raise(_b: B, _k: MarsPlan, _now: number): boolean {
+    return false;
+  }
   /** Module `mod` was placed by p (the Moon base milestone). */
   protected built(_b: B, _p: PlayerRecord): void {}
   /** Something there moves with no crew (the Moon: its rover drives out). */
@@ -442,6 +488,7 @@ export abstract class BaseCore<B extends CoreRec> {
       });
       return near.length ? { mines: near } : {};
     };
+    const idle = !shopBusy(shopPlans(b.plans), b.goods, this.world);
     const modules: LifeModule[] = placed.map((p, i) => ({
       ...newModuleOn(p.id, this.world),
       ...b.switches[p.key],
@@ -449,6 +496,7 @@ export abstract class BaseCore<B extends CoreRec> {
       ...(p.contents ? { contents: p.contents } : {}),
       ...(rich(p) ? { rich: true } : {}),
       ...(p.id === 'solar' ? mines(p) : {}),
+      ...(p.id === 'workshop' && idle ? { idle } : {}),
     }));
     // (the storm switch is there only with the city's solar watch probe in place: without, they work through a storm;
     // a setting from before is kept, for when it comes)
@@ -464,7 +512,51 @@ export abstract class BaseCore<B extends CoreRec> {
       ...(storms.length ? { storms } : {}),
       ...(dose ? { dose, jobs: crewJobs(dose, was, modules) } : {}),
       ...(b.goods?.he3 ? { he3Kept: b.goods.he3 } : {}),
+      ...this.suppliesAboard(b),
     };
+  }
+
+  // ---- goods still aboard the landers (baseworld.ts landerHolds) ----
+
+  /** All that is aboard base `b`'s landers. */
+  protected aboard(b: B): GoodsStock {
+    let all: GoodsStock = {};
+    for (const l of b.landers) for (const id of GOOD_IDS) if (l.aboard?.[id]) all = addGood(all, id, l.aboard[id]);
+    return all;
+  }
+  /** ... of the stocks it lives on, as lunarlife.ts takes it. */
+  private suppliesAboard(b: B): Pick<LifeBase, 'aboard'> {
+    const all = suppliesOf(this.aboard(b));
+    return Object.keys(all).length ? { aboard: all } : {};
+  }
+  /** `amount` of good `id` comes off lander `only`, or the landers in the order they came. */
+  private offLanders(b: B, id: GoodId, amount: number, only?: LanderRec): void {
+    for (const l of only ? [only] : b.landers) {
+      const had = l.aboard?.[id] ?? 0;
+      if (!had || amount <= 0) continue;
+      const left = had - amount;
+      amount -= had;
+      if (left > 1e-6) l.aboard![id] = left;
+      else delete l.aboard![id];
+      if (!Object.keys(l.aboard!).length) delete l.aboard;
+    }
+  }
+  /** All the base has of good `id`, aboard its landers too. */
+  private held(b: B, id: GoodId): number {
+    return isSupplyId(id) ? b.stocks[id] : (b.goods?.[id] ?? 0);
+  }
+  /** Room in base `b`'s stores for good `id`, past what they hold. */
+  protected storeRoom(b: B, id: GoodId, modules: readonly LifeModule[] = this.lifeBase(b).modules): number {
+    const cap = isSupplyId(id) ? lifeCaps(modules, false, this.world)[id] : id === 'he3' ? 0 : materialCap(modules, id, this.world);
+    return Math.max(0, cap - (this.held(b, id) - (this.aboard(b)[id] ?? 0)));
+  }
+  /** What the stores have room for comes off the landers (`only`: off that one). */
+  protected settle(b: B, ids: readonly GoodId[] = GOOD_IDS, only?: LanderRec): void {
+    const goods = only ? (only.aboard ?? {}) : this.aboard(b);
+    const some = ids.filter((id) => goods[id]);
+    if (!some.length) return;
+    const { modules } = this.lifeBase(b);
+    for (const id of some) this.offLanders(b, id, Math.min(goods[id]!, this.storeRoom(b, id, modules)), only);
   }
 
   /** Each placed module's power grid (lunarlife.ts LifeModule.grid): modules share one when they touch, or when power
@@ -530,13 +622,15 @@ export abstract class BaseCore<B extends CoreRec> {
   }
 
   /** A lander's goods (goods.ts) into base `b` at `now`: its supplies into the stocks the base lives on, the rest into
-   *  its store, kept apart. Returns the rest of `manifest`. */
-  protected unload(b: B, manifest: Manifest, now: number): Manifest {
+   *  its store, kept apart. `into`: aboard that lander till the stores have room (settle). Returns the rest of
+   *  `manifest`. */
+  protected unload(b: B, manifest: Manifest, now: number, into?: LanderRec): Manifest {
     const rest = { ...manifest };
-    for (const id of SPACE_GOOD_IDS) {
+    for (const id of GOOD_IDS) {
       const kg = rest[id] ?? 0;
       delete rest[id];
       if (!kg) continue;
+      if (into) into.aboard = addGood(into.aboard, id, kg);
       if (isSupplyId(id)) {
         b.stocks[id] += kg;
         b.suppliedAt = now;
@@ -646,9 +740,48 @@ export abstract class BaseCore<B extends CoreRec> {
     return this.placed(b).filter((p) => p.id === 'habitat').length + (b.stock.habitat ?? 0) + this.out(b).reduce((n, m) => n + (m.manifest?.habitat ?? 0), 0);
   }
 
-  /** A module `id` placed, waiting on the Moon, or on its way (for the ones a base gets one of: MODULES unique). */
+  /** A module `id` placed, waiting on the Moon, on its way, or outlined for the workshop (for the ones a base gets one of: MODULES unique). */
   protected hasModule(b: B, id: ModuleId): boolean {
-    return this.placed(b).some((p) => p.id === id) || (b.stock[id] ?? 0) > 0 || this.out(b).some((m) => (m.manifest?.[id] ?? 0) > 0);
+    return (
+      this.placed(b).some((p) => p.id === id) ||
+      (b.stock[id] ?? 0) > 0 ||
+      this.out(b).some((m) => (m.manifest?.[id] ?? 0) > 0) ||
+      shopPlans(b.plans).some((i) => i.id === id)
+    );
+  }
+
+  /** The module at `k` was built by the base's workshop (`made`), or wasn't. */
+  private setMade(b: B, k: string, made: boolean): void {
+    const rest = (b.made ?? []).filter((q) => q !== k);
+    if (made) rest.push(k);
+    if (rest.length) b.made = rest;
+    else delete b.made;
+  }
+  /** The base's goods are `goods` now: what is gone came out of the stores, and off the landers what those were short
+   *  of; then the landers fill the stores. */
+  private used(b: B, goods: GoodsStock): void {
+    const aboard = this.aboard(b);
+    for (const id of MATERIAL_IDS) this.offLanders(b, id, (aboard[id] ?? 0) - (goods[id] ?? 0));
+    b.goods = goods;
+    this.settle(b, MATERIAL_IDS);
+  }
+  /** The base's workshops ran `hours`, all told: what they made stands where it was outlined. */
+  private shopRan(b: B, hours: number): void {
+    // (cable in the stock goes down first)
+    for (const k of shopPlans(b.plans)) {
+      if (!(b.stock.cable ?? 0)) break;
+      if (k.id === 'cable' && k.done === undefined && this.raise(b, k, b.lifeAt)) b.stock = addManifest(b.stock, { cable: 1 }, -1);
+    }
+    const r = shopWork(shopPlans(b.plans), b.goods, hours, this.world);
+    const left = r.queue.values();
+    b.plans = b.plans?.map((k) => (k.shop ? left.next().value! : k));
+    this.used(b, r.goods);
+    this.raiseMade(b, b.lifeAt);
+  }
+  /** The outlines made and not yet standing, set up (one with something in its way waits). */
+  protected raiseMade(b: B, now: number): void {
+    for (const k of shopPlans(b.plans))
+      if (shopMade(k, this.world) && this.raise(b, k, now) && k.id !== 'cable') log(`${this.name} base ${b.cityName}: its workshop built ${k.id}`);
   }
 
   /**
@@ -661,10 +794,11 @@ export abstract class BaseCore<B extends CoreRec> {
   protected stow(b: B, near?: Rect): { added: number; vented: Partial<Record<CanisterHolds, number>> } {
     const none = { added: 0, vented: {} };
     if (!this.surface || b.cx === null || b.cy === null) return none;
+    if (this.world.landerHolds) return (this.stowCrates(b), none);
     const placed = this.placed(b);
     const cans = placed.filter((p) => p.id === 'canister');
     const have: Partial<Record<CanisterHolds, number>> = {};
-    for (const c of cans) have[c.contents!] = (have[c.contents!] ?? 0) + 1;
+    for (const c of cans) if (isCanisterHolds(c.contents)) have[c.contents] = (have[c.contents] ?? 0) + 1;
     // (the caps need no power grids: lifeBase's modules without them)
     const caps = lifeCaps(
       placed.map((p) => ({ ...newModuleOn(p.id, this.world), ...b.switches[p.key], ...(p.contents ? { contents: p.contents } : {}) })),
@@ -701,6 +835,62 @@ export abstract class BaseCore<B extends CoreRec> {
         `${this.name} base ${b.cityName}: ${t} supply canisters put down, ${removed} empty ones gone${Object.keys(vented).length ? `; ${ventedText(vented)}` : ''}`,
       );
     return { added: t, vented };
+  }
+
+  /** The same where landers keep their goods (baseworld.ts landerHolds). `put`: a lander left what it still held there:
+   *  what the stores can't hold goes into crates on the open ground nearest it, at most CRATES_EACH of a good, the last
+   *  with all the rest (or as many as there is ground for: the base has it all the same). They're only ever used up:
+   *  the ones no longer needed go. */
+  protected stowCrates(b: B, put?: Rect): void {
+    if (!this.surface || b.cx === null || b.cy === null) return;
+    const placed = this.placed(b),
+      cans = placed.filter((p) => p.id === 'canister');
+    if (!put && !cans.length) return;
+    const over = overStored(this.stores(b, placed)),
+      world = this.surface.world,
+      at = put ?? this.stowAt(b, placed),
+      far = (p: Rect): number => Math.hypot(p.x - (at.x + at.w / 2), p.y - (at.y + at.h / 2));
+    const more: CrateHolds[] = [];
+    let gone = 0;
+    for (const k of CRATE_HOLDS) {
+      const mine = cans.filter((c) => c.contents === k).sort((p, q) => far(q) - far(p));
+      const need = over[k] ? Math.min(CRATES_EACH, Math.ceil(over[k] / (this.world.crateKg[k] ?? Infinity) - 1e-6)) : 0;
+      for (const c of mine.slice(0, Math.max(0, mine.length - need))) {
+        clearFootprint(world, { cx: c.x + 1, cy: c.y + 1, w: 1, h: 1 }, () => DIRT);
+        gone++;
+      }
+      if (put) for (let i = mine.length; i < need; i++) more.push(k);
+    }
+    // (short of ground: one of each good first)
+    const first = new Set<CrateHolds>();
+    const order = [...more.filter((k) => !first.has(k) && first.add(k)), ...CRATE_HOLDS.flatMap((k) => more.filter((q) => q === k).slice(1))];
+    const tiles = this.openGround(b, at, order.length);
+    tiles.forEach(({ x, y }, i) => {
+      const r = applyBuildRules(world, this.builder(b), canisterKind(order[i]), x, y, this.rules);
+      if (!r.ok) warn(`${this.name} base ${b.id}: no crate at ${x},${y}: ${r.msg}`);
+    });
+    if (tiles.length < order.length) warn(`${this.name} base ${b.cityName}: ground for ${tiles.length} of ${order.length} supply crates`);
+    if (order.length || gone) log(`${this.name} base ${b.cityName}: ${tiles.length} supply crates put down, ${gone} empty ones gone`);
+  }
+  /** The base's stores and all it has, as lunarlife.ts takes them (overStored, noRoomWithout). */
+  protected stores(b: B, placed: readonly Placed[] = this.placed(b)): Stores {
+    return {
+      modules: placed.map((p) => ({ id: p.id, holds: b.switches[p.key]?.holds, ...(p.contents ? { contents: p.contents } : {}) })),
+      stocks: b.stocks,
+      goods: b.goods,
+      aboard: this.aboard(b),
+      world: this.world,
+    };
+  }
+  /** Why the module at `k` can't be taken up or hold something else, where no good is ever lost (landerHolds): the other
+   *  stores have no room for what it holds. Or null. */
+  private wouldLose(b: B, k: string): string | null {
+    if (!this.world.landerHolds) return null;
+    const placed = this.placed(b),
+      i = placed.findIndex((p) => p.key === k),
+      s = this.stores(b, placed);
+    const lost = i < 0 ? [] : noRoomWithout(s, s.modules[i]);
+    return lost.length ? copy.moonEvents.moonBases.noRoomFor(lost) : null;
   }
 
   /** Where a base's supply canisters go when nothing says: by the pad a lander stands on, else the lander module, else
@@ -828,6 +1018,7 @@ export abstract class BaseCore<B extends CoreRec> {
     this.lifeMade(b, r);
     b.stocks = r.stocks;
     b.lifeAt = r.at;
+    for (const id of SUPPLY_IDS) if (lb.aboard?.[id]) this.offLanders(b, id, lb.aboard[id] - (r.aboard?.[id] ?? 0));
     this.setDose(b, r.dose, r.jobs, lb.keys);
     // (the grounded left their work)
     r.workers.forEach((n, i) => {
@@ -858,6 +1049,7 @@ export abstract class BaseCore<B extends CoreRec> {
     this.lifeEnds(b, r, from, before);
     if (r.ranOut) this.runOut(b, r.ranOut, r.at);
     this.groundedHome(b, now);
+    if (r.shopHours) this.shopRan(b, r.shopHours);
     if (this.changedNow(b, now)) this.hooks.changed();
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
@@ -913,10 +1105,11 @@ export abstract class BaseCore<B extends CoreRec> {
    *  fuel goes. Fewer of them, or with no lander there, they wait. */
   protected groundedHome(b: B, now: number): void {
     let n = 0;
-    while (!b.emergency && groundedOf(b.dose) >= GROUNDED_HOME && this.fuelFor(b) >= GROUNDED_HOME) {
-      const free = b.landers.filter((l) => this.seatsIn(l) >= GROUNDED_HOME),
-        l = free.find((x) => x.pad !== null) ?? free[0];
-      if (!l) break;
+    while (!b.emergency && groundedOf(b.dose) >= GROUNDED_HOME) {
+      // (an empty one first)
+      const free = b.landers.filter((l) => this.seatsIn(l) >= GROUNDED_HOME).sort((p, q) => (p.aboard ? 1 : 0) - (q.aboard ? 1 : 0)),
+        l = free.find((x) => x.pad !== null && !x.aboard) ?? free[0];
+      if (!l || this.fuelFor(b, l) < GROUNDED_HOME) break;
       this.leave(b, l, GROUNDED_HOME, now);
       this.crewLeave(b, GROUNDED_HOME);
       n += GROUNDED_HOME;
@@ -1083,11 +1276,12 @@ export abstract class BaseCore<B extends CoreRec> {
    *  pad's lander leaves the pad free). */
   protected board(b: B, now: number): void {
     // landers on pads first: the bare first lander is the last to go
-    b.landers.sort((p, q) => (p.pad === null ? 1 : 0) - (q.pad === null ? 1 : 0));
+    // (and of those, the empty ones first)
+    b.landers.sort((p, q) => (p.pad === null ? 1 : 0) - (q.pad === null ? 1 : 0) || (p.aboard ? 1 : 0) - (q.aboard ? 1 : 0));
     while (b.crew > 0 && b.landers.length > 0) {
       const l = b.landers.find((x) => this.seatsIn(x) > 0);
       if (!l) break;
-      const crew = Math.min(this.seatsIn(l), b.crew, this.fuelFor(b));
+      const crew = Math.min(this.seatsIn(l), b.crew, this.fuelFor(b, l));
       if (crew <= 0) break;
       this.leave(b, l, crew, now);
       this.crewLeave(b, crew);
@@ -1100,8 +1294,11 @@ export abstract class BaseCore<B extends CoreRec> {
   protected leave(b: B, l: LanderRec, crew: number, now: number, where?: { x: number; y: number }, take?: GoodsStock): void {
     this.liftOff(b, l, where, (from) => this.flyHome(b, l, crew, now, from, take));
   }
-  /** Parked lander `l` lifts off, and `fly` has its flight from there (its top-left tile). */
+  /** Parked lander `l` lifts off, and `fly` has its flight from there (its top-left tile). What was still aboard stays:
+   *  in the stores as far as they have room, the rest in supply crates by where it stood. */
   protected liftOff(b: B, l: LanderRec, where: { x: number; y: number } | undefined, fly: (from?: { x: number; y: number }) => void): void {
+    const loaded = !!l.aboard;
+    delete l.aboard;
     b.landers = b.landers.filter((x) => x !== l);
     // where it stands: in the middle of its pad, or the lander module on the bare ground
     const at = this.bareLander(b, l, where);
@@ -1110,6 +1307,9 @@ export abstract class BaseCore<B extends CoreRec> {
     fly(liftoff ?? undefined);
     this.blast(b, l.pad, at);
     if (at) this.clearLander(at);
+    if (!loaded) return;
+    const pad = l.pad !== null ? this.placed(b).find((q) => q.key === l.pad) : undefined;
+    this.stowCrates(b, pad ?? (at ? { x: at.x, y: at.y, w: this.def('lander').w, h: this.def('lander').h } : this.stowAt(b, this.placed(b))));
   }
 
   /** A stranded crew's base, a step on: back to normal if it can run again (a lander brought what ran out, the sun
@@ -1231,26 +1431,51 @@ export abstract class BaseCore<B extends CoreRec> {
     return lifeFlows({ ...lb, modules }, b.stocks, sunUp).inLander <= (lb.seats ?? 0);
   }
 
-  /** p sets what their base's storage tank at (x, y) holds. What the other stores can't take of what it held is
-   *  vented (tankVent), and they're told. Returns why not, or null. */
-  setTank(p: PlayerRecord, x: number, y: number, holds: TankHolds, now = this.now()): string | null {
+  /** p sets what their base's storage tank or store at (x, y) holds. What the other stores can't take of what it held is
+   *  vented (tankVent), and they're told; or, where nothing is ever lost, it can't (wouldLose). Returns why not, or null. */
+  setTank(p: PlayerRecord, x: number, y: number, holds: TankHolds | StoreHolds, now = this.now()): string | null {
     const b = this.baseOf(p.id);
     const mod = b && this.placed(b).find((m) => m.x === x && m.y === y);
     if (!b || !mod) return `no module of the base at ${x}, ${y}`; // (only a stale or hand-made request: not player copy)
-    if (mod.id !== 'tank') return copy.moonEvents.tank.isntStorageTank(this.def(mod.id).name.toLowerCase());
-    if (!isAnyTankHolds(holds) || !this.world.tankHolds.includes(holds))
+    if (mod.id !== 'tank' && mod.id !== 'store') return copy.moonEvents.tank.isntStorageTank(this.def(mod.id).name.toLowerCase());
+    if (mod.id === 'store') {
+      if (!isStoreHolds(holds) || !this.world.storeHolds.includes(holds)) return `a store holds no ${holds}`; // (only a hand-made request)
+    } else if (!isAnyTankHolds(holds) || !this.world.tankHolds.includes(holds))
       return copy.moonEvents.tank.storageTankHolds(this.world.tankHolds.join(', ').replace(/, (?=[^,]*$)/, ' or '));
     this.live(b, now);
     const sw = b.switches[mod.key],
       was = sw?.holds;
     if (holds === was) return null;
-    const vented = was ? this.ventTank(b, mod.key) : 0;
-    b.switches[mod.key] = { on: sw?.on ?? true, night: sw?.night ?? this.def('tank').nightOn, holds };
+    const why = this.wouldLose(b, mod.key);
+    if (why) return why;
+    const vented = was && !this.world.landerHolds ? this.ventTank(b, mod.key) : 0;
+    b.switches[mod.key] = { on: sw?.on ?? true, night: sw?.night ?? this.def(mod.id).nightOn, holds };
+    this.settle(b);
     this.stow(b, mod); // (room for what supply canisters hold: they go)
     this.fitHoused(b, now); // (hydrogen vented: by night the habitats may be short of power)
     this.save();
     this.hooks.changedFor(p.id);
-    if (vented && was) this.hooks.toast({ playerId: p.id, kind: 'info', msg: `💨 ${ventText(vented, was)}`, ...this.onWorld({ x, y }) });
+    if (vented && was) this.hooks.toast({ playerId: p.id, kind: 'info', msg: `💨 ${ventText(vented, was as TankHolds)}`, ...this.onWorld({ x, y }) });
+    return null;
+  }
+
+  /** p empties their base's storage tank or store at (x, y), of `holds`: the other stores take what they can, the rest is
+   *  thrown away (ventTank), and it holds nothing till they pick again, so nothing refills it. Only where a full one
+   *  can't be switched (landerHolds). Returns why not, or null. */
+  emptyTank(p: PlayerRecord, x: number, y: number, holds: TankHolds | StoreHolds, now = this.now()): string | null {
+    const b = this.baseOf(p.id);
+    const mod = b && this.placed(b).find((m) => m.x === x && m.y === y);
+    if (!b || !mod || !this.world.landerHolds) return `nothing to empty at ${x}, ${y}`; // (only a stale or hand-made request)
+    if (mod.id !== 'tank' && mod.id !== 'store') return copy.moonEvents.tank.isntStorageTank(this.def(mod.id).name.toLowerCase());
+    this.live(b, now);
+    const sw = b.switches[mod.key];
+    if (!sw || sw.holds !== holds) return null; // (switched or emptied since they asked)
+    const lost = this.ventTank(b, mod.key);
+    delete sw.holds;
+    this.stow(b);
+    log(`${this.name} base ${b.cityName}: a ${mod.id} emptied, ${+lost.toFixed(1)} of ${holds} thrown away`);
+    this.save();
+    this.hooks.changedFor(p.id);
     return null;
   }
 
@@ -1267,14 +1492,34 @@ export abstract class BaseCore<B extends CoreRec> {
     return n;
   }
 
-  /** What the storage tank at `k` holds, as far as the other stores can't take it, vented now (it's switched or taken
-   *  up): kg. */
+  /** Base b's stores from a save before a mayor picked what one holds (Dec 22): food, as then. */
+  protected storesHoldFood(b: B): void {
+    for (const p of this.placed(b)) {
+      const sw = b.switches[p.key];
+      if (p.id !== 'store' || sw?.holds) continue;
+      b.switches[p.key] = { ...sw, on: sw?.on ?? true, night: sw?.night ?? this.def('store').nightOn, holds: 'food' };
+    }
+  }
+
+  /** What the storage tank (or store: landerHolds) at `k` holds, as far as the other stores can't take it, vented now
+   *  (it's switched, taken up or emptied), in the good's unit. */
   protected ventTank(b: B, k: string): number {
+    if (this.world.landerHolds) {
+      const placed = this.placed(b),
+        s = this.stores(b, placed),
+        m = s.modules[placed.findIndex((q) => q.key === k)];
+      const lost = m ? emptyLoses(s, m) : 0;
+      if (!lost) return 0;
+      const good = m.holds!;
+      if (good === 'steel' || good === 'glass') b.goods = addGood(b.goods, good, -lost);
+      else b.stocks[good] = stockOf(b.stocks, good) - lost;
+      return lost;
+    }
     const lb = this.lifeBase(b);
     const holds = lb.modules[lb.keys.indexOf(k)]?.holds;
-    if (!holds) return 0;
+    if (!isAnyTankHolds(holds)) return 0;
     const kg = tankVent(b.stocks, lifeCaps(lb.modules, true, this.world), holds, this.world);
-    b.stocks[holds] -= kg;
+    b.stocks[holds] = stockOf(b.stocks, holds) - kg;
     return kg;
   }
 
@@ -1285,7 +1530,7 @@ export abstract class BaseCore<B extends CoreRec> {
     const most = this.world.crewSeats;
     if (!Number.isInteger(crew) || crew < 0 || crew > Math.min(most, b.crew)) return copy.moonEvents.sendHome.landerSeats(most, b.crew);
     const crewed = b.landers.filter((x) => this.seatsIn(x) > 0);
-    const l = at ? this.landerAt(b, at) : (crewed.find((x) => x.pad !== null) ?? crewed[0] ?? b.landers[0]);
+    const l = at ? this.landerAt(b, at) : (crewed.find((x) => x.pad !== null && !x.aboard) ?? crewed.find((x) => !x.aboard) ?? crewed[0] ?? b.landers[0]);
     if (typeof l === 'string') return l;
     const why = this.cantFlyHome(b, l, crew);
     if (why) return why;
@@ -1312,7 +1557,8 @@ export abstract class BaseCore<B extends CoreRec> {
     const mod = this.placed(b).find((m) => m.x === at.x && m.y === at.y);
     if (!mod) return copy.moonEvents.sendHome.noLanderYourBaseThere;
     if (mod.id === 'pad') return b.landers.find((x) => x.pad === mod.key) ?? copy.moonEvents.sendHome.noLanderOnThisPad;
-    return (mod.id === 'lander' && b.landers.find((x) => x.pad === null)) || copy.moonEvents.sendHome.thatIsntLander;
+    const bare = b.landers.filter((x) => x.pad === null);
+    return (mod.id === 'lander' && (bare.find((x) => x.at === mod.key) ?? bare.find((x) => !x.at))) || copy.moonEvents.sendHome.thatIsntLander;
   }
 
   /** The crew living in the landers, with no room in a habitat with power, and how many of them the others couldn't
@@ -1323,10 +1569,11 @@ export abstract class BaseCore<B extends CoreRec> {
     return { inLander, must: Math.min(seats, inLander - (this.seats(b) - seats)) };
   }
 
-  /** p's crew scraps the base's parked lander at (x, y), freeing its pad: LANDER_SCRAP goes into the base's cargo.
-   *  Returns why not, or null. */
-  scrapLander(p: PlayerRecord, x: number, y: number, now = this.now()): string | null {
+  /** p's crew scraps the base's parked lander at (x, y), freeing its pad: LANDER_SCRAP goes into the base's cargo, or
+   *  what else it can become (`into`). One with goods aboard can't be. Returns why not, or null. */
+  scrapLander(p: PlayerRecord, x: number, y: number, now = this.now(), into: ScrapInto = 'tank'): string | null {
     const b = this.baseOf(p.id);
+    if (!this.world.scrap.includes(into)) return `no ${into} out of a lander here`; // (only a hand-made request)
     if (!b || b.landers.length === 0) return copy.moonEvents.sendHome.yourBaseHasNoLander;
     const l = this.landerAt(b, { x, y });
     if (typeof l === 'string') return l;
@@ -1334,26 +1581,31 @@ export abstract class BaseCore<B extends CoreRec> {
     // (its life up to now can have flown the crew home, on this lander too)
     if (!b.landers.includes(l)) return copy.moonEvents.sendHome.yourBaseHasNoLander;
     if (b.crew === 0) return copy.moonEvents.scrapLander.noCrew;
+    if (l.aboard) return copy.moonEvents.scrapLander.loaded;
     const { inLander, must } = this.livingIn(b, now, l);
     if (must > 0) return copy.moonEvents.scrapLander.crewLiveInIt(inLander);
-    this.scrap(b, l, { x, y }, now);
+    if (into === 'steel' && this.storeRoom(b, 'steel') < LANDER_STEEL - 1e-9) return copy.moonEvents.scrapLander.noRoom(GOODS.steel.fmt(LANDER_STEEL));
+    this.scrap(b, l, { x, y }, now, into);
     return null;
   }
-  /** Parked lander `l` (at `where`) is scrapped, freeing its pad: LANDER_SCRAP goes into the base's cargo. */
-  protected scrap(b: B, l: LanderRec, where: { x: number; y: number }, now: number): void {
+  /** Parked lander `l` (at `where`) is scrapped, freeing its pad: LANDER_SCRAP goes into the base's cargo, or a
+   *  store, or LANDER_STEEL into its stores. */
+  protected scrap(b: B, l: LanderRec, where: { x: number; y: number }, now: number, into: ScrapInto = 'tank'): void {
     const dark = this.darkModules(b);
     b.landers = b.landers.filter((q) => q !== l);
     const at = this.bareLander(b, l, where);
     if (at) this.clearLander(at);
-    b.stock = addManifest(b.stock, LANDER_SCRAP);
-    for (const id of Object.keys(LANDER_SCRAP) as ModuleId[]) this.stocked(b, id, at ?? { ...where, w: 1, h: 1 });
+    const gives: Manifest = into === 'tank' ? LANDER_SCRAP : into === 'store' ? { store: 1 } : {};
+    if (into === 'steel') b.goods = addGood(b.goods, 'steel', LANDER_STEEL);
+    b.stock = addManifest(b.stock, gives);
+    for (const id of Object.keys(gives) as ModuleId[]) this.stocked(b, id, at ?? { ...where, w: 1, h: 1 });
     // (one on the bare ground links the modules it touches: what it cuts off has no power, as when a module is taken up)
     this.fitHoused(b, now);
     this.changedNow(b, now);
     const cut = [...this.darkModules(b)].filter((k) => !dark.has(k)).length;
     if (cut && b.ownerId)
       this.hooks.toast({ playerId: b.ownerId, kind: 'info', msg: copy.moonEvents.moonBases.moduleHasModulesHaveNo(cut, LINK_IT(cut)), ...this.atBase(b) });
-    log(`${this.name} base ${b.cityName}: a lander was scrapped`);
+    log(`${this.name} base ${b.cityName}: a lander was scrapped (${into})`);
     this.save();
     if (b.ownerId) this.hooks.changedFor(b.ownerId);
     this.hooks.changed();
@@ -1362,7 +1614,7 @@ export abstract class BaseCore<B extends CoreRec> {
   /** The lander module of parked lander `l`, if it stands on the bare ground: the one at `where`, else any. */
   protected bareLander(b: B, l: LanderRec, where?: { x: number; y: number }): Placed | undefined {
     const landers = l.pad === null ? this.placed(b).filter((p) => p.id === 'lander') : [];
-    return landers.find((p) => p.x === where?.x && p.y === where?.y) ?? landers[0];
+    return landers.find((p) => (l.at ? p.key === l.at : p.x === where?.x && p.y === where?.y)) ?? landers[0];
   }
 
   /** A lander module leaves the plot. */
@@ -1424,29 +1676,41 @@ export abstract class BaseCore<B extends CoreRec> {
         const why = this.cantClear(b, key(at.x, at.y), now);
         if (why) return { ok: false, msg: why, kind: 'info' };
       }
+      const full = !gone && at && mod ? this.wouldLose(b, key(at.x, at.y)) : null;
+      if (full) return { ok: false, msg: full, kind: 'info' };
       const cable = !at && Number.isInteger(x) && Number.isInteger(y) && (world.get(x, y) & CONDBIT) !== 0;
       // (as on the Earth, anything can be taken up: what it cuts off just has no power, and the mayor is told)
       const dark = this.darkModules(b);
-      // (a tank's or a supply canister's contents: what the other stores can't take is vented, as when it's switched)
+      // (a tank's or a supply canister's contents: what the other stores can't take is vented, as when it's switched;
+      // where nothing is ever lost, it stayed: wouldLose)
       const contents = at ? canisterOfKind(at.kind) : null;
-      const holds = at && mod === 'tank' ? b.switches[key(at.x, at.y)]?.holds : contents;
-      const caps = holds ? lifeCaps(this.lifeBase(b).modules, true, this.world) : null;
-      const vent = !holds || !caps ? 0 : contents ? canisterVent(b.stocks, caps, contents) : tankVent(b.stocks, caps, holds as TankHolds, this.world);
+      const holds = at && !this.world.landerHolds ? (mod === 'tank' ? b.switches[key(at.x, at.y)]?.holds : contents) : null;
+      let vent = 0;
+      if (holds) {
+        const caps = lifeCaps(this.lifeBase(b).modules, true, this.world);
+        vent = isCanisterHolds(contents) ? canisterVent(b.stocks, caps, contents) : tankVent(b.stocks, caps, holds as TankHolds, this.world);
+      }
+      // (the workshop's own: what it was made of comes back; in a rover's arm (`keep` false) it is packed as any other)
+      const made = keep && !!at && !!b.made?.includes(key(at.x, at.y));
       const r = applyBuildRules(world, this.builder(b), 'bulldozer', x, y, this.rules);
       if (r.ok && (mod || cable)) {
         if (cable) b.stock = addManifest(b.stock, { cable: 1 });
         if (mod && at) {
           // (a canister isn't cargo, and a control centre is disabled (lunar.ts): they're gone)
-          if (mod !== 'canister' && mod !== 'control' && keep) {
+          if (made && isShopId(mod, this.world)) {
+            b.goods = shopTake(mod, b.goods, this.world, 1);
+            this.settle(b);
+          } else if (mod !== 'canister' && mod !== 'control' && keep) {
             b.stock = addManifest(b.stock, { [mod]: 1 });
             this.stocked(b, mod, at);
           }
           // (its dust goes with it)
-          if (mod === 'solar' && !gone) b.stockDust = (b.stockDust ?? 0) + (b.switches[key(at.x, at.y)]?.dust ?? 0);
+          if (mod === 'solar' && !made && !gone) b.stockDust = (b.stockDust ?? 0) + (b.switches[key(at.x, at.y)]?.dust ?? 0);
           delete b.switches[key(at.x, at.y)];
+          this.setMade(b, key(at.x, at.y), false);
           this.seat(b);
         }
-        if (holds && vent) b.stocks[holds] -= vent;
+        if (vent) b.stocks[holds as CanisterHolds] -= vent;
         // (a store taken up: what's left over goes into supply canisters where it stood)
         const stowed = at && mod !== 'canister' ? this.stow(b, at) : { added: 0, vented: {} };
         // (a habitat, or its power, taken up: crew who move into a lander stop work)
@@ -1457,7 +1721,7 @@ export abstract class BaseCore<B extends CoreRec> {
         const cut = [...this.darkModules(b)].filter((k) => !dark.has(k)).length;
         const spilt = ventedText(stowed.vented);
         const msg = [
-          holds && vent ? `💨 ${ventText(vent, holds)}` : '',
+          vent ? `💨 ${ventText(vent, holds as CanisterHolds)}` : '',
           stowed.added ? copy.moonEvents.moonBases.whatItsStoresHeldIn(stowed.added) : '',
           spilt ? `💨 ${spilt}: ${NO_ROOM}` : '',
           cut ? copy.moonEvents.moonBases.moduleHasModulesHaveNo(cut, LINK_IT(cut)) : '',
@@ -1471,8 +1735,8 @@ export abstract class BaseCore<B extends CoreRec> {
   }
 
   /** Module `mod` set up with its tool at (x, y), from the base's cargo (`p`: its mayor, by click), or (`p` null) from a
-   *  machine's arm. */
-  protected setUp(b: B, p: PlayerRecord | null, mod: ModuleId, tool: ToolId, x: number, y: number, now: number): BuildResult {
+   *  machine's arm, or (`made`) built there by the workshop. */
+  protected setUp(b: B, p: PlayerRecord | null, mod: ModuleId, tool: ToolId, x: number, y: number, now: number, made = false): BuildResult {
     const world = this.surface!.world;
     if (mod === 'icemine' && this.iceLocked(b)) return { ok: false, msg: ICE_LOCK, kind: 'info' };
     if (this.def(mod).unique && this.placed(b).some((q) => q.id === mod))
@@ -1480,7 +1744,8 @@ export abstract class BaseCore<B extends CoreRec> {
     const r = applyBuildRules(world, this.builder(b), tool, x, y, this.rules);
     if (!r.ok) return r;
     const at = world.buildings.at(x, y);
-    if (mod === 'solar' && at && b.stockDust) {
+    if (at) this.setMade(b, key(at.x, at.y), made);
+    if (mod === 'solar' && at && b.stockDust && !made) {
       // (its share of the dust on those in the stock)
       const dust = Math.min(DUST_MAX, b.stockDust / (b.stock.solar ?? 1));
       this.setDust(b, key(at.x, at.y), dust);
@@ -1491,6 +1756,7 @@ export abstract class BaseCore<B extends CoreRec> {
       this.unstocked(b, mod);
     }
     if (!b.stock.solar) delete b.stockDust;
+    this.settle(b);
     this.stow(b); // (a new store: supply canisters it has room for go)
     if (p) this.built(b, p);
     if (this.changedNow(b, now) || mod === 'garage' || this.bareComing(b)) this.hooks.changed(); // (a rover to draw)
@@ -1540,6 +1806,7 @@ export abstract class BaseCore<B extends CoreRec> {
     if (b.cx === null) return null;
     const lb = this.lifeBase(b);
     const fc = forecastLife(lb, b.stocks, Math.max(now, b.lifeAt), undefined, true);
+    const crated = this.world.landerHolds ? inCrates(this.stores(b)) : {};
     const f = fc.now;
     const lit = this.lit(lb);
     const state = (i: number): MoonModuleInfo['state'] =>
@@ -1559,7 +1826,11 @@ export abstract class BaseCore<B extends CoreRec> {
                     ? 'storm'
                     : f.full?.includes(i)
                       ? 'full'
-                      : 'off';
+                      : lb.modules[i].idle && lb.modules[i].on && lb.modules[i].workers
+                        ? 'idle'
+                        : lb.modules[i].idle && lb.modules[i].on
+                          ? 'unstaffed'
+                          : 'off';
     // (the power grids with something on them that makes or draws power: not a supply canister's, nor a pad's)
     const grids = (f.grids ?? []).filter((g) => g.lit || g.modules.some((i) => this.def(lb.modules[i].id).kw > 0));
     const pads = lb.modules.filter((m) => m.id === 'pad').length;
@@ -1598,7 +1869,9 @@ export abstract class BaseCore<B extends CoreRec> {
       pads,
       padsFree: this.freePads(b).length,
       stocks: { ...b.stocks },
-      caps: lifeCaps(lb.modules, true, this.world),
+      caps: withAboard(withAboard(lifeCaps(lb.modules, !this.world.landerHolds, this.world), lb.aboard), suppliesOf(crated)),
+      ...(Object.keys(crated).length ? { crated } : {}),
+      ...(b.landers.some((l) => l.aboard) ? { aboard: this.aboard(b) } : {}),
       // (a stranded crew's base is frozen: nothing changes)
       rates: b.crew > 0 && !b.emergency ? lifeRates(lb, b.stocks, Math.max(now, b.lifeAt)) : noStocks(this.world),
       sunUp: f.sunUp,
@@ -1639,7 +1912,11 @@ export abstract class BaseCore<B extends CoreRec> {
         if (!free && m.id === 'fuelcell' && m.workers < this.def('fuelcell').workers && !this.cantWork(b, k, m.workers + 1, now)) info.hire = true;
         if (m.id === 'habitat') info.crew = home[i];
         if (m.id === 'fuelcell') info.mode = m.mode ?? 'auto';
-        if (m.id === 'tank' && m.holds) info.holds = m.holds;
+        if ((m.id === 'tank' || m.id === 'store') && m.holds) info.holds = m.holds;
+        if (lander === 'parked') {
+          const goods = b.landers.find((l) => (l.pad ?? l.at) === k)?.aboard;
+          if (goods) info.aboard = { ...goods };
+        }
         if (hasStormSwitch(m.id, this.world) && this.stormSwitches(b)) info.storm = shelters(m, this.world) ? 'shelter' : 'work';
         const doses = dose.flatMap((d, c) => (lb.jobs?.[c] === i ? [Math.round(d)] : []));
         if (doses.length) info.dose = doses.sort((p, q) => p - q);

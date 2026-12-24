@@ -15,6 +15,7 @@ import {
   inWorld,
   isDirt,
   isRubble,
+  isSinkhole,
   isTree,
 } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
@@ -103,11 +104,14 @@ export class Input {
   private lastWheelStep = 0;
   /** builds waiting to be sent; `fill`: part of an area fill, skipped quietly if the rules say no when its turn
    *  comes (nothing to bulldoze, a park on water) */
-  private buildQueue: { tool: ToolId; x: number; y: number; fill?: boolean; variant?: number }[] = [];
+  private buildQueue: { tool: ToolId; x: number; y: number; fill?: boolean; variant?: number; max?: number }[] = [];
   /** mouse drag with an area tool: the box being drawn (shown through the renderer's plan) */
   private area: { tool: ToolId; tiles: { x: number; y: number; ok: boolean }[] } | null = null;
-  /** touch drawing: the tiles drawn so far (or waiting for confirmation), each with whether it can be built */
-  private plan: { tool: ToolId; tiles: { x: number; y: number; ok: boolean }[] } | null = null;
+  /** touch drawing: the tiles drawn so far (or waiting for confirmation), each with whether it can be built; `prices`: a
+   *  bulldozer's with a sinkhole in it, which waits on a desktop too, with what each tile costs as the bar shows it */
+  private plan: { tool: ToolId; tiles: { x: number; y: number; ok: boolean }[]; prices?: { x: number; y: number; max: number }[] } | null = null;
+  /** the mouse went down with a drawing waiting: a click only drops that, as a tap does */
+  private dropsPlan = false;
   private planKeys = new Set<number>();
   /** a finger is drawing right now (a second finger turns it into a pinch and drops the drawing) */
   private drafting = false;
@@ -216,6 +220,8 @@ export class Input {
       this.mode = 'none';
       return;
     }
+    this.dropsPlan = !!this.plan;
+    this.clearPlan();
     if (AREA_TOOLS.has(tool)) {
       this.mode = 'paint';
       this.lastPaint = t;
@@ -320,7 +326,11 @@ export class Input {
     if (this.mode === 'maybe-draw') {
       // no drag: a tap. With a drawing waiting it only cancels that; otherwise it aims (or builds) one tile.
       if (this.plan) {
-        this.clearPlan();
+        // (the one tile aimed at, tapped again: that commits, as with any other)
+        const [only, more] = this.plan.tiles,
+          t = this.tileAt(e.clientX, e.clientY);
+        if (this.plan.prices && only && !more && only.x === t.x && only.y === t.y) this.confirmTouch();
+        else this.clearPlan();
         this.mode = 'none';
         this.paintStart = null;
         return;
@@ -332,7 +342,7 @@ export class Input {
       this.drafting = false;
       const plan = this.plan!,
         ok = plan.tiles.filter((t) => t.ok).length;
-      this.hooks.onTouchPlan({ tool: plan.tool, count: ok, cost: ok * TOOLS[plan.tool].cost });
+      if (!this.askPrice(plan.tool, plan.tiles)) this.hooks.onTouchPlan({ tool: plan.tool, count: ok, cost: ok * TOOLS[plan.tool].cost });
     }
     if (this.mode === 'maybe-click' && p && p.button === 2 && this.state.tool !== 'query') {
       // right-click drops the build tool and returns to query mode (a right-drag still pans)
@@ -361,6 +371,11 @@ export class Input {
             this.actions.build(this.state.tool, t.x, t.y);
             this.renderer.setHover(null);
             this.hooks.onTouchTarget(null);
+          } else if (this.state.tool === 'bulldozer' && this.askPrice('bulldozer', this.areaTiles('bulldozer', t, t))) {
+            // (a sinkhole's tile: with its price)
+            this.renderer.setHover(null);
+            this.hooks.onTouchTarget(null);
+            this.renderer.setPlan(this.areaPlan('bulldozer', this.plan!.tiles, t, t));
           } else {
             this.renderer.setHover(t);
             this.hooks.onTouchTarget(t);
@@ -374,10 +389,15 @@ export class Input {
     }
     if (this.mode === 'paint' && this.area) {
       // the box is dropped: fill it (a click without a drag builds its one tile and lets the server explain a no)
-      this.queueArea(this.area.tool, this.area.tiles);
+      const { tool, tiles } = this.area;
       this.area = null;
-      this.renderer.setPlan(null);
-      this.drainBuilds();
+      // (with a sinkhole in it the box stays, for its price to be confirmed)
+      const dropped = this.dropsPlan && tiles.length === 1;
+      if (dropped || !this.askPrice(tool, tiles)) {
+        if (!dropped) this.queueArea(tool, tiles);
+        this.renderer.setPlan(null);
+        this.drainBuilds();
+      }
     }
     if (this.mode === 'paint') this.flushPaint();
     // (a pinch always ends through 'pan' or returns above); after a touch paint the marker goes too
@@ -427,7 +447,10 @@ export class Input {
   /** Commit the touch drawing, or else the touch-aimed footprint (the UI's Build button). */
   confirmTouch(): void {
     if (this.plan) {
-      if (AREA_TOOLS.has(this.plan.tool)) this.queueArea(this.plan.tool, this.plan.tiles.length === 1 ? this.plan.tiles.filter((t) => t.ok) : this.plan.tiles);
+      const { tool, prices } = this.plan;
+      if (prices) for (const t of prices) this.buildQueue.push({ tool, ...t, ...(prices.length > 1 ? { fill: true } : {}) });
+      else if (AREA_TOOLS.has(this.plan.tool))
+        this.queueArea(this.plan.tool, this.plan.tiles.length === 1 ? this.plan.tiles.filter((t) => t.ok) : this.plan.tiles);
       else for (const t of this.plan.tiles) if (t.ok) this.buildQueue.push({ tool: this.plan.tool, x: t.x, y: t.y });
       this.clearPlan();
       this.drainBuilds();
@@ -438,6 +461,15 @@ export class Input {
     this.actions.build(this.state.tool, h.x, h.y);
     this.renderer.setHover(null);
     this.hooks.onTouchTarget(null);
+  }
+  /** Bulldozing `tiles` fills in a sinkhole: the drawing waits, by mouse too, with the price of all of it in the confirm bar.
+   *  Each tile is then charged at most what it was in that price. False: no sinkhole of mine in it. */
+  private askPrice(tool: ToolId, tiles: { x: number; y: number; ok: boolean }[]): boolean {
+    if (tool !== 'bulldozer' || !tiles.some((t) => t.ok && isSinkhole(this.renderer.map.get(t.x, t.y) ?? 0))) return false;
+    const prices = this.actions.predictor.prices(tiles.filter((t) => t.ok));
+    this.plan = { tool, tiles, prices };
+    this.hooks.onTouchPlan({ tool, count: prices.length, cost: prices.reduce((s, t) => s + t.max, 0) });
+    return true;
   }
   clearTouchTarget(): void {
     this.clearPlan();
@@ -750,9 +782,9 @@ export class Input {
     while (this.buildQueue.length && this.buildTokens >= 1) {
       const next = this.buildQueue.shift()!;
       // an area fill's tile the rules refuse now (nothing left to bulldoze, a park on water) is skipped quietly
-      if (next.fill && this.actions.predictor.canPlace(next.tool, next.x, next.y, { fill: true, variant: next.variant }) === false) continue;
+      if (next.fill && this.actions.predictor.canPlace(next.tool, next.x, next.y, { fill: true, variant: next.variant, max: next.max }) === false) continue;
       if (!PAINT_TOOLS.has(next.tool) && !ZONE_TOOLS.has(next.tool) && next.tool !== 'bigpark') continue;
-      if (this.actions.build(next.tool, next.x, next.y, { fill: next.fill, variant: next.variant })) this.buildTokens--;
+      if (this.actions.build(next.tool, next.x, next.y, { fill: next.fill, variant: next.variant, max: next.max })) this.buildTokens--;
     }
     if (!this.buildQueue.length) return;
     this.buildTimer = setTimeout(

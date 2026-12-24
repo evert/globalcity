@@ -5,6 +5,7 @@ import { CUSTOM_BUILDINGS, workImage, type CustomBuilding, type PlantMakes } fro
 import { versioned } from './assets.ts';
 import { CREW_WALK, SOLAR_CLEANER } from './cleaner.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
+import { LOADER_IMAGE } from './marsloader.ts';
 import { CREW_IMAGE } from './crews.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
 import { DEPOSIT_IMAGES, ICE_IMAGE, ROVER_IMAGE } from './rovers.ts';
@@ -20,6 +21,7 @@ export const DUSTY_SOLAR = { 1: 'moon_solar-dusty', 2: 'moon_solar-verydusty' } 
  *  modules, landers, pad and crates have theirs as their kinds' images (tools.ts). art/prototype/mars/modules. */
 export const MARS_ART: Readonly<Record<string, string>> = Object.fromEntries([
   ...['control', 'dish', 'garage', 'habitat', 'hydroponics', 'icemine', 'lab', 'solar', 'tank'].map((id) => [`moon_${id}`, `mars_${id}`]),
+  // (steel's and glass's have only Mars' look: tools.ts)
   ...['food', 'hydrogen', 'oxygen', 'water'].map((h) => [`moon_canister_${h}`, `mars_canister_${h}`]),
 ]);
 /** The images key of custom-building `kind`'s look on world `world` (Mars': MARS_ART; else its own). */
@@ -86,6 +88,7 @@ export class CustomLayer {
       MARS_ROVER.image,
       LANDING_IMAGE,
       SHIELD_IMAGE,
+      LOADER_IMAGE,
       CREW_IMAGE,
       ...Object.values(MARS_ART),
       ...Object.values(MARS_DUSTY_SOLAR),

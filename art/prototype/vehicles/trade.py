@@ -81,6 +81,24 @@ def coils(u, v, z):
     return K if abs(v) > 1.6 and abs(w) < 0.7 and z == 3 else (222, 228, 236) if z == 4 else (150, 160, 176)
 
 
+GLASS, GLASS_TOP, TIMBER = (120, 190, 196), (206, 240, 240), (150, 108, 70)
+
+
+def panes(u, v, z):
+    """A flat wagon with two timber racks of glass, the panes on edge along it."""
+    if abs(u) > 10 or abs(v) > 2.5 or z < 0 or z > 4:
+        return None
+    if z == 0:
+        return DK
+    if z == 1:
+        return GR
+    if abs(u) < 0.8 or abs(u) > 9.2 or abs(v) > 1.9:
+        return None
+    if abs(u) > 8.2 or abs(u) < 1.8:
+        return TIMBER  # the racks' ends
+    return (GLASS if int(v + 9) % 2 else GLASS_TOP) if z == 4 else GLASS
+
+
 STACKS = [RED, BLUE, ORANGE, TEAL, LG, GREEN, TAN, BLUE, RED, LG, TEAL, ORANGE]
 
 
@@ -148,8 +166,8 @@ def render(model, size, heading, top, west=0.72, south=0.55):
 
 def main():
     TRAIN, SHIP = 32, 88
-    rows = [(loco, TRAIN, 5), (wagon(BLUE, RED), TRAIN, 5), (wagon(TEAL, LG), TRAIN, 5), (ship, SHIP, 13), (coils, TRAIN, 5)]
-    sheet = Image.new('RGBA', (SHIP * 8, TRAIN * 4 + SHIP))
+    rows = [(loco, TRAIN, 5), (wagon(BLUE, RED), TRAIN, 5), (wagon(TEAL, LG), TRAIN, 5), (ship, SHIP, 13), (coils, TRAIN, 5), (panes, TRAIN, 5)]
+    sheet = Image.new('RGBA', (SHIP * 8, TRAIN * 5 + SHIP))
     y = 0
     for model, size, top in rows:
         for h in range(8):

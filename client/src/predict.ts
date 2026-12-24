@@ -156,8 +156,8 @@ export class Predictor {
   moonBase = false;
   /** ground no base module goes on (Mars' rocks and sand) */
   blocked: ((x: number, y: number) => boolean) | undefined = undefined;
-  private rules(world: ScratchWorld, tool: ToolId, x: number, y: number, opts: BuildOpts, rng: BuildRng): BuildResult {
-    const p = this.player(world);
+  private rules(world: ScratchWorld, tool: ToolId, x: number, y: number, opts: BuildOpts, rng: BuildRng, funds?: number): BuildResult {
+    const p = funds === undefined ? this.player(world) : { ...this.player(world), funds };
     // (an extra lander goes on a free pad)
     if (this.moonBase && (tool === 'moon_lander' || tool === 'mars_lander')) {
       const mods = this.state.baseHere?.life?.modules;
@@ -165,8 +165,19 @@ export class Predictor {
     }
     return applyBuildRules(world, p, tool, x, y, this.moonBase ? { ...opts, moonBase: true, ...(this.blocked ? { blocked: this.blocked } : {}) } : opts, rng);
   }
+  /** What bulldozing `tiles` one after another costs, each by the build rules on the client's map as the ones before leave
+   *  it, however much I have; without those there is nothing to do on. */
+  prices(tiles: readonly { x: number; y: number }[]): { x: number; y: number; max: number }[] {
+    const world = new ScratchWorld(this.map, this.customs),
+      out: { x: number; y: number; max: number }[] = [];
+    for (const { x, y } of tiles) {
+      const r = this.rules(world, 'bulldozer', x, y, { max: Infinity }, () => 0, Infinity);
+      if (r.ok) out.push({ x, y, max: r.cost });
+    }
+    return out;
+  }
   canPlace(tool: ToolId, x: number, y: number, opts: BuildOpts = {}): boolean | null {
-    const key = `${tool}|${x}|${y}|${opts.variant ?? ''}|${this.map.revision}|${this.state.funds}|${this.pending.length}|${this.state.stats?.unlocked?.length ?? 0}|${this.state.baseHere?.life?.padsFree ?? 0}`;
+    const key = `${tool}|${x}|${y}|${opts.variant ?? ''}|${opts.max ?? ''}|${this.map.revision}|${this.state.funds}|${this.pending.length}|${this.state.stats?.unlocked?.length ?? 0}|${this.state.baseHere?.life?.padsFree ?? 0}`;
     if (key === this.placeKey) return this.placeOk;
     const world = new ScratchWorld(this.map, this.customs);
     const r = this.rules(world, tool, x, y, opts, () => 0);

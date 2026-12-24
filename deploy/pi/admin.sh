@@ -20,6 +20,7 @@
 #                                              # Moon, at Mars, at neither, or at a heliocentric longitude
 #   deploy/pi/admin.sh storm earth|mars <times>  # the storm on or coming there (earth: the Moon's too): its dose times
 #                                              # this from now on, that storm only (1: as usual)
+#   deploy/pi/admin.sh sinkhole <city name | player id prefix>   # a sinkhole in that city now; its mayor must be online
 #   deploy/pi/admin.sh reset-at 2026-12-03T12:00:00-05:00 | none   # move (or cancel) the world reset countdown
 #   deploy/pi/admin.sh notify-reset [--again]  # send "the new world is open" to everyone who signed up
 #
@@ -68,8 +69,11 @@ case "$cmd" in
   storm)
     usage="usage: admin.sh storm earth|mars <times>"; world="${2:?$usage}"; by="${3:?$usage}"
     python3 -c 'import json,sys; print(json.dumps({"world": sys.argv[1], "by": float(sys.argv[2])}))' "$world" "$by" | call POST /admin/storm ;;
+  sinkhole)
+    who="${2:?usage: admin.sh sinkhole <city name | player id prefix>}"
+    python3 -c 'import json,re,sys; w=sys.argv[1]; print(json.dumps({"id" if re.fullmatch(r"[0-9a-f]{6,}", w) else "city": w}))' "$who" | call POST /admin/sinkhole ;;
   notify-reset)
     again=false; [ "${2:-}" = "--again" ] && again=true
     echo "{\"again\": $again}" | call POST /admin/notify-reset ;;
-  *) echo "unknown command: $cmd (announce | clear | status | grant | science | build | signups | mayors | settings | set | flare | storm | reset-at | notify-reset)"; exit 1 ;;
+  *) echo "unknown command: $cmd (announce | clear | status | grant | science | build | signups | mayors | settings | set | flare | storm | sinkhole | reset-at | notify-reset)"; exit 1 ;;
 esac

@@ -44,6 +44,7 @@ import {
   DISCOVERIES,
   MOONBASE_MILESTONE,
   MARSBASE_MILESTONE,
+  MARS_PEOPLE,
   MARS_STEPS,
   HELIUM3_MILESTONE,
   VENUS_MILESTONE,
@@ -88,6 +89,7 @@ describe('milestones', () => {
       MOONBASE_MILESTONE.id,
       ...MARS_STEPS.map((m) => m.id),
       MARSBASE_MILESTONE.id,
+      ...MARS_PEOPLE.map((m) => m.id),
       HELIUM3_MILESTONE.id,
       FUSION_MILESTONE.id,
       ROVER_LAUNCH_MILESTONE.id,
@@ -119,6 +121,7 @@ describe('milestones', () => {
       MOONBASE_MILESTONE.id,
       ...MARS_STEPS.map((m) => m.id),
       MARSBASE_MILESTONE.id,
+      ...MARS_PEOPLE.map((m) => m.id),
       HELIUM3_MILESTONE.id,
       FUSION_MILESTONE.id,
       ROVER_LAUNCH_MILESTONE.id,
@@ -128,9 +131,9 @@ describe('milestones', () => {
     const gated = MILESTONE_LADDER.filter((b) => techFor(b));
     expect(gated).toEqual(['bikelane', 'nuclear', 'offshore', 'buried']);
     // (buried power lines are a secret till researched: not counted at all before then)
-    expect(milestonePercent(all, 0), 'no research: 22 of 25').toBe(Math.round((100 * 22) / 25));
-    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 23 of 25').toBe(Math.round((100 * 23) / 25));
-    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 24 of 25').toBe(Math.round((100 * 24) / 25));
+    expect(milestonePercent(all, 0), 'no research: 23 of 26').toBe(Math.round((100 * 23) / 26));
+    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 24 of 26').toBe(Math.round((100 * 24) / 26));
+    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 25 of 26').toBe(Math.round((100 * 25) / 26));
     expect(milestonePercent(all, techFor('offshore')!.cost)).toBe(100);
     expect(
       milestonePercent(

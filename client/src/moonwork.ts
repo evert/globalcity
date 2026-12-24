@@ -24,15 +24,30 @@ import {
   moduleMinWorkers,
   cantHire,
   tankVent,
+  noRoomWithout,
+  emptyLoses,
+  materialCap,
+  GOODS,
+  type GoodsStock,
   canisterVent,
   CANISTER_HOLDS,
   CANISTER_KG,
+  CRATE_HOLDS,
+  isCanisterHolds,
   splitKeeps,
   RICH_BONUS,
+  SHOP_TONNES_H,
+  shopLeft,
+  shopMade,
+  shopRows,
+  shopTonnes,
+  MATERIAL_IDS,
+  type MarsPlan,
   TRACKED_TRIP,
   roverDriven,
   roverTiles,
   type CanisterHolds,
+  type CrateHolds,
   type StoreHolds,
   type FuelCellMode,
   type LifeStocks,
@@ -46,6 +61,7 @@ import {
   type MoonLife,
   type MoonModuleInfo,
   copy,
+  type MaterialId,
 } from '@globalcity/shared';
 import { kw } from './dom.ts';
 
@@ -86,6 +102,8 @@ export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>, m
       return { icon: '☀', text: copy.moonModules.moduleStatus.sheltering, level: 'idle' };
     case 'full':
       return { icon: '✅', text: copy.moonModules.moduleStatus.tanksFull, level: 'idle' };
+    case 'idle':
+      return { icon: '⏸', text: copy.moonModules.moduleStatus.idle, level: 'idle' };
     case 'off':
       return m.on && !m.night && !life.sunUp
         ? { icon: '🌑', text: mars ? copy.moonModules.moduleStatus.offForNight : copy.moonModules.moduleStatus.offForLunarNight, level: 'idle' }
@@ -111,6 +129,8 @@ export function workOutput(id: ModuleId, w: number, modules: readonly MoonModule
       return { total: labScience(w, modules), each: copy.moonModules.workOutput.hourEach(LAB_SCIENCE_PER_RESEARCHER) };
     case 'fuelcell':
       return { total: copy.moonModules.workOutput.runsPlant, each: '' };
+    case 'workshop':
+      return { total: copy.moonModules.workOutput.tonnesHour(SHOP_TONNES_H), each: '' };
     case 'garage':
       return { total: copy.moonModules.workOutput.drivesRover, each: '' };
     default:
@@ -464,7 +484,9 @@ export const TANK_NAMES: Record<TankHolds, { icon: string; name: string }> = {
   hydrogen: { icon: '🔋', name: copy.moonModules.tankNames.hydrogen.name },
   methane: { icon: '🔥', name: copy.moonModules.tankNames.methane.name },
 };
-const kgOf = (v: number): string => `${fmtAmount(v)} kg`;
+/** ... of steel or glass, tonnes to a tenth. */
+export const tonnesOf = (v: number): string => `${+v.toFixed(1)} t`;
+export const kgOf = (v: number): string => `${fmtAmount(v)} kg`;
 /** How full the base's stock of `k` is, all its stores together, for a tank's button: "2,400 of 3,000 kg". */
 export function stockFill(k: CanisterHolds | TankHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): string {
   return `${fmtAmount(stockOf(life.stocks, k))} of ${kgOf(stockOf(life.caps, k))}`;
@@ -486,39 +508,49 @@ export function tankStatus(holds: TankHolds | undefined, life: Pick<MoonLife, 's
 
 // ---- supply canisters ----
 /** What a supply canister holds, in its dialog and the Base panel. */
-export const CANISTER_NAMES: Record<CanisterHolds, { icon: string; name: string }> = {
+export const CANISTER_NAMES: Record<CrateHolds, { icon: string; name: string }> = {
   water: { icon: '💧', name: copy.moonModules.canisterNames.water.name },
   oxygen: { icon: '🫧', name: copy.moonModules.canisterNames.oxygen.name },
   hydrogen: { icon: '🔋', name: copy.moonModules.canisterNames.hydrogen.name },
   food: { icon: '🥫', name: copy.moonModules.canisterNames.food.name },
+  steel: { icon: GOODS.steel.icon, name: GOODS.steel.name.toLowerCase() },
+  glass: { icon: GOODS.glass.icon, name: GOODS.glass.name.toLowerCase() },
 };
 /** The base's supply canisters of each stock: how many, and the kg they hold when full. */
-export function canistersOf(modules: readonly Pick<MoonModuleInfo, 'id' | 'contents'>[]): Record<CanisterHolds, { n: number; kg: number }> {
-  const out = Object.fromEntries(CANISTER_HOLDS.map((k) => [k, { n: 0, kg: 0 }])) as Record<CanisterHolds, { n: number; kg: number }>;
+export function canistersOf(modules: readonly Pick<MoonModuleInfo, 'id' | 'contents'>[]): Record<CrateHolds, { n: number; kg: number }> {
+  const out = Object.fromEntries(CRATE_HOLDS.map((k) => [k, { n: 0, kg: 0 }])) as Record<CrateHolds, { n: number; kg: number }>;
   for (const m of modules)
     if (m.id === 'canister' && m.contents) {
       out[m.contents].n++;
-      out[m.contents].kg += CANISTER_KG[m.contents];
+      if (isCanisterHolds(m.contents)) out[m.contents].kg += CANISTER_KG[m.contents];
     }
   return out;
 }
 /** What the base's stores hold, its supply canisters aside (life.caps counts them): what production fills. */
-export function storeCaps(life: Pick<MoonLife, 'caps' | 'modules'>): LifeStocks {
+export function storeCaps(life: Pick<MoonLife, 'caps' | 'modules' | 'crated'>): LifeStocks {
   const c = canistersOf(life.modules);
   const out = { ...life.caps };
-  for (const k of CANISTER_HOLDS) out[k] = Math.max(0, out[k] - c[k].kg);
+  for (const k of CANISTER_HOLDS) out[k] = Math.max(0, out[k] - (life.crated ? (life.crated[k] ?? 0) : c[k].kg));
   return out;
+}
+/** What is in the base's supply canisters of `k` (Mars: as the server says, `crated`). */
+export function inCanisters(k: CrateHolds, life: Pick<MoonLife, 'stocks' | 'caps' | 'modules' | 'crated'>): number {
+  if (life.crated || !isCanisterHolds(k)) return life.crated?.[k] ?? 0;
+  return Math.max(0, Math.min(canistersOf(life.modules)[k].kg, life.stocks[k] - storeCaps(life)[k]));
 }
 /** A supply canister's state, for the top of its dialog: what of the base's stock is in canisters, all told. */
 export function canisterStatus(
-  contents: CanisterHolds,
-  life: Pick<MoonLife, 'stocks' | 'caps' | 'modules'>,
+  contents: CrateHolds,
+  life: Pick<MoonLife, 'stocks' | 'caps' | 'modules' | 'crated'>,
 ): { icon: string; text: string; level: StatusLevel } {
-  const c = canistersOf(life.modules)[contents];
-  const inCans = Math.max(0, Math.min(c.kg, life.stocks[contents] - storeCaps(life)[contents]));
+  const inCans = inCanisters(contents, life);
   return {
     icon: CANISTER_NAMES[contents].icon,
-    text: copy.moonModules.canisterStatus.leftInCanisters(kgOf(inCans), contents, c.n),
+    text: copy.moonModules.canisterStatus.leftInCanisters(
+      isCanisterHolds(contents) ? kgOf(inCans) : tonnesOf(inCans),
+      contents,
+      canistersOf(life.modules)[contents].n,
+    ),
     level: 'ok',
   };
 }
@@ -536,8 +568,44 @@ export function canisterVentLine(contents: CanisterHolds, life: Pick<MoonLife, '
 // ---- a store for solids ----
 /** A store's state, for the top of its dialog and its row in the Base panel: "Holds food: the base has 2,400 of
  *  3,000 kg". */
-export function storeStatus(holds: StoreHolds, life: Pick<MoonLife, 'stocks' | 'caps'>): { icon: string; text: string; level: StatusLevel } {
-  return { icon: CANISTER_NAMES[holds].icon, text: copy.moonModules.storeStatus.holdsBaseHas(holds, stockFill(holds, life)), level: 'ok' };
+export function storeStatus(holds: StoreHolds | undefined, base: StoreBase): { icon: string; text: string; level: StatusLevel } {
+  if (!holds) return { icon: '◌', text: copy.moonModules.storeStatus.empty, level: 'idle' };
+  return { icon: storeName(holds).icon, text: copy.moonModules.storeStatus.holdsBaseHas(storeName(holds).name, storeFill(holds, base).text), level: 'ok' };
+}
+/** What a store's panel needs of its base. */
+export interface StoreBase {
+  life: Pick<MoonLife, 'stocks' | 'caps' | 'aboard' | 'crated' | 'modules'>;
+  goods?: GoodsStock;
+  world: BaseWorld;
+}
+export const storeName = (k: StoreHolds): { icon: string; name: string } =>
+  k === 'food' ? CANISTER_NAMES.food : { icon: GOODS[k].icon, name: GOODS[k].name.toLowerCase() };
+/** The base's stock of `k` and what it can be, all stores (and what is still aboard the landers, and in crates). */
+export function storeFill(k: StoreHolds, { life, goods, world }: StoreBase): { have: number; cap: number; text: string } {
+  const have = k === 'food' ? life.stocks.food : (goods?.[k] ?? 0),
+    cap = k === 'food' ? life.caps.food : materialCap(life.modules, k, world) + (life.aboard?.[k] ?? 0) + (life.crated?.[k] ?? 0);
+  const n = k === 'food' ? fmtAmount(have) : String(+have.toFixed(1));
+  return { have, cap, text: `${n} of ${k === 'food' ? kgOf(cap) : tonnesOf(cap)}` };
+}
+/** Why module `m` of a base where nothing is ever lost (Mars) can't be switched, or null: the other stores have no room
+ *  for what it holds. */
+export function noRoomLine(m: Pick<MoonModuleInfo, 'x' | 'y'>, { life, goods, world }: StoreBase): string | null {
+  const at = life.modules.find((q) => q.x === m.x && q.y === m.y);
+  if (!world.landerHolds || !at) return null;
+  const lost = noRoomWithout({ modules: life.modules, stocks: life.stocks, goods, aboard: life.aboard, world }, at);
+  return lost.length ? copy.moonEvents.moonBases.noRoomFor(lost) : null;
+}
+
+/** What emptying tank or store `m` would throw away (emptyLoses), and how much of that the base's crew needs for their
+ *  flight home, kg. */
+export function emptying(m: Pick<MoonModuleInfo, 'x' | 'y'>, crew: number, { life, goods, world }: StoreBase): { lost: number; home: number } {
+  const at = life.modules.find((q) => q.x === m.x && q.y === m.y);
+  const lost = at ? emptyLoses({ modules: life.modules, stocks: life.stocks, goods, aboard: life.aboard, world }, at) : 0;
+  const k = at?.holds;
+  if (k !== 'oxygen' && k !== 'methane') return { lost, home: 0 };
+  const has = inTanks(life, k),
+    need = (world.returnFuel?.[k] ?? 0) * crew;
+  return { lost, home: Math.max(0, Math.min(need, has) - (has - lost)) };
 }
 
 // ---- dust on the solar arrays (lunardust.ts) ----
@@ -618,4 +686,51 @@ export function padsLine(pads: readonly Pick<MoonModuleInfo, 'lander'>[]): strin
   return [free && c.free(free), parked && c.parked(parked), coming && c.comingIn(coming, parked)]
     .flatMap((t) => (t ? [t.replaceAll(' ', '\u00a0')] : []))
     .join('\u00a0· ');
+}
+
+/** The fuel for the way home, kg: what the tanks and crates hold, not the landers (but `on`, the one leaving). */
+export const inTanks = (life: Pick<MoonLife, 'stocks' | 'aboard'>, k: 'methane' | 'oxygen', on?: Pick<MoonModuleInfo, 'aboard'>): number =>
+  Math.max(0, stockOf(life.stocks, k) - (k === 'oxygen' ? (life.aboard?.oxygen ?? 0) - (on?.aboard?.oxygen ?? 0) : 0));
+
+/** How an outline or blueprint on the map stands (Query on it): being built, waiting its turn, or what holds it up. */
+export interface OutlineNow {
+  state: 'building' | 'queued' | 'short' | 'stopped' | 'noShop' | 'blocked' | 'rover';
+  /** its tiles: a line of power cable is one row (shopRows); its row's place in the queue, from 1, and the rows there */
+  tiles: MarsPlan[];
+  place: number;
+  of: number;
+  /** tonnes of it made, and all told */
+  done: number;
+  all: number;
+  /** the materials those before it in the queue leave */
+  left: Record<MaterialId, number>;
+  /** ms till it's done at this pace; null: not while something holds the queue up */
+  ms: number | null;
+}
+/** `shops`: the base's workshops, and how many of them run. */
+export function outlineNow(
+  plan: MarsPlan,
+  plans: readonly MarsPlan[],
+  goods: GoodsStock | undefined,
+  shops: { all: number; running: number },
+  world: BaseWorld,
+): OutlineNow {
+  const rows = shopRows(plans),
+    i = rows.findIndex((r) => r.some((q) => q.x === plan.x && q.y === plan.y && q.id === plan.id));
+  const tiles = rows[i] ?? [plan],
+    each = shopTonnes(plan.id, world);
+  const before = i < 0 ? [] : rows.slice(0, i).flat(),
+    todo = (q: MarsPlan): number => shopTonnes(q.id, world) - (q.done ?? 0);
+  const left = shopLeft(before, goods, world),
+    after = shopLeft([...before, ...tiles], goods, world);
+  const out = { tiles, place: i + 1, of: rows.length, done: tiles.reduce((t, q) => t + (q.done ?? 0), 0), all: each * tiles.length, left, ms: null };
+  if (i < 0) return { ...out, state: 'rover' };
+  if (tiles.every((q) => shopMade(q, world))) return { ...out, state: 'blocked' };
+  if (!shops.all) return { ...out, state: 'noShop' };
+  if (!shops.running) return { ...out, state: 'stopped' };
+  // (short for those before it too: they hold it up)
+  const short = MATERIAL_IDS.some((k) => after[k] < -1e-6);
+  const ms = short ? null : ([...before, ...tiles].reduce((t, q) => t + todo(q), 0) / (SHOP_TONNES_H * shops.running)) * 3_600_000;
+  if (tiles[0].done !== undefined) return { ...out, state: 'building', ms };
+  return { ...out, state: short ? 'short' : 'queued', ms };
 }

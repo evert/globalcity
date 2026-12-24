@@ -83,6 +83,8 @@ import {
   type Manifest,
   isFuelCellMode,
   isAnyTankHolds,
+  isScrapInto,
+  isStoreHolds,
   isTankHolds,
   isStormSwitch,
   type MissionKind,
@@ -143,6 +145,7 @@ import {
   type GrantResult,
   type ResetCityResult,
   type ScienceResult,
+  type SinkholeResult,
   type AdminBuildResult,
   type TellResult,
   type Who,
@@ -418,6 +421,7 @@ export class Net {
       },
       (tool, x, y) => this.adminBuild(tool, x, y),
       (world, by) => this.game.strengthenStorm(world, by),
+      (who) => this.adminSinkhole(who),
     );
     this.notify = opts.notify ?? null;
     this.weather = opts.weather ?? null;
@@ -562,6 +566,20 @@ export class Net {
     for (const s of this.socketsOf(p.id)) this.sendStatsIfChanged(s);
     this.scheduleFlush();
     return { ok: true, id: p.id, name: p.name, cityName: p.cityName, ...(r.msg ? { msg: r.msg } : {}) };
+  }
+
+  /** Admin: a sinkhole in one city now, whose mayor is online. */
+  private adminSinkhole(who: Who): SinkholeResult {
+    const p = this.adminPlayer(who);
+    if (typeof p === 'string') return { ok: false, error: p };
+    if (p.monument) return { ok: false, error: 'that is a monument' };
+    if (!this.isOnline(p.id)) return { ok: false, error: `${p.name} is offline` };
+    const ds = this.sim.disasters;
+    if (!ds.start(p, Disaster.Sinkhole, Date.now())) return { ok: false, error: 'no dense homes or shops there' };
+    const at = ds.active().at(-1)!;
+    this.toWatchers('earth', { t: 'disasters', list: ds.active() });
+    for (const t of ds.takeToasts()) this.deliverToast(t);
+    return { ok: true, id: p.id, name: p.name, cityName: p.cityName, x: at.x, y: at.y };
   }
 
   /** Admin message to one mayor: into their inbox, and a toast now if they're on, else on their next visit. */
@@ -1077,10 +1095,10 @@ export class Net {
       return true;
     }
     if (m.t === 'devBase') {
-      // {t:'devBase', cargo?, fuel?, stock?, crew?, home?, orbitCargo?, orbitCrew?, arriveIn?, skip?}: this player's Mars base:
+      // {t:'devBase', cargo?, fuel?, stock?, crew?, crewCargo?, home?, orbitCargo?, orbitCrew?, arriveIn?, skip?}: this player's Mars base:
       // a cargo lander with `cargo` down by its site at once (cargo), its tanks full of a crew's fuel (fuel), its stocks at
       // these numbers (stock: {water: kg, kwh..}), its flights home this many minutes long (home), a crew of `crew` down at
-      // once, a cargo rocket with `orbitCargo` or a crew rocket with `orbitCrew` aboard in Mars orbit (free, no
+      // once (`crewCargo` with them), a cargo rocket with `orbitCargo` or a crew rocket with `orbitCrew` aboard in Mars orbit (free, no
       // spaceport), every crate set up as its rovers would (setUp), `skip` minutes on at once; answered {t:'devBase', ok}
       const p = client.player;
       const ok = !!this.mars && !!p && !!this.mars.baseSite(p.id);
@@ -1096,7 +1114,7 @@ export class Net {
           b.devStock(p!.id, stock);
         }
         const seats = MARS_BASE.crewSeats;
-        if (isInt(m.crew) && m.crew >= 1 && m.crew <= seats) b.devLand(p!, {}, m.crew);
+        if (isInt(m.crew) && m.crew >= 1 && m.crew <= seats) b.devLand(p!, cleanManifest(m.crewCargo, MARS_BASE) ?? {}, m.crew);
         // (a rocket in orbit, as if flown: orbitCargo a manifest, orbitCrew 1..crewSeats aboard; landed from the Mars panel)
         const orbit = cleanManifest(m.orbitCargo, MARS_BASE);
         if (orbit) this.moonBases?.launches?.devMarsOrbit(p!, 'marscargo', orbit);
@@ -1319,7 +1337,7 @@ export class Net {
         this.onView(client, map, msg);
         return;
       case 'build':
-        this.onBuild(client, p, msg.tool, msg.x, msg.y, msg.seq, { fill: msg.fill, variant: msg.variant });
+        this.onBuild(client, p, msg.tool, msg.x, msg.y, msg.seq, { fill: msg.fill, variant: msg.variant, max: msg.max });
         return;
       case 'claim':
         if (map === this.earth) this.onClaim(client, p, msg.cx, msg.cy);
@@ -2132,14 +2150,16 @@ export class Net {
       const why =
         msg.holds !== undefined
           ? mb.setTank(p, msg.x, msg.y, msg.holds)
-          : mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers, msg.mode, undefined, msg.storm);
+          : msg.empty !== undefined
+            ? mb.emptyTank(p, msg.x, msg.y, msg.empty)
+            : mb.setSwitch(p, msg.x, msg.y, msg.on, msg.night, msg.workers, msg.mode, undefined, msg.storm);
       if (why) this.toast(client, why, 'error'); // (as a refused landing or flight home)
     } else if (msg.t === 'moonSendHome') {
       const why = mb.sendHome(p, msg.crew, msg.x !== undefined && msg.y !== undefined ? { x: msg.x, y: msg.y } : undefined, undefined, msg.goods);
       if (why) this.toast(client, why, 'error');
       else this.liftoffNews(client, p, copy.replies.moonMessage.landerLiftedOffForEarth(msg.crew));
     } else if (msg.t === 'moonScrap') {
-      const why = mb.scrapLander(p, msg.x, msg.y);
+      const why = mb.scrapLander(p, msg.x, msg.y, undefined, msg.into);
       this.toast(client, why ?? copy.replies.moonMessage.landerScrapped, why ? 'error' : 'success');
     }
   }
@@ -2716,6 +2736,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
             ...(isInt(m.seq) ? { seq: m.seq } : {}),
             ...(m.fill === true ? { fill: true } : {}),
             ...(isInt(m.variant) && m.variant >= 0 && m.variant < 64 ? { variant: m.variant } : {}),
+            ...(isNum(m.max) && m.max >= 0 ? { max: m.max } : {}),
           }
         : null;
     case 'rename':
@@ -2793,7 +2814,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
             ...(typeof m.night === 'boolean' ? { night: m.night } : {}),
             ...(isInt(m.workers) ? { workers: m.workers } : {}),
             ...(isFuelCellMode(m.mode) ? { mode: m.mode } : {}),
-            ...((m.world === 'mars' ? isAnyTankHolds : isTankHolds)(m.holds) ? { holds: m.holds } : {}),
+            ...(isTankHolds(m.holds) || (m.world === 'mars' && (isAnyTankHolds(m.holds) || isStoreHolds(m.holds))) ? { holds: m.holds } : {}),
+            ...(m.world === 'mars' && (isAnyTankHolds(m.empty) || isStoreHolds(m.empty)) ? { empty: m.empty } : {}),
             ...(isStormSwitch(m.storm) ? { storm: m.storm } : {}),
             ...(m.world === 'mars' ? { world: 'mars' as const } : {}),
           }
@@ -2816,7 +2838,9 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'marketBuy':
       return typeof m.id === 'string' && isNum(m.kg) ? { t: 'marketBuy', id: m.id, kg: m.kg } : null;
     case 'moonScrap':
-      return isInt(m.x) && isInt(m.y) ? { t: 'moonScrap', x: m.x, y: m.y, ...(m.world === 'mars' ? { world: 'mars' as const } : {}) } : null;
+      return isInt(m.x) && isInt(m.y)
+        ? { t: 'moonScrap', x: m.x, y: m.y, ...(isScrapInto(m.into) ? { into: m.into } : {}), ...(m.world === 'mars' ? { world: 'mars' as const } : {}) }
+        : null;
     case 'myVenus':
       return { t: 'myVenus' };
     case 'venusSpot':

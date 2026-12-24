@@ -9,7 +9,12 @@ import { copy } from './copy/index.ts';
 import { HE3_CITY_MAX_KG, fmtHe3 } from './helium3.ts';
 import { STEEL_DAY_PER_IND } from './steel.ts';
 
-export type GoodId = 'he3' | 'steel' | 'hydrogen' | 'water' | 'oxygen' | 'food';
+/** Glass a city's industry makes, tonnes a real day for each unit of it (PlayerStats.indPop). */
+export const GLASS_DAY_PER_IND = 0.01;
+
+export type GoodId = 'he3' | 'steel' | 'glass' | 'hydrogen' | 'water' | 'oxygen' | 'food';
+/** The materials a base's workshop makes modules of (workshop.ts), by the tonne. */
+export type MaterialId = 'steel' | 'glass';
 /** The goods a base lives on (lunarlife.ts LifeStocks): its crew and modules use them up. */
 export type SupplyId = 'water' | 'oxygen' | 'food' | 'hydrogen';
 export interface GoodDef {
@@ -87,6 +92,21 @@ export const GOODS: Record<GoodId, GoodDef> = {
     packStep: 0,
     fmt: (t) => `${Math.floor(t + 1e-6).toLocaleString('en-US')} t`,
   },
+  // (Dec 22: made by industry as steel is, a tenth as much (Dec 23: half, till steel went up five times); for a Mars base's workshop, so only Mars's rockets take it:
+  // baseworld.ts goodCaps)
+  glass: {
+    id: 'glass',
+    name: copy.market.goods.glass,
+    icon: '🪟',
+    unit: 't',
+    step: 1,
+    cityMax: 250,
+    terminalMax: 750,
+    perInd: GLASS_DAY_PER_IND,
+    landerMax: 0,
+    packStep: 0,
+    fmt: (t) => `${Math.floor(t + 1e-6).toLocaleString('en-US')} t`,
+  },
   // (rocket fuel, fuel.ts, and for the fuel cells, which burn it with 8 times its weight of oxygen. Made by industry as
   // steel is: 24 t a day for each 1,000 of industry, so a city of a million makes about 3 full Moon landers' worth, as
   // of steel; it keeps two (Dec 23). Till rockets
@@ -112,6 +132,7 @@ export const GOODS: Record<GoodId, GoodDef> = {
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
 /** Those kept, made and sold on the Earth (not free there). */
 export const MARKET_GOOD_IDS = GOOD_IDS.filter((id) => !GOODS[id].free);
+export const MATERIAL_IDS: readonly MaterialId[] = ['steel', 'glass'];
 /** A base's supplies, in the packing list's order. */
 export const SUPPLY_IDS = (['water', 'oxygen', 'food', 'hydrogen'] as const).filter((id) => GOODS[id].supply);
 /** Those that rockets carry to a base: its supplies first. */

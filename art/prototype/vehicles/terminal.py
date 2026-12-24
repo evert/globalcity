@@ -4,7 +4,7 @@ without), each with its stacks at five heights, and its cranes, which the client
 One pixel cubes, seen as the other buildings are: a unit up moves a point one pixel up and one to the right.
 
   python3 art/prototype/vehicles/terminal.py   -> client/public/assets/buildings/terminal_*.png (five frames, side by
-      side) and terminal_*-night.png, client/public/assets/vehicles/cranes.png; terminal_preview.png here
+      side; again with steel coils, with glass, and with both) and terminal_*-night.png, client/public/assets/vehicles/cranes.png; terminal_preview.png here
 """
 import os
 import random
@@ -167,7 +167,17 @@ def coils(s, side):
             s.box(x0 + n * 5 - r * 2, y0 + r * 5, 0, 4, 3, 4, lambda i, j, k: None if k == 3 and i in (0, 3) else COIL_EYE if j == 2 and k in (1, 2) and i in (1, 2) else COIL_TOP if k >= 2 else COIL)
 
 
-def building(side, level, steel=False):
+PANE, PANE_TOP, RACK = (120, 190, 196), (206, 240, 240), (150, 108, 70)
+
+
+def panes(s, side):
+    """Racks of glass by the office, the panes on edge, next to where the coils lie."""
+    x0, y0 = {'s': (100, 64), 'n': (101, 21), 'e': (84, 57), 'w': (99, 58), 'inland': (100, 59)}[side]
+    for n in range(2):
+        s.box(x0 + n * 11, y0, 0, 9, 3, 5, lambda i, j, k: RACK if i in (0, 8) or k == 0 else PANE_TOP if k == 4 or (i + k) % 6 == 0 else PANE)
+
+
+def building(side, level, steel=False, glass=False):
     im = ground(side, random.Random(7))
     s = Scene()
     stacks(s, side, level, 3)
@@ -177,6 +187,8 @@ def building(side, level, steel=False):
     office(s, ox, oy)
     if steel:
         coils(s, side)
+    if glass:
+        panes(s, side)
     s.paint(im, shadow=(110, 110, 110))
     lamps = Scene()
     for mx, my in masts(side):
@@ -307,12 +319,12 @@ S = 3
 prev = Image.new('RGBA', (2 * (FW + 8), 5 * FH), (58, 86, 170, 255))
 trade = Image.open(os.path.join(ASSETS, 'vehicles/trade.png')).convert('RGBA')
 for r, side in enumerate(SIDES):
-    strip = Image.new('RGBA', (W * LEVELS * 2, H))
-    for lv in range(LEVELS * 2):
-        strip.paste(building(side, lv % LEVELS, lv >= LEVELS), (lv * W, 0))
+    strip = Image.new('RGBA', (W * LEVELS * 4, H))
+    for lv in range(LEVELS * 4):
+        strip.paste(building(side, lv % LEVELS, lv // LEVELS % 2 == 1, lv >= LEVELS * 2), (lv * W, 0))
     strip.save(os.path.join(ASSETS, f'buildings/terminal_{side}.png'), optimize=True)
     night(side).save(os.path.join(ASSETS, f'buildings/terminal_{side}-night.png'), optimize=True)
-    for col, lv in enumerate((6, 9)):
+    for col, lv in enumerate((16, 19)):
         x, y = col * (FW + 8), r * FH
         if side == 'inland':
             prev.paste((0, 200, 0, 255), (x, y, x + FW, y + FH))
