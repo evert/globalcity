@@ -3479,7 +3479,8 @@ export class GlobeView {
    *  spot where it will be when they come down; worked out again once the flight is news or the clocks drift apart. */
   private orbitPlanOf(f: FlightInfo, offset: number): OrbitPlan {
     const had = this.orbitPlans.get(f.id);
-    if (had && had.f === f && Math.abs(had.offset - offset) < 1000) return had.plan;
+    // (a rocket to the asteroid: again too once we know of the asteroid, which comes after the flights on connecting)
+    if (had && had.f === f && Math.abs(had.offset - offset) < 1000 && (f.kind !== 'asteroid' || had.plan.meet)) return had.plan;
     if (this.orbitPlans.size > 256) this.orbitPlans.clear(); // (bounded)
     const plan = this.workOrbitPlan(f, offset, this.earthPole());
     this.orbitPlans.set(f.id, { f, offset, plan });

@@ -387,8 +387,8 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 0,
     stormLoss: 0,
   },
-  // (at an asteroid on its way to the Earth: asteroid.ts; told of only while there is one. A day at the server's pace,
-  // whenever it leaves: it meets the rock on its way in)
+  // (at an asteroid on its way to the Earth: asteroid.ts; told of only while there is one. `flightMs` is that of
+  // one sent as it is found; each flies half the time left till it hits: asteroid.ts asteroidTrip)
   asteroid: {
     kind: 'asteroid',
     name: copy.missions.missions.asteroid.name,

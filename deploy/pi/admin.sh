@@ -21,7 +21,7 @@
 #   deploy/pi/admin.sh storm earth|mars <times>  # the storm on or coming there (earth: the Moon's too): its dose times
 #                                              # this from now on, that storm only (1: as usual)
 #   deploy/pi/admin.sh asteroid <city | mayor id prefix> [3d|12h|90m] [rockets]  # an asteroid on its way to that city (docs/asteroid.md),
-#                                              # there in so long (default 2d; a rocket takes a day), stopped by so many rockets
+#                                              # there in so long (default 2d; a rocket takes half the time left), stopped by so many rockets
 #                                              # (default: by how many cities can send one). None comes by itself
 #   deploy/pi/admin.sh reset-at 2026-12-03T12:00:00-05:00 | none   # move (or cancel) the world reset countdown
 #   deploy/pi/admin.sh notify-reset [--again]  # send "the new world is open" to everyone who signed up

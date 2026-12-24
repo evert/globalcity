@@ -5,7 +5,7 @@
 // server was down hits as it is back. None comes by itself: the admin sends one (POST /admin/asteroid, admin.sh asteroid; on a test server also net.ts
 // devAsteroid and the disaster dialog).
 import fs from 'node:fs';
-import { ASTEROID_SHOWN_MS, TICK_MS, asteroidComing, asteroidHits, asteroidNeed, copy, type AsteroidInfo } from '@globalcity/shared';
+import { ASTEROID_SHOWN_MS, TICK_MS, asteroidComing, asteroidLimit, asteroidHits, asteroidNeed, copy, type AsteroidInfo } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
 import type { PlayerRecord } from './players.ts';
@@ -63,6 +63,8 @@ export class Asteroids {
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
     }
+    // (one saved before flights got shorter as it comes closer)
+    if (this.s.asteroid) this.s.asteroid.lastAt ??= lastAt(this.s.asteroid.hitsAt);
   }
   private save(): void {
     if (this.file) atomicWrite(this.file, JSON.stringify(this.s));
@@ -83,7 +85,17 @@ export class Asteroids {
     if (this.s.asteroid && !this.s.asteroid.end) return false;
     const at = this.hooks.spot(p);
     if (!at) return false;
-    const a: AsteroidInfo = { id: this.s.nextId++, foundAt: now, hitsAt: now + warnMs, ...at, ownerId: p.id, city: cityOf(p), need, hits: [] };
+    const a: AsteroidInfo = {
+      id: this.s.nextId++,
+      foundAt: now,
+      hitsAt: now + warnMs,
+      lastAt: lastAt(now + warnMs),
+      ...at,
+      ownerId: p.id,
+      city: cityOf(p),
+      need,
+      hits: [],
+    };
     this.s.asteroid = a;
     this.save();
     log(`An asteroid is on its way to ${a.city} (${a.x},${a.y}): hits ${new Date(a.hitsAt).toISOString()}, ${need} rocket(s) to stop it`);
@@ -164,4 +176,5 @@ export class Asteroids {
     if (this.file) fs.rmSync(this.file, { force: true });
   }
 }
+const lastAt = (hitsAt: number): number => hitsAt - asteroidLimit(config.missionSpeed, config.liftoffMs);
 const cityOf = (p: PlayerRecord): string => p.cityName || copy.launchEvents.cityOf.mayorSCity(p.name);

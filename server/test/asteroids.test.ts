@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
+  ASTEROID_LAST_MS,
   ASTEROID_NEED,
   ASTEROID_SHOWN_MS,
   ASTEROID_WARN_MS,
@@ -12,13 +13,17 @@ import {
   CUSTOMCENTRE,
   DISASTER_COUNT,
   Disaster,
+  FLIGHT_LEAST_MS,
   IMPACT,
   LOMASK,
-  MISSIONS,
+  MISSION_SPEED,
   TECHS,
   asteroidAt,
   asteroidHits,
+  asteroidLimit,
   asteroidNeed,
+  asteroidTrip,
+  climbEnd,
   copy,
   orbitAt,
   orbitPlan,
@@ -154,28 +159,68 @@ describe('an asteroid on its way', () => {
     expect(s.ast.now).toBeNull();
   });
 
-  it('can be stopped in the time there is: a rocket from each city within its first day', () => {
-    const s = setup(),
-      flight = MISSIONS.asteroid.flightMs / config.missionSpeed;
-    s.ast.find(s.a, T0);
-    expect(s.ast.now!.need).toBe(2);
-    const last = s.ast.now!.hitsAt - flight - config.countdownMs - 60_000;
-    expect(last - T0).toBeGreaterThan(0.99 * DAY);
-    expect(s.l.launch(s.a, 'asteroid', T0)).toBeNull();
-    s.run(T0 + DAY / 2);
-    expect(s.l.launch(s.a, 'asteroid', s.clock.now), 'one of a city’s at a time').not.toBeNull();
-    s.run(last);
-    expect(s.l.launch(s.b, 'asteroid', last)).toBeNull();
-    s.run(s.ast.now!.hitsAt);
-    expect(s.ast.now!.end).toBe('missed');
-    expect(s.impacts).toEqual([]);
+  /** `c`'s rocket launched at `now`: when its engines light and it gets there; or why not. */
+  const send = (s: ReturnType<typeof setup>, c: PlayerRecord, now: number): { launchAt: number; arriveAt: number } | string => {
+    s.clock.now = now;
+    const why = s.l.launch(c, 'asteroid', now);
+    return why ?? s.l.list().find((f) => f.kind === 'asteroid' && f.ownerId === c.id)!;
+  };
+
+  it('is met half way in the time left: a day, half a day, six hours', () => {
+    for (const [left, flight] of [
+      [2 * DAY, DAY],
+      [DAY, DAY / 2],
+      [DAY / 2, DAY / 4],
+    ]) {
+      const s = setup();
+      s.ast.find(s.a, T0);
+      const f = send(s, s.a, T0 + ASTEROID_WARN_MS - left);
+      if (typeof f === 'string') throw new Error(f);
+      expect(f.launchAt - s.clock.now).toBe(config.countdownMs);
+      expect(Math.abs(f.arriveAt - f.launchAt - flight), `${left / 3_600_000} h left`).toBeLessThanOrEqual(config.countdownMs);
+      // (the server, the dialog and the space view: the one sum)
+      expect(f.arriveAt).toBe(f.launchAt + asteroidTrip(s.ast.now!, f.launchAt)!);
+      s.stop();
+    }
   });
 
-  it('takes no rocket that would be too late', () => {
+  it('takes a last rocket an hour ahead, and none after', () => {
     const s = setup();
     s.ast.find(s.a, T0);
-    s.clock.now = T0 + ASTEROID_WARN_MS - MISSIONS.asteroid.flightMs / config.missionSpeed;
-    expect(s.l.launch(s.a, 'asteroid', s.clock.now)).toBe(copy.asteroid.cant.late);
+    const { hitsAt, lastAt } = s.ast.now!;
+    expect(hitsAt - lastAt).toBe(ASTEROID_LAST_MS);
+    const last = lastAt - config.countdownMs;
+    s.run(last - 1);
+    expect(send(s, s.b, last + 1), 'just after').toBe(copy.asteroid.cant.late);
+    const f = send(s, s.a, last);
+    if (typeof f === 'string') throw new Error(f);
+    expect(f.arriveAt - f.launchAt).toBe(ASTEROID_LAST_MS / 2);
+    s.run(f.arriveAt, 60_000);
+    expect(asteroidHits(s.ast.now!)).toBe(1);
+  });
+
+  it('is hit by one city’s rockets in a row, each quicker: six in the usual warning', () => {
+    const s = setup();
+    s.ast.find(s.a, T0, ASTEROID_WARN_MS, 7);
+    const trips: number[] = [];
+    for (let now = T0; ; now = s.clock.now) {
+      const f = send(s, s.a, now);
+      if (typeof f === 'string') {
+        expect(f).toBe(copy.asteroid.cant.late);
+        break;
+      }
+      expect(s.l.launch(s.a, 'asteroid', now), 'one of a city’s at a time').not.toBeNull();
+      trips.push((f.arriveAt - f.launchAt) / 3_600_000);
+      s.run(f.arriveAt);
+      expect(asteroidHits(s.ast.now!)).toBe(trips.length);
+    }
+    expect(trips.map((h) => +h.toFixed(1))).toEqual([24, 12, 6, 3, 1.5, 0.8]);
+  });
+
+  it('gives a fast test server a limit no flight is shorter than its liftoff by', () => {
+    expect(asteroidLimit(MISSION_SPEED, FLIGHT_LEAST_MS)).toBe(ASTEROID_LAST_MS);
+    expect(asteroidLimit(MISSION_SPEED * 6, FLIGHT_LEAST_MS)).toBe(ASTEROID_LAST_MS / 6);
+    expect(asteroidLimit(5000, FLIGHT_LEAST_MS)).toBe(2 * FLIGHT_LEAST_MS);
   });
 
   it('goes on after a restart, its rockets too', () => {
@@ -186,11 +231,16 @@ describe('an asteroid on its way', () => {
     s.l.launch(s.b, 'asteroid', s.clock.now);
     s.run(T0 + 1.1 * DAY);
     s.stop();
+    const due = s.l.list().find((f) => f.kind === 'asteroid')!.arriveAt;
+    expect(due).toBeLessThan(T0 + 1.5 * DAY);
     const again = setup(s.dir, false);
     expect(again.ast.now).toEqual(s.ast.now);
+    expect(again.l.list().find((f) => f.kind === 'asteroid')!.arriveAt, 'there when it was to be').toBe(due);
     expect(asteroidHits(again.ast.now!)).toBe(1);
     again.clock.now = T0 + 1.1 * DAY;
-    again.run(T0 + 1.95 * DAY);
+    again.run(due - 1);
+    expect(again.ast.now!.end).toBeUndefined();
+    again.run(due);
     expect(again.ast.now!.end).toBe('missed');
     expect(again.impacts).toEqual([]);
   });
@@ -234,15 +284,29 @@ describe('an asteroid on its way', () => {
 
   it('is met by its rocket in space, and comes down on its spot', () => {
     const s = setup();
-    s.ast.find(s.a, T0);
-    s.l.launch(s.a, 'asteroid', T0);
-    const f = s.l.list().find((x) => x.kind === 'asteroid')!,
-      a = s.ast.now!;
-    const pole = [0, 0, 1],
+    s.ast.find(s.a, T0, ASTEROID_WARN_MS, 9);
+    const a = s.ast.now!,
+      pole = [0, 0, 1],
       spot = [0.6, 0, 0.8];
-    const plan = { ...orbitPlan(f, pole, [1, 0, 0], null, null), meet: asteroidAt(a, spot, pole, f.arriveAt) };
-    const end = orbitAt(f, plan, f.arriveAt - 1).pos;
-    expect(Math.hypot(...end.map((v, i) => v - plan.meet[i]))).toBeLessThan(100);
+    const far: number[] = [];
+    // (sent as it is found, half way, and as late as one can go)
+    for (const [c, now] of [
+      [s.a, T0],
+      [s.b, T0 + ASTEROID_WARN_MS / 2],
+      [s.a, a.lastAt - config.countdownMs],
+    ] as const) {
+      if (now > T0) s.run(now);
+      const f = send(s, c, now);
+      if (typeof f === 'string') throw new Error(f);
+      const info = s.l.list().find((x) => x.kind === 'asteroid' && x.arriveAt === f.arriveAt)!;
+      const plan = { ...orbitPlan(info, pole, [1, 0, 0], null, null), meet: asteroidAt(a, spot, pole, f.arriveAt) };
+      const end = orbitAt(info, plan, f.arriveAt - 1).pos;
+      expect(Math.hypot(...end.map((v, i) => v - plan.meet[i]))).toBeLessThan(100);
+      expect(climbEnd(info) - f.launchAt, 'its climb a small part of the way').toBeLessThan(60_000);
+      far.push(Math.hypot(...plan.meet));
+    }
+    expect(far[0] / far[1], 'nearer the later it goes').toBeCloseTo(2, 1);
+    expect(far[2]).toBeLessThan(far[1] / 10);
     const down = asteroidAt(a, spot, pole, a.hitsAt);
     expect(Math.hypot(...down)).toBeCloseTo(6371, -2);
     const by = asteroidAt({ ...a, end: 'missed', pushedAt: T0 + DAY }, spot, pole, a.hitsAt);
@@ -343,8 +407,8 @@ describe('an asteroid on a city', () => {
       (await A.build('asteroidstone', x, y + 12)).toasts.map((t) => t.msg),
       'no word of it before',
     ).toContain(stone.unknownTool);
-    A.sendRaw({ t: 'devAsteroid', minutes: 10, need: 1 });
-    for (let k = 0; k < 40 && (await cant()) !== null; k++) await A.waitTicks(1); // (its spaceport gets power)
+    for (let k = 0; k < 40 && !(await A.query(x + 1, y + 1)).powered; k++) await A.waitTicks(1);
+    A.sendRaw({ t: 'devAsteroid', minutes: 0.4, need: 1 });
     expect(await cant()).toBeNull();
     A.send({ t: 'launch', kind: 'asteroid' });
     await A.sync();

@@ -17,6 +17,7 @@ import {
   MISSIONS,
   STORM_LOSS_WATCHED,
   type FlareInfo,
+  asteroidTrip,
   failChance,
   missionScience,
   flightMsAt,
@@ -394,7 +395,7 @@ export class Launches {
       const kit = MARS_BASE.kits![next];
       if (kind === 'marscrew' || crew || !sameLoad((cargo ??= kit), kit)) return copy.marsBase.cant.starterFirst(next + 1);
     }
-    if (kind === 'asteroid' && this.arrival(kind, at ?? this.now()) >= this.asteroids!.now!.hitsAt) return copy.asteroid.cant.late;
+    if (kind === 'asteroid' && asteroidTrip(this.asteroids!.now!, (at ?? this.now()) + config.countdownMs) === null) return copy.asteroid.cant.late;
     if (kind === 'venus') {
       if (this.venus?.allAnswered(p.id)) return copy.launchEvents.cantLaunch.yourCityHasDoneThis;
       if (this.flights.some((f) => f.ownerId === p.id && f.kind === kind && f.arrived)) return copy.venusMissions.cantDrop.landersLeft;
@@ -423,6 +424,9 @@ export class Launches {
   /** When mission `kind` launched at `now` gets there: it counts down on its pad first. */
   private arrival(kind: LaunchKind, now: number): number {
     const ignite = now + config.countdownMs;
+    // (to the asteroid: the two close in on each other)
+    const rock = kind === 'asteroid' ? this.asteroids?.coming(now) : null;
+    if (rock) return ignite + (asteroidTrip(rock, ignite) ?? 0);
     return ignite + Math.max(Math.round(flightMsAt(kind, ignite) / Math.max(1e-6, config.missionSpeed)), config.liftoffMs);
   }
 

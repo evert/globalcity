@@ -4,11 +4,22 @@
 //
 // Where it is, for the space view: a straight line down to its spot, from FAR_KM out when it is found. Enough rockets
 // push it off that line, a little more each hour, so that it goes by the Earth.
-import { EARTH_KM } from './lunar.ts';
+import { EARTH_KM, MISSION_SPEED } from './lunar.ts';
 
 const DAY = 86_400_000;
 /** Found this long before it hits (real time; the server's config asteroidWarnMs). */
 export const ASTEROID_WARN_MS = 2 * DAY;
+/** A rocket flies out to it as fast as it comes in (this many times its speed): the two meet half way in time, so the
+ *  closer it is, the shorter the flight (Dec 24, the user). */
+export const ROCKET_SPEED = 1;
+/** The last rocket leaves this long before it hits, at the live game's pace (MISSION_SPEED; asteroidLimit). */
+export const ASTEROID_LAST_MS = 3_600_000;
+/** ...on a server whose missions fly at `speed`, where a flight takes `least` ms at least (its liftoff). */
+export const asteroidLimit = (speed: number, least: number): number =>
+  Math.max((ASTEROID_LAST_MS * MISSION_SPEED) / Math.max(1e-6, speed), least * (1 + ROCKET_SPEED));
+/** How long a rocket whose engines light at `at` flies till it meets it (ms); null when that is too late. */
+export const asteroidTrip = (a: Pick<AsteroidInfo, 'hitsAt' | 'lastAt'>, at: number): number | null =>
+  at > a.lastAt || at >= a.hitsAt ? null : Math.round((a.hitsAt - at) / (1 + ROCKET_SPEED));
 /** How many rockets it takes: one for each city that can send one, within these. */
 export const ASTEROID_NEED = [2, 6] as const;
 export const asteroidNeed = (cities: number): number => Math.max(ASTEROID_NEED[0], Math.min(ASTEROID_NEED[1], cities));
@@ -32,6 +43,8 @@ export interface AsteroidInfo {
   id: number;
   foundAt: number;
   hitsAt: number;
+  /** no rocket's engines light after this (asteroidTrip) */
+  lastAt: number;
   /** where (tile), and the city there when it was found */
   x: number;
   y: number;
