@@ -18,7 +18,7 @@ BUILT = {(zx + i, zy + j) for zx, zy, _ in S.ZONES for i in range(3) for j in ra
 CROPS = {'a': 'ripe', 'b': 'soy', 'c': 'canola', 'd': 'corn', 'e': 'wheat', 'f': 'potato', 'g': 'clover'}
 
 
-def scene32(old, city):
+def scene32(old, city, stock=True):
     """The whole land at 32 px. city: 'doubled', all of it outside the farm the 16 px art doubled; 'plain', only its
     buildings; 'settled', its buildings smoothed and their lots' ground detailed."""
     im = Image.new('RGBA', (S.MW * T, S.MH * T))
@@ -50,7 +50,7 @@ def scene32(old, city):
     for (x, y) in sorted(S.PASTURE, key=lambda p: p[1]):
         fence(im, x, y, 15 - S.mask(S.PASTURE, x, y), gate=(x, y) == (10, 14))
     cows = [('graze', 0, 296, 466, 0), ('walk', 0, 330, 497, 0), ('graze', 1, 382, 474, 1), ('walk', 0, 420, 500, 1), ('south', 1, 362, 512, 0), ('graze', 0, 412, 460, 0)]
-    for pose, coat, x, y, flip in sorted(cows, key=lambda c: c[3]):
+    for pose, coat, x, y, flip in sorted(cows if stock else [], key=lambda c: c[3]):
         H.cow(im, x, y, pose, coat, flip)
     for pic, x, y in ((H.yard(), 9, 5), (H.silo(), 13, 6), (H.cowbarn(), 9, 11), (H.pump(), 23, 13)):
         im.paste(pic, (x * T, y * T))

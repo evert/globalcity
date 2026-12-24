@@ -188,10 +188,10 @@ def yard():
             put(im, 92 + i, 86 + j, GR if j in (0, 4) or i in (0, 11) else GLINT if (i + j) % 5 == 0 else WATER)
     crown(im, 118, 80, 8, 6)
     for a, b, flip in ((56, 89, 0), (64, 72, 1), (68, 88, 0), (28, 88, 1)):  # hens
-        rows = ['...r', 'w.wo', 'wwww', '.ww.', '.o..']
+        rows = ['..r', 'www', 'ww.']
         for i in range(4):
-            dim(im, a + i + 1, b + 4)
-        stamp(im, a, b, [r[::-1] for r in rows] if flip else rows, {'w': W, 'r': RED, 'o': ORANGE})
+            dim(im, a + i + 1, b + 3 - (i > 2))
+        stamp(im, a, b, [r[::-1] for r in rows] if flip else rows, {'w': rgb(0xd2cab8), 'r': rgb(0x8c3a28)})
     return im
 
 
@@ -290,11 +290,11 @@ def pump():
 
 
 # ---- vehicles: models in half the 16 px art's units, so at twice its size ----
-SKIN, SHIRT, HAT = rgb(0xe8b88c), rgb(0x3c64c8), rgb(0xe6c878)
+SKIN, SHIRT, HAT = rgb(0xb88a68), rgb(0x46587c), rgb(0xb49a64)
 BODY, BODY2 = rgb(0xe0341c), rgb(0x9c2418)
 GREEN, YEL, YEL2, STEELB = rgb(0x1c8c3c), rgb(0xf0c020), rgb(0xb08414), rgb(0x4068c0)
-DARKER = {BODY: BODY2, W: LG, LG: GR, GR: DK, DK: K, GREEN: rgb(0x0e5c26), YEL: YEL2, GOLD: GOLDDK, SKIN: rgb(0xb8805c), SHIRT: rgb(0x284088),
-          HAT: rgb(0xa88a40), BLUE: rgb(0x000098), STEELB: rgb(0x284088), EAR: GOLD}
+DARKER = {BODY: BODY2, W: LG, LG: GR, GR: DK, DK: K, GREEN: rgb(0x0e5c26), YEL: YEL2, GOLD: GOLDDK, SKIN: rgb(0x8c6448), SHIRT: rgb(0x33415c),
+          HAT: HAT, BLUE: rgb(0x000098), STEELB: rgb(0x284088), EAR: GOLD}
 
 
 def wheel(u, v, z, at, r, v0, v1, hub=YEL):
@@ -330,13 +330,13 @@ def tractor(u, v, z):
     if abs(v) <= 2.2 and -6.5 <= u <= -3 and 8 <= z <= 13:
         return SHIRT
     if 1.6 <= abs(v) <= 2.8 and -3.4 <= u <= 0 and 10 <= z <= 11:
-        return SHIRT if u < -1.4 else SKIN
+        return SHIRT
     if abs(u + 0.4) < 0.8 and abs(v) <= 2.6 and 11 <= z <= 12:
         return K
     r = (u + 4.6) ** 2 + v * v
-    if r <= 4 and 14 <= z <= 16:
+    if r <= 3 and 14 <= z <= 15:
         return SKIN
-    if z == 17 and r <= 10 or z == 18 and r <= 4:
+    if z == 16 and r <= 6.5 or z == 17 and r <= 2.5:
         return HAT
     # the roll bar behind the seat
     if abs(u + 9) < 0.9 and (abs(abs(v) - 4) < 0.9 and 7 < z <= 17 or abs(v) <= 4.8 and 17 <= z <= 18):

@@ -74,8 +74,6 @@ def pasture(kind):
             tuft = h(x // 2, y // 2, 22)
             if kind == 'lush':
                 c = FOREST if tuft < 0.09 else LEAF
-                if r < 0.006:
-                    c = W
             elif kind == 'grazed':
                 c = FOREST if r < 0.05 else SAND if tuft > 0.93 else LEAF
             else:

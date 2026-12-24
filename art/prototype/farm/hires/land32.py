@@ -246,10 +246,6 @@ def pasture(im, x, y):
         r = h(x, y, n + 120)
         if r < 0.72:
             sprig(im, a, b)
-        elif r < 0.84:  # a daisy
-            for q in ((0, -1), (-1, 0), (1, 0), (0, 1)):
-                put(im, a + q[0], b + q[1], W)
-            put(im, a, b, YELLOW)
         else:
             for i in range(4):
                 put(im, a + i, b, SAND)

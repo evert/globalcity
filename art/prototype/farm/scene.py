@@ -95,7 +95,7 @@ def lay_field(im, cells, what, biome, ruts=(), look='rows'):
                 im.alpha_composite(col(edges, 16 + k), (x * T, y * T))
 
 
-def scene(biome='temperate', season='summer', yard='yard_red', night=False, plan=None, ruts=None, look='rows'):
+def scene(biome='temperate', season='summer', yard='yard_red', night=False, plan=None, ruts=None, look='rows', stock=True):
     snowy = season == 'winter'
     land = 'boreal' if snowy else biome
     im = Image.new('RGBA', (MW * T, MH * T))
@@ -155,7 +155,8 @@ def scene(biome='temperate', season='summer', yard='yard_red', night=False, plan
         for row, head, x, y in ((2, 2, 1.8, 6.5), (0, 4, 13.5, 10.5), (4, 6, 17.5, 13.45), (1, 2, 5.2, 11.5)):
             im.alpha_composite(v.crop((head * 32, row * 32, head * 32 + 32, row * 32 + 32)), (int(x * T) - 16, int(y * T) - 16))
         for i, r, x, y in ((4, 0, 150, 235), (0, 0, 170, 246), (10, 1, 192, 238), (7, 0, 214, 250), (12, 1, 183, 256), (5, 0, 205, 230)):
-            im.alpha_composite(cows.crop((i * 12, r * 10, i * 12 + 12, r * 10 + 10)), (x, y))
+            if stock:
+                im.alpha_composite(cows.crop((i * 12, r * 10, i * 12 + 12, r * 10 + 10)), (x, y))
     else:
         im.alpha_composite(v.crop((4 * 32, 3 * 32, 5 * 32, 4 * 32)), (13 * T + 8 - 16, 10 * T - 8))
     if night:
