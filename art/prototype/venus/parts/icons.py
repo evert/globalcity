@@ -82,11 +82,17 @@ def battery(im):
 def antenna(im):
     shade_ellipse(im, 12, 20, 28, 28)
     line(im, [(10, 27), (13, 19), (17, 27)], DARK); line(im, [(13, 19), (12, 27)], MID)
+    dish = set()
     for y in range(-9, 10):
         for x in range(-9, 10):
             e = (x / 9.4) ** 2 + (y / 6.4) ** 2
             X, Y = 15 + x - (y // 3), 13 + y + x // 4
-            if e <= 1: px(im, X, Y, WHITE if e > .78 and x + y < 0 else DARK if e > .8 else LIGHT if x + 2 * y > 2 else MID)
+            if e <= 1:
+                dish.add((X, Y))
+                px(im, X, Y, WHITE if e > .78 and x + y < 0 else DARK if e > .8 else LIGHT if x + 2 * y > 2 else MID)
+    # (the slant leaves gaps in the dish: each as what is left of it)
+    for (x, y) in {(x + 1, y) for (x, y) in dish} - dish:
+        if (x + 1, y) in dish and (x, y - 1) in dish and (x, y + 1) in dish: px(im, x, y, im.getpixel((x - 1, y)))
     line(im, [(15, 13), (22, 5)], DARK); line(im, [(16, 13), (23, 5)], LIGHT)
     rect(im, 22, 3, 24, 5, RED); px(im, 22, 3, WHITE)
 
@@ -145,11 +151,11 @@ def wait(im):
     line(im, [(15, 15), (15, 10)], BLACK); line(im, [(15, 15), (19, 17)], RED); px(im, 15, 15, BLACK)
 
 
-out = Image.new('RGBA', (32 * len(ORDER), 32), (0x8b, 0x61, 0x26, 255))
+out = Image.new('RGBA', (32 * len(ORDER), 32), (0xaf, 0x82, 0x35, 255))
 for i, n in enumerate(ORDER):
     for y in range(32):
         for x in range(32):
-            if rnd(x, y, n) % 37 == 0: out.putpixel((i * 32 + x, y), (0x69, 0x47, 0x18, 255))
+            if rnd(x, y, n) % 37 == 0: out.putpixel((i * 32 + x, y), (0x8f, 0x67, 0x28, 255))
     im = canvas(2, 2)
     globals()[n](im)
     out.alpha_composite(finish(im), (i * 32, 0))

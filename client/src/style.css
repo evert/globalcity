@@ -3879,14 +3879,10 @@ body.bare > :not(canvas) {
   color: var(--fg);
   font-weight: bold;
 }
-:is(#venusPanel, #marsPanel) .vp-count2 .btn,
-:is(#venusPanel, #marsPanel) .btn.sq {
+:is(#venusPanel, #marsPanel) .vp-count2 .btn {
   width: 34px;
   height: 34px;
   padding: 0;
-}
-:is(#venusPanel, #marsPanel) .vp-part .btn.sq + .btn.sq {
-  margin-left: -4px;
 }
 :is(#venusPanel, #marsPanel) .vp-row {
   display: flex;
@@ -3915,38 +3911,6 @@ body.bare > :not(canvas) {
 }
 :is(#venusPanel, #marsPanel, #basePanel) .vp-bar > i.warn {
   background: #ff8a5c;
-}
-:is(#venusPanel, #marsPanel) .vp-adds {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  margin: 8px 0;
-}
-:is(#venusPanel, #marsPanel) .vp-add {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 38px;
-  padding: 2px;
-  border: 1px solid var(--panel-border);
-  border-radius: 4px;
-  background: #1a2233;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-:is(#venusPanel, #marsPanel) .vp-add:hover:enabled {
-  border-color: var(--accent);
-}
-:is(#venusPanel, #marsPanel) .vp-add:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-:is(#venusPanel, #marsPanel) .vp-add .small {
-  display: block;
-  font-size: 10px;
-  white-space: nowrap;
 }
 :is(#venusPanel, #marsPanel) .vp-chips {
   display: flex;
@@ -4134,11 +4098,25 @@ body.bare > :not(canvas) {
   height: 8px;
   margin-right: 6px;
 }
-:is(#venusPanel, #marsPanel) .vp-dot {
+/* (the lander's jobs, listed as the rover's program: each its colour on the time line where the jumps' arcs go) */
+#venusPanel .ry-listing {
+  --gutter: 2px;
+  margin: 8px 0 6px;
+}
+#venusPanel .ry-edit {
+  margin-bottom: 6px;
+}
+#venusPanel .ry-palette {
+  margin-bottom: 8px;
+}
+#venusPanel .ry-line.off > :not(.num, .ry-x) {
+  opacity: 0.5;
+}
+#venusPanel .vp-dot {
   flex: none;
-  width: 6px;
-  height: 30px;
-  border-radius: 2px;
+  width: 4px;
+  height: 24px;
+  border-radius: 1px;
 }
 :is(#venusPanel, #marsPanel) .j-photo {
   background-color: #58c4ff;
@@ -4472,7 +4450,7 @@ body.on-venus #toasts {
   padding: 0 4px;
   margin: 0 1px;
 }
-:is(#roverYard, #marsPanel) .ry-listing {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-listing {
   position: relative;
   flex: 1;
   min-height: 120px;
@@ -4501,7 +4479,7 @@ body.on-venus #toasts {
   stroke-width: 3;
   opacity: 1;
 }
-:is(#roverYard, #marsPanel) .ry-line {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-line {
   height: 36px;
   display: flex;
   align-items: center;
@@ -4509,10 +4487,10 @@ body.on-venus #toasts {
   cursor: pointer;
   white-space: nowrap;
 }
-:is(#roverYard, #marsPanel) .ry-line {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-line {
   padding-right: 8px;
 }
-:is(#roverYard, #marsPanel) .ry-line .num {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-line .num {
   width: 26px;
   text-align: right;
   color: #4a5468;
@@ -4520,18 +4498,18 @@ body.on-venus #toasts {
   margin-right: var(--gutter, 30px);
   flex: none;
 }
-:is(#roverYard, #marsPanel) .ry-line .small {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-line .small {
   font-size: 11px;
 }
-:is(#roverYard, #marsPanel) .ry-line .op,
-:is(#roverYard, #marsPanel) .ry-edit .op {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-line .op,
+:is(#roverYard, #marsPanel, #venusPanel) .ry-edit .op {
   font-weight: 700;
   min-width: 48px;
 }
 :is(#roverYard, #marsPanel) .ry-line .lab {
   font-weight: 700;
 }
-:is(#roverYard, #marsPanel) .ry-line.sel {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-line.sel {
   background: #16233a;
 }
 :is(#roverYard, #marsPanel) .ry-line.now {
@@ -4546,7 +4524,7 @@ body.on-venus #toasts {
   font-variant-numeric: tabular-nums;
   margin-right: 6px;
 }
-:is(#roverYard, #marsPanel) .ry-line.end .muted {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-line.end .muted {
   color: #4a5468;
 }
 /* a label: a header for the lines after it */
@@ -4576,13 +4554,13 @@ body.on-venus #toasts {
 }
 /* dragging a line (or a key into the listing): pressed on, a swipe still scrolls; held, it's lifted */
 :is(#roverYard, #marsPanel) .ry-line,
-:is(#roverYard, #marsPanel) .ry-add {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-add {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   touch-action: pan-y;
 }
-:is(#roverYard, #marsPanel) .ry-listing.locked .ry-line {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-listing.locked .ry-line {
   cursor: default;
 }
 :is(#roverYard, #marsPanel) .ry-line.lifted {
@@ -4647,7 +4625,7 @@ body.on-venus #toasts {
   cursor: grabbing !important;
 }
 /* each line's remove: on hover, or on the line picked (a touch screen has no hover) */
-:is(#roverYard, #marsPanel) .ry-x {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-x {
   flex: none;
   width: 22px;
   height: 22px;
@@ -4661,7 +4639,7 @@ body.on-venus #toasts {
   cursor: pointer;
   visibility: hidden;
 }
-:is(#roverYard, #marsPanel) .ry-line.sel .ry-x {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-line.sel .ry-x {
   visibility: visible;
 }
 @media (hover: hover) {
@@ -4669,11 +4647,11 @@ body.on-venus #toasts {
     visibility: visible;
   }
 }
-:is(#roverYard, #marsPanel) .ry-x:hover {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-x:hover {
   color: var(--bad);
   border-color: var(--bad);
 }
-:is(#roverYard, #marsPanel) .ry-listing.locked .ry-x,
+:is(#roverYard, #marsPanel, #venusPanel) .ry-listing.locked .ry-x,
 #roverYard.ry-dragging .ry-x {
   visibility: hidden;
 }
@@ -4807,7 +4785,7 @@ body.on-venus #toasts {
   flex: 10 1 0;
   white-space: nowrap;
 }
-:is(#roverYard, #marsPanel) .ry-edit {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-edit {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -4825,13 +4803,13 @@ body.on-venus #toasts {
   border-radius: 3px;
   padding: 3px 4px;
 }
-/* the instructions' keys, as the Venus lander's jobs (#venusPanel .vp-add) */
-:is(#roverYard, #marsPanel) .ry-palette {
+/* the instructions' keys, and the Venus lander's jobs */
+:is(#roverYard, #marsPanel, #venusPanel) .ry-palette {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
 }
-:is(#roverYard, #marsPanel) .ry-add {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-add {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -4846,18 +4824,18 @@ body.on-venus #toasts {
   text-align: left;
   cursor: pointer;
 }
-:is(#roverYard, #marsPanel) .ry-add:hover:enabled {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-add:hover:enabled {
   border-color: var(--accent);
 }
 :is(#roverYard, #marsPanel) .ry-add.new {
   border-color: var(--accent);
   background: rgba(88, 196, 255, 0.12);
 }
-:is(#roverYard, #marsPanel) .ry-add:disabled {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-add:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
-:is(#roverYard, #marsPanel) .ry-add .small {
+:is(#roverYard, #marsPanel, #venusPanel) .ry-add .small {
   display: block;
   font-size: 10px;
   white-space: nowrap;
@@ -5811,7 +5789,7 @@ body.on-venus #toasts {
   display: flex;
   gap: 8px;
 }
-:is(#marsPanel, #basePanel) .ry-spacer {
+:is(#marsPanel, #basePanel, #venusPanel) .ry-spacer {
   flex: 1;
 }
 /* Send while a program is on its way: busy, in stripes */
