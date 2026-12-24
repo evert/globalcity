@@ -318,6 +318,41 @@ People on Mars, all housed. First guesses:
 16 is two full crew rockets in two habitats. Crew rockets (8 seats) can fill the first domes; the later milestones need
 the colony ship (docs/shipyard.md, branch shipyard: 20 colonists a ring).
 
+### The first dome (branch mars-dome)
+
+Being built. Rules: `shared/src/dome.ts`. Every number is a default to confirm.
+
+**A dome is one building on the map; its rooms are a list it keeps.** The world's building layer holds the dome's 7x7
+footprint and nothing inside it. Each room is a kind and its top-left tile from the dome's own, saved in the base's
+record. Chosen over buildings inside a building's footprint:
+
+- One owner a tile stays true: pick up, clicks, wrecks, outlines and the map's updates need no new case.
+- Taking a dome down can't leave a room behind, and its rooms move with its record.
+- Bigger domes are another entry in `DOMES`; more kinds of rooms, entries in `ROOMS`.
+- Trains link to the dome's ports and fill its store, whatever is inside. `domeUse` works out each dome's use by itself.
+
+The life engine sees a dome and its rooms as modules on the dome's power grid. A room is outlined and built by the
+workshop as a module is, its outline naming its dome.
+
+| What       | Tiles | Steel | Glass | Power | Does                                                                    |
+| ---------- | ----- | ----- | ----- | ----- | ----------------------------------------------------------------------- |
+| Dome       | 7x7   | 20 t  | 40 t  | 3 kW  | a round floor of 21 tiles; at most 4 a base                             |
+| Quarters   | 2x2   | 3 t   | 1 t   | 3 kW  | 24 beds                                                                 |
+| Greenhouse | 4x2   | 3 t   | 5 t   | 8 kW  | 4 workers, food for 48 people and 28 kg of oxygen a day for 60 kg water |
+
+The floor takes four quarters, or a greenhouse and one quarters. Against habitats, once full:
+
+|                   | Habitats, 96 beds | Dome with 4 quarters | Hydroponics for 48 | Greenhouse  |
+| ----------------- | ----------------- | -------------------- | ------------------ | ----------- |
+| Beds / people fed | 96 (9.6 habitats) | 96                   | 48 (4 bays)        | 48          |
+| Materials         | 96 t              | 76 t                 | 24 t               | 8 t + dome  |
+| Ground            | 86 tiles          | 49 tiles             | 32 tiles           | 8 in a dome |
+| Power             | 48 kW             | 15 kW                | 24 kW              | 8 kW        |
+| Workers           | 0                 | 0                    | 12                 | 4           |
+
+The prototype's 14 beds a quarters would make a full dome 1.4 t a bed, worse than a habitat's 1 t. A dome pays off only
+as it fills: with three quarters it weighs the same a bed as habitats, with fewer it is heavier.
+
 ### Inside a dome
 
 Zones on Mars are buildings with a purpose (the user, Dec 22). The mayor picks what a dome needs and places it. The
