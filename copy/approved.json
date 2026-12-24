@@ -814,6 +814,7 @@
   "marsRover.milestone.unlocksYard": "Unlocks the Rover Test Yard",
   "marsRover.named.rim": "Rim of {crater}",
   "marsRover.named.river": "{valley}",
+  "marsRover.news.baseOpen": "Your Mars base site is claimed. You can now send rockets to build your base. The Rover Test yard has new levels covering remote base building.",
   "marsRover.news.claimed": "Your Mars base site is claimed.",
   "marsRover.news.crushed": "A lander crushed your Mars rover.",
   "marsRover.news.goal": "Your Mars rover: {goal} done.",
