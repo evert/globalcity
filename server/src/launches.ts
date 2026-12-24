@@ -290,9 +290,12 @@ export class Launches {
     // Mars base milestone)
     if (kind === 'marscargo') return !!this.mars?.claimedSite(p.id);
     if (kind === 'marscrew') return !!this.mars?.surveyDone(p.id);
-    // (the research probes: open once Deep space probes are researched and the city's Mars and Venus probes have got
-    // there; shown locked till then to a mayor who has found both planets, as what they wait for names them)
-    if (MISSIONS[kind].researchOnly && !(isDeepSpaceTarget(kind) && (this.deepSpace(p) || (this.found(p, 'mars') && this.found(p, 'venus'))))) return false;
+    // (the research probes: a secret till the world has researched Deep space probes; from then on locked till the city's
+    // Mars and Venus probes have got there, for a mayor who has found both planets, as what they wait for names them)
+    if (MISSIONS[kind].researchOnly) {
+      if (!isDeepSpaceTarget(kind) || this.waitsFor(kind)) return false;
+      if (!this.deepSpace(p) && !(this.found(p, 'mars') && this.found(p, 'venus'))) return false;
+    }
     return !isPlanetKind(kind) || this.found(p, planetOf(kind));
   }
   /** Mayor `id`'s rover on its way to Mars (when it gets there), or in orbit there; null: neither. */

@@ -44,8 +44,11 @@ export interface GoodDef {
   fmt: (kg: number) => string;
 }
 const fmtKg = (kg: number): string => `${Math.floor(kg + 1e-6).toLocaleString('en-US')} kg`;
-/** "800 kg", "12.1 t" */
-const fmtKgOrT = (kg: number): string => (kg < 1000 - 1e-6 ? fmtKg(kg) : `${(Math.floor(kg / 100 + 1e-6) / 10).toLocaleString('en-US')} t`);
+/** Always by the tonne, so two amounts compare at a glance (Dec 24, the user): "0.5 t", "12.1 t", and "0.07 t" under 100 kg. */
+const fmtT = (kg: number): string => {
+  const step = kg < 100 - 1e-6 ? 10 : 100;
+  return `${((Math.floor(kg / step + 1e-6) * step) / 1000).toLocaleString('en-US')} t`;
+};
 /** A supply free on the Earth: 100 kg of each a lander (Dec 14), so a base has to make its own soon. */
 const freeSupply = (id: SupplyId, name: string, icon: string): GoodDef => ({
   id,
@@ -120,7 +123,7 @@ export const GOODS: Record<GoodId, GoodDef> = {
     landerMax: 100,
     packStep: 100,
     supply: true,
-    fmt: fmtKgOrT,
+    fmt: fmtT,
   },
   water: freeSupply('water', copy.moonBuildings.supplies.water.name, '💧'),
   oxygen: freeSupply('oxygen', copy.moonBuildings.supplies.oxygen.name, '🫧'),

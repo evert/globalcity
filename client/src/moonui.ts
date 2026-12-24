@@ -265,8 +265,8 @@ export interface FlightFinder {
   canFollow(): boolean;
   /** is space closed to us (no observatory yet)? */
   locked(): boolean;
-  /** follow flight `id` in the space view, as a double-click on it there does */
-  follow(id: string): void;
+  /** follow flight `id`, as a double-click on it does (`tell`: say so if space is closed to us) */
+  follow(id: string, tell?: boolean): void;
   /** to tile (x, y) of the Earth's flat map (a capsule at sea) */
   toSea(x: number, y: number): void;
   /** to Venus' map, with my landers' panel */
@@ -305,6 +305,12 @@ const EMPTY = (): Pack => ({ crew: 0, load: {} });
 /** An Active card's progress bar; none once it's full. */
 const flightBar = (pct: number): HTMLElement[] =>
   pct >= 100 ? [] : [el('div', { class: 'mb-bar' }, el('div', { class: 'mb-fill', style: `width:${pct.toFixed(2)}%` }))];
+
+/** A launch is heard of within this long, or it was refused. */
+const LAUNCH_HEARD_MS = 10_000;
+/** My flight that wasn't there `before`, on its way out (not a crew's way home, which starts by itself); none: undefined. */
+export const launchedFlight = (flights: readonly FlightInfo[], me: string | undefined, before: ReadonlySet<string>): FlightInfo | undefined =>
+  flights.find((f) => !!me && f.ownerId === me && !f.home && !before.has(f.id));
 
 /** The spaceport's Launch panel (the dock's Missions, on every world's page): a destination (launchplaces.ts), what to
  *  send there (a mission, or a rocket to pack for my base, or for a stranded one), and one foot for every launch; and
@@ -417,6 +423,23 @@ export class LaunchPanel {
     state.on('moon', this.redraw);
     state.on('venus', this.redraw);
     state.on('mars', this.redraw);
+    state.on('moon', () => this.watchLaunch());
+  }
+
+  /** Launched: my flights before it, till the new one is heard of; not once that takes this long (it was refused). */
+  private launched: { before: Set<string>; until: number } | null = null;
+  /** Launched from here: the dialog out of the way, and the camera to the rocket on its pad as soon as it's there. */
+  private goWatch(): void {
+    this.launched = { before: new Set(this.state.flights.map((f) => f.id)), until: performance.now() + LAUNCH_HEARD_MS };
+    this.panels.close(this.root);
+  }
+  private watchLaunch(): void {
+    if (!this.launched) return;
+    const { before, until } = this.launched,
+      f = performance.now() < until ? launchedFlight(this.state.flights, this.state.me?.id, before) : null;
+    if (f === undefined) return;
+    this.launched = null;
+    if (f) this.finder.follow(f.id, false);
   }
 
   /** Open it to pack a rescue to stranded base `id`. */
@@ -734,7 +757,7 @@ export class LaunchPanel {
       }
       if (!this.actions.moonHop(b.id, { x: l.x, y: l.y })) return;
       this.rescueId = null;
-      this.panels.close(this.root);
+      this.goWatch();
     });
     return [el('div', { class: 'mb-row' }, go)];
   }
@@ -866,7 +889,7 @@ export class LaunchPanel {
       return { text: '🔒', cls: 'locked', why: lock.why };
     }
     const sci = this.state.space?.nextScience?.[k] ?? m.science;
-    return { text: sci ? `🔬 ${sci.toLocaleString('en-US')}` : '', cls: '' };
+    return { text: sci ? `🔬 +${sci.toLocaleString('en-US')}` : '', cls: '' };
   }
 
   /** The missions at region `r`: a row each, or a tile each where there are many bodies; the way to the one picked's
@@ -893,7 +916,12 @@ export class LaunchPanel {
       list.append(row);
     }
     const k = now?.flies(0);
-    return [list, ...(k === 'venus' ? this.venusWork() : k === 'marsrover' ? this.marsWork() : [])];
+    // (the deep space probes bring nothing but science)
+    return [
+      ...(r.grid ? [sect(copy.missions.researchProbe.does)] : []),
+      list,
+      ...(k === 'venus' ? this.venusWork() : k === 'marsrover' ? this.marsWork() : []),
+    ];
   }
 
   /** What my base at load place `p` adds to its rules. */
@@ -1191,7 +1219,7 @@ export class LaunchPanel {
       sure = !!f.bare && this.launchSure === to;
     const go = el('button', { class: `btn ${sure ? 'danger' : 'primary'}`, type: 'button' }, sure ? B.sure : B.launch);
     go.disabled = !!f.why || !!stop;
-    // (launched: the panel gets out of the way, to watch it go)
+    // (launched: the panel gets out of the way, and the camera goes to it)
     go.onclick = () => {
       if (f.bare && !sure) {
         this.launchSure = to;
@@ -1200,7 +1228,7 @@ export class LaunchPanel {
       }
       if (!f.launch()) return;
       this.launchSure = null;
-      this.panels.close(this.root);
+      this.goWatch();
     };
     // (what it takes / what the city has)
     const uses = (amount: string, held: string, short: boolean): HTMLElement =>

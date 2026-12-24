@@ -37,7 +37,6 @@ import {
   type LaunchKind,
   CARGO_LANDING_MS,
   MARS_BASE,
-  needsResearch,
   ROCKET_STEEL_T,
   manifestTonnes,
   MARSBASE_MILESTONE,
@@ -140,11 +139,16 @@ describe('launches', () => {
       config.launchSteel = 0;
     }
   });
-  it('burn hydrogen for what they carry, and a refused launch takes nothing', () => {
+  it('burn hydrogen to get up and for what they carry, and a refused launch takes nothing', () => {
     const { l, p } = setup();
     config.launchFuel = true;
     try {
-      fly(l, p, 'probe', T0); // (Earth orbit: none)
+      // (Earth orbit: only what gets the rocket up)
+      p.goods = { hydrogen: 490 };
+      expect(l.launch(p, 'probe', T0)).toBe(copy.market.launchNeedsHydrogen(GOODS.hydrogen.fmt(500)));
+      p.goods = { hydrogen: 600 };
+      fly(l, p, 'probe', T0);
+      expect(p.goods.hydrogen).toBe(100);
       p.discovered = [discoveryOf('mars')!.id];
       const need = launchFuelKg('mars');
       p.goods = { hydrogen: need - 10, steel: 5 };
@@ -487,6 +491,10 @@ describe('launches', () => {
     expect(told(), 'Venus not found: nothing told of it').toEqual([]);
     refused(T0 + DAY, noSuchMission);
     p.bodiesSeen = ['mars', 'venus', 'io', 'moon'];
+    players.science = techById('deepspace')!.cost - 1;
+    expect(told(), 'not researched: nothing told of it').toEqual([]);
+    refused(T0 + DAY, noSuchMission);
+    players.science = techById('deepspace')!.cost;
     expect(told(), 'locked; the Moon left out').toEqual(['ioprobe']);
     refused(T0 + DAY, firstFly(missionLower('mars')));
     let t = fly(l, p, 'mars', T0 + DAY);
@@ -498,7 +506,7 @@ describe('launches', () => {
     l.tick(t);
     expect(deepSpaceOpen(l.doneBy(p.id), players.science)).toBe(true);
     players.science = techById('deepspace')!.cost - 1;
-    refused(t + DAY, needsResearch(techById('deepspace')!.name));
+    refused(t + DAY, noSuchMission);
     players.science = techById('deepspace')!.cost;
     expect(l.launch(p, 'ioprobe', t + DAY)).toBeNull();
     expect(l.launch(p, 'moonprobe', t + DAY)).toBe(copy.launchEvents.cantLaunch.noSuchMission);

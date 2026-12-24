@@ -3012,7 +3012,7 @@ export class UI {
     this.launchPanel = new LaunchPanel(this.state, this.actions, this.panels, {
       canFollow: () => !!this.flightFollower,
       locked: () => this.flightFollower?.locked() ?? false,
-      follow: (id) => this.flightFollower?.follow(id),
+      follow: (id, tell) => this.flightFollower?.follow(id, tell),
       toSea: (x, y) => this.goToEarthTile(x, y, 2),
       toVenus: () => this.venus.show(),
       toMars: () => this.mars.show(),
