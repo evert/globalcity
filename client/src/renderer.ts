@@ -77,10 +77,9 @@ import {
   isLineId,
   isRail,
   isRoomId,
-  moduleOfKind,
   roomOfTool,
 } from '@globalcity/shared';
-import { domeLayers, roomImage, type DomeLayer } from './marsdome.ts';
+import { DOME_KINDS, domeLayers, roomImage, type DomeLayer } from './marsdome.ts';
 import { MARS_TRACK, MARS_TRAIN, drawFreight, trackFrame } from './marsfreight.ts';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
 import {
@@ -1951,7 +1950,7 @@ export class Renderer extends Emitter<RendererEvents> {
           this.drawModuleState(g, mod, img, x0, y0, x1, y1, life!);
         // (another base's module standing still: greyed as mine are, without the chip that says why)
         else if (!mod && still && img) g.drawImage(this.dimmedImage(artOf(b.kind, this.state.here.world), img), x0, y0, x1 - x0, y1 - y0);
-        if (onMars && isDomeId(moduleOfKind(b.kind))) {
+        if (onMars && DOME_KINDS.has(b.kind)) {
           // (over the trains and what stands north of it)
           domes.push(() => {
             this.drawDome(g, b);
@@ -3046,8 +3045,8 @@ export class Renderer extends Emitter<RendererEvents> {
   }
   /** What stands over the floor of building `b`, if it is a dome; no glass while its mayor edits it. */
   private domeOf(b: CustomBuilding): DomeLayer[] {
-    const id = this.state.here.world === 'mars' ? moduleOfKind(b.kind) : null;
-    if (!isDomeId(id)) return [];
+    const id = DOME_KINDS.get(b.kind);
+    if (!id || this.state.here.world !== 'mars') return [];
     const open = this.state.domeOpen,
       mine = this.state.myBase?.domes?.some((d) => d.x === b.x && d.y === b.y);
     const edited = mine && ((open?.x === b.x && open.y === b.y) || !!roomOfTool(this.state.tool));

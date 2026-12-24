@@ -43,7 +43,7 @@ export const marsBase = {
     trackPlans: (max: number) => `At most ${max} tiles of track to build`,
     track: (max: number) => `At most ${max} tiles of track`,
     // domes, freight stations: `name` as its tool has it
-    most: (max: number, name: string) => `At most ${max}: ${name.toLowerCase()}`,
+    most: (max: number, name: string) => `At most ${max} ${name.toLowerCase()}s`,
     // what only a workshop makes, with none at the base
     noShop: 'No workshop',
     // a room in a dome: off its floor (or no dome there), or on another room

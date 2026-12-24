@@ -337,7 +337,8 @@ milestones need the colony ship (docs/shipyard.md, branch shipyard: 20 colonists
 
 ### The first dome (branch mars-dome)
 
-Being built. Rules: `shared/src/dome.ts`. Every number is a default to confirm.
+Built Dec 24. Rules: `shared/src/dome.ts` (rooms), `domebase.ts` (a base's domes together). Every number is a default to
+confirm. Costs are the workshop's recipes (`baseworld.ts` MARS_BASE).
 
 **A dome is one building on the map; its rooms are a list it keeps.** The world's building layer holds the dome's 7x7
 footprint and nothing inside it. Each room is a kind and its top-left tile from the dome's own, saved in the base's
@@ -348,7 +349,7 @@ record. Chosen over buildings inside a building's footprint:
 - Bigger domes are another entry in `DOMES`; more kinds of rooms, entries in `ROOMS`.
 - Trains link to the dome's ports and fill its store, whatever is inside. `domeFlows` works out each dome's use by itself.
 
-The life engine sees a dome and its rooms as modules on the dome's power grid. A room is outlined and built by the
+The life engine sees a dome as a module on the grid; its rooms add to its power, beds and workers. A room is outlined and built by the
 workshop as a module is, its outline naming its dome.
 
 | What       | Tiles | Steel | Glass | Power | Does                                                                 |
@@ -418,7 +419,7 @@ quarters; people.
 
 Later: dust storms that dim the sun for days, wear and spare parts.
 
-#### The rules (`shared/src/domelife.ts`, not wired in yet; every number a default to confirm)
+#### The rules (`shared/src/domelife.ts`; every number a default to confirm)
 
 - **Air** is one number, 5 t when full. A dome opens when it is full. Under 90% nobody new moves in; under 80% everyone
   goes, till it is full again. A person breathes 0.84 kg a day out of it.
@@ -466,6 +467,18 @@ Where the first numbers failed, and what is proposed:
 2. **Oxygen** isn't a catch: the air takes at most 45 kg a day, of the 16 t a fuel plant makes. Left as it is: the plant's
    price is its power, and air made of it needs the fuel plant and the ice mine to be there.
 
+#### A dome's people are crew
+
+- The base's crew stays one number. A dome has a count of those of them who live there, never a list of its own. So
+  arrivals (crew rockets only), return fuel, evacuation, storms and the housing rule work as they did.
+- Dome beds are filled before habitats. Those in a dome live on its stores; the rest on the base's. If a dome runs out and
+  there is no bed elsewhere, its people live on the base's.
+- Greenhouse workers are dome people with no other job, taken by themselves.
+- The base gives a dome only what it can spare: it keeps 4 days for its own crew and everyone's oxygen for the flight home.
+- If the base's own tanks run dry, its emergency stands for the dome's people too, as before.
+- **The limit is evacuation**: 24 people need 42 t of oxygen and 12 t of methane, and three crew landers on pads. A base
+  without them strands the rest, by the rules it had already.
+
 ### Trains
 
 - Each dome has its own stores of air, water and food, and its people use them up.
@@ -474,7 +487,7 @@ Where the first numbers failed, and what is proposed:
 - The workshop's materials and dome parts go by train too. (Not in the rules yet: the workshop builds on the spot.)
 - A dome cut off from its trains lives on its stores until they run out.
 
-How (`shared/src/marsfreight.ts`, not wired in yet; to confirm):
+How (`shared/src/marsfreight.ts`; to confirm):
 
 - **The mayor lays the track** by hand, as on the Earth: 0.1 t of steel a tile, at most 200 tiles. It links itself up.
 - **Trains run by themselves.** A freight station (3x2, 4 t of steel, 2 kW, its train with it, at most 2 a base) loads from
@@ -487,6 +500,9 @@ How (`shared/src/marsfreight.ts`, not wired in yet; to confirm):
 - **Where a train is** follows from its line and the server's clock, as the Earth's passenger trains (`trainround.ts`, the
   same code), and what it brought from the rounds it has done. Its way along the track is theirs too (`trackline.ts`).
   In a branch shorter than the train it backs out past the points.
+- **Track joins the track beside it.** It crosses a power line at a right angle, as on the Earth. Power reaches a dome
+  anywhere on its edge; the ports are for trains only.
+- **Where a train loads** is one place in the code (`marsbase.ts` toLoad), should plants need track too.
 
 ### In the Earth city
 
@@ -500,9 +516,9 @@ One step at a time, each playable by itself:
 1. **Workshop** (built Dec 22): the module, the materials as goods in the Mars cargo list, recipes for today's modules.
    Unlocked by 8 people on Mars. Recommended to go live together with the first dome (step 2): Claude's recommendation,
    not confirmed by the user yet.
-2. **First dome**: the 16-people milestone, the 7x7 built by the workshop, quarters and greenhouse, and its life support:
+2. **First dome** (built Dec 24): the 16-people milestone, the 7x7 built by the workshop, quarters and greenhouse, and its life support:
    the air plant, filling, leaking, the dome's own stores.
-3. **Trains**: track, stations, ports. Goes live together with step 2, as a dome gets everything by train.
+3. **Trains** (built Dec 24): track, stations, ports. Goes live together with step 2, as a dome gets everything by train.
 4. **Local glass, then steel**: soil mine, glassworks, smelter. The base is self-sustaining.
 5. **Growth**: 11x11 and up, new plots, the other buildings inside.
 6. **Colony ship**: docs/shipyard.md.

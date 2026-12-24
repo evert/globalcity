@@ -333,29 +333,41 @@ export function drawPlan(
   }
 }
 
-/** A tile of power cable to be laid: a dashed line through its middle, the way its line goes; of track: two. */
-function drawLinePlan(g: CanvasRenderingContext2D, v: RoverView, x: number, y: number, plans: readonly PlanGhost[], q: PlanGhost, s: number): void {
-  const at = (dx: number, dy: number): boolean => plans.some((p) => p.id === q.id && wrapX(p.x) === wrapX(q.x + dx) && p.y === q.y + dy);
-  const down = at(0, -1) || at(0, 1),
-    across = at(-1, 0) || at(1, 0) || !down;
-  const x0 = Math.round(v.dx(x)),
-    y0 = Math.round(v.dy(y)),
-    n = Math.round(v.dx(x + 1)) - x0,
-    t = Math.max(1, Math.round(s)),
-    mid = Math.floor((n - t) / 2),
-    rails = q.id === 'track' ? [-2 * t, 2 * t] : [0];
+/** The tiles of power cable and track to be laid: a dashed line through the middle of each, the way its line goes; two
+ *  for track. All at once: there may be hundreds. */
+function drawLinePlans(g: CanvasRenderingContext2D, v: RoverView, plans: readonly PlanGhost[], s: number): void {
+  const lines = plans.filter((q) => isLineId(q.id));
+  if (!lines.length) return;
+  const on = new Set(lines.map((q) => `${q.id}:${wrapX(q.x)},${q.y}`)),
+    t = Math.max(1, Math.round(s));
+  const rects: number[] = [];
+  for (const q of lines) {
+    const x = near(q.x, v);
+    if (!inView(x, q.y, 1, 1, v)) continue;
+    const at = (dx: number, dy: number): boolean => on.has(`${q.id}:${wrapX(q.x + dx)},${q.y + dy}`);
+    const down = at(0, -1) || at(0, 1),
+      across = at(-1, 0) || at(1, 0) || !down;
+    const x0 = Math.round(v.dx(x)),
+      y0 = Math.round(v.dy(q.y)),
+      n = Math.round(v.dx(x + 1)) - x0,
+      mid = Math.floor((n - t) / 2);
+    for (let k = t; k < n; k += 4 * t) {
+      const len = Math.min(2 * t, n - k);
+      for (const r of q.id === 'track' ? [-2 * t, 2 * t] : [0]) {
+        if (across) rects.push(x0 + k, y0 + mid + r, len, t);
+        if (down) rects.push(x0 + mid + r, y0 + k, t, len);
+      }
+    }
+  }
   for (const [c, o] of [
     [SHADOW, t],
     [PLAN, 0],
   ] as const) {
     g.fillStyle = c;
-    for (let k = t; k < n; k += 4 * t) {
-      const len = Math.min(2 * t, n - k);
-      for (const s of rails) {
-        if (across) g.fillRect(x0 + k, y0 + mid + s + o, len, t);
-        if (down) g.fillRect(x0 + mid + s + o, y0 + k, t, len);
-      }
-    }
+    g.beginPath();
+    for (let i = 0; i < rects.length; i += 4)
+      g.rect(rects[i] + (rects[i + 2] === t ? o : 0), rects[i + 1] + (rects[i + 2] === t ? 0 : o), rects[i + 2], rects[i + 3]);
+    g.fill();
   }
 }
 
@@ -412,12 +424,9 @@ export function drawMarsBases(
     for (const d of list) d.f();
   }
   // my own: my blueprints (their sprites only close up), where my lander is to land
+  drawLinePlans(g, v, plans, Math.max(u, 0.5));
   for (const q of plans) {
-    if (isLineId(q.id)) {
-      const x = near(q.x, v);
-      if (inView(x, q.y, 1, 1, v)) drawLinePlan(g, v, x, q.y, plans, q, Math.max(u, 0.5));
-      continue;
-    }
+    if (isLineId(q.id)) continue;
     const d = planRect(q),
       x = near(q.x, v);
     if (!inView(x, q.y, d.w, d.h, v)) continue;

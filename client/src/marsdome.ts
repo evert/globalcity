@@ -1,10 +1,13 @@
 // A Mars dome as the map draws it (shared dome.ts; art/prototype/mars/dome.py): its floor is the building's own image,
 // and over it go, in order, the square in the middle, its rooms, the glass and the ports. While its mayor edits it the
 // glass is left out.
-import { DOMES, ROOMS, roomAt, type DomeId, type DomeRoom } from '@globalcity/shared';
+import { DOMES, ROOMS, moduleKind, roomAt, type DomeId, type DomeRoom } from '@globalcity/shared';
 
 /** The room the pictures leave round a footprint, tiles: things stand up-right past it (dome.py LEFT, TOP, RIGHT, BOTTOM). */
 const PAD = { left: 0.5, top: 2, right: 2, bottom: 0.5 };
+
+/** The domes by the kind of building they are on the map. */
+export const DOME_KINDS: ReadonlyMap<string, DomeId> = new Map((Object.keys(DOMES) as DomeId[]).map((id) => [moduleKind(id), id]));
 
 /** One picture (an image in buildings/), and where it goes, in tiles from the dome's top-left. */
 export interface DomeLayer {

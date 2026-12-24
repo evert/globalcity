@@ -149,7 +149,11 @@ describe('the first dome', () => {
   it('waits for 16 people with beds, with its air plant, station and track', () => {
     const w = setup({ crew: 8 });
     const step = MARS_PEOPLE.find((s) => s.people === 16)!;
-    for (const [tool, x] of [['dome7', 11], ['airplant', 30], ['freight', 40]] as const)
+    for (const [tool, x] of [
+      ['dome7', 11],
+      ['airplant', 30],
+      ['freight', 40],
+    ] as const)
       expect(w.click(moduleTool(tool), x, 30)).toMatchObject({ ok: false, msg: step.unlock });
     expect(w.click('rail', 30, 40)).toMatchObject({ ok: false, msg: step.unlock });
     expect(w.base.devLand(w.p, {}, 8, w.now())).toBe(true);
@@ -238,6 +242,38 @@ describe('the first dome', () => {
     const { crew } = w.rec();
     (w.base as unknown as { crewLeave(b: MarsRec, n: number): void }).crewLeave(w.rec(), crew - 3);
     expect(w.dome()!.people).toBe(3);
+  });
+
+  it('is emptied by an evacuation like the rest of the base: all of them fly home', () => {
+    const w = setup();
+    w.withTrain();
+    w.click(QUARTERS, 13, 22);
+    w.run(24 * 7);
+    expect(w.dome()!.people).toBe(16);
+    // (the base's food runs out, with nothing the domes can do)
+    let left = 16;
+    w.run(24 * 14, () => {
+      w.base.devStock('a', { kwh: 1e6, water: 10_000, oxygen: 40_000, methane: 8_000, food: 1 });
+      const d = w.dome();
+      expect(d!.people).toBeLessThanOrEqual(w.rec().crew);
+      if (w.rec().crew < 16 && d) d.stocks.food.kg = 0;
+      left = w.rec().crew;
+    });
+    expect(w.dome()!.people).toBeLessThanOrEqual(left);
+    expect(w.life().crew).toBe(w.rec().crew);
+  });
+
+  it('leaves a base without one as it was: a save from before loads the same, with nothing of domes in it', () => {
+    const w = setup({ crew: 8 });
+    w.run(5);
+    // (kept from the start: what of its stocks came from the Earth)
+    for (const k of ['domes', 'air', 'sustained']) expect(w.rec()).not.toHaveProperty(k);
+    const was = { life: w.life() };
+    delete (w.rec() as Partial<MarsRec>).earth;
+    w.reopen();
+    expect(w.life()).toEqual(was.life);
+    expect(w.base.infos()[0]).not.toHaveProperty('domes');
+    expect(w.base.mine(w.p, w.now())).not.toHaveProperty('domeLife');
   });
 
   it('is taken down only empty, and only with room for its steel and glass', () => {
