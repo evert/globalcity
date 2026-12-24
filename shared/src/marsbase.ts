@@ -7,7 +7,6 @@
 // Once the tanks hold the fuel to fly a crew home and a powered habitat has room, the crew rocket (`marscrew`) unlocks;
 // with crew there, the mayor builds by click as on the Moon, with no delay. The rules here are pure: the server runs
 // them (server/src/marsbase.ts), pages show them.
-import { LANDER_UP_MS } from './liftoff.ts';
 import type { Kit, Op } from './rovervm.ts';
 import { MARS_W, marsPlotKey, offMap, wrapX } from './marsground.ts';
 import { CHUNK } from './constants.ts';

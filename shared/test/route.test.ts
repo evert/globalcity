@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import {
   applyFrame,
   BODIES,
-  BODY,
   bodyAt,
   bodyKm,
   bodyFrame,

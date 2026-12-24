@@ -51,7 +51,6 @@ import {
   planetOf,
   toPlanet,
   WORLD_IDS,
-  type MissionPlanet,
   type PlanetFlight,
   type FlightInfo,
   type MissionKind,
@@ -138,7 +137,6 @@ import {
   hops,
   padOf,
   splashOf,
-  spotOn,
 } from '@globalcity/shared';
 import { perfEnd, perfNow } from './perf.ts';
 import { versioned } from './assets.ts';
