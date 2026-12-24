@@ -53,6 +53,7 @@ export const moonPanel = {
     onMars: 'On Mars',
     done: '✓ Done',
     darkLunarNight: 'Dark: lunar night',
+    darkNight: 'Dark: night', // (Mars)
     landerParked: 'Lander parked',
     landerComingIn: 'Lander coming in',
     free: 'Free',
@@ -230,6 +231,11 @@ export const moonPanel = {
     hydrogen: (hydrogen: string, hydrogenText: string) => `Hydrogen: ${hydrogen} of ${hydrogenText}`,
     methane: (methane: string, methaneText: string) => `Methane: ${methane} of ${methaneText}`,
     helium3: (he3: string, he3Text: string) => `Helium 3: ${he3} of ${he3Text}. Flies home with the next lander`,
+    // (Mars: its oxygen in two parts, the crew's air and the fuel held back to fly them home)
+    air: 'To breathe',
+    airOf: (air: string, of: string) => `Oxygen to breathe: ${air} of ${of}`,
+    flightHome: 'Flight home',
+    flightHomeOf: (home: string, of: string) => `Oxygen for the flight home: ${home} of ${of}`,
     // (as the Earth's: in use / there to use, Dec 22, the user: "a consistent design for the power usage and demand")
     used: (load: string, supply: string) => `⚡ ${load} / ${supply} kW`,
     crewIdle: (idle: number) => `👷 ${idle} crew idle`,
@@ -270,8 +276,23 @@ export const moonPanel = {
     holdInstead: (v: string, swText: string) => `Hold ${v} instead. ${swText}`,
     // a button's tooltip, nothing picked yet
     hold: (v: string) => `Hold ${v}`,
+    // (Mars) emptying it: what the other stores can't take is thrown away; `kg` of that was the crew's fuel home
+    empty: 'Empty',
+    cancel: 'Cancel',
+    throwsAway: (amount: string, good: string) => `Throws away ${amount} of ${good}`,
+    throwsNothing: 'Throws nothing away',
+    flightHome: (kg: string) => `${kg} of it is for the flight home`,
     holds: 'Holds',
     basesStocks: 'the base’s stocks, all stores',
+  },
+  workshop: {
+    materials: 'Materials',
+    queue: 'Queue',
+    empty: 'Empty',
+    left: (time: string) => `${time} left`,
+    remove: (name: string) => `Remove ${name}`,
+    show: (name: string) => `Show ${name}`,
+    cable: (tiles: number) => `Power cable, ${tiles} ${tiles === 1 ? 'tile' : 'tiles'}`,
   },
   canister: {
     bases: (canisterNameName: string) => 'The base’s ' + canisterNameName,
@@ -313,7 +334,6 @@ export const moonPanel = {
     stored: 'Stored',
     helium3: (he3: string, he3Text: string) => `⚛ ${he3} of helium 3, of ${he3Text}`,
     nextLanderHomeFliesIt: 'Flies to your city with the next lander',
-    food: (food: string, foodText: string) => `🥫 Food: ${food} of ${foodText}`,
   },
   power: {
     onHelium3RichPatch: (percent: number) => `⚛ On a helium 3-rich patch: +${percent}%`,
@@ -366,9 +386,11 @@ export const moonPanel = {
   scrap: {
     scrap: 'Scrap',
     gives: 'gives a storage tank',
+    into: { tank: 'Storage tank', store: 'Dry store', steel: (amount: string) => `${amount} of steel` },
     scrapLander: '🔧 Scrap lander',
     lastLander: '⚠ Last lander, crew can’t leave. Scrap it?',
   },
+  aboard: 'Aboard',
   workersText: {
     n1Worker: '1 worker',
     workers: (min: number, count: number) => `${min} to ${count} workers, ${min} to run`,
@@ -382,6 +404,10 @@ export const moonPanel = {
     returnsCargo: 'returns to cargo',
     landed: (count: number) => `${count} landed`,
     tilesLeft: (count: number) => `${count} tiles left`,
+    // (Mars)
+    inStock: (count: number) => `${count} in stock`,
+    building: (count: number) => `${count} building`,
+    aTile: (cost: string) => `${cost} / tile`,
     landedTilesLeft: (modName: string, mod: null | string, count: number) => `${modName}: ${mod ? `${count} landed` : `${count} tiles left`}`,
   },
   land: {

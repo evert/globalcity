@@ -2638,6 +2638,49 @@ a.btn {
   border-color: #d9a441;
   opacity: 0.6;
 }
+#modulePanel .mb-pack {
+  display: grid;
+  grid-template-columns: 32px 1fr auto auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 0;
+}
+/* a workshop's queue: each row flies the map to its outline */
+#modulePanel .mb-queued {
+  grid-template-columns: 1fr auto auto;
+}
+#modulePanel .mb-goto {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#modulePanel .mb-goto .mb-bar,
+#modulePanel .mb-goto .mb-fill {
+  display: block;
+}
+#modulePanel .mb-goto:hover .mb-name {
+  text-decoration: underline;
+}
+#moonToolbar .mb-count:empty {
+  display: none;
+}
+/* what the workshop takes: "Steel 9 t · Glass 1 t" */
+.mb-mat:not(:first-child)::before,
+.mb-being::before {
+  content: ' · ';
+  color: var(--muted);
+}
+.mb-mat.short {
+  color: var(--bad);
+}
 #launchPanel .mb-icon {
   width: 32px;
   height: 32px;
@@ -2652,10 +2695,16 @@ a.btn {
   flex-direction: column;
   min-width: 0;
 }
-#launchPanel .mb-about {
+#launchPanel .mb-about,
+#modulePanel .mb-about {
   font-size: 11px;
   color: var(--muted);
   line-height: 1.3;
+}
+#modulePanel .mb-t {
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
 }
 .mb-panel .mb-step {
   display: inline-grid;
@@ -3236,7 +3285,11 @@ a.btn {
   padding: 1px 0;
 }
 #modulePanel .mb-crew {
+  flex-wrap: wrap;
   margin: 10px 0 6px;
+}
+#modulePanel .mb-seats {
+  flex-wrap: wrap;
 }
 #modulePanel .mb-seat {
   width: 44px;
@@ -3490,6 +3543,16 @@ body.bare > :not(canvas) {
 #moonHud .mb-hud-val {
   text-align: right;
   white-space: nowrap;
+  color: var(--muted);
+}
+/* a stock shown in parts, each named (Mars' oxygen) */
+#moonHud .mb-hud-part {
+  display: grid;
+  gap: 2px;
+}
+#moonHud .mb-hud-part span {
+  font-size: 10px;
+  line-height: 1;
   color: var(--muted);
 }
 #moonHud .mb-hud-power {
@@ -5381,6 +5444,9 @@ body.on-venus #toasts {
   justify-content: space-between;
   gap: 8px;
   margin: 2px 0;
+}
+.mb-fuel .short {
+  color: var(--bad, #e06c5a);
 }
 .mb-fuel .ok {
   color: var(--good, #7ccf6a);

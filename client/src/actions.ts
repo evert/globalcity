@@ -1,6 +1,6 @@
 // Game-level actions shared by the UI and the input handler.
-import type { GoodsStock, ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode, TankHolds, SandboxMap } from '@globalcity/shared';
-import { AHEAD, CHUNK, CHUNKS_X, CHUNKS_Y, clamp, groundAt, inWorld, planAt } from '@globalcity/shared';
+import type { GoodsStock, ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode, ScrapInto, StoreHolds, TankHolds, SandboxMap } from '@globalcity/shared';
+import { AHEAD, CHUNK, CHUNKS_X, CHUNKS_Y, clamp, groundAt, inWorld, planAt, moduleOfKind, TOOLS } from '@globalcity/shared';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
@@ -46,6 +46,11 @@ export class Actions {
     return this.net.send({ t: 'findRandom' });
   }
 
+  /** The map over (x, y), close up. */
+  showTile(x: number, y: number): void {
+    this.flyToTile(x, y, Math.max(this.renderer.cam.zoom, 2));
+  }
+
   /** Build `tool` at (x, y); `opts.fill`: part of a dragged box, `opts.variant`: which design (2x2 parks). False: not
    *  sent (what it lays is there already, as where a drag runs over a stretch of road: skipped quietly). */
   build(tool: ToolId, x: number, y: number, opts: BuildOpts = {}): boolean {
@@ -60,7 +65,9 @@ export class Actions {
     // (on Mars before crew a click places a blueprint, and Pick up on one takes it away, or a wreck: nothing to show
     // ahead)
     const base = this.state.here.world === 'mars' ? this.state.myBase : null;
-    if (base && (!base.crew || (tool === 'bulldozer' && (planAt(base.plans, x, y) || this.wreckAt(x, y))))) return true;
+    // (with none of it in stock: an outline for the workshop, the same)
+    const id = tool === 'wire' ? 'cable' : moduleOfKind(TOOLS[tool].custom ?? '');
+    if (base && (!base.crew || (id && !base.stock[id]) || (tool === 'bulldozer' && (planAt(base.plans, x, y) || this.wreckAt(x, y))))) return true;
     this.predictor.predict(seq, tool, x, y, opts);
     return true;
   }
@@ -136,7 +143,15 @@ export class Actions {
   moonSwitch(
     x: number,
     y: number,
-    sw: { on?: boolean; night?: boolean; workers?: number; mode?: FuelCellMode; holds?: TankHolds; storm?: 'work' | 'shelter' },
+    sw: {
+      on?: boolean;
+      night?: boolean;
+      workers?: number;
+      mode?: FuelCellMode;
+      holds?: TankHolds | StoreHolds;
+      empty?: TankHolds | StoreHolds;
+      storm?: 'work' | 'shelter';
+    },
   ): boolean {
     return this.net.send({ t: 'moonSwitch', x, y, ...sw, ...this.onMars() });
   }
@@ -148,8 +163,8 @@ export class Actions {
   }
 
   /** Scrap my Moon base's parked lander at (x, y) (its pad's, or the lander module's, top-left tile). */
-  moonScrap(x: number, y: number): boolean {
-    return this.net.send({ t: 'moonScrap', x, y, ...this.onMars() });
+  moonScrap(x: number, y: number, into?: ScrapInto): boolean {
+    return this.net.send({ t: 'moonScrap', x, y, ...(into ? { into } : {}), ...this.onMars() });
   }
   /** A base message's world: my Mars base's while Mars is on the screen (else the Moon's). */
   private onMars(): { world?: 'mars' } {

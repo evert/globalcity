@@ -1001,6 +1001,28 @@ describe('the Mars rover mission', () => {
     expect(l.launch(p, 'marscargo', done), 'a manifest it must have').not.toBeNull();
     expect(l.launch(p, 'marscargo', done, { rover: 2, solar: 2 })).toBeNull();
     expect(funds - p.funds).toBe(MISSIONS.marscargo.price);
+    {
+      // (the workshop's materials: out of the city's stock, the steel on top of the rocket's own)
+      const id = l.list().find((x) => x.kind === 'marscargo')!.id;
+      const inside = l as unknown as { flying?: unknown };
+      config.launchSteel = 50;
+      inside.flying = () => false;
+      try {
+        p.goods = { steel: 59, glass: 5 };
+        expect(l.launch(p, 'marscargo', done, { steel: 10, glass: 5 })).toBe(copy.market.launchNeedsSteel('60 t'));
+        expect(l.launch(p, 'marscargo', done, { glass: 6 })).toBe(copy.market.notInStock);
+        p.goods = { steel: 61, glass: 5 };
+        expect(l.launch(p, 'marscargo', done, { steel: 10, glass: 5 })).toBeNull();
+        expect(p.goods).toEqual({ steel: 1 });
+      } finally {
+        config.launchSteel = 0;
+        delete inside.flying;
+      }
+      // (gone again: the rest of this test as it was)
+      const mine = l.list().find((x) => x.kind === 'marscargo' && x.id !== id)!;
+      mars.base.cargoGone(p.id, mine.id);
+      l.store.dropWhere((x) => x.id === mine.id);
+    }
     const g = l.list().find((x) => x.kind === 'marscargo')!;
     expect(mars.base.mine(p, done)!.cargo[0].stage).toBe('flying');
     // (it took the landing zone, the drilled site's pad, at liftoff: it comes down on it by itself, Dec 22)
