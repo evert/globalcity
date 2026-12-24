@@ -328,6 +328,8 @@ guesses. They are entries in one list, `MARS_PEOPLE` in shared/src/marsmilestone
 | 100    | the 15x15 dome and a plot |
 | 250    | the 19x19 dome and a plot |
 
+- Its milestone is called **Mars workshop** (the user, Dec 24: "make it a clear milestone"): its row says what the
+  workshop does, and reaching it is big news to the mayor and space news to everyone else.
 - Till a city has 8, the workshop is locked in its rockets' cargo (`🔒 8 people on Mars`) and the server refuses it.
   Nothing else is held back, and a workshop may build another.
 - A base that had a workshop, or one on its way, before the lock keeps it, and its city has the milestone.
@@ -369,8 +371,7 @@ show on Mars' night side.
 One step at a time, each playable by itself:
 
 1. **Workshop** (built Dec 22): the module, the materials as goods in the Mars cargo list, recipes for today's modules.
-   Unlocked by 8 people on Mars. Recommended to go live together with the first dome (step 2): Claude's recommendation,
-   not confirmed by the user yet.
+   Unlocked by 8 people on Mars. Goes live before the first dome (the user, Dec 24).
 2. **First dome**: the 16-people milestone, the 7x7 built by the workshop, editing inside, quarters and greenhouse.
 3. **Trains**: track, ports, a store in each dome. Goes live together with step 2.
 4. **Local glass, then steel**: soil mine, glassworks, smelter. The base is self-sustaining.

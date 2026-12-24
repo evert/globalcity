@@ -6,6 +6,7 @@
 import { copy } from './copy/index.ts';
 import { MISSION_IND_TAX_BOOST } from './constants.ts';
 import { MARS_BASE } from './baseworld.ts';
+import { MODULES } from './lunar.ts';
 import type { ModuleId } from './lunar.ts';
 
 /** A milestone a mission can wait for (missions.ts MissionDef.lockedBy): its id in the city's unlocked list, its name
@@ -44,12 +45,26 @@ export interface MarsPeopleStep extends MissionMilestone {
   people: number;
   module: ModuleId;
   benefits: readonly string[];
+  /** the lock on its module in the cargo list, its row once earned, and its news to the mayor */
+  lock: string;
+  unlocked: string;
+  news: string;
 }
 const P = copy.marsBase.people;
 /** The population ladder (docs/mars-colony.md), fewest first. Earned once each, a later one with those before it, and
  *  kept, whoever leaves (PlayerRecord.marsPeople: the `people` of the last one reached). */
 export const MARS_PEOPLE: readonly MarsPeopleStep[] = [
-  { id: 'marspeople8', people: 8, name: P.name(8), unlock: P.unlock(8), module: 'workshop', benefits: [P.workshop] },
+  {
+    id: 'marspeople8',
+    people: 8,
+    name: P.workshop.name,
+    unlock: P.unlock(8),
+    module: 'workshop',
+    benefits: [P.workshop.builds, P.workshop.materials, P.workshop.crew(MODULES.workshop.workers)],
+    lock: P.lock(8),
+    unlocked: P.workshop.unlocked,
+    news: P.workshop.news(8),
+  },
 ];
 /** The steps a city that reached `people` has. */
 export const marsPeopleSteps = (people: number): readonly MarsPeopleStep[] => MARS_PEOPLE.filter((s) => s.people <= people);

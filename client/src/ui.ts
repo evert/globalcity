@@ -3892,9 +3892,9 @@ export class UI {
   /** A step of the Mars population ladder's row (marsmilestone.ts MARS_PEOPLE), shown by the module it unlocks. */
   private marsPeopleRow(m: MarsPeopleStep): HTMLDivElement {
     const done = this.state.stats?.unlocked?.includes(m.id) ?? false;
-    return this.goalRow(marsModuleArt(m.module), m.name, copy.marsRover.milestone.chip, done ? 'done' : 'locked', [
+    return this.goalRow(marsModuleArt(m.module), m.name, copy.marsRover.milestone.chip, done ? 'ready' : 'locked', [
       el('ul', { class: 'ms-benefits' }, ...m.benefits.map((x) => el('li', { text: x }))),
-      el('div', { class: `ms-status ${done ? 'done' : 'locked'}`, text: done ? copy.progress.goalRow.reached : m.unlock }),
+      el('div', { class: `ms-status ${done ? 'ready' : 'locked'}`, text: done ? m.unlocked : m.unlock }),
     ]);
   }
   /** The helium 3 milestone's row (helium3.ts). What it unlocks, the fusion plant, only once it's earned: a secret till

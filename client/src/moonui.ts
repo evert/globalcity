@@ -942,7 +942,7 @@ export class LaunchPanel {
       return {
         ...(this.state.space?.marsLoad !== undefined ? { first: this.state.space.marsLoad } : {}),
         // (a module the city hasn't unlocked yet: marsmilestone.ts MARS_PEOPLE)
-        lock: (id) => marsModuleLock(id, this.state.stats?.unlocked ?? [])?.name ?? '',
+        lock: (id) => marsModuleLock(id, this.state.stats?.unlocked ?? [])?.lock ?? '',
         crew: (q) => this.crewHave(q.crew),
         before: (q) => this.marsProblem(q),
       };

@@ -310,7 +310,10 @@ export class Game {
     const at = this.mars?.base.newsAt(p.id) ?? {};
     for (const s of got) {
       log(`${p.name} (${p.cityName}) reached the ${s.id} milestone`);
-      if (news) this.net.deliverToast({ playerId: p.id, kind: 'success', msg: copy.marsBase.steps.news(s.name), ...at });
+      if (!news) continue;
+      this.net.deliverToast({ playerId: p.id, kind: 'success', big: true, msg: s.news, ...at });
+      const others = copy.marsBase.people.sNews(cityOf(p.cityName, p.name), p.name, s.people);
+      this.net.deliverToast({ playerId: '*', except: p.id, kind: 'info', msg: others, space: true, ...at });
     }
     // (what it unlocks, at once: the Launch panel)
     this.net.cityChanged(p);
