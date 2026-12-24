@@ -16,6 +16,9 @@ from buildings import *  # noqa: F401,F403
 import buildings as B
 import domes2 as D2
 
+# (the sheets' green, the brightest of the 14 colours, shouts over a whole greenhouse: two duller ones in a dome)
+B.GRASS, B.FOREST = (74, 146, 58), (34, 92, 40)
+
 OUT = os.path.join(ASSETS, 'buildings')
 SHEETS = os.environ.get('SHEETS', '.')
 LEFT, TOP, RIGHT, BOTTOM = 8, 32, 32, 8
