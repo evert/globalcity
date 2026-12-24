@@ -37,6 +37,13 @@ export function dryAround(classes: Uint8Array, cx: number, cy: number, W: number
 const COLDER = 0.95,
   COOLER = 0.27;
 
+/** Do crops do well here most years? Played out over every climate, these two tell the places where all of them pay from
+ *  the rest: a warm summer, and rain while it is warm. */
+export function goodFarmClimate(p: FarmPlace): boolean {
+  const warm = p.rain.filter((_, m) => p.temp[m] >= 10);
+  return Math.max(...p.temp) >= 22 && warm.reduce((a, b) => a + b, 0) >= 60 * warm.length;
+}
+
 /** `dry`: how much of the land around is desert or steppe (0-1): a wetter climate at its edge gets less rain. */
 export function farmPlace(koppen: number, lat: number, lon: number, dry = 0): FarmPlace {
   const k = koppen >= 1 && koppen <= 30 ? koppen : 15,

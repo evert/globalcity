@@ -4239,7 +4239,7 @@ export class UI {
   }
 
   private findRandom(): void {
-    if (this.actions.findRandom()) this.setWelcomeStatus(copy.welcome.findRandom.lookingForFreePlotSomewhere);
+    if (this.actions.findRandom(this.startAs === 'farm')) this.setWelcomeStatus(copy.welcome.findRandom.lookingForFreePlotSomewhere);
     else this.toast(copy.welcome.findRandom.notConnectedTryAgainIn, 'error');
   }
 
@@ -4260,7 +4260,7 @@ export class UI {
         if (claim) {
           this.setWelcomeStatus(copy.welcome.useMyLocation.plotAtYourLocationBelongs(claim.ownerName), true);
         } else {
-          this.setWelcomeStatus(copy.welcome.useMyLocation.foundYou);
+          this.setWelcomeStatus(this.startAs === 'farm' ? copy.farm.start.foundYou : copy.welcome.useMyLocation.foundYou);
           this.welcomeDismissed = true;
           setTimeout(() => this.hide(this.welcome), 1500);
         }
@@ -4283,8 +4283,7 @@ export class UI {
     this.welcomeMode = 'pick';
     this.hide(this.welcome);
     if (this.renderer.isTileMode()) this.renderer.showWorld();
-    this.toast(copy.welcome.pickOnMap.doubleClickAnywhereOnWorld, 'info');
-    if (this.startAs === 'farm') this.toast(copy.farm.start.pick, 'info');
+    this.toast(this.startAs === 'farm' ? copy.farm.start.zoomIn : copy.welcome.pickOnMap.doubleClickAnywhereOnWorld, 'info');
   }
 
   private setWelcomeStatus(text: string, bad = false): void {
@@ -4304,7 +4303,7 @@ export class UI {
     this.actions.flyToChunk(cx, cy, 1, 900);
     this.welcomeDismissed = true;
     this.hide(this.welcome);
-    this.toast(this.startAs === 'farm' ? copy.farm.start.pick : copy.welcome.freeSpot.foundFreePlotPressClaim, 'success');
+    this.toast(this.startAs === 'farm' ? copy.farm.start.found : copy.welcome.freeSpot.foundFreePlotPressClaim, 'success');
   }
 
   // ---------- leaderboard ----------

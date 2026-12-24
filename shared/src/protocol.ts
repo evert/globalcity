@@ -438,7 +438,8 @@ export type ClientMsg =
   | { t: 'query'; x: number; y: number }
   | { t: 'fund'; x: number; y: number; funding: number } // set the research funding of my university covering (x, y)
   | { t: 'findFree'; cx: number; cy: number } // nearest chunk to (cx,cy) a new city can be founded on
-  | { t: 'findRandom' } // a random chunk a new city can be founded on (half land, 45°S-45°N, on the coast if possible)
+  // a random chunk a new city can be founded on (half land, 45°S-45°N, on the coast if possible), or good farmland (`farm`)
+  | { t: 'findRandom'; farm?: true }
   | { t: 'rename'; name: string }
   | { t: 'renameCity'; name: string }
   | { t: 'view'; x: number; y: number; zoom: number; cx?: number; cy?: number } // throttled by the client (~4/s)

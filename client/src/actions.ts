@@ -42,9 +42,9 @@ export class Actions {
     return this.net.send({ t: 'claim', cx, cy });
   }
 
-  /** Ask the server for a random claimable chunk; the answer arrives as 'freeSpot'. */
-  findRandom(): boolean {
-    return this.net.send({ t: 'findRandom' });
+  /** Ask the server for a random claimable chunk (`farm`: good farmland); the answer arrives as 'freeSpot'. */
+  findRandom(farm = false): boolean {
+    return this.net.send(farm ? { t: 'findRandom', farm } : { t: 'findRandom' });
   }
 
   /** The map over (x, y), close up. */

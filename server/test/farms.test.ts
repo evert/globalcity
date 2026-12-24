@@ -3,7 +3,21 @@ import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHUNK, FARM_START_MONEY, LOT_W, RESBASE, ZONEBIT, chunkKey, claimCost, isFieldTile, isTrack, isRoad, type FarmOp } from '@globalcity/shared';
+import {
+  CHUNK,
+  FARM_START_MONEY,
+  LOT_W,
+  RESBASE,
+  TREEBASE,
+  ZONEBIT,
+  chunkKey,
+  claimCost,
+  goodFarmClimate,
+  isFieldTile,
+  isTrack,
+  isRoad,
+  type FarmOp,
+} from '@globalcity/shared';
 import { Farms } from '../src/farms.ts';
 import { Places } from '../src/places.ts';
 import { Players, type PlayerRecord } from '../src/players.ts';
@@ -53,6 +67,29 @@ const found = (): { x: number; y: number; lot: number } => {
   const s = farms.mine(farmer.id)!.s;
   return { x: X + LOT_W, y: Y + 8, lot: s.lots[0] };
 };
+
+describe('a random plot for a farm', () => {
+  it('has a good climate and open ground, where sowing comes first', () => {
+    for (const [month, south] of [
+      [2, false],
+      [8, true],
+    ] as const) {
+      players.time = { year: 2000, month, step: 5 };
+      const at = farms.findRandom()!;
+      expect(at).not.toBeNull();
+      const p = players.create();
+      ok(p, { op: 'found', x: at.cx * CHUNK + 32, y: at.cy * CHUNK + 32 });
+      const { place } = farms.farms.get(p.id)!.farm;
+      expect(goodFarmClimate(place)).toBe(true);
+      expect(!!place.south).toBe(south);
+    }
+  });
+
+  it('is nowhere when all the land is woods', () => {
+    world.tiles.fill(TREEBASE);
+    expect(farms.findRandom()).toBeNull();
+  });
+});
 
 describe('a farm’s plot', () => {
   it('is nobody else’s: no city can claim it or found itself there, nor another farm', () => {

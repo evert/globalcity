@@ -18,10 +18,13 @@ export const farm = {
   },
   // the first visit: a city or a farm
   start: {
-    city: 'City',
-    farm: 'Farm',
+    city: 'Build a city',
+    farm: 'Start a farm',
     pick: 'Pick a place for your farm',
     here: 'Start a farm here',
+    zoomIn: 'Double-click the map to zoom in, then press "Start a farm here" in the top bar.',
+    found: 'Found a free plot. Press "Start a farm here" in the top bar.',
+    foundYou: 'Found you! Press "Start a farm here" in the top bar.',
   },
   // the farm's bar and buttons
   bar: { market: 'Market', tractors: 'Tractors', years: 'Years', leave: 'Give up farm', myFarm: 'My farm', myCity: 'My city', start: 'Start a farm' },

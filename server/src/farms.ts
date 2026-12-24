@@ -21,6 +21,7 @@ import {
   FARM_W,
   FARM_YEAR,
   FARM_MONTH,
+  Cover,
   Farm,
   FarmTiles,
   MAX_CHUNKS_PER_PLAYER,
@@ -36,6 +37,7 @@ import {
   farmGround,
   farmPlace,
   farmStart,
+  goodFarmClimate,
   isFieldTile,
   isRoad,
   isTrack,
@@ -99,6 +101,10 @@ type Answer = { ok: true } | { ok: false; msg: string };
 const no = (msg: string): Answer => ({ ok: false, msg });
 const dollars = (n: number): string => `$${Math.round(n).toLocaleString('en-US')}`;
 const cityOf = (p: PlayerRecord): string => p.cityName || p.name;
+
+/** plots looked at for a random one (findRandom) */
+const FIND_TRIES = 300;
+const ALL_TILES: readonly number[] = Array.from({ length: FARM_N }, (_, i) => i);
 
 export interface FarmHooks {
   toast: (t: SimToast) => void;
@@ -212,6 +218,49 @@ export class Farms {
       x = Math.floor((cx * W) / CX),
       y = Math.floor((cy * 128) / CY);
     return farmPlace(this.classes[y * W + x], 90 - ((cy + 0.5) / CY) * 180, ((cx + 0.5) / CX) * 360 - 180, dryAround(this.classes, x, y, W));
+  }
+  /** Plots with a climate good for crops, by half of the world; as the climate never changes, worked out once. */
+  private goodPlots: Record<'north' | 'south', { cx: number; cy: number }[]> | null = null;
+  /** A random free plot that is good farmland: its climate, and flat open ground. In the half of the world where sowing
+   *  time is now or comes first, if there is one there. Null when there is none. */
+  findRandom(): { cx: number; cy: number } | null {
+    const { CX, CY } = this.world;
+    if (!this.goodPlots) {
+      this.goodPlots = { north: [], south: [] };
+      for (let cy = 0; cy < CY; cy++)
+        for (let cx = 0; cx < CX; cx++) {
+          if (!this.world.hasEnoughLand(cx, cy, FARM_N * 0.8)) continue;
+          const place = this.placeOf(cx, cy);
+          if (goodFarmClimate(place)) this.goodPlots[place.south ? 'south' : 'north'].push({ cx, cy });
+        }
+    }
+    // (sown from March on, from September in the south; by May a new farmer is late for some crops)
+    const day = this.today(),
+      wait = (d: number): number => (d > 60 && d < 120 ? 0 : (61 - d + FARM_YEAR) % FARM_YEAR),
+      north = wait(day % FARM_YEAR) <= wait((day + FARM_YEAR / 2) % FARM_YEAR);
+    for (const plots of north ? [this.goodPlots.north, this.goodPlots.south] : [this.goodPlots.south, this.goodPlots.north])
+      for (let k = 0; k < FIND_TRIES && plots.length; k++) {
+        const at = plots[Math.floor(this.rand() * plots.length)];
+        if (this.goodGround(at.cx, at.cy)) return at;
+      }
+    return null;
+  }
+  /** Free, mostly open, and so is the lot a farm begins on in its middle. */
+  private goodGround(cx: number, cy: number): boolean {
+    const { players } = this;
+    if (!players.isClaimable(cx, cy)) return false;
+    // (what is on it first: that turns most plots down, and the ground takes far longer to work out)
+    const cover = this.coverOf(cx, cy),
+      open = (tiles: readonly number[]): number => tiles.reduce((n, i) => n + (cover[i] === Cover.Open ? 1 : 0), 0) / tiles.length;
+    if (open(ALL_TILES) < 0.7 || players.zoneCentres(cx, cy) > 0) return false;
+    const start = farmStart(farmGround(this.world, cx * CHUNK, cy * CHUNK), cover, CHUNK / 2, CHUNK / 2);
+    return !!start && open(lotTiles([start.lot])) >= 0.9;
+  }
+  /** What is on each tile of a plot. */
+  private coverOf(cx: number, cy: number): Uint8Array {
+    const cover = new Uint8Array(FARM_N);
+    for (let i = 0; i < FARM_N; i++) cover[i] = farmCover(this.world.get(cx * CHUNK + (i % FARM_W), cy * CHUNK + Math.floor(i / FARM_W)));
+    return cover;
   }
   private claimInfo(r: FarmRec): ClaimInfo {
     const p = this.players.players.get(r.id);
@@ -516,8 +565,7 @@ export class Farms {
     const x0 = cx * CHUNK,
       y0 = cy * CHUNK,
       ground = farmGround(world, x0, y0),
-      cover = new Uint8Array(FARM_N);
-    for (let i = 0; i < FARM_N; i++) cover[i] = farmCover(world.get(x0 + (i % FARM_W), y0 + Math.floor(i / FARM_W)));
+      cover = this.coverOf(cx, cy);
     const start = farmStart(ground, cover, x - x0, y - y0);
     if (!start) return no(C.noLand);
     const money = Math.max(FARM_START_MONEY, Math.round(this.purses.get(p.id) ?? 0));

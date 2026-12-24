@@ -1410,7 +1410,10 @@ export class Net {
       case 'findFree':
       case 'findRandom': {
         if (map !== this.earth) return;
-        const spot = msg.t === 'findFree' ? this.players.findFree(msg.cx, msg.cy) : this.players.findRandom((cx, cy) => this.sim.shipping.touchesOcean(cx, cy));
+        const spot =
+          msg.t === 'findFree'
+            ? this.players.findFree(msg.cx, msg.cy)
+            : (msg.farm && this.game.farms.findRandom()) || this.players.findRandom((cx, cy) => this.sim.shipping.touchesOcean(cx, cy));
         this.send(client, spot ? { t: 'freeSpot', cx: spot.cx, cy: spot.cy } : { t: 'freeSpot', cx: null, cy: null });
         return;
       }
@@ -2957,7 +2960,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'findFree':
       return isNum(m.cx) && isNum(m.cy) ? { t: 'findFree', cx: m.cx, cy: m.cy } : null;
     case 'findRandom':
-      return { t: 'findRandom' };
+      return m.farm === true ? { t: 'findRandom', farm: true } : { t: 'findRandom' };
     case 'query':
       return isInt(m.x) && isInt(m.y) ? { t: 'query', x: m.x, y: m.y } : null;
     case 'fund':

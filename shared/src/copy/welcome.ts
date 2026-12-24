@@ -8,7 +8,7 @@ export const welcome = {
     close: 'Close',
     welcomeGlobalcity: 'Welcome to GlobalCity',
     wholeEarthOneGiantSimcity:
-      'One SimCity map of the whole Earth, shared by everyone. Claim a 64×64 plot (the first is free) and build a city next to your neighbours.',
+      'One SimCity map of the whole Earth, shared by everyone. Build a city or start a farm on a free 64×64 plot, next to your neighbours.',
     // the words in [brackets] are a link
     meetYourNeighbours: 'Meet your neighbours and suggest features on [our Discord].',
     youFounded: (city: string) => `You founded ${city}!`,
