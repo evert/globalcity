@@ -343,6 +343,7 @@ export class LaunchPanel {
         this.tab = t;
         this.body.scrollTop = 0;
         this.render();
+        if (t === 'active') void this.bell.refresh();
       };
       this.tabBtns.set(t, b);
       tabs.append(b);
@@ -401,10 +402,9 @@ export class LaunchPanel {
       this.actions.askMoonBase();
       this.actions.askVenus();
       this.actions.askMars();
-      // (Active, once nothing is under way any more: back to launching)
-      if (this.tab === 'active' && !this.activeCards().length) this.tab = 'launch';
+      // (always opens on Launch)
+      this.tab = 'launch';
       this.render();
-      if (this.tab === 'active') void this.bell.refresh();
       this.spin ??= setInterval(() => {
         if (!this.root.classList.contains('hidden')) return spinPlanets(this.dest);
         clearInterval(this.spin!);
@@ -699,7 +699,6 @@ export class LaunchPanel {
       }
       if (!this.actions.moonHop(b.id, { x: l.x, y: l.y })) return;
       this.rescueId = null;
-      this.tab = 'active';
       this.panels.close(this.root);
     });
     return [el('div', { class: 'mb-row' }, go)];
@@ -1158,7 +1157,6 @@ export class LaunchPanel {
       }
       if (!f.launch()) return;
       this.launchSure = null;
-      this.tab = 'active';
       this.panels.close(this.root);
     };
     // (what it takes / what the city has)
