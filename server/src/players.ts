@@ -600,6 +600,8 @@ export function lifelineDebtOk(p: PlayerRecord): boolean {
 export class Players {
   readonly players = new Map<string, PlayerRecord>();
   readonly claims = new Map<string, string>();
+  /** plots that are farms (chunk key -> the farmer's id; farms.ts): not claims, nor free */
+  readonly farms = new Map<string, string>();
   time: GameTime = { year: START_YEAR, month: 0, step: 0 };
   /** a city is gone (released, abandoned) or retired (`monument`, its new record): its Moon base hears (moonbases.ts) */
   cityEnded: (p: PlayerRecord, monument: PlayerRecord | null) => void = () => {};
@@ -679,10 +681,11 @@ export class Players {
   prune(now = Date.now()): number {
     const founders = new Set<string>();
     for (const p of this.players.values()) if (p.monument) founders.add(p.monument.founderId);
+    const farmers = new Set(this.farms.values());
     let n = 0;
     for (const p of this.players.values()) if (trimInbox(p, now)) this.dirty = true; // (news too old to keep)
     for (const p of this.players.values()) {
-      if (p.chunks.length > 0 || p.monument || founders.has(p.id) || (p.science ?? 0) > 0 || p.namesLocked || onYardBoards(p)) continue;
+      if (p.chunks.length > 0 || p.monument || founders.has(p.id) || (p.science ?? 0) > 0 || p.namesLocked || onYardBoards(p) || farmers.has(p.id)) continue;
       const visitor = !p.cityName && !p.leftPlots && !p.notice;
       if (now - p.lastSeen < (visitor ? PRUNE_VISITOR_DAYS : PRUNE_MAYOR_DAYS) * this.dayMs) continue;
       this.players.delete(p.id);
@@ -798,7 +801,9 @@ export class Players {
 
   /** Unclaimed and at least `minLand` land tiles (defaults to the stricter founding-plot rule). */
   isClaimable(cx: number, cy: number, minLand = MIN_LAND_TILES_FIRST_CLAIM): boolean {
-    return this.world.validChunk(cx, cy) && !this.claims.has(chunkKey(cx, cy)) && this.world.hasEnoughLand(cx, cy, minLand);
+    return (
+      this.world.validChunk(cx, cy) && !this.claims.has(chunkKey(cx, cy)) && !this.farms.has(chunkKey(cx, cy)) && this.world.hasEnoughLand(cx, cy, minLand)
+    );
   }
 
   /**
@@ -812,6 +817,7 @@ export class Players {
     if (this.claims.has(key)) {
       return { ok: false, msg: this.claims.get(key) === p.id ? copy.mayors.claim.youAlreadyOwnThisChunk : copy.mayors.claim.chunkAlreadyClaimed };
     }
+    if (this.farms.has(key)) return { ok: false, msg: copy.farm.cant.farmLand };
     if (p.leftPlots && Date.now() >= p.leftPlots.until) {
       delete p.leftPlots;
       this.dirty = true;
@@ -856,7 +862,7 @@ export class Players {
   }
 
   /** Zones and buildings (their centre tiles) standing in a chunk. */
-  private zoneCentres(cx: number, cy: number): number {
+  zoneCentres(cx: number, cy: number): number {
     const t = this.world.tiles;
     let n = 0;
     for (let dy = 0; dy < CHUNK; dy++) {

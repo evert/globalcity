@@ -182,7 +182,8 @@ export class FarmGround {
       const x = i % FARM_W,
         y = Math.floor(i / FARM_W);
       this.wet[i] = all[(y + R) * w + x + R];
-      for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (all[(y + R + dy) * w + x + R + dx]) this.shore[i] = Math.min(this.shore[i], Math.hypot(dx, dy));
+      for (let dy = -R; dy <= R; dy++)
+        for (let dx = -R; dx <= R; dx++) if (all[(y + R + dy) * w + x + R + dx]) this.shore[i] = Math.min(this.shore[i], Math.hypot(dx, dy));
       const n = noise(x0 + x, y0 + y, 12, 1) * 0.65 + noise(x0 + x, y0 + y, 5, 2) * 0.35;
       this.sand[i] = clamp((n - 0.5) * 1.7 + 0.47 - 0.25 * Math.max(0, 1 - this.shore[i] / 5));
       this.holds[i] = 200 - 110 * this.sand[i];
@@ -191,7 +192,15 @@ export class FarmGround {
 }
 
 /** A new farm's state: its first lot and its house, on the game's day `day`. */
-export function newFarm(ground: FarmGround, place: FarmPlace, lot: number, home: { x: number; y: number }, day: number, seed: number, money = FARM_START_MONEY): { s: FarmState; t: FarmTiles } {
+export function newFarm(
+  ground: FarmGround,
+  place: FarmPlace,
+  lot: number,
+  home: { x: number; y: number },
+  day: number,
+  seed: number,
+  money = FARM_START_MONEY,
+): { s: FarmState; t: FarmTiles } {
   const t = new FarmTiles();
   t.water.set(ground.holds);
   for (let i = 0; i < FARM_N; i++) t.food[i] = 120 + 40 * hash(i, 3, seed);
@@ -463,8 +472,7 @@ export class Farm {
     const killed = this.grow();
     if (killed > 10) this.tell('frost');
     this.trade();
-    if (this.todo.length || s.tractors.some((t) => t.job))
-      for (; this.now < FARM_TICKS; this.now++) for (const t of s.tractors) this.drive(t);
+    if (this.todo.length || s.tractors.some((t) => t.job)) for (; this.now < FARM_TICKS; this.now++) for (const t of s.tractors) this.drive(t);
   }
   private tell(what: 'frost' | 'hail'): void {
     this.s.news.unshift({ day: this.s.day, what });
@@ -735,7 +743,12 @@ export class Farm {
     t.trail = t.trail.filter((p, k, a) => {
       const q = a[k - 1],
         r = a[k + 1];
-      return !q || !r || !((q[0] === p[0] && p[0] === r[0]) || (q[1] === p[1] && p[1] === r[1])) || Math.abs((p[2] - q[2]) / (dist(p, q) || 1) - (r[2] - p[2]) / (dist(p, r) || 1)) > 0.01;
+      return (
+        !q ||
+        !r ||
+        !((q[0] === p[0] && p[0] === r[0]) || (q[1] === p[1] && p[1] === r[1])) ||
+        Math.abs((p[2] - q[2]) / (dist(p, q) || 1) - (r[2] - p[2]) / (dist(p, r) || 1)) > 0.01
+      );
     });
     t.at = to;
     t.tile = to;

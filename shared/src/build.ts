@@ -610,7 +610,10 @@ export function applyBuildRules(
   if (opts.farm) {
     const v = world.get(x, y);
     if (opts.blocked?.(x, y)) return fail(copy.farm.cant.notHere, 'info');
-    if (toolId === 'bulldozer') return isRoad(v) || isTrack(v) || isTree(v) || isRubble(v) ? bulldoze(world, p, x, y, rng, opts.max) : fail(copy.buildRules.bulldoze.nothingBulldoze, 'info');
+    if (toolId === 'bulldozer')
+      return isRoad(v) || isTrack(v) || isTree(v) || isRubble(v)
+        ? bulldoze(world, p, x, y, rng, opts.max)
+        : fail(copy.buildRules.bulldoze.nothingBulldoze, 'info');
     if (isWater(v)) return fail(copy.farm.cant.notHere, 'info');
     return toolId === 'track' ? layTrack(world, p, x, y) : toolId === 'road' ? layRoad(world, p, x, y) : fail(copy.buildRules.applyBuildRules.unknownTool);
   }
@@ -812,7 +815,8 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
     fixZone(world, x, y);
     return { ok: true, cost: 1 };
   }
-  const clearable = isRoad(v) || isTrack(v) || isRail(v) || isWire(v) || isTree(v) || isRubble(v) || isHouse(v) || isParkTile(id) || (id >= FLOOD && id <= LASTFLOOD);
+  const clearable =
+    isRoad(v) || isTrack(v) || isRail(v) || isWire(v) || isTree(v) || isRubble(v) || isHouse(v) || isParkTile(id) || (id >= FLOOD && id <= LASTFLOOD);
   if (!clearable) return fail(copy.buildRules.bulldoze.cantBulldozeThat, 'info');
   if (p.funds < 1) return fail(copy.buildRules.bulldoze.notEnoughFunds);
   world.set(x, y, DIRT);

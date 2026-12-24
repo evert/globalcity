@@ -27,6 +27,7 @@ import { GoodsMarket } from './market.ts';
 import { PassengerTrains } from './passengers.ts';
 import { MoonBases, type MoonBaseHooks } from './moonbases.ts';
 import { cityOf } from './basecore.ts';
+import { Farms } from './farms.ts';
 import { Launches } from './launches.ts';
 import { VenusMissions } from './venusmissions.ts';
 import { MarsRovers, readMarsPlaces } from './marsrovers.ts';
@@ -78,6 +79,8 @@ export class Game {
   market: GoodsMarket | null = null;
   /** the passenger trains between Grand Centrals */
   passengers: PassengerTrains | null = null;
+  /** the farms (docs/farms.md) */
+  farms!: Farms;
   /** every flight, the landers' and the other missions' */
   flights: SpaceFlights | null = null;
   /** the Sun's active regions and their flares (docs/solar-storms.md) */
@@ -305,12 +308,16 @@ export class Game {
     market.changed = () => net.shipmentsChanged();
     const passengers = (this.passengers = new PassengerTrains(market, () => market.passengerStops()));
     passengers.changed = () => net.passengersChanged();
+    this.farms?.flush(); // (the ones before, read again)
+    const farms = (this.farms = new Farms(path.join(saveDir, 'farms.json'), this.earth.world, players));
+    farms.hooks = net.farmHooks();
     bases.spokenFor = (id, good) => market.spokenFor(id, good);
     sim.space = { taxBonus: (id) => (launches.working(id, 'comms') ? COMMS_INCOME_BONUS : 0), warned: (id) => launches.working(id, 'weather') };
     players.cityEnded = (p, m) => {
       market.cityEnded(p);
       bases.cityEnded(p, m);
       launches.cityEnded(p);
+      farms.cityEnded(p);
     };
   }
 
@@ -427,6 +434,11 @@ export class Game {
     this.launches?.tick();
     this.market?.tick();
     this.passengers?.tick();
+    try {
+      this.farms.tick();
+    } catch (e) {
+      warn('farms:', e);
+    }
     if (this.venus?.tick()) this.watchVenus();
     try {
       this.mars?.tick();
@@ -511,6 +523,7 @@ export class Game {
   flush(): void {
     this.mars?.flush();
     this.sim.depots.flush();
+    this.farms.flush();
     for (const m of this.maps.values())
       try {
         m.flush();
@@ -536,6 +549,7 @@ export class Game {
     this.net.reset();
     for (const m of this.maps.values()) m.persist.start();
     this.market?.reset();
+    this.farms.reset();
     this.moonBases?.reset();
     this.launches?.reset();
     this.venus?.reset();

@@ -25,6 +25,7 @@ import type { MarsCityInfo, MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMa
 import type { RoverProgram, SandboxMap } from './roversandbox.ts';
 import type { MarsMapDelta, MyMarsDelta } from './marsdelta.ts';
 import type { MarsBaseInfo, MyMarsBase } from './marsbase.ts';
+import type { FarmDay, FarmOp, FarmShow, MyFarm } from './farmmsg.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -51,6 +52,8 @@ export interface ClaimInfo {
   yardLevel?: number;
   /** how high the containers stand at its container terminal, 0 to 4 (terminal.ts stacksOf; absent: 0) */
   stacks?: number;
+  /** a farm's plot (farm.ts), not a city's: its owner's name, an ownerId of its own (`farm:` and the farmer's id) */
+  farm?: true;
 }
 
 /** The whole planet at a glance (the world stats dialog). Counted over every claimed plot, refreshed every 30 s. */
@@ -350,6 +353,8 @@ export interface QueryInfo {
   name: string; // human readable e.g. "Residential zone (24 pop)"
   powered: boolean;
   owner?: PlayerPublic;
+  /** a farm's land: the farmer's name */
+  farmer?: string;
   /** people in this zone on the top bar's scale (residents for homes, jobs for shops and industry) */
   zonePop?: number;
   /** which kind of zone zonePop belongs to (absent from old servers) */
@@ -544,6 +549,8 @@ export type ClientMsg =
   /** watch another world on this connection (answered with 'watching'): my map messages are of that world from then on.
    *  Not the Earth for a page without a mayor: it says hello again, as a new one */
   | { t: 'watch'; world: WorldId }
+  /** my farm (farm.ts), and a city's offers for one */
+  | ({ t: 'farm' } & FarmOp)
   | { t: 'ping' };
 
 // ---------- server -> client (JSON) ----------
@@ -574,6 +581,14 @@ export type ServerMsg =
    *  (chunks and tiles don't say which) is of this world, its buildings first. Another world than asked for: it can't be
    *  watched, and nothing changed */
   | { t: 'watching'; world: { w: number; h: number; chunk: number; id?: WorldId }; claims: ClaimInfo[] }
+  /** my farm, whole (after hello, and when more than a day changed); null: none. `offers`: cities' for it */
+  | { t: 'myFarm'; farm: MyFarm | null }
+  /** a day went by on my farm */
+  | { t: 'farmDay'; day: FarmDay }
+  /** farms in the plots I watch, as they look now beside their tiles */
+  | { t: 'farmShow'; list: FarmShow[] }
+  /** my city's offers for farms */
+  | { t: 'farmOffers'; list: { cx: number; cy: number; price: number }[] }
   | { t: 'settings'; releaseIdleCities: boolean } // an admin changed a setting the client shows (server/src/settings.ts)
   | { t: 'tiles'; u: number[] } // flat triples: x, y, value
   /** answer to a 'build' with a seq: ok = applied, sent after the 'tiles' that carry its changes; not ok = refused or dropped */

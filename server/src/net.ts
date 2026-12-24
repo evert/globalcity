@@ -22,6 +22,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
+  FARM_PLAN_MAX,
+  FARM_VIEWS,
+  isCropId,
+  isFarmStep,
+  type FarmView,
   cleanManifest,
   MARS_BASE,
   levelById,
@@ -158,6 +163,7 @@ import type { Notify } from './notify.ts';
 import { addToInbox, trimInbox } from './inbox.ts';
 import type { Weather } from './weather.ts';
 import { config, updateConfig } from './config.ts';
+import type { FarmHooks } from './farms.ts';
 import { TokenBucket } from './ratelimit.ts';
 import { SkinSheets } from './skins.ts';
 import { countSent } from './sentbytes.ts';
@@ -218,6 +224,9 @@ const YARD_MSGS = [
 type YardMsg = Extract<ClientMsg, { t: (typeof YARD_MSGS)[number] }>;
 const isYardMsg = (m: ClientMsg): m is YardMsg => (YARD_MSGS as readonly string[]).includes(m.t);
 
+/** a farmer lays out fields as fast as they can drag, no faster */
+const FARM_RATE = { burst: 20, perSec: 5 };
+
 interface Client {
   ws: WebSocket;
   /** the browser's User-Agent header from the WebSocket handshake (kept with the mayor, players.noteUserAgent) */
@@ -228,6 +237,10 @@ interface Client {
   queries: TokenBucket;
   queryWaiting: Map<string, ClientMsg>;
   queryTimer: NodeJS.Timeout | null;
+  /** what it does on its farm, and offers for one (FARM_RATE) */
+  farmActs: TokenBucket;
+  /** what its farm's map shows (its farmDay's `view`) */
+  farmView: FarmView;
   /** questions about Venus (VENUS_BURST) */
   venusAsks: TokenBucket;
   /** rover test yard solutions (YARD_RATES) */
@@ -282,6 +295,8 @@ function newClient(ws: WebSocket, userAgent: string, addr = ''): Client {
     queries: new TokenBucket(QUERY_BURST, QUERY_PER_SEC),
     queryWaiting: new Map(),
     queryTimer: null,
+    farmActs: new TokenBucket(FARM_RATE.burst, FARM_RATE.perSec),
+    farmView: 'farm',
     venusAsks: new TokenBucket(VENUS_BURST, VENUS_PER_SEC),
     yardTries: new TokenBucket(YARD_RATES.solve.burst, YARD_RATES.solve.perSec),
     boardAsks: new TokenBucket(YARD_RATES.board.burst, YARD_RATES.board.perSec),
@@ -1394,6 +1409,9 @@ export class Net {
         this.send(client, spot ? { t: 'freeSpot', cx: spot.cx, cy: spot.cy } : { t: 'freeSpot', cx: null, cy: null });
         return;
       }
+      case 'farm':
+        if (map === this.earth) this.onFarm(client, p, msg);
+        return;
       case 'testDisaster':
         if (map === this.earth) this.onTestDisaster(client, p, msg.kind, msg.cx, msg.cy);
         return;
@@ -1490,6 +1508,7 @@ export class Net {
           break;
         }
         this.toWatchers('earth', { t: 'claims', claims: this.players.claimInfosOf(p) });
+        this.game.farms.renamed(p.id);
         this.toast(client, copy.replies.message.youNow(name), 'success');
         break;
       }
@@ -1802,6 +1821,11 @@ export class Net {
       this.send(client, this.shippingMsg());
       this.send(client, this.shipmentsMsg());
       if (this.game.passengers?.lines.length) this.send(client, this.passengersMsg());
+      if (client.player) {
+        this.sendMyFarm(client);
+        const offers = this.game.farms.offersOf(client.player.id);
+        if (offers.length) this.send(client, { t: 'farmOffers', list: offers });
+      }
     }
     this.send(client, { t: 'buildings', list: map.world.buildings.list() });
     if (map.id === 'mars' && this.mars) {
@@ -2003,7 +2027,7 @@ export class Net {
   }
   /** Whose plots are whose on a world: the cities', the Moon bases'. */
   private claimsOn({ id }: WorldMap): ClaimInfo[] {
-    return id === 'earth' ? this.players.allClaims() : id === 'moon' ? (this.moonBases?.claims() ?? []) : [];
+    return id === 'earth' ? [...this.players.allClaims(), ...this.game.farms.claims()] : id === 'moon' ? (this.moonBases?.claims() ?? []) : [];
   }
 
   private onSub(client: Client, { world }: WorldMap, chunks: [number, number][]): void {
@@ -2018,7 +2042,60 @@ export class Net {
         cy = Math.floor(ci / world.CX);
       if (client.ws.readyState === WebSocket.OPEN) client.ws.send(encodeChunk(cx, cy, world.chunkView(cx, cy), world.chunkTerrain(cx, cy)));
     }
+    const { subs } = client;
     client.subs = next;
+    if (world !== this.earth.world) return;
+    const farms = this.game.farms.shows((cx, cy) => next.has(world.ci(cx, cy)) && !subs.has(world.ci(cx, cy)));
+    if (farms.length) this.send(client, { t: 'farmShow', list: farms });
+  }
+
+  // ---- farms (farms.ts) ----
+  private onFarm(client: Client, p: PlayerRecord, msg: Extract<ClientMsg, { t: 'farm' }>): void {
+    if (msg.op === 'view') {
+      client.farmView = msg.view;
+      this.sendFarmDay(client);
+      return;
+    }
+    if (client.farmActs.take() > 0) return this.toast(client, copy.replies.build.buildingTooFast, 'info');
+    const r = this.game.farms.act(p, msg);
+    if (!r.ok) this.toast(client, r.msg, 'error');
+    this.scheduleFlush();
+  }
+  private sendFarmDay(client: Client): void {
+    const day = client.player && client.world === 'earth' ? this.game.farms.day(client.player.id, client.farmView) : null;
+    if (day) this.send(client, { t: 'farmDay', day });
+  }
+  private sendMyFarm(client: Client): void {
+    this.send(client, { t: 'myFarm', farm: this.game.farms.mine(client.player!.id) });
+    this.sendFarmDay(client);
+  }
+  farmHooks(): FarmHooks {
+    return {
+      toast: (t) => this.deliverToast(t),
+      claimed: (claim) => this.toWatchers('earth', { t: 'claim', claim }),
+      unclaimed: (cx, cy) => this.toWatchers('earth', { t: 'unclaim', cx, cy }),
+      bought: (p, cx, cy) => {
+        this.toWatchers('earth', { t: 'claim', claim: this.players.claimInfo(cx, cy, p) });
+        for (const c of this.socketsOf(p.id)) this.sendStatsIfChanged(c);
+      },
+      mine: (id) => {
+        for (const c of this.socketsOf(id)) this.sendMyFarm(c);
+      },
+      day: (id) => {
+        for (const c of this.socketsOf(id)) this.sendFarmDay(c);
+      },
+      show: (list) => {
+        const { world } = this.earth;
+        for (const c of this.clients) {
+          if (c.world !== 'earth') continue;
+          const seen = list.filter((f) => c.subs.has(world.ci(f.cx, f.cy)));
+          if (seen.length) this.send(c, { t: 'farmShow', list: seen });
+        }
+      },
+      offers: (id) => {
+        for (const c of this.socketsOf(id)) this.send(c, { t: 'farmOffers', list: this.game.farms.offersOf(id) });
+      },
+    };
   }
 
   /** What is at (x, y) on a world (the info panel). */
@@ -2026,6 +2103,9 @@ export class Net {
     if (!inWorld(x, y, map.world.W, map.world.H)) return;
     const info = queryTile(map === this.earth ? this.buildCtx : { world: map.world, players: null }, x, y);
     const ground = map.ground && venusGroundAt(map.ground.map, x, y);
+    const c = chunkOf(x, y),
+      farm = map === this.earth ? this.game.farms.at(c.cx, c.cy) : undefined;
+    if (farm) info.farmer = this.players.players.get(farm.id)?.name;
     this.send(client, { t: 'query', info: { ...info, ...(ground ? { elev: ground.metres, rough: ground.rough } : { elev: map.elevation.at(x, y) }) } });
   }
 
@@ -2508,7 +2588,14 @@ export class Net {
     }
     client.buildTokens -= 1;
 
-    const r = moon ? moon.build(p, tool, x, y) : applyBuild(this.buildCtx, p, tool, x, y, opts);
+    // (my own farm's land, by the farm's rules; anyone else's is nobody's here)
+    const c = chunkOf(x, y),
+      { farms } = this.game;
+    const r = moon
+      ? moon.build(p, tool, x, y)
+      : farms.at(c.cx, c.cy)?.id === p.id
+        ? farms.build(p, tool, x, y)
+        : applyBuild(this.buildCtx, p, tool, x, y, opts);
     if (!r.ok) {
       this.toast(client, r.msg, r.kind);
       if (seq !== undefined) this.refuseBuild(client, seq);
@@ -2790,6 +2877,52 @@ function goodsOf(m: Record<string, unknown>): GoodsStock {
   return out;
 }
 
+/** What a farmer asks for, or a city of one (shared farmmsg.ts). */
+function farmOp(m: Record<string, unknown>): ClientMsg | null {
+  const box = isInt(m.x0) && isInt(m.y0) && isInt(m.x1) && isInt(m.y1) ? { x0: m.x0, y0: m.y0, x1: m.x1, y1: m.y1 } : null,
+    at = isInt(m.x) && isInt(m.y) ? { x: m.x, y: m.y } : null,
+    plot = isInt(m.cx) && isInt(m.cy) ? { cx: m.cx, cy: m.cy } : null,
+    t = 'farm';
+  switch (m.op) {
+    case 'found':
+      return at && { t, op: 'found', ...at };
+    case 'field':
+      return box && (m.into === undefined || isInt(m.into)) ? { t, op: 'field', ...box, ...(isInt(m.into) ? { into: m.into } : {}) } : null;
+    case 'unfield':
+      return box && { t, op: 'unfield', ...box };
+    case 'plan':
+      return isInt(m.id) && isInt(m.at) && Array.isArray(m.plan) && m.plan.length > 0 && m.plan.length <= FARM_PLAN_MAX && m.plan.every(isFarmStep)
+        ? { t, op: 'plan', id: m.id, plan: [...m.plan], at: m.at }
+        : null;
+    case 'cut':
+      return isInt(m.id) ? { t, op: 'cut', id: m.id } : null;
+    case 'lot':
+      return isInt(m.lot) ? { t, op: 'lot', lot: m.lot } : null;
+    case 'place':
+      return at && (m.kind === 'silo' || m.kind === 'pump') ? { t, op: 'place', kind: m.kind, ...at } : null;
+    case 'tractor':
+      return { t, op: 'tractor' };
+    case 'leave':
+      return { t, op: 'leave' };
+    case 'sell':
+      return isCropId(m.crop) && isNum(m.tonnes) && m.tonnes > 0 ? { t, op: 'sell', crop: m.crop, tonnes: m.tonnes } : null;
+    case 'auto':
+      return isCropId(m.crop) && typeof m.on === 'boolean' ? { t, op: 'auto', crop: m.crop, on: m.on } : null;
+    case 'view': {
+      const view = FARM_VIEWS.find((v) => v === m.view);
+      return view ? { t, op: 'view', view } : null;
+    }
+    case 'offer':
+      return plot && isNum(m.price) && m.price > 0 ? { t, op: 'offer', ...plot, price: m.price } : null;
+    case 'withdraw':
+      return plot && { t, op: 'withdraw', ...plot };
+    case 'answer':
+      return typeof m.from === 'string' && isNum(m.price) && typeof m.yes === 'boolean' ? { t, op: 'answer', from: m.from, price: m.price, yes: m.yes } : null;
+    default:
+      return null;
+  }
+}
+
 function parseClientMsg(raw: unknown): ClientMsg | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const m = raw as Record<string, unknown>;
@@ -3003,6 +3136,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return isNum(m.time) ? { t: 'inboxSeen', time: m.time } : null;
     case 'watch':
       return isWorldId(m.world) ? { t: 'watch', world: m.world } : null;
+    case 'farm':
+      return farmOp(m);
     case 'ping':
       return { t: 'ping' };
     default:

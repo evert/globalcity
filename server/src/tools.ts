@@ -3,6 +3,11 @@
 
 import { config } from './config.ts';
 import {
+  CROPS,
+  FIELD_SOILS,
+  describeField,
+  isFieldTile,
+  isTrack,
   type ToolId,
   type QueryInfo,
   TICK_MS,
@@ -312,6 +317,15 @@ const GROUND_NAMES: Record<Biome, string> = {
 };
 function terrainName(v: number, base: number): string {
   const id = v & LOMASK;
+  if (isTrack(v)) return copy.farm.tileNames.track;
+  if (isFieldTile(v)) {
+    const { look } = describeField(id);
+    return look < FIELD_SOILS
+      ? look < 2
+        ? copy.farm.tileNames.soil
+        : copy.farm.tileNames.stubble
+      : copy.farm.crops[CROPS[Math.floor((look - FIELD_SOILS) / 24)].id];
+  }
   if (isBuried(v)) return copy.queryServer.terrainName.buriedPowerLine;
   if (isDirt(v)) return GROUND_NAMES[baseBiome(base)] ?? copy.queryServer.terrainName.dirt;
   if (isWater(v))

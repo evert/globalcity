@@ -58,5 +58,7 @@ for (const [name, lat, lon, real] of places) {
     k = out[cy * CX + cx],
     p = farmPlace(k, lat, lon, dryAround(out, cx, cy, CX)),
     off = Math.sqrt(p.temp.reduce((s, t, m) => s + (t - real[m]) ** 2, 0) / 12);
-  console.log(`${name}: class ${k}, off by ${off.toFixed(1)} degC (rms)\n  ${p.temp.join(' ')}\n  ${real.join(' ')}\n  rain ${p.rain.join(' ')} = ${p.rain.reduce((a, b) => a + b)}, wet days ${p.wet}`);
+  console.log(
+    `${name}: class ${k}, off by ${off.toFixed(1)} degC (rms)\n  ${p.temp.join(' ')}\n  ${real.join(' ')}\n  rain ${p.rain.join(' ')} = ${p.rain.reduce((a, b) => a + b)}, wet days ${p.wet}`,
+  );
 }

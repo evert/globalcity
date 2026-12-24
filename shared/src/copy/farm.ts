@@ -52,9 +52,11 @@ export const farm = {
   tractors: { count: (k: number) => `${k} ${k === 1 ? 'tractor' : 'tractors'}`, buy: (cost: string) => `Buy a tractor, ${cost}` },
   // the news on the farm's bar
   news: { frost: 'Frost', hail: 'Hail' },
+  /** a farmer's name till they choose one */
+  farmer: (code: string) => `Farmer ${code}`,
   // on the map, and what Query says of a farm's land
   label: (name: string) => `${name}’s farm`,
-  tileNames: { field: 'Field', soil: 'Ploughed field', stubble: 'Stubble', track: 'Dirt track' },
+  tileNames: { soil: 'Ploughed field', stubble: 'Stubble', track: 'Dirt track' },
   // a city buying a farm out
   offer: {
     make: 'Offer to buy',
