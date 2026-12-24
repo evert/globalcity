@@ -1311,7 +1311,7 @@ export class Net {
         this.onView(client, map, msg);
         return;
       case 'build':
-        this.onBuild(client, p, msg.tool, msg.x, msg.y, msg.seq, { fill: msg.fill, variant: msg.variant });
+        this.onBuild(client, p, msg.tool, msg.x, msg.y, msg.seq, { fill: msg.fill, variant: msg.variant, max: msg.max });
         return;
       case 'claim':
         if (map === this.earth) this.onClaim(client, p, msg.cx, msg.cy);
@@ -2708,6 +2708,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
             ...(isInt(m.seq) ? { seq: m.seq } : {}),
             ...(m.fill === true ? { fill: true } : {}),
             ...(isInt(m.variant) && m.variant >= 0 && m.variant < 64 ? { variant: m.variant } : {}),
+            ...(isNum(m.max) && m.max >= 0 ? { max: m.max } : {}),
           }
         : null;
     case 'rename':

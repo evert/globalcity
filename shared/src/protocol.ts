@@ -425,8 +425,9 @@ export type ClientMsg =
   | { t: 'claim'; cx: number; cy: number }
   /** test servers (DISASTER_TRIGGER=1): start a disaster now in the city owning chunk cx,cy, or in a random city */
   | { t: 'testDisaster'; kind: number; cx?: number; cy?: number }
-  /** seq: the client's counter for this build; when present the server answers with 'built' (absent on old clients) */
-  | { t: 'build'; tool: ToolId; x: number; y: number; seq?: number; fill?: boolean; variant?: number }
+  /** seq: the client's counter for this build; when present the server answers with 'built' (absent on old clients);
+   *  max: the price the mayor said yes to (BuildOpts.max) */
+  | { t: 'build'; tool: ToolId; x: number; y: number; seq?: number; fill?: boolean; variant?: number; max?: number }
   | { t: 'query'; x: number; y: number }
   | { t: 'fund'; x: number; y: number; funding: number } // set the research funding of my university covering (x, y)
   | { t: 'findFree'; cx: number; cy: number } // nearest chunk to (cx,cy) a new city can be founded on

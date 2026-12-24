@@ -147,8 +147,12 @@ describe('a sinkhole', () => {
     expect(shape(-1, -1), 'the north-west corner: the hole goes on east, south and between them').toBe(2 | 4 | 32);
     expect(applyBuildRules(w, mayor(1e6), 'road', x, y).ok).toBe(false);
     expect(applyBuildRules(w, mayor(1e6), 'residential', x, y).ok).toBe(false);
-    expect(applyBuildRules(w, mayor(cost - 1), 'bulldozer', x, y).ok).toBe(false);
-    expect(applyBuildRules(w, mayor(cost), 'bulldozer', x, y)).toMatchObject({ ok: true, cost });
+    // only at a price the mayor said yes to
+    expect(applyBuildRules(w, mayor(1e6), 'bulldozer', x, y).ok).toBe(false);
+    expect(applyBuildRules(w, mayor(1e6), 'bulldozer', x, y, { max: 1 }).ok, 'priced as the road it was').toBe(false);
+    expect(applyBuildRules(w, mayor(cost - 1), 'bulldozer', x, y, { max: cost }).ok).toBe(false);
+    expect(isSinkhole(w.get(x, y))).toBe(true);
+    expect(applyBuildRules(w, mayor(cost), 'bulldozer', x, y, { max: cost })).toMatchObject({ ok: true, cost });
     expect(w.get(x, y)).toBe(DIRT);
     expect(shape(-1, -1), 'its corner is gone').toBe(2 | 4);
     expect(applyBuildRules(w, mayor(1e6), 'road', x, y).ok).toBe(true);

@@ -935,7 +935,8 @@ a {
 #touchbar {
   position: fixed;
   left: 50%;
-  bottom: 72px;
+  /* above the dock, where toasts are: those go up over it */
+  bottom: calc(max(16px, var(--overlay-bottom, 0px)) + 8px);
   transform: translateX(-50%);
   display: flex;
   gap: 8px;
@@ -969,6 +970,9 @@ a {
   gap: 6px;
   align-items: center;
   pointer-events: none;
+}
+:has(> #touchbar:not(.hidden)) > #toasts {
+  margin-bottom: 52px;
 }
 .toast.clickable {
   pointer-events: auto;
@@ -1375,7 +1379,7 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
 }
 /* toasts stand above the dock */
 @media (min-width: 761px) {
-  #ui:has(#dock:not(.hidden)) #toasts {
+  #ui:has(#dock:not(.hidden)) :is(#toasts, #touchbar) {
     bottom: 84px;
   }
 }
@@ -1424,6 +1428,9 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
   /* (a row along the bottom: it stays there) */
   .tool-grip {
     display: none;
+  }
+  :has(> #touchbar:not(.hidden)) > #toasts {
+    margin-bottom: 0;
   }
   #touchbar {
     bottom: auto;

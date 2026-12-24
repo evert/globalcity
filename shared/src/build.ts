@@ -192,6 +192,9 @@ export interface BuildOpts {
   blocked?: (x: number, y: number) => boolean;
   fill?: boolean;
   variant?: number;
+  /** the bulldozer: the most this tile may cost, the price the mayor said yes to. A sinkhole is filled in only with one that
+   *  covers it; anything else dearer than it by now (it changed meanwhile) is left as it is. */
+  max?: number;
 }
 
 /** `already`: what the tool lays is there already (a drag over a stretch of road): nothing to do, nothing to say. */
@@ -670,7 +673,7 @@ export function applyBuildRules(
 
   switch (toolId) {
     case 'bulldozer':
-      return bulldoze(world, p, x, y, rng);
+      return bulldoze(world, p, x, y, rng, opts.max);
     case 'road':
       return layRoad(world, p, x, y);
     case 'bikelane':
@@ -715,9 +718,10 @@ export function applyBuildRules(
   }
 }
 
-function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: BuildRng): BuildResult {
+function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: BuildRng, max?: number): BuildResult {
   const v = world.get(x, y);
   const id = v & LOMASK;
+  if (max !== undefined && max < 1) return fail(copy.buildRules.bulldoze.nothingBulldoze, 'info'); // (nothing was there to pay for)
   const inside = world.buildings.at(x, y);
   if (inside && !isCustomTile(v)) {
     // a building's rail row: the track belongs to the building and is kept when the building goes
@@ -732,6 +736,7 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
       return { ok: true, cost: 1 };
     }
     const cost = z.w * z.h;
+    if (cost > (max ?? Infinity)) return fail(copy.buildRules.bulldoze.cantBulldozeThat, 'info');
     if (p.funds < cost) return fail(copy.buildRules.bulldoze.notEnoughFunds);
     const offshore = isOffshoreTile(world.get(z.cx, z.cy));
     clearFootprint(world, z, () => (offshore ? RIVER : (RUBBLE + rng(3)) | BULLBIT));
@@ -753,7 +758,7 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
   if (isDirt(v)) return fail(copy.buildRules.bulldoze.nothingBulldoze, 'info');
   if (id >= FIRE && id <= LASTFIRE) return fail(copy.buildRules.bulldoze.cantBulldozeFire, 'info');
   if (id === RADTILE) return fail(copy.buildRules.bulldoze.cantBulldozeRadiation, 'info');
-  if (isSinkhole(v) && SINKHOLE_FILL_COST !== null) {
+  if (isSinkhole(v) && SINKHOLE_FILL_COST !== null && (max ?? 0) >= SINKHOLE_FILL_COST) {
     if (p.funds < SINKHOLE_FILL_COST) return fail(copy.buildRules.bulldoze.notEnoughFunds);
     world.set(x, y, DIRT);
     fixSinkhole(world, x, y);
