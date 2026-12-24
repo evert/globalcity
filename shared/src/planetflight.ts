@@ -2,7 +2,7 @@
 // from its city's spaceport into a parking orbit (orbits.ts, as the other flights), then the cruise. Each goes round
 // and round its planet in a near-polar orbit of its own (orbitTurn: each flight's plane its own), there to stay. The
 // research probes go to every other body the same way, a planet's moon as the planet. The Moon is too near for a way
-// round the sun: its probe flies as the landers do (flightplan.ts lunarPlan), and stays in lunar orbit.
+// round the sun: its probe flies as the landers do (route.ts), and stays in lunar orbit.
 //
 // The cruise is weeks long at the real pace (a real one takes months), so it can't be a true transfer orbit. It is
 // drawn as one looks (flightplan.ts): an arc round the sun from where the Earth is as it leaves to where the planet
@@ -26,9 +26,10 @@ import {
   type ResearchBody,
   type ResearchProbe,
 } from './missions.ts';
-import { FLIGHT_BURN_H, FLIGHT_H, LUNAR_ORBIT_KM, MOON_R_KM, missionHours, missionTimeAt } from './lunar.ts';
+import { FLIGHT_BURN_H, FLIGHT_H, LUNAR_ORBIT_KM, MOON_R_KM } from './lunar.ts';
+import { planRoute, type Route, type RouteStretch } from './route.ts';
 import { climbEnd, orbitAt, type OrbitPlan } from './orbits.ts';
-import { arcPoint, hermite, lunarAt, lunarCoastPath, lunarPlan, makeTrack, trackAt, trackPath, type Arc, type LunarPlan, type Track } from './flightplan.ts';
+import { arcPoint, hermite, makeTrack, trackAt, trackPath, type Arc, type Track } from './flightplan.ts';
 
 type Vec3 = readonly number[];
 
@@ -132,8 +133,8 @@ export interface PlanetTransfer {
   t1: number;
   /** the cruise (km from the sun), moving with the Earth near its start and with the planet near its end */
   track: Track;
-  /** to the Moon: its way there, round the Earth (the track is the plan's coast) */
-  lunar?: LunarPlan;
+  /** to the Moon: its way there from liftoff, round the Earth (route.ts), its `track` empty */
+  lunar?: Route;
   /** its orbit round the planet, from `a` towards `b`: where round it arrives (radians from a) and how fast it goes
    *  round (rad/ms): `b` near the pole, `a` across it (orbitTurn) */
   a: number[];
@@ -237,34 +238,27 @@ export function planetTransfer(f: PlanetFlight, plan: OrbitPlan, clock: (t: numb
   return { kind: f.kind, planet, t0, t1, track, a, b, u0, rate };
 }
 
-/** The Moon from the Earth at sky time `ms` (km). */
-const moonFrom = (ms: number): number[] => plus(planetAt('moon', ms), earthAt(ms), -1);
 /** The Moon probe's way: a lander's, from liftoff to lunar orbit, where it then stays. */
 function moonTransfer(f: PlanetFlight, plan: OrbitPlan, clock: (t: number) => number): PlanetTransfer {
-  const land = f.launchAt + ((f.arriveAt - f.launchAt) * FLIGHT_H.land) / FLIGHT_H.loi;
-  const lunar = lunarPlan(
-    { from: f.from, to: f.to, launchAt: f.launchAt, arriveAt: land },
-    { pole: plan.P, pad: norm(orbitAt(f, plan, f.launchAt).pos), clock },
-  );
+  const pad = norm(orbitAt(f, plan, f.launchAt).pos),
+    lunar = planRoute(f, { clock, spot: () => pad });
   const { mu, orbitKm } = PLANET_ORBIT.moonprobe;
-  const rate = 1 / (Math.sqrt(orbitKm ** 3 / mu) * 1000);
-  return { kind: f.kind, planet: 'moon', t0: f.launchAt, t1: f.arriveAt, track: lunar.coast, lunar, a: lunar.o1, b: lunar.o2, u0: 0, rate };
+  const rate = 1 / (Math.sqrt(orbitKm ** 3 / mu) * 1000),
+    a = norm(lunar.joins.p);
+  return { kind: f.kind, planet: 'moon', t0: f.launchAt, t1: f.arriveAt, track: makeTrack([], [], []), lunar, a, b: cross(lunar.joins.pole, a), u0: 0, rate };
 }
-/** The Moon probe at `t`, on its way (km from the Earth). */
-const moonProbeAt = (tr: PlanetTransfer, p: LunarPlan, t: number, clock: (t: number) => number): number[] =>
-  lunarAt(p, Math.min(missionHours(p, t), FLIGHT_H.loi), moonFrom(clock(t)));
+/** When the Moon probe's burn for the Moon, on way `r`, is over (server ms). */
+const moonBurnEnd = ({ when }: Route): number => when.leaves + ((when.gets - when.leaves) * FLIGHT_BURN_H.burn) / (FLIGHT_H.loi - FLIGHT_H.tli);
 /** The Moon probe is still under its rocket at `t` (round the Earth, till its burn for the Moon is over), and whether
  *  that is burning; null once it is on its own (and for a flight to anywhere else). */
 export function moonRocket(tr: PlanetTransfer, t: number): { burning: boolean } | null {
-  if (!tr.lunar) return null;
-  const h = missionHours(tr.lunar, t),
-    out = FLIGHT_H.tli + FLIGHT_BURN_H.burn;
-  return h < out ? { burning: h < FLIGHT_BURN_H.ascent || h > FLIGHT_H.tli - FLIGHT_BURN_H.burn } : null;
+  if (!tr.lunar || t >= moonBurnEnd(tr.lunar)) return null;
+  return { burning: t >= tr.lunar.when.leaves || tr.lunar.at(t).burning };
 }
 
 /** When flight `tr`'s rocket lets its craft go (server ms): its stages fall away from then. Out of its parking orbit;
  *  the Moon probe's after its burn for the Moon. */
-export const stagesFrom = (tr: PlanetTransfer): number => (tr.lunar ? missionTimeAt(tr.lunar, FLIGHT_H.tli + FLIGHT_BURN_H.burn) : tr.t0);
+export const stagesFrom = (tr: PlanetTransfer): number => (tr.lunar ? moonBurnEnd(tr.lunar) : tr.t0);
 
 /** The point `u` radians round from `a` towards `b`, `r` km from the centre. */
 const onOrbit = (a: Vec3, b: Vec3, u: number, r: number): number[] => plus(scale(a, r * Math.cos(u)), b, r * Math.sin(u));
@@ -275,31 +269,25 @@ export const planetOrbitAt = (tr: PlanetTransfer, t: number): number[] => onOrbi
 /** Where the craft is at `t` once it has climbed (km from the sun): on its cruise, or at its planet (planetOrbitAt). */
 export function planetProbeAt(tr: PlanetTransfer, t: number, clock: (t: number) => number): number[] {
   if (t >= tr.t1) return plus(planetAt(tr.planet, clock(t)), planetOrbitAt(tr, t));
-  if (tr.lunar) return plus(earthAt(clock(t)), moonProbeAt(tr, tr.lunar, t, clock));
+  if (tr.lunar) return plus(earthAt(clock(t)), tr.lunar.at(t).p);
   return trackAt(tr.track, t, [earthAt(clock(t)), planetAt(tr.planet, clock(t))]);
 }
 
 /** The cruise as the space view draws it at `now` (server ms), with the Earth at `earth` then (km from the sun):
  *  where the craft is, and its path through it, flown and ahead. */
 export function cruiseView(tr: PlanetTransfer, now: number, earth: Vec3, clock: (t: number) => number): { at: number[]; flown: number[][]; ahead: number[][] } {
-  if (tr.lunar) return moonView(tr, tr.lunar, now, earth, clock);
+  if (tr.lunar) return moonView(tr.lunar, now, earth);
   const v = trackPath(tr.track, now, [earth, planetAt(tr.planet, clock(now))]);
   return { at: planetProbeAt(tr, now, clock), ...v };
 }
-/** cruiseView of the Moon probe: the last turn of its parking orbit still ahead, then the coast. */
-function moonView(
-  tr: PlanetTransfer,
-  p: LunarPlan,
-  now: number,
-  earth: Vec3,
-  clock: (t: number) => number,
-): { at: number[]; flown: number[][]; ahead: number[][] } {
-  const at = plus(earth, moonProbeAt(tr, p, now, clock)),
-    h = missionHours(p, now);
-  const v = lunarCoastPath(p, now, moonFrom(clock(now)));
-  const W = (ps: readonly number[][]): number[][] => ps.map((q) => plus(earth, q));
-  if (h >= FLIGHT_H.tli) return { at, flown: W(v.flown), ahead: W(v.ahead) };
+/** cruiseView of the Moon probe: the last of its parking orbit still ahead, then the coast. */
+function moonView(r: Route, now: number, earth: Vec3): { at: number[]; flown: number[][]; ahead: number[][] } {
+  const W = (p: Vec3): number[] => plus(earth, p),
+    coast = (part: readonly RouteStretch[]): number[][] => part.filter((s) => s.leg === 'cross').flatMap((s) => s.pts.map(W));
+  const at = W(r.at(now).p),
+    v = r.path(now);
+  if (now >= r.when.leaves) return { at, flown: coast(v.flown), ahead: coast(v.ahead) };
   const N = 96;
-  const park = Array.from({ length: N }, (_, i) => lunarAt(p, h + ((FLIGHT_H.tli - h) * (i + 1)) / (N + 1), moonFrom(clock(now))));
-  return { at, flown: [], ahead: [at, ...W(park), ...W(v.ahead)] };
+  const park = Array.from({ length: N }, (_, i) => W(r.at(now + ((r.when.leaves - now) * (i + 1)) / (N + 1)).p));
+  return { at, flown: [], ahead: [at, ...park, ...coast(v.ahead)] };
 }

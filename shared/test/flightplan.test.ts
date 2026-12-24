@@ -14,19 +14,12 @@ import {
   FLIGHT_MS,
   HOME_MS,
   arcPoint,
-  lunarAt,
-  lunarCoastPath,
-  lunarCoasting,
-  lunarEntry,
-  lunarPlan,
-  lunarPole,
-  lunarTime,
   makeTrack,
   moonFromEarthKm,
   trackAt,
   trackPath,
-  type LunarPlan,
 } from '../src/index.ts';
+import { moonFlight, lunarPole, lunarAt, lunarCoastPath, lunarEntry, lunarCoasting, lunarTime, type MoonFlight } from './moonflight.ts';
 
 type V = readonly number[];
 const sub = (a: V, b: V): number[] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -34,7 +27,6 @@ const dot = (a: V, b: V): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const len = (a: V): number => Math.hypot(a[0], a[1], a[2]);
 const norm = (a: V): number[] => a.map((v) => v / len(a));
 const cross = (a: V, b: V): number[] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const P = [0, 1, 0]; // (the Earth's pole: skyUnit's y)
 const clock = (t: number): number => t;
 const moon = (t: number): number[] => moonFromEarthKm(t);
 
@@ -79,7 +71,7 @@ function offPath(p: V, path: readonly V[]): number {
 const OUTWARD = { from: { on: 'earth' }, to: { on: 'moon' } } as const,
   HOMEWARD = { from: { on: 'moon' }, to: { on: 'earth' } } as const;
 interface Case {
-  plan: LunarPlan;
+  plan: MoonFlight;
   launchAt: number;
   arriveAt: number;
   speed: number;
@@ -110,7 +102,7 @@ function cases(home: boolean): Case[] {
     // (two in three with a landing spot: anywhere on the Moon)
     const site = i % 3 === 2 ? null : randomUnit(r);
     out.push({
-      plan: lunarPlan({ launchAt, arriveAt, ...(home ? HOMEWARD : OUTWARD) }, { pole: P, pad, splash, site, clock }),
+      plan: moonFlight({ launchAt, arriveAt, ...(home ? HOMEWARD : OUTWARD) }, { pad, splash, site, clock }),
       launchAt,
       arriveAt,
       speed,
@@ -246,7 +238,7 @@ for (const home of [false, true]) {
           const t = c.launchAt + ((c.arriveAt - c.launchAt) * k) / 40;
           const { h, p } = craftAt(c, t);
           if (!lunarCoasting(c.plan, h)) continue;
-          const v = lunarCoastPath(c.plan, t, moon(t));
+          const v = lunarCoastPath(c.plan, t);
           expect(len(sub(v.ahead[0], p))).toBeLessThan(1e-6);
           expect(len(sub(v.flown[v.flown.length - 1], p))).toBeLessThan(1e-6);
           // and the points drawn either side hug the way itself
@@ -254,14 +246,14 @@ for (const home of [false, true]) {
           expect(offPath(p, without)).toBeLessThan(0.002 * len(p) + 30);
           // a second later every point is where it was, near enough
           const t2 = t + 1000,
-            v2 = lunarCoastPath(c.plan, t2, moon(t2));
+            v2 = lunarCoastPath(c.plan, t2);
           const w2 = [...v2.flown.slice(0, -1), ...v2.ahead.slice(1)];
           expect(w2.length).toBe(without.length);
           for (let i = 0; i < w2.length; i++) expect(len(sub(w2[i], without[i]))).toBeLessThan(2);
         }
         // in lunar orbit, the way flown still leads into it, where the Moon is now
         const tOrbit = home ? c.launchAt + 1 : lunarTime(c.plan, FLIGHT_H.descent);
-        const v = lunarCoastPath(c.plan, tOrbit, moon(tOrbit)),
+        const v = lunarCoastPath(c.plan, tOrbit),
           end = home ? v.ahead[0] : v.flown[v.flown.length - 1];
         expect(Math.abs(len(sub(end, moon(tOrbit))) - LUNAR_ORBIT_KM)).toBeLessThan(1);
       }
@@ -271,7 +263,7 @@ for (const home of [false, true]) {
       for (const c of all)
         for (const h of [1, 5, 30, 60, 74, 78]) {
           const t = lunarTime(c.plan, h);
-          const v = lunarCoastPath(c.plan, t, moon(t));
+          const v = lunarCoastPath(c.plan, t);
           const path = [...v.flown.slice(0, -1), ...v.ahead.slice(1)];
           const most = Math.max(...turns(path));
           expect(most).toBeLessThan(8);

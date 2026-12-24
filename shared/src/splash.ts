@@ -6,7 +6,7 @@ import { ENTRY_H, HOME_H } from './lunar.ts';
 import type { FlightInfo } from './missions.ts';
 import { ENTRY_STEPS } from './orbits.ts';
 import { splashOf } from './places.ts';
-import { byRoute, earthEntryMs } from './routetimes.ts';
+import { earthEntryMs, moonRun } from './routetimes.ts';
 
 /** A capsule floats this long after its splashdown (real ms, whatever the missions' pace), then it's picked up. */
 export const FLOAT_MS = 10 * 60_000;
@@ -45,7 +45,7 @@ export function capsuleDown(f: Pick<FlightInfo, 'kind' | 'from' | 'to' | 'back' 
     entry = f.endAt - f.leaveAt;
   } else {
     at = f.arriveAt;
-    entry = byRoute(f) ? earthEntryMs(f) : ((f.arriveAt - f.launchAt) * ENTRY_H) / HOME_H;
+    entry = moonRun(f) ? ((f.arriveAt - f.launchAt) * ENTRY_H) / HOME_H : earthEntryMs(f);
   }
   return { x: sea.x, y: sea.y, opens: at - entry * (1 - ENTRY_STEPS.chutes), at };
 }

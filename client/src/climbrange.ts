@@ -9,6 +9,7 @@ import {
   climbEnd,
   groundLegs,
   missionTimeAt,
+  moonRun,
   type FlightInfo,
   type GroundLeg,
 } from '@globalcity/shared';
@@ -17,11 +18,7 @@ import {
 export function climbOf(f: FlightInfo): { leg: GroundLeg; end: number } | null {
   const leg = groundLegs(f).find((l) => l.way === 'up');
   if (!leg) return null;
-  const end = byRoute(f)
-    ? routeUpAt(f)
-    : f.kind !== 'lander'
-      ? climbEnd(f)
-      : missionTimeAt(f, homeward(f) ? FLIGHT_H.land - FLIGHT_H.descent : FLIGHT_BURN_H.ascent);
+  const end = !byRoute(f) ? climbEnd(f) : !moonRun(f) ? routeUpAt(f) : missionTimeAt(f, homeward(f) ? FLIGHT_H.land - FLIGHT_H.descent : FLIGHT_BURN_H.ascent);
   return end > leg.to ? { leg, end } : null;
 }
 /** The distance at `now`, from `near` as it leaves the flat map to `far` in orbit; null before and after. */

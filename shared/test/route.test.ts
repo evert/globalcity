@@ -45,7 +45,8 @@ for (const span of [60_000, 5 * 60_000, 3 * 86_400_000])
           const r = planRoute({ from, to, launchAt: NOW, arriveAt: NOW + span }, env);
           const A = bodyOf(from),
             B = bodyOf(to);
-          expect([...r.t], what).toEqual([...r.t].sort((a, b) => a - b));
+          const times = Object.values(r.when);
+          expect(times, what).toEqual([...times].sort((a, b) => a - b));
           // it starts and ends where it should
           for (const [p, t, id] of [
             [from, NOW, A],
@@ -66,7 +67,7 @@ for (const span of [60_000, 5 * 60_000, 3 * 86_400_000])
           }
           // no jump from one part to the next
           const far = len(sub(bodyAt(B, NOW + span), bodyAt(A, NOW)));
-          for (const t of [r.t[1], r.t[2]])
+          for (const t of times)
             if (t > NOW && t < NOW + span) expect(len(sub(world(r, t - 1e-3), world(r, t + 1e-3))), `${what}: jumps`).toBeLessThan(1 + far * 1e-4);
           // nor on the way, nor through its worlds
           let was = world(r, NOW),
@@ -85,7 +86,9 @@ for (const span of [60_000, 5 * 60_000, 3 * 86_400_000])
           }
           expect(most, `${what}: a leap`).toBeLessThan(Math.max(all * 0.2, 3000));
           const path = r.path(NOW + span * 0.4);
-          expect(path.flown.length && path.ahead.length, what).toBeTruthy();
+          // (waiting in orbit: once round, all of it still ahead)
+          expect(path.ahead.length, what).toBeGreaterThan(0);
+          expect(len(sub(path.ahead[0].pts[0], r.at(NOW + span * 0.4).p)), what).toBeLessThan(1e-3);
         }
       });
   });

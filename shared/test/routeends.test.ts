@@ -47,8 +47,8 @@ describe.each([2 * 60_000, 5 * 60_000, 3 * 86_400_000])('a crew home from Mars i
       expect(high(t), `${t - off} ms after`).toBeGreaterThan(was + 0.5);
       was = high(t);
     }
-    expect(r.t[1]).toBeCloseTo(routeUpAt(f), 3);
-    expect(r.t[2]).toBeCloseTo(f.arriveAt - earthEntryMs(f), 3);
+    expect(r.when.up).toBeCloseTo(routeUpAt(f), 3);
+    expect(r.when.sinks).toBeCloseTo(f.arriveAt - earthEntryMs(f), 3);
   });
 });
 
@@ -58,6 +58,7 @@ it('goes by planRoute, but for the ways with a tuned one of their own', () => {
   expect(byRoute({ from: { on: 'moon' }, to: { on: 'mars' } })).toBe(true);
   expect(byRoute({ from: { on: 'earth' }, to: { on: 'mars' } })).toBe(true);
   expect(byRoute({ from: { round: 'mars' }, to: { round: 'jupiter' } })).toBe(true);
-  expect(byRoute({ from: { on: 'moon' }, to: { on: 'earth' } })).toBe(false);
-  for (const k of ['lander', 'crewed', 'comms', 'mars', 'marscrew', 'sunprobe', 'moonprobe'] as const) expect(byRoute(tripOf(k)), k).toBe(false);
+  expect(byRoute({ from: { on: 'moon' }, to: { on: 'earth' } })).toBe(true);
+  expect(byRoute(tripOf('lander'))).toBe(true);
+  for (const k of ['crewed', 'comms', 'mars', 'marscrew', 'sunprobe', 'moonprobe'] as const) expect(byRoute(tripOf(k)), k).toBe(false);
 });

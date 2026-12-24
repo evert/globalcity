@@ -14,8 +14,6 @@ import {
   flightMsAt,
   groundLegs,
   landersNow,
-  lunarAt,
-  lunarPlan,
   missionHours,
   missionTimeAt,
   missionFlight,
@@ -28,6 +26,7 @@ import {
   tripOf,
   type FlightPlace,
 } from '@globalcity/shared';
+import { moonFlight, lunarAt } from '../../shared/test/moonflight.ts';
 import { CLIMB_TILES, climbNose, climbSmoke, launchedRocketAt } from '../src/rockets.ts';
 
 vi.stubGlobal(
@@ -50,7 +49,7 @@ function inSpace(kind: MissionKind, speed: number): { at: (t: number) => number[
   const span = Math.max(flightMsAt(kind, T) / speed, FLIGHT_LEAST_MS);
   const f = { id: `${kind}${speed}`, kind, ...tripOf(kind), launchAt: T, arriveAt: T + span, leaveAt: null, endAt: null };
   if (kind === 'lander') {
-    const plan = lunarPlan(f, { pole: POLE, pad: PAD, clock: (t) => t });
+    const plan = moonFlight(f, { pad: PAD, clock: (t) => t });
     return { at: (t) => lunarAt(plan, missionHours(f, T + t), moonFromEarthKm(T + t)), climb: missionTimeAt(f, 0.2) - T };
   }
   const plan = orbitPlan(f, POLE, PAD);
@@ -122,7 +121,7 @@ describe('a lander at the Moon and a capsule at sea, on the flat map and in spac
     for (const home of [false, true])
       it(`${home ? 'lifts off' : 'lands'} in the same second, ${speed} times as fast`, () => {
         const f = info({ ...(home ? { from: SPOT, to: { on: 'earth' } } : {}), arriveAt: T + (home ? HOME_MS : FLIGHT_MS) / speed });
-        const plan = lunarPlan(f, { pole: POLE, pad: home ? null : PAD, splash: home ? [0, 1, 0] : null, site: SITE, clock: (t) => t });
+        const plan = moonFlight(f, { pad: home ? null : PAD, splash: home ? [0, 1, 0] : null, site: SITE, clock: (t) => t });
         const leg = groundLegs(f).find((l) => l.world === 'moon')!;
         const high = (now: number): number => {
           const m = moonFromEarthKm(now),

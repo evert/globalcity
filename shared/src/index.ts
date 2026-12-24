@@ -50,6 +50,7 @@ export * from './solar.ts';
 export * from './liftoff.ts';
 export * from './missions.ts';
 export * from './places.ts';
+export * from './pace.ts';
 export * from './route.ts';
 export * from './routetimes.ts';
 export * from './fuel.ts';

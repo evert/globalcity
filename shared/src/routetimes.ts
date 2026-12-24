@@ -16,14 +16,15 @@ const EARTH_DOWN = 10 / (30 * 24 * 60);
 /** The ends take no more than this share of a flight between them, however short. */
 const ENDS_MOST = 0.6;
 
-/** Does flight `f` go by planRoute? All but those with a way of their own, tuned to their craft: up from the Earth to an
- *  orbit, there or round another world (orbits.ts, planetflight.ts), and between the Earth and the Moon (flightplan.ts). */
-export function byRoute(f: Trip): boolean {
-  if (hops(f)) return true;
+/** Does flight `f` go between the Earth and the Moon, on the timeline of the lander's missions (lunar.ts)? */
+export function moonRun(f: Trip): boolean {
   const a = bodyOf(f.from),
     b = bodyOf(f.to);
-  return !(a === 'earth' && (!onGround(f.to) || b === 'moon')) && !(a === 'moon' && b === 'earth');
+  return onGround(f.from) && ((a === 'earth' && b === 'moon') || (a === 'moon' && b === 'earth' && onGround(f.to)));
 }
+/** Does flight `f` go by planRoute? All but those with a way of their own, tuned to their craft: up from the Earth to an
+ *  orbit, there or round another world (orbits.ts, planetflight.ts). */
+export const byRoute = (f: Trip): boolean => !(bodyOf(f.from) === 'earth' && !onGround(f.to));
 
 /** When a flight of `span` ms is out of the flat map's sight, and in orbit, and when it leaves it to come down and is
  *  back in a map's sight (ms after its liftoff). A short one is quicker about it, once off the map. */
@@ -34,8 +35,8 @@ export function endsOf(from: FlightPlace, to: FlightPlace, span: number): { map:
     k = Math.min(1, (span * ENDS_MOST - map) / Math.max(1, rise + down));
   return { map, up: map + rise * k, down: down * k, mapDown: (down * k * MAP_DOWN_MS) / (MAP_DOWN_MS + SINK_MS) };
 }
-type Timed = Trip & { launchAt: number; arriveAt: number };
+type Span = Trip & { launchAt: number; arriveAt: number };
 /** When flight `f`, by planRoute, is up in orbit (ms epoch). */
-export const routeUpAt = (f: Timed): number => (hops(f) ? (f.launchAt + f.arriveAt) / 2 : f.launchAt + endsOf(f.from, f.to, f.arriveAt - f.launchAt).up);
+export const routeUpAt = (f: Span): number => (hops(f) ? (f.launchAt + f.arriveAt) / 2 : f.launchAt + endsOf(f.from, f.to, f.arriveAt - f.launchAt).up);
 /** How long the last of the way to the Earth takes, through its air (ms). */
-export const earthEntryMs = (f: Timed): number => endsOf(f.from, f.to, f.arriveAt - f.launchAt).down;
+export const earthEntryMs = (f: Span): number => endsOf(f.from, f.to, f.arriveAt - f.launchAt).down;

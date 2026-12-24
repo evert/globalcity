@@ -25,23 +25,17 @@ import {
   missionFlight,
   moduleOfKind,
   moduleTool,
-  lunarAt,
-  lunarCoastPath,
-  lunarPlan,
-  lunarTime,
   moonFromEarthKm,
   workImage,
 } from '../src/index.ts';
+import { moonFlight, lunarAt, lunarCoastPath, lunarTime } from './moonflight.ts';
 
 const H = 3_600_000;
 // a flight at the real pace (its plan: flightplan.ts), and where it is at flight hour h
 const LAUNCH = Date.UTC(2026, 6, 20);
 const OUTWARD = { from: { on: 'earth' }, to: { on: 'moon' } } as const;
-const out = lunarPlan({ launchAt: LAUNCH, arriveAt: LAUNCH + FLIGHT_MS, ...OUTWARD }, { pole: [0, 1, 0], pad: [1, 0, 0], clock: (t) => t });
-const home = lunarPlan(
-  { launchAt: LAUNCH, arriveAt: LAUNCH + HOME_MS, from: OUTWARD.to, to: OUTWARD.from },
-  { pole: [0, 1, 0], splash: [0, 0, 1], clock: (t) => t },
-);
+const out = moonFlight({ launchAt: LAUNCH, arriveAt: LAUNCH + FLIGHT_MS, ...OUTWARD }, { pad: [1, 0, 0], clock: (t) => t });
+const home = moonFlight({ launchAt: LAUNCH, arriveAt: LAUNCH + HOME_MS, from: OUTWARD.to, to: OUTWARD.from }, { splash: [0, 0, 1], clock: (t) => t });
 const moonAt = (plan: typeof out, h: number): number[] => moonFromEarthKm(lunarTime(plan, h));
 const at = (plan: typeof out, h: number): number[] => lunarAt(plan, h, moonAt(plan, h));
 const dist = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -187,7 +181,7 @@ describe('the flight', () => {
       moon = moonAt(out, FLIGHT_H.loi);
     expect(tli[0] * moon[0] + tli[1] * moon[1] + tli[2] * moon[2]).toBeLessThan(-0.99 * r(tli) * r(moon));
     const t = lunarTime(out, 1),
-      path = lunarCoastPath(out, t, moonFromEarthKm(t)).ahead;
+      path = lunarCoastPath(out, t).ahead;
     expect(dist(path[path.length - 1], moon)).toBeCloseTo(LUNAR_ORBIT_KM, 0);
     for (let i = 1; i < path.length; i++) if (dist(path[i], moon) > 60_000) expect(r(path[i])).toBeGreaterThan(r(path[i - 1]));
   });
