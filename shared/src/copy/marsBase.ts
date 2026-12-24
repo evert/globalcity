@@ -151,6 +151,13 @@ export const marsBase = {
     // its news, to the mayor
     news: (name: string) => `🔴 Mars milestone: ${name}`,
   },
+  // the milestones after it, by the people living at the base at once (their news: steps.news): a name, which is also
+  // the lock on what each unlocks ("🔒 8 people on Mars"), what earns it, and what it unlocks
+  people: {
+    name: (k: number) => `${n(k)} people on Mars`,
+    unlock: (k: number) => `${n(k)} people at your Mars base at once, each with a bed in a powered habitat`,
+    workshop: 'Unlocks the workshop',
+  },
   // the cargo rocket's manifest (the Launch panel)
   manifest: {
     machines: 'Machines',

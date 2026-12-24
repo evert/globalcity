@@ -306,17 +306,24 @@ prototype. What each place gives should be something Mars is short of, or it is 
 
 ### Population milestones
 
-People on Mars, all housed. First guesses:
+People living at the city's Mars base at once, each with a bed in a powered habitat (seats in parked landers don't
+count). Each step is a milestone, kept for good even if they leave. Only the first is in the game; the rest are first
+guesses. They are entries in one list, `MARS_PEOPLE` in shared/src/marsmilestone.ts, each with the module it unlocks:
 
 | People | Unlocks                   |
 | ------ | ------------------------- |
+| 8      | the workshop (built)      |
 | 16     | the 7x7 dome              |
 | 40     | the 11x11 dome and a plot |
 | 100    | the 15x15 dome and a plot |
 | 250    | the 19x19 dome and a plot |
 
-16 is two full crew rockets in two habitats. Crew rockets (8 seats) can fill the first domes; the later milestones need
-the colony ship (docs/shipyard.md, branch shipyard: 20 colonists a ring).
+- Till a city has 8, the workshop is locked in its rockets' cargo (`🔒 8 people on Mars`) and the server refuses it.
+  Nothing else is held back, and a workshop may build another.
+- A base that had a workshop, or one on its way, before the lock keeps it, and its city has the milestone.
+
+8 is one full crew rocket in one habitat, 16 two in two. Crew rockets (8 seats) can fill the first domes; the later
+milestones need the colony ship (docs/shipyard.md, branch shipyard: 20 colonists a ring).
 
 ### Inside a dome
 
@@ -352,6 +359,8 @@ show on Mars' night side.
 One step at a time, each playable by itself:
 
 1. **Workshop** (built Dec 22): the module, the materials as goods in the Mars cargo list, recipes for today's modules.
+   Unlocked by 8 people on Mars. Recommended to go live together with the first dome (step 2): Claude's recommendation,
+   not confirmed by the user yet.
 2. **First dome**: the 16-people milestone, the 7x7 built by the workshop, editing inside, quarters and greenhouse.
 3. **Trains**: track, ports, a store in each dome. Goes live together with step 2.
 4. **Local glass, then steel**: soil mine, glassworks, smelter. The base is self-sustaining.

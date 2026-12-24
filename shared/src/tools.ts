@@ -3,7 +3,7 @@ import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
 import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
 import { DEPOT_MILESTONE } from './depot.ts';
-import { MARSBASE_MILESTONE, MARS_STEPS } from './marsmilestone.ts';
+import { MARSBASE_MILESTONE, MARS_PEOPLE, MARS_STEPS } from './marsmilestone.ts';
 import { STACK_FRAMES, TERMINAL_H, TERMINAL_KINDS, TERMINAL_W, TRADE_MILESTONE, terminalRailRow } from './terminal.ts';
 import {
   CRATE_HOLDS,
@@ -709,8 +709,8 @@ export const isSeasonal = (b: MilestoneBuilding): boolean => MILESTONE_BUILDINGS
 /** The milestones proper: the population ladder without the seasonal buildings. */
 export const MILESTONE_LADDER: readonly MilestoneBuilding[] = MILESTONE_ORDER.filter((b) => !isSeasonal(b));
 /** Milestones not won by population: Grand Central (a rail link), contributing to science (science.ts), the hidden
- *  discoveries of the Moon and Mars (discover.ts), a base on the Moon (lunar.ts) and on Mars with its steps (marsmilestone.ts), its first helium 3 and the city's
- *  first fusion power (helium3.ts), its first rover to Mars (discover.ts). Venus' (venus.ts) counts by its steps,
+ *  discoveries of the Moon and Mars (discover.ts), a base on the Moon (lunar.ts) and on Mars with its steps and its
+ *  people (marsmilestone.ts), its first helium 3 and the city's first fusion power (helium3.ts), its first rover to Mars (discover.ts). Venus' (venus.ts) counts by its steps,
  *  where its landers can fly. */
 export const SPECIAL_MILESTONES: readonly string[] = [
   'grandcentral',
@@ -719,6 +719,7 @@ export const SPECIAL_MILESTONES: readonly string[] = [
   MOONBASE_MILESTONE.id,
   ...MARS_STEPS.map((s) => s.id),
   MARSBASE_MILESTONE.id,
+  ...MARS_PEOPLE.map((s) => s.id),
   HELIUM3_MILESTONE.id,
   FUSION_MILESTONE.id,
   ROVER_LAUNCH_MILESTONE.id,

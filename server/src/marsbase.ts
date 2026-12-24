@@ -37,6 +37,9 @@ import {
   MARS_BASE,
   MARS_CREW_CARGO,
   MARS_CREW_LANDER_KIND,
+  MARS_PEOPLE,
+  marsModuleLock,
+  marsPeopleSteps,
   crewSupplies,
   manifestCount,
   MARS_STEPS,
@@ -225,6 +228,8 @@ export interface MarsRec extends CoreRec {
   ready?: true;
   /** the steps before it (marsmilestone.ts MARS_STEPS) it reached, told once each: how many */
   steps?: number;
+  /** the people of the last step of the population ladder (marsmilestone.ts MARS_PEOPLE) it reached, told once each */
+  people?: number;
   /** its drilled site made a landing pad (Dec 22), once: the pad's key, or null (none fitted). None yet: a base saved
    *  before, or its site not drilled yet (zoneUp) */
   zone?: string | null;
@@ -283,6 +288,9 @@ export interface MarsBaseHooks {
   milestone(id: string): void;
   /** mayor `id`'s base reached step `k` of those before it (marsmilestone.ts MARS_STEPS), with those before */
   step(id: string, k: number): void;
+  /** mayor `id`'s base has `people` housed at once, a new step of the population ladder (marsmilestone.ts MARS_PEOPLE),
+   *  or (`news` false) has what that step unlocks from before it was locked */
+  people(id: string, people: number, news: boolean): void;
 }
 
 export class MarsBases extends BaseCore<MarsRec> {
@@ -317,6 +325,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     moveOff: () => {},
     milestone: () => {},
     step: () => {},
+    people: () => {},
   };
   /** every tile cleared, and by whom (key: tileKey): everyone's ground, clear now (the heights' `cleared`, read by
    *  groundAt) */
@@ -586,6 +595,12 @@ export class MarsBases extends BaseCore<MarsRec> {
       const why = checkManifest(manifest, 0, (id) => !!b && this.hasModule(b, id), world);
       if (why) return why;
     }
+    // (a module its city hasn't unlocked yet: marsmilestone.ts MARS_PEOPLE)
+    const unlocked = marsPeopleSteps(p.marsPeople ?? 0).map((s) => s.id);
+    for (const [id, n] of Object.entries(manifest)) {
+      const lock = n ? marsModuleLock(id, unlocked) : null;
+      if (lock) return lock.unlock;
+    }
     const coming = Object.values(b?.cargo ?? {});
     if (coming.length >= CARGO_FLYING_MAX) return C.tooMany;
     const machines = (b?.machines.filter((r) => !r.lost).length ?? 0) + coming.reduce((a, c) => a + (c.manifest.rover ?? 0), 0);
@@ -731,6 +746,27 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.dirty = true;
     log(`Mars base ${b.cityName}: ready for a crew (the Mars base milestone)`);
     this.marsHooks.milestone(b.ownerId);
+  }
+  /** The population ladder (marsmilestone.ts MARS_PEOPLE): base b's people with a bed, against its next steps; its city's
+   *  for good once reached. */
+  private checkPeople(b: MarsRec, now: number): void {
+    const had = b.people ?? 0,
+      next = MARS_PEOPLE.filter((s) => s.people > had);
+    const id = b.ownerId;
+    if (!next.length || !id) return;
+    const reach = (people: number, news: boolean): void => {
+      b.people = people;
+      this.dirty = true;
+      log(`Mars base ${b.cityName}: ${news ? `${people} people housed` : `has what ${people} people unlock already`}`);
+      this.marsHooks.people(id, people, news);
+    };
+    if (b.crew >= next[0].people) {
+      const most = marsPeopleSteps(this.flowsNow(b, now).f.housed).at(-1);
+      if (most && most.people > had) return reach(most.people, true);
+    }
+    // (one that has a step's module, or has it on its way, from before it was locked, keeps it: that step is reached)
+    const old = next.filter((s) => this.hasModule(b, s.module) || b.machines.some((r) => !r.lost && r.carry === s.module)).at(-1);
+    if (old) reach(old.people, false);
   }
   /** Mayor id's survey rover, parked (its survey complete), joins their base at t as one of its rovers. Whether it did. */
   private join(b: MarsRec, id: string, t: number): boolean {
@@ -1243,6 +1279,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       this.live(b, now);
       this.evac(b, now);
       this.checkMilestone(b, now);
+      this.checkPeople(b, now);
       this.prunePlans(b);
       this.raiseMade(b, now);
       if (b.lifeAt !== was) this.dirty = true;

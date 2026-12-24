@@ -6,6 +6,7 @@
 import { copy } from './copy/index.ts';
 import { MISSION_IND_TAX_BOOST } from './constants.ts';
 import { MARS_BASE } from './baseworld.ts';
+import type { ModuleId } from './lunar.ts';
 
 /** A milestone a mission can wait for (missions.ts MissionDef.lockedBy): its id in the city's unlocked list, its name
  *  for the lock ("🔒 Mars base"), and what earns it. */
@@ -36,3 +37,22 @@ export const MARSBASE_MILESTONE = {
   unlock: M.unlock(FUEL.methane, FUEL.oxygen),
   benefits: [M.crewRocket, M.missionControl(Math.round(MISSION_IND_TAX_BOOST * 100)), M.onePerCity, M.needsPower],
 } as const satisfies MissionMilestone & { benefits: readonly string[] };
+
+/** A step of the ladder after it: this many people at the city's Mars base at once, each with a bed in a running habitat
+ *  (LifeFlows.housed: a parked lander's don't count), and the module it unlocks for the rockets' cargo. */
+export interface MarsPeopleStep extends MissionMilestone {
+  people: number;
+  module: ModuleId;
+  benefits: readonly string[];
+}
+const P = copy.marsBase.people;
+/** The population ladder (docs/mars-colony.md), fewest first. Earned once each, a later one with those before it, and
+ *  kept, whoever leaves (PlayerRecord.marsPeople: the `people` of the last one reached). */
+export const MARS_PEOPLE: readonly MarsPeopleStep[] = [
+  { id: 'marspeople8', people: 8, name: P.name(8), unlock: P.unlock(8), module: 'workshop', benefits: [P.workshop] },
+];
+/** The steps a city that reached `people` has. */
+export const marsPeopleSteps = (people: number): readonly MarsPeopleStep[] => MARS_PEOPLE.filter((s) => s.people <= people);
+/** The step module `id` still waits for, in a city with these milestones (its unlocked list), or null. */
+export const marsModuleLock = (id: string, unlocked: readonly string[]): MarsPeopleStep | null =>
+  MARS_PEOPLE.find((s) => s.module === id && !unlocked.includes(s.id)) ?? null;

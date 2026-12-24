@@ -7,6 +7,7 @@ import {
   MADE_GOOD_IDS,
   madeDay,
   type GoodsStock,
+  type MarsPeopleStep,
   type YardBest,
   type YardSolves,
   type RoverProgram,
@@ -65,6 +66,7 @@ import {
   MOONBASE_MILESTONE,
   MARSBASE_MILESTONE,
   MARS_STEPS,
+  marsPeopleSteps,
   marsStepIds,
   MISSION_IND_TAX_BOOST,
   HELIUM3_MILESTONE,
@@ -119,6 +121,8 @@ export interface PlayerRecord {
   marsBase?: boolean;
   /** how many of the steps before it its Mars base reached (marsmilestone.ts MARS_STEPS), for good */
   marsSteps?: number;
+  /** the people of the last step of the Mars population ladder it reached (marsmilestone.ts MARS_PEOPLE), for good */
+  marsPeople?: number;
   /** its Moon base has mined helium 3 (helium3.ts: the helium 3 milestone, which unlocks the fusion plant), for good:
    *  whatever becomes of the base, its stock or its plants */
   helium3?: boolean;
@@ -454,6 +458,7 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...(p.moonBase ? [MOONBASE_MILESTONE.id] : []),
       ...marsStepIds(p.marsSteps ?? 0, p.marsBase),
       ...(p.marsBase ? [MARSBASE_MILESTONE.id] : []),
+      ...marsPeopleSteps(p.marsPeople ?? 0).map((s) => s.id),
       ...(p.helium3 ? [HELIUM3_MILESTONE.id] : []),
       ...(p.traded ? [TRADE_MILESTONE.id] : []),
       ...(p.fusionPower ? [FUSION_MILESTONE.id] : []),
@@ -518,6 +523,17 @@ export function grantMarsStep(p: PlayerRecord, k: number): number[] {
   p.marsSteps = k + 1;
   refreshMilestoneStats(p);
   return Array.from({ length: k + 1 - had }, (_, i) => had + i);
+}
+
+/** p's Mars base has had `people` housed at once: the steps of the population ladder (marsmilestone.ts MARS_PEOPLE) up
+ *  to it, for good. Those newly reached (none when p had them, or is a monument). */
+export function grantMarsPeople(p: PlayerRecord, people: number): MarsPeopleStep[] {
+  const had = p.marsPeople ?? 0;
+  const got = marsPeopleSteps(people).filter((s) => s.people > had);
+  if (p.monument || !got.length) return [];
+  p.marsPeople = got.at(-1)!.people;
+  refreshMilestoneStats(p);
+  return got;
 }
 
 export function refreshMilestoneStats(p: PlayerRecord): void {
@@ -859,6 +875,7 @@ export class Players {
     delete p.moonBase; // (its base stays on the Moon: moonbases.ts)
     delete p.marsBase; // (its Mars base goes with the city: marsbase.ts cityEnded)
     delete p.marsSteps;
+    delete p.marsPeople;
     delete p.helium3;
     delete p.traded;
     delete p.fusionPower;
@@ -923,6 +940,7 @@ export class Players {
     delete p.moonBase;
     delete p.marsBase;
     delete p.marsSteps;
+    delete p.marsPeople;
     const out: { cx: number; cy: number }[] = [];
     for (const key of p.chunks) {
       if (this.claims.get(key) === p.id) this.claims.delete(key);

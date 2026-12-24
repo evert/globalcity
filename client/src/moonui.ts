@@ -130,6 +130,7 @@ import {
   crewSupplies,
   manifestCount,
   MARSBASE_MILESTONE,
+  marsModuleLock,
   onPad,
   type MyMarsBase,
   cargoIdsOf,
@@ -981,6 +982,20 @@ export class LaunchPanel {
       const t = manifestTonnes({ [id]: step }, 0, W),
         n = pack[id] ?? 0,
         max = good?.landerMax ?? Infinity;
+      // (one its city hasn't unlocked yet: marsmilestone.ts MARS_PEOPLE)
+      const lock = marsModuleLock(id, this.state.stats?.unlocked ?? []);
+      if (lock) {
+        const r = this.row(
+          marsThumb(id),
+          cargoLabel(id),
+          `🔒 ${lock.name}`,
+          tonnes(t),
+          el('span', { class: 'mb-step muted mb-lock', text: '🔒', title: lock.unlock }),
+          ' sent',
+        );
+        r.title = lock.unlock;
+        return r;
+      }
       return this.row(
         marsThumb(id),
         cargoLabel(id),
