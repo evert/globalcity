@@ -1110,6 +1110,10 @@ a {
 #ui:not([data-home='city'], .has-city) #menuBtn {
   display: none !important;
 }
+/* at my base its crew figure is my population there */
+#topbar:has(.mb-stat:not(.hidden)) #popStat {
+  display: none;
+}
 /* (another world's planet, in place of the 🌍: level with its number) */
 #topbar .world-pop .ico canvas {
   display: block;

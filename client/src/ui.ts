@@ -3091,7 +3091,10 @@ export class UI {
     });
     hud.onEnergy = () => this.baseEnergy?.toggle();
     hud.render();
-    this.dateStat.after(...hud.stats);
+    // (its crew, in place of my population: style.css)
+    const [crew, ...rest] = hud.stats;
+    this.dateStat.before(crew);
+    this.dateStat.after(...rest);
     this.root.append(
       this.launchPanel.root,
       this.roverYard.root,
