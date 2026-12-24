@@ -13,6 +13,7 @@ import {
   RUBBLE,
   FLOOD,
   DIRT,
+  isCustomTile,
   isDirt,
   Disaster,
   DISASTERS,
@@ -505,6 +506,10 @@ export class Disasters {
     const n = IMPACT.crater,
       cx = x0 - Math.floor(n / 2),
       cy = y0 - Math.floor(n / 2);
+    // (its own crater, half saved or whole, from before a crash: made anew)
+    const own = w.buildings.at(x0, y0);
+    if (own?.kind === 'crater' && own.x === cx && own.y === cy) w.buildings.remove(own);
+    for (let y = cy; y < cy + n; y++) for (let x = cx; x < cx + n; x++) if (isCustomTile(w.get(x, y)) && !w.buildings.at(x, y)) w.set(x, y, DIRT);
     let clear = this.craterFits(p, x0, y0);
     for (let y = cy; y < cy + n && clear; y++) for (let x = cx; x < cx + n && clear; x++) clear = !isBuildingTile(w.get(x, y));
     if (clear) {

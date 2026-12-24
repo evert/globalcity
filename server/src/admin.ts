@@ -21,7 +21,7 @@
 // Only from the machine itself (loopback, and never through the Cloudflare tunnel, which also connects
 // from loopback but adds cf-* headers) and with the token in <data dir>/admin-token (created at boot, 0600).
 // An asteroid: POST /admin/asteroid {name | id (prefix) | city, minutes?, need?}: one on its way to that city, there in
-// `minutes` (3 days), pushed away by `need` rockets (by how many cities can send one). The only way one comes (asteroids.ts).
+// `minutes` (2 days), pushed away by `need` rockets (by how many cities can send one). The only way one comes (asteroids.ts).
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';

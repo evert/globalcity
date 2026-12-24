@@ -179,6 +179,21 @@ export class Game {
       toast: (t) => net.deliverToast(t),
       spot: (p) => this.sim.disasters.impactSpot(p),
       impact: (x, y, now) => net.impact(x, y, now),
+      reward: (id) => {
+        const p = players.players.get(id);
+        if (!p || p.monument || p.asteroidHit) return false;
+        p.asteroidHit = true;
+        players.dirty = true;
+        net.cityChanged(p);
+        return true;
+      },
+      saveWorld: () => {
+        try {
+          this.earth.persist.flush();
+        } catch (e) {
+          warn('Save failed:', e); // (tried again with the next periodic save)
+        }
+      },
       // (a city that can: its probe flown, played these last days)
       ready: () =>
         [...players.players.values()].filter((p) => p.chunks.length && !p.monument && launches.hasDone(p.id, 'probe') && !this.sim.isFrozen(p.id)).length,

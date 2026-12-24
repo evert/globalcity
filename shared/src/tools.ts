@@ -79,6 +79,7 @@ export type ToolId =
   | 'missioncontrol'
   | 'helibase'
   | 'groundstation'
+  | 'asteroidstone'
   | 'roveryard'
   | 'depot'
   | 'terminal'
@@ -318,6 +319,18 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     hotkey: '',
     icon: T.CUSTOMCENTRE,
   },
+  // a city's whose rocket hit an asteroid that then missed the Earth (asteroid.ts): hidden until then
+  asteroidstone: {
+    id: 'asteroidstone',
+    name: copy.buildings.tools.asteroidstone.name,
+    cost: 5_000, // (the museum's $20,000 for 4×4, by its footprint)
+    size: 3,
+    w: 2,
+    h: 2,
+    custom: 'asteroidstone',
+    hotkey: '',
+    icon: T.CUSTOMCENTRE,
+  },
   // practice for the city's Mars rover (roveryard.ts): researched with Mars rovers, and a secret until 10 minutes after
   // the city's first rover lifted off (discover.ts ROVER_LAUNCH_MILESTONE)
   roveryard: {
@@ -407,6 +420,7 @@ export const TOOL_ORDER: ToolId[] = [
   'depot',
   'police',
   'christmastree',
+  'asteroidstone',
   'coal',
   'nuclear',
   'windfarm',
@@ -940,6 +954,16 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
     biomeArt: true,
   },
   // the rover test yard (art/prototype/mars/roveryard.py): its panel is client/src/roveryard.ts
+  // (art/prototype/terrain/asteroidstone.py)
+  asteroidstone: {
+    name: copy.buildings.customBuildings.asteroidstone.name,
+    w: 2,
+    h: 2,
+    image: '/assets/buildings/asteroidstone.png',
+    nightFrames: 1,
+    noPower: true,
+    biomeArt: true,
+  },
   // an asteroid's (asteroid.ts IMPACT; art/prototype/terrain/crater.py): no tool builds one, and none clears it
   crater: {
     name: copy.buildings.customBuildings.crater.name,

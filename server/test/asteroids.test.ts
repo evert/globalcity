@@ -15,6 +15,7 @@ import {
   IMPACT,
   LOMASK,
   MISSIONS,
+  TECHS,
   asteroidAt,
   asteroidHits,
   asteroidNeed,
@@ -27,7 +28,7 @@ import { Asteroids } from '../src/asteroids.ts';
 import { Launches } from '../src/launches.ts';
 import { config } from '../src/config.ts';
 import type { Players, PlayerRecord } from '../src/players.ts';
-import { TestClient, httpUrl, resetServer, server, waitFor } from './support/client.ts';
+import { TestClient, httpUrl, resetServer, server, settle, waitFor } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 const DAY = 86_400_000,
@@ -53,7 +54,9 @@ function setup(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asteroid-')), done =
   const l = new Launches(path.join(dir, 'launches.json'), players, () => 0.999);
   const ast = new Asteroids(path.join(dir, 'asteroid.json'));
   const toasts: string[] = [],
-    impacts: [number, number][] = [];
+    impacts: [number, number][] = [],
+    /** what was done in which order: the world saved, the monuments given */
+    order: string[] = [];
   l.hooks = { changed: () => {}, changedFor: () => {}, toast: (t) => void toasts.push(t.msg), science: () => {}, discover: () => false };
   l.site = { cantFly: () => null, now: () => clock.now };
   l.asteroids = ast;
@@ -61,8 +64,18 @@ function setup(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asteroid-')), done =
     changed: () => {},
     toast: (t) => void toasts.push(t.msg),
     spot: () => ({ x: 100, y: 200 }),
-    impact: (x, y) => !!impacts.push([x, y]),
+    impact: (x, y) => (order.push('impact'), !!impacts.push([x, y])),
     ready: () => 2,
+    reward: (id) => {
+      const p = players.players.get(id)!;
+      order.push(`reward ${id}`);
+      return !p.asteroidHit && (p.asteroidHit = true);
+    },
+    // (and what asteroid.json says as the world is saved)
+    saveWorld: () => {
+      const { asteroid } = JSON.parse(fs.readFileSync(path.join(dir, 'asteroid.json'), 'utf8')) as { asteroid: { end?: string } };
+      order.push(`save, asteroid ${asteroid.end ?? 'coming'}`);
+    },
   };
   if (done) for (const p of [a, b]) l.devDone(p, ['probe']);
   /** the server's ticks up to `t`, one each `step` */
@@ -76,7 +89,7 @@ function setup(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asteroid-')), done =
     l.tick(clock.now);
     ast.tick(clock.now);
   };
-  return { dir, a, b, l, ast, toasts, impacts, clock, run, stop: () => ast.stop() };
+  return { dir, a, b, l, ast, toasts, impacts, order, clock, run, stop: () => ast.stop() };
 }
 
 describe('an asteroid on its way', () => {
@@ -109,7 +122,7 @@ describe('an asteroid on its way', () => {
       s.l.list().some((f) => f.kind === 'asteroid' && f.ownerId === 'a'),
       'nothing left of it',
     ).toBe(false);
-    s.run(T0 + 2 * DAY);
+    s.run(T0 + 1.8 * DAY);
     expect(s.ast.now).toMatchObject({
       end: 'missed',
       hits: [
@@ -119,6 +132,9 @@ describe('an asteroid on its way', () => {
     });
     expect(s.toasts).toContain(copy.asteroid.news.missed(['Alfa', 'Bravo']));
     expect(s.l.knows(s.a, 'asteroid')).toBe(false);
+    // each city that hit it may build the monument, saved before the asteroid is
+    expect(s.order).toEqual(['reward a', 'reward b', 'save, asteroid coming']);
+    expect(s.toasts.filter((t) => t === copy.asteroid.news.monument)).toHaveLength(2);
     s.run(T0 + ASTEROID_WARN_MS + ASTEROID_SHOWN_MS + 1);
     expect(s.impacts).toEqual([]);
     expect(s.ast.now).toBeNull();
@@ -131,9 +147,28 @@ describe('an asteroid on its way', () => {
     s.run(T0 + ASTEROID_WARN_MS);
     expect(s.impacts).toEqual([[100, 200]]);
     expect(s.ast.now!.end).toBe('hit');
+    expect(s.order, 'the crater saved first, no monument').toEqual(['impact', 'save, asteroid coming']);
+    expect(s.a.asteroidHit).toBeUndefined();
     s.run(T0 + ASTEROID_WARN_MS + ASTEROID_SHOWN_MS + 1);
     expect(s.impacts).toHaveLength(1);
     expect(s.ast.now).toBeNull();
+  });
+
+  it('can be stopped in the time there is: a rocket from each city within its first day', () => {
+    const s = setup(),
+      flight = MISSIONS.asteroid.flightMs / config.missionSpeed;
+    s.ast.find(s.a, T0);
+    expect(s.ast.now!.need).toBe(2);
+    const last = s.ast.now!.hitsAt - flight - config.countdownMs - 60_000;
+    expect(last - T0).toBeGreaterThan(0.99 * DAY);
+    expect(s.l.launch(s.a, 'asteroid', T0)).toBeNull();
+    s.run(T0 + DAY / 2);
+    expect(s.l.launch(s.a, 'asteroid', s.clock.now), 'one of a city’s at a time').not.toBeNull();
+    s.run(last);
+    expect(s.l.launch(s.b, 'asteroid', last)).toBeNull();
+    s.run(s.ast.now!.hitsAt);
+    expect(s.ast.now!.end).toBe('missed');
+    expect(s.impacts).toEqual([]);
   });
 
   it('takes no rocket that would be too late', () => {
@@ -147,15 +182,15 @@ describe('an asteroid on its way', () => {
     const s = setup();
     s.ast.find(s.a, T0);
     s.l.launch(s.a, 'asteroid', T0);
-    s.run(T0 + 1.5 * DAY);
+    s.run(T0 + 0.9 * DAY);
     s.l.launch(s.b, 'asteroid', s.clock.now);
-    s.run(T0 + 1.6 * DAY);
+    s.run(T0 + 1.1 * DAY);
     s.stop();
     const again = setup(s.dir, false);
     expect(again.ast.now).toEqual(s.ast.now);
     expect(asteroidHits(again.ast.now!)).toBe(1);
-    again.clock.now = T0 + 1.6 * DAY;
-    again.run(T0 + 2.8 * DAY);
+    again.clock.now = T0 + 1.1 * DAY;
+    again.run(T0 + 1.95 * DAY);
     expect(again.ast.now!.end).toBe('missed');
     expect(again.impacts).toEqual([]);
   });
@@ -281,6 +316,55 @@ describe('an asteroid on a city', () => {
     await A.waitTicks(2);
     expect(crater(B)).toEqual(was);
     A.close();
+    B.close();
+  }, 60_000);
+
+  it('that misses: a city whose rocket hit it may build one monument, its mayor away or not', async () => {
+    await resetServer();
+    const A = await TestClient.connect('Shooter', { v: 'test' });
+    const B = await TestClient.connect('Watcher', { v: 'test' });
+    const s = await settle(A, [at('inland')], 15, 18),
+      { x, y } = s;
+    const cant = async (): Promise<string | null | undefined> => {
+      const n = A.log.length;
+      A.send({ t: 'moonBase' });
+      const m = await waitFor(() => A.log.slice(n).find((q) => q.t === 'myMoonBase'), 'its program');
+      return m.t === 'myMoonBase' ? m.space?.cant.asteroid : undefined;
+    };
+    A.sendRaw({ t: 'devFunds', amount: 30_000_000 });
+    A.sendRaw({ t: 'devPlace', tool: 'spaceport', x: x + 1, y: y + 1 });
+    await A.sync();
+    expect((await A.build('coal', x + 10, y + 1)).ok).toBe(true);
+    A.sendRaw({ t: 'devScience', amount: Math.max(...TECHS.map((t) => t.cost)) });
+    A.sendRaw({ t: 'devSpace', done: ['probe'] });
+    A.sendRaw({ t: 'devConfig', missionSpeed: 200_000 });
+    const stone = copy.buildRules.applyBuildRules;
+    expect(
+      (await A.build('asteroidstone', x, y + 12)).toasts.map((t) => t.msg),
+      'no word of it before',
+    ).toContain(stone.unknownTool);
+    A.sendRaw({ t: 'devAsteroid', minutes: 10, need: 1 });
+    for (let k = 0; k < 40 && (await cant()) !== null; k++) await A.waitTicks(1); // (its spaceport gets power)
+    expect(await cant()).toBeNull();
+    A.send({ t: 'launch', kind: 'asteroid' });
+    await A.sync();
+    const id = { id: A.id, token: A.token };
+    A.close(); // (away as it gets there)
+    await waitFor(() => B.log.filter((m) => m.t === 'asteroid').at(-1)?.asteroid?.end === 'missed', 'it misses', 20_000);
+    const C = await TestClient.connect('Shooter', { v: 'test', resume: id });
+    await C.subscribe([[s.cx, s.cy]]);
+    await waitFor(() => C.stats?.unlocked.includes('asteroidstone') === true, 'the monument in the toolbar');
+    await waitFor(() => C.log.some((m) => m.t === 'inbox' && m.items.some((i) => i.msg === copy.asteroid.news.monument)), 'its news kept');
+    expect(B.stats?.unlocked.includes('asteroidstone') ?? false, 'not for who sent none').toBe(false);
+    expect((await C.build('asteroidstone', x, y + 12)).ok).toBe(true);
+    expect(
+      (await C.build('asteroidstone', x + 4, y + 12)).toasts.map((t) => t.msg),
+      'one a city',
+    ).toContain(stone.yourCityAlreadyHasAsteroidMonument);
+    expect((await C.build('bulldozer', x, y + 12)).ok).toBe(true);
+    await C.waitTicks(1);
+    expect((await C.build('asteroidstone', x + 4, y + 12)).ok, 'bulldozed, it can be built again').toBe(true);
+    C.close();
     B.close();
   }, 60_000);
 

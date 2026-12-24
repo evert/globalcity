@@ -614,6 +614,12 @@ export function applyBuildRules(
     if (p.countCustom('groundstation') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasGroundStation);
   }
 
+  // The asteroid monument: a city has it once an asteroid its rocket hit has missed the Earth (asteroid.ts), one.
+  if (toolId === 'asteroidstone' && !opts.ignoreMilestones) {
+    if (!p.unlocked().includes('asteroidstone')) return fail(copy.buildRules.applyBuildRules.unknownTool);
+    if (p.countCustom('asteroidstone') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasAsteroidMonument);
+  }
+
   // The rover test yard: one per city (it needs the research and Mars found: below).
   if (toolId === 'roveryard' && !opts.ignoreMilestones && p.countCustom('roveryard') >= 1)
     return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasRoverYard);
@@ -706,6 +712,7 @@ export function applyBuildRules(
     case 'missioncontrol':
     case 'helibase':
     case 'groundstation':
+    case 'asteroidstone':
     case 'roveryard':
     case 'depot':
     case 'tidal':

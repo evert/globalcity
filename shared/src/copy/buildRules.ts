@@ -17,6 +17,7 @@ export const buildRules = {
     yourCityAlreadyHasMissionControl: 'Your city already has Mars mission control (one per city)',
     yourCityAlreadyHasMoon: 'Your city already has a Moon rock museum (one per city)',
     yourCityAlreadyHasGroundStation: 'Your city already has a ground station (one per city)',
+    yourCityAlreadyHasAsteroidMonument: 'Your city already has an asteroid monument (one per city)',
     unlocksAtPeople: (m: string, pop: number) => `The ${m} unlocks at ${n(pop)} people`,
     canOnlyBeBuiltIn: (m: string, seasonName: undefined | string) => `The ${m} can only be built in ${seasonName}`,
     yourCityAlreadyHas: (m: string) => `Your city already has a ${m} (one per city)`,

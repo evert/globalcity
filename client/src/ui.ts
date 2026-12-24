@@ -2290,6 +2290,16 @@ export class UI {
           : copy.toolbar.tools.missionControlHelp(priceLabel(id), Math.round(MISSION_IND_TAX_BOOST * 100));
         continue;
       }
+      if (id === 'asteroidstone') {
+        // a city's whose rocket helped push an asteroid away (asteroid.ts); hidden until then
+        const built = (st?.built?.asteroidstone ?? 0) >= 1;
+        btn.classList.toggle('hidden', !(st?.unlocked?.includes(id) ?? false));
+        btn.classList.toggle('built', built);
+        const cost = btn.querySelector('.cost');
+        if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
+        btn.title = `${TOOLS[id].name} — ${priceLabel(id)}.`;
+        continue;
+      }
       if (id === 'helibase' || id === 'groundstation' || id === 'depot') {
         // the fourth Venus lander's (venus.ts), the solar watch probe's (sunwatch.ts), the Mars rover's drive's
         // (depot.ts); hidden until then
@@ -4603,7 +4613,7 @@ export class UI {
     q.replaceChildren(
       el('div', { class: 'qname', text: info.name }),
       el('div', { class: 'qrow', text: copy.query.query.tile(info.x, info.y, info.tile) }),
-      ...(here.grid && info.name !== CUSTOM_BUILDINGS.crater.name
+      ...(here.grid && info.name !== CUSTOM_BUILDINGS.crater.name && info.name !== CUSTOM_BUILDINGS.asteroidstone.name
         ? [el('div', { class: `qrow ${info.powered ? 'good' : 'bad'}`, text: info.powered ? copy.query.query.powered : copy.query.query.unpowered })]
         : []),
       el('div', { class: 'qrow', text: this.ownerLine(info) }),

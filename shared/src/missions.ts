@@ -398,7 +398,7 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     needs: 'probe',
     tech: null,
     science: 100_000,
-    price: 3_000_000,
+    price: 1_500_000,
     legs: ['climb'],
     flightMs: 10 * DAY,
     stayMs: null,

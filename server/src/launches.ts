@@ -814,7 +814,8 @@ export class Launches {
     this.cityEnded(p);
     this.store.dropWhere((f) => f.ownerId === p.id);
     this.store.devNoWait(p.id);
-    for (const k of ['moonBase', 'marsBase', 'marsSteps', 'helium3', 'sunWatch', 'roverLiftoffAt', 'roverLaunched', 'marsDone'] as const) delete p[k];
+    for (const k of ['moonBase', 'marsBase', 'marsSteps', 'helium3', 'sunWatch', 'asteroidHit', 'roverLiftoffAt', 'roverLaunched', 'marsDone'] as const)
+      delete p[k];
     p.unlockOrder = p.unlockOrder?.filter((id) => !/^(moonbase|marsbase|marspower|marsfuel|marsreturnfuel|marsrover_launched)$/.test(id));
     refreshMilestoneStats(p);
     this.players.dirty = true;

@@ -8,7 +8,7 @@ import { EARTH_KM } from './lunar.ts';
 
 const DAY = 86_400_000;
 /** Found this long before it hits (real time; the server's config asteroidWarnMs). */
-export const ASTEROID_WARN_MS = 3 * DAY;
+export const ASTEROID_WARN_MS = 2 * DAY;
 /** How many rockets it takes: one for each city that can send one, within these. */
 export const ASTEROID_NEED = [2, 6] as const;
 export const asteroidNeed = (cities: number): number => Math.max(ASTEROID_NEED[0], Math.min(ASTEROID_NEED[1], cities));

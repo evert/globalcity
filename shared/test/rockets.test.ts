@@ -4,11 +4,11 @@ import { launchSteelT, manifestTonnes, MARS_BASE, mayFail, MISSION_KINDS, MISSIO
 const of = (size: string): MissionKind[] => MISSION_KINDS.filter((k) => rocketSize(k) === size);
 
 describe('rockets', () => {
-  it('take steel by size: Earth orbit, other worlds, the bases’ landers', () => {
-    expect(of('small').sort()).toEqual(['comms', 'crewed', 'probe', 'weather']);
+  it('take steel by size: Earth orbit (and the asteroid), other worlds, the bases’ landers', () => {
+    expect(of('small').sort()).toEqual(['asteroid', 'comms', 'crewed', 'probe', 'weather']);
     expect(of('heavy').sort()).toEqual(['lander', 'marscargo', 'marscrew']);
     expect(of('medium')).toEqual(expect.arrayContaining(['mars', 'marsrover', 'venusprobe', 'venus', 'sunprobe', 'ioprobe']));
-    expect((['probe', 'marsrover', 'marscrew'] as const).map(launchSteelT)).toEqual([10, 25, 50]);
+    expect((['probe', 'asteroid', 'marsrover', 'marscrew'] as const).map(launchSteelT)).toEqual([10, 12, 25, 50]);
   });
 
   it('may all fail on their climb but the Moon landers', () => {

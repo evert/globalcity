@@ -1,7 +1,7 @@
 // An asteroid on its way to a city (shared/src/asteroid.ts, docs/asteroid.md): one at a time, found days ahead, with the
 // rockets that hit it so far. Enough of them push it off its way; else it comes down where it was going to (the damage:
 // disasters.ts impact). The rockets are launches like any (launches.ts, mission 'asteroid'), which tells of each that
-// got there (struck). Kept in DATA_DIR/asteroid.json, so a restart goes on where it was; one that was to hit while the
+// got there (struck). Each city whose rocket hit one that then misses may build the monument. Kept in DATA_DIR/asteroid.json, so a restart goes on where it was; one that was to hit while the
 // server was down hits as it is back. None comes by itself: the admin sends one (POST /admin/asteroid, admin.sh asteroid; on a test server also net.ts
 // devAsteroid and the disaster dialog).
 import fs from 'node:fs';
@@ -19,13 +19,17 @@ interface Saved {
 export interface AsteroidHooks {
   /** everyone hears of it anew */
   changed(): void;
-  toast(t: DisasterToast): void;
+  toast(t: Omit<DisasterToast, 'at'> & Partial<Pick<DisasterToast, 'at'>>): void;
   /** where in p's city one would come down; null: nowhere */
   spot(p: PlayerRecord): { x: number; y: number } | null;
   /** it comes down (disasters.ts impact): false when nobody lives there */
   impact(x: number, y: number, now: number): boolean;
   /** how many cities can send a rocket */
   ready(): number;
+  /** mayor `id`'s city may build the monument; false when it could already, or is gone */
+  reward(id: string): boolean;
+  /** the Earth and its mayors are saved now, not with the next periodic save */
+  saveWorld(): void;
 }
 
 /** "3 days", "14 hours", "20 minutes" */
@@ -39,7 +43,17 @@ export function inWords(ms: number): string {
 export class Asteroids {
   private s: Saved = { asteroid: null, nextId: 1 };
   private due: NodeJS.Timeout | null = null;
-  hooks: AsteroidHooks = { changed: () => {}, toast: () => {}, spot: () => null, impact: () => false, ready: () => 0 };
+  /** the mayors to tell of the monument (missNews) */
+  private rewarded: string[] = [];
+  hooks: AsteroidHooks = {
+    changed: () => {},
+    toast: () => {},
+    spot: () => null,
+    impact: () => false,
+    ready: () => 0,
+    reward: () => false,
+    saveWorld: () => {},
+  };
 
   /** file: where it is saved (null: not saved, tests). */
   constructor(private readonly file: string | null) {
@@ -90,6 +104,9 @@ export class Asteroids {
       a.end = 'missed';
       a.pushedAt = now;
       log(`The asteroid is off its way (${a.hits.map((h) => `${h.city} ${h.n}`).join(', ')})`);
+      // (saved before the asteroid is: after a crash between the two, its last rocket gets there again)
+      this.rewarded = a.hits.map((h) => h.ownerId).filter((id) => this.hooks.reward(id));
+      this.hooks.saveWorld();
     }
     this.save();
     this.hooks.changed();
@@ -101,6 +118,7 @@ export class Asteroids {
     if (a?.end !== 'missed') return;
     const names = a.hits.map((h) => h.city);
     this.tell(a, null, '', copy.asteroid.news.missed(names));
+    for (const id of this.rewarded.splice(0)) this.hooks.toast({ playerId: id, kind: 'info', msg: copy.asteroid.news.monument, big: true });
   }
 
   /** News of it: for mayor `id`, and for everyone else (null: the same for all). */
@@ -115,9 +133,11 @@ export class Asteroids {
     const a = this.s.asteroid;
     if (a && !a.end && now >= a.hitsAt) {
       a.end = 'hit';
-      this.save();
       log(`The asteroid came down on ${a.city} (${a.x},${a.y})`);
       if (!this.hooks.impact(a.x, a.y, now)) this.tell(a, null, '', copy.asteroid.news.fell);
+      // the crater first, then that it hit: after a crash between the two it comes down there again, on its own crater
+      this.hooks.saveWorld();
+      this.save();
       this.hooks.changed();
     } else if (a?.end && now >= a.hitsAt + ASTEROID_SHOWN_MS) {
       this.s.asteroid = null;

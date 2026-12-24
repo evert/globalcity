@@ -17,7 +17,7 @@
 //   MISSION_SPEED          launches to the Moon (lunar.ts) fly this many times faster than Apollo 11 (default MISSION_SPEED: 10, about 10 hours)
 //   TRADE_SPEED            goods bought on the market travel this many times faster (default 1)
 //   LANDER_MINUTE_MS       a minute of a Venus lander's run takes this long (default LANDER_MINUTE_MS: 750 ms)
-//   ASTEROID_WARN_MS       an asteroid is found this long before it hits (default ASTEROID_WARN_MS: 3 days)
+//   ASTEROID_WARN_MS       an asteroid is found this long before it hits (default ASTEROID_WARN_MS: 2 days)
 //   BARE_CRASH_ODDS        the chance a lander with no pad to land on crashes (lunar.ts BARE_CRASH_ODDS: 0.25)
 //   COUNTDOWN_MS           how long a rocket counts down on its pad before ignition (PAD_COUNTDOWN_MS); 0 in the tests
 //   NEW_MAYOR_LIMIT        on unless "0": new mayors (a hello without a valid key) are rate limited, per address and in all

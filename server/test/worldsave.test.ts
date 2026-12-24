@@ -186,16 +186,43 @@ describe('a save across restarts', () => {
   });
 
   it('an asteroid’s crater is there for good, and the next one still on its way', async () => {
-    const a = await join('Keeper', { resume: mayor });
+    let a = await join('Keeper', { resume: mayor });
     await a.subscribe([[site.cx, site.cy]]);
+    const craters = (c: TestClient) => (c.buildings ?? []).filter((b) => b.kind === 'crater');
     const rock = (c: TestClient) => c.log.filter((m): m is Of<'asteroid'> => m.t === 'asteroid').at(-1)?.asteroid;
     a.sendRaw({ t: 'devAsteroid', minutes: 0.03 });
     await waitFor(() => rock(a)?.end === 'hit', 'it hits', 8000);
+    // the server crashes there and then: no final save, and none periodic yet
+    const crashed = proc!;
+    proc = null;
+    await new Promise((res) => {
+      crashed.once('exit', res);
+      crashed.kill('SIGKILL');
+    });
+    await closeAll();
+    const file = path.join(dataDir, 'asteroid.json'),
+      saved = JSON.parse(fs.readFileSync(file, 'utf8')) as { asteroid: { end?: string } };
+    expect(saved.asteroid.end).toBe('hit');
+    await boot(dataDir);
+    a = await join('Keeper', { resume: mayor });
+    await a.subscribe([[site.cx, site.cy]]);
+    expect(craters(a), 'saved at once').toHaveLength(1);
+    const was = craters(a)[0];
+    expect((a.tile(was.x + 1, was.y + 1) ?? 0) & LOMASK).toBe(CUSTOMCENTRE);
+    // as if it crashed before it wrote that it hit, too: it comes down again, on its own crater
+    await closeAll();
+    await stop();
+    delete saved.asteroid.end;
+    fs.writeFileSync(file, JSON.stringify(saved));
+    await boot(dataDir);
+    a = await join('Keeper', { resume: mayor });
+    await a.subscribe([[site.cx, site.cy]]);
+    await waitFor(() => rock(a)?.end === 'hit', 'it hits again', 8000);
     await a.waitTicks(1);
+    expect(craters(a), 'one crater').toEqual([was]);
     a.sendRaw({ t: 'devAsteroid', minutes: 600, need: 3 });
     await waitFor(() => rock(a)?.need === 3, 'another one found');
     const next = rock(a)!;
-    const craters = (c: TestClient) => (c.buildings ?? []).filter((b) => b.kind === 'crater');
     await closeAll();
     await stop();
     await boot(dataDir);

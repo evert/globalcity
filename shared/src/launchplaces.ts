@@ -32,6 +32,8 @@ export interface LaunchPlace {
   weightT: number;
   price: number;
   size: RocketSize;
+  /** its rocket's steel, tonnes, where it isn't its size's */
+  steelT?: number;
   /** km/s from Earth orbit */
   dv: number;
   /** is its mayor told of it (why it can't go now, if so: SpaceProgram.cant)? */
@@ -73,7 +75,9 @@ function fixed(k: MissionKind): LaunchPlace {
     flies: () => k,
     weightT: WEIGHT_T[k] ?? 1,
     price: m.price,
-    size: m.earthOrbit ? 'small' : 'medium',
+    // (the asteroid's: a small one, half a medium one's steel: Dec 24, the user)
+    size: m.earthOrbit || k === 'asteroid' ? 'small' : 'medium',
+    ...(k === 'asteroid' ? { steelT: 12 } : {}),
     dv: m.earthOrbit ? 0 : k === 'marsrover' ? TO_MARS : k === 'asteroid' ? TO_ORBIT.sun! : (TO_ORBIT[body] ?? TO_ORBIT[BODY[body].parent!] ?? 0),
     shown: (space) => missionsShown(space).includes(k),
     open: () => true,
@@ -133,9 +137,10 @@ export const regionsFor = (space: SpaceProgram | null): LaunchRegion[] => LAUNCH
 /** The hydrogen a rocket to `p` burns for what it carries, kg. */
 export const placeFuelKg = (p: LaunchPlace, load: Manifest = {}, crew = 0): number =>
   fuelKg(p.size, p.pack ? manifestTonnes(load, crew, p.pack) : p.weightT, p.dv);
+const rocketSteelT = (p: LaunchPlace): number => p.steelT ?? ROCKET_STEEL_T[p.size];
 /** All a launch to `p` takes from its city's stock: steel (t) and hydrogen (kg), what it carries of them too. */
 export const launchTakes = (p: LaunchPlace, load: Manifest = {}, crew = 0): { steel: number; hydrogen: number } => ({
-  steel: ROCKET_STEEL_T[p.size] + (load.steel ?? 0),
+  steel: rocketSteelT(p) + (load.steel ?? 0),
   hydrogen: placeFuelKg(p, load, crew) + (load.hydrogen ?? 0),
 });
 /** May a rocket to `p` fail on its climb? All but the Moon landers. (A Mars base's starter loads don't either: launches.ts.) */
@@ -143,7 +148,7 @@ export const placeMayFail = (p: LaunchPlace): boolean => p.pack !== MOON_BASE;
 
 /** The same, by mission. */
 export const rocketSize = (k: MissionKind): RocketSize => launchPlace(k).size;
-export const launchSteelT = (k: MissionKind): number => ROCKET_STEEL_T[rocketSize(k)];
+export const launchSteelT = (k: MissionKind): number => rocketSteelT(launchPlace(k));
 export const mayFail = (k: MissionKind): boolean => placeMayFail(launchPlace(k));
 export const launchFuelKg = (k: MissionKind, load: Manifest = {}, crew = 0): number => placeFuelKg(launchPlace(k), load, crew);
 export const launchHydrogenKg = (k: MissionKind, load: Manifest = {}, crew = 0): number => launchTakes(launchPlace(k), load, crew).hydrogen;
