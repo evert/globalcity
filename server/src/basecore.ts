@@ -52,7 +52,7 @@ import {
   habitatCrew,
   HYDRO_WATER_KG_DAY,
   lifeFlows,
-  plantsMaking,
+  modulesMaking,
   lifeRates,
   STAFF_ORDER,
   forecastLife,
@@ -107,7 +107,7 @@ import {
   type ModuleDef,
   type ModuleId,
   type MoonBaseInfo,
-  type PlantMakes,
+  type ModuleMakes,
   type MoonLife,
   type MoonModuleInfo,
   type Resource,
@@ -1227,7 +1227,7 @@ export abstract class BaseCore<B extends CoreRec> {
   }
 
   /** What everyone sees of its modules at work: those that need power or crew and stand still now, as its panel has
-   *  them (life), and what its fuel cell plants make, each its top-left tile. Kept till the bases are saved or its life steps on; `fresh`: worked out anew. */
+   *  them (life), and what its fuel cell plants and batteries do, each its top-left tile. Kept till the bases are saved or its life steps on; `fresh`: worked out anew. */
   protected stoppedSeen(b: B, now = this.now(), fresh = false): Pick<MoonBaseInfo, 'stopped' | 'shelter' | 'making'> {
     if (b.cx === null) return {};
     const at = `${this.saves}|${gridFloor(Math.max(now, b.lifeAt))}`,
@@ -1249,7 +1249,7 @@ export abstract class BaseCore<B extends CoreRec> {
       const [x, y] = lb.keys[i].split(',').map(Number);
       return [[x, y, g.workers[i]]];
     });
-    const making = [...(b.crew > 0 ? plantsMaking(lb.modules, f) : [])].map(([i, makes]): [number, number, PlantMakes] => {
+    const making = [...modulesMaking(lb, b.stocks, f)].map(([i, makes]): [number, number, ModuleMakes] => {
       const [x, y] = lb.keys[i].split(',').map(Number);
       return [x, y, makes];
     });
@@ -1261,7 +1261,7 @@ export abstract class BaseCore<B extends CoreRec> {
   protected readonly stoppedKept = new Map<string, { at: string; seen: Pick<MoonBaseInfo, 'stopped' | 'shelter' | 'making'> }>();
 
   /** Whether what everyone sees of the base moving by itself changed since last asked: its rover (roverNow), the dust on
-   *  its arrays, who cleans them, which modules stand still, what its fuel cell plants make. */
+   *  its arrays, who cleans them, which modules stand still, what its fuel cell plants and batteries do. */
   protected changedNow(b: B, now: number): boolean {
     const seen = JSON.stringify({ ...this.dustSeen(b), ...this.stoppedSeen(b, now, true) }),
       was = this.seenWas.get(b.id) ?? '{}';

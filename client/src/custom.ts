@@ -3,7 +3,7 @@
 // add/remove after that. A predicted build (predict.ts) adds or hides one ahead of the server, until settled.
 import { DOME_IMAGES } from './marsdome.ts';
 import { MARS_PIPE, MARS_TRACK, MARS_TRAIN, MARS_TRAIN_LIGHTS } from './marsfreight.ts';
-import { CUSTOM_BUILDINGS, workImage, type CustomBuilding, type PlantMakes } from '@globalcity/shared';
+import { CUSTOM_BUILDINGS, workImage, type CustomBuilding, type ModuleMakes } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { CREW_WALK, SOLAR_CLEANER } from './cleaner.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
@@ -36,11 +36,19 @@ export const MARS_ART: Readonly<Record<string, string>> = Object.fromEntries([
 export const artOf = (kind: string, world: string): string => (world === 'mars' ? (MARS_ART[kind] ?? kind) : kind);
 /** Mars' solar arrays with dust on them, by their look (as DUSTY_SOLAR). */
 export const MARS_DUSTY_SOLAR = { 1: 'mars_solar-dusty', 2: 'mars_solar-verydusty' } as const;
-/** A fuel cell plant at work, by what it makes (MoonBaseInfo.making): PLANT_FRAMES whole images side by side, each shown
- *  for PLANT_FRAME_MS; its lights at night the same, in <name>-night.png (art/prototype/moon/moonbase.py). */
-export const PLANT_LOOKS: Readonly<Record<PlantMakes, string>> = { hydrogen: 'moon_fuelcell-hydrogen', power: 'moon_fuelcell-power' };
-export const PLANT_FRAMES = 4;
-export const PLANT_FRAME_MS = 250;
+/** A fuel cell plant or a battery at work, by what it does (MoonBaseInfo.making): `frames` whole images side by side, each
+ *  shown for `ms`; its lights at night the same, in <name>-night.png (art/prototype/moon/moonbase.py, mars/modules/new.py).
+ *  Each starts on its own frame, but `together`: all in step. */
+export const MAKING_LOOKS: Readonly<Record<ModuleMakes, { art: string; frames: number; ms: number; together?: true }>> = {
+  hydrogen: { art: 'moon_fuelcell-hydrogen', frames: 4, ms: 250 },
+  power: { art: 'moon_fuelcell-power', frames: 4, ms: 250 },
+  charging: { art: 'mars_battery-charging', frames: 4, ms: 500 },
+  discharging: { art: 'mars_battery-discharging', frames: 4, ms: 500 },
+  empty: { art: 'mars_battery-empty', frames: 2, ms: 1000, together: true },
+};
+/** The frame of `look` the module at (x, y) shows at `now`; not animated, always its first. */
+export const makingFrame = (look: (typeof MAKING_LOOKS)[ModuleMakes], x: number, y: number, now: number, animated: boolean): number =>
+  animated ? (Math.floor(now / look.ms) + (look.together ? 0 : x * 7 + y * 13)) % look.frames : 0;
 /** The images key of the spaceports' rocket sprite (rockets.ts; the Mars rockets' own: ROCKETS). */
 export const ROCKET_IMAGE = 'rocket';
 /** The cities' landers on Venus, and their wrecks (venuslanders.ts). */
@@ -107,7 +115,7 @@ export class CustomLayer {
       // (the missions' own rockets: rockets.ts)
       ...Object.values(ROCKETS).map((r) => r.image),
     ];
-    for (const name of [...sprites, ...Object.values(DUSTY_SOLAR), ...Object.values(PLANT_LOOKS), SOLAR_CLEANER, CREW_WALK]) {
+    for (const name of [...sprites, ...Object.values(DUSTY_SOLAR), ...Object.values(MAKING_LOOKS).map((l) => l.art), SOLAR_CLEANER, CREW_WALK]) {
       const img = new Image();
       img.onload = () => this.onChange();
       img.src = versioned(`/assets/buildings/${name}.png`);

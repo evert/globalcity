@@ -681,7 +681,7 @@ PLANT_FRAMES = 4
 
 def plant_looks():
     """The fuel cell plant at work, by what it makes: moon_fuelcell-<makes>.png and its night lights, PLANT_FRAMES
-    each side by side (client/src/custom.ts PLANT_LOOKS)."""
+    each side by side (client/src/custom.ts MAKING_LOOKS)."""
     for makes in ('hydrogen', 'power'):
         day, dark = (Image.new('RGBA', (48 * PLANT_FRAMES, 32), (0, 0, 0, 0)) for _ in range(2))
         for f in range(PLANT_FRAMES):

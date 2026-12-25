@@ -33,7 +33,7 @@ as on the Moon.
 | mars_lander.png (cargo lander, unloaded) | 48x48 | **3x3** (Moon: 2x2) | 2 |
 | mars_lander_crew.png (crew lander) | 48x48 | **3x3** | 2 |
 | mars_pad.png | 80x80 | **5x5** (Moon: 4x4) | 1 |
-| mars_battery.png (new) | 48x32 | 3x2 | 2 |
+| mars_battery.png (new; `-charging`, `-discharging`: 4 frames each; `-empty`: 2) | 48x32 | 3x2 | 2 |
 | mars_fuelplant.png (new) | 48x48 | 3x3 | 2 |
 | mars_canister_steel / glass.png (new) | 16x16 | 1x1 | - |
 | mars_crate.png (new) | 16x16 | 1x1 | 1 |

@@ -2,7 +2,9 @@
 see-through ground), with Mars dust over them (_mars.dust: in the feet, on the roofs and lids):
 
   mars_battery    3x2  battery bank: two rows of white battery cabinets with door seams, a yellow band, status
-                       lights and roof fans; an inverter with its warning stripe at the east end; a cable run west
+                       lights and roof fans; an inverter with its warning stripe at the east end; a cable run west.
+                       Its status lights come on blue one by one (-charging), are amber and go out (-discharging) or
+                       blink red (-empty)
   mars_fuelplant  3x3  methane and oxygen plant: ice water piped in from the west, a white process hall with a
                        ribbed compressor on its roof, the reactor column with an orange band, a big orange methane
                        sphere and a white oxygen one (blue collar) on legs, a small flare stack burning
@@ -33,12 +35,15 @@ LED = (120, 255, 120, 255)
 FLAME = ((255, 236, 140, 255), (255, 170, 60, 255))
 
 
-def battery():
+def battery(makes=None, f=0):
     """A battery bank, 3x2: two rows of long white cabinets (the back row up-right of the front), each with door seams
     down its south face, a yellow band, a green status light per door and dark fan grilles on its roof; a squat
-    inverter at the east end with a black and yellow stripe; a cable along the ground to the west."""
+    inverter at the east end with a black and yellow stripe; a cable along the ground to the west. At work, frame f of
+    BATTERY_FRAMES: only its status lights differ, 'charging' blue, one more on a frame along each row, 'discharging'
+    amber, one less; 'empty' red, all on, then all out. One that's out is a dark px."""
     im = canvas(3, 2)
     leds, H = [], 6
+    on = {'charging': f + 1, 'discharging': BATTERY_FRAMES['discharging'] - f, 'empty': 0 if f else 4}.get(makes, 0)
     # the cable out to the west, on the ground (drawn first: the cabinets stand over it)
     line(im, [(0, 27), (7, 27)], DARK); mb.deep(im, 1, 28); mb.deep(im, 4, 28)
     for (X, Y, W, D) in ((17, 2, 24, 6), (12, 13, 24, 6)):
@@ -47,8 +52,10 @@ def battery():
             px(im, *south_px(X, Y, W, D, H, 1, u, 1), YELLOW)
         for u in range(5, W - 1, 6):                       # the door seams
             for v in range(2, H): px(im, *south_px(X, Y, W, D, H, 1, u, v), DARK)
-        for u in range(2, W - 1, 6):                       # a status light by each door
-            p = south_px(X, Y, W, D, H, 1, u, 3); px(im, *p, GRASS); leds.append(p)
+        for k, u in enumerate(range(2, W - 1, 6)):         # a status light by each door
+            p = south_px(X, Y, W, D, H, 1, u, 3)
+            px(im, *p, GRASS if not makes else BLACK if k >= on else {'charging': BLUE, 'discharging': ORANGE, 'empty': RED}[makes])
+            if not makes or k < on: leds.append(p)
         for u in range(2, W - 3, 5):                       # roof fans: a dark grille, its hub
             rect(im, X + u, Y + 2, X + u + 2, Y + 3, DARK); px(im, X + u + 1, Y + 2, BLACK)
         line(im, [(X, Y), (X + W - 1, Y)], WHITE)
@@ -61,6 +68,9 @@ def battery():
     lamp = south_px(X, Y, W, D, h, 1, 2, 3); px(im, *lamp, RED)
     line(im, [(36, 23), (37, 23)], DARK)                   # bus bar to the front row
     mb.person(im, 2, 28)
+    if makes:
+        c = {'charging': (120, 180, 255, 255), 'discharging': (255, 180, 70, 255), 'empty': BEAC}[makes]
+        return im, [{**{p: c for p in leds}, **({} if f % 2 else {lamp: BEAC})}]
     odd = {p: LED for i, p in enumerate(leds) if i % 2}
     even = {p: LED for i, p in enumerate(leds) if i % 2 == 0}
     return im, [{**odd, **even, lamp: BEAC}, {**even}]
@@ -155,6 +165,23 @@ def fuelplant(flame=0):
     lit[(door[0], door[1] + 1)] = WARM_
     fl_lit = {(tip[0] + dx, tip[1] + dy): FLAME[0] if c == YELLOW else FLAME[1] for (dx, dy, c) in fl}
     return im, lit, fl_lit, top
+
+
+BATTERY_FRAMES = {'charging': 4, 'discharging': 4, 'empty': 2}   # (a light each; empty: on, off)
+
+
+def battery_looks():
+    """The battery at work: mars_battery-<makes>.png and its night lights, BATTERY_FRAMES side by side
+    (client/src/custom.ts MAKING_LOOKS)."""
+    for makes, n in BATTERY_FRAMES.items():
+        day, dark = (Image.new('RGBA', (48 * n, 32), (0, 0, 0, 0)) for _ in range(2))
+        for f in range(n):
+            with tops(globals()) as t: im, (lit,) = battery(makes, f)
+            day.paste(finish(dust(im, 'battery', foot=2, tops=t)), (48 * f, 0))
+            for q, c in lit.items(): dark.putpixel((48 * f + q[0], q[1]), c)
+        for d in (HERE, BUILDINGS):
+            day.save(os.path.join(d, f'mars_battery-{makes}.png'))
+            dark.save(os.path.join(d, f'mars_battery-{makes}-night.png'))
 
 
 def fuelplant_night():
@@ -410,6 +437,7 @@ if __name__ == '__main__':
             work.append(dust(fim, slug, foot=foot, tops=t, keep=fn.keep))
         out = save_mars(dust(im, slug, foot=foot, tops=found, keep=getattr(fn, 'keep', ())), slug, w, h, night, work)
         print('mars_' + slug, out.size, len(night or ()), 'night frames')
+    battery_looks()
     strip = Image.new('RGBA', (LOADER[0] * 8, LOADER[1]), (0, 0, 0, 0))
     for d in range(4):
         for k in (0, 1): strip.paste(loader(d, k == 1), ((d * 2 + k) * LOADER[0], 0))

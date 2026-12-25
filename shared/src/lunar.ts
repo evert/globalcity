@@ -1075,15 +1075,18 @@ export interface MoonBaseInfo {
   /** its modules whose crew shelter in a habitat in a solar storm and would be at work now but for one, each [x, y,
    *  crew], its top-left tile (the walk there and back: cleaner.ts). Absent: none */
   shelter?: [x: number, y: number, crew: number][];
-  /** its fuel cell plants at work, each [x, y, what it makes now], its top-left tile: each look its own (custom.ts
-   *  PLANT_LOOKS). Absent: all idle (or an older server) */
-  making?: [x: number, y: number, makes: PlantMakes][];
+  /** its fuel cell plants and batteries at work, each [x, y, what it does now], its top-left tile: each look its own
+   *  (custom.ts MAKING_LOOKS; one a page doesn't know is drawn as idle). Absent: all idle (or an older server) */
+  making?: [x: number, y: number, makes: ModuleMakes][];
   /** when a lander last brought it supplies (food, water, oxygen or hydrogen), ms epoch. Absent: not known (or an
    *  older server) */
   suppliedAt?: number;
 }
 /** What a fuel cell plant makes now: hydrogen (it splits water: oxygen too), or power (it burns the hydrogen). */
 export type PlantMakes = 'hydrogen' | 'power';
+/** What a module with a look of its own at work does now: a fuel cell plant, or a battery ('empty': no charge, and none
+ *  coming). */
+export type ModuleMakes = PlantMakes | 'charging' | 'discharging' | 'empty';
 /** What a fuel cell plant does (lunarlife.ts): auto (splits water with spare sun, makes power when short: day and
  *  night), only make hydrogen (it never burns, to fill the tanks), or only make power (it never splits, to keep the
  *  water). */

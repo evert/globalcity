@@ -23,7 +23,7 @@ import {
   type CanisterHolds,
   type CrateHolds,
   type FuelCellMode,
-  type PlantMakes,
+  type ModuleMakes,
   type ModuleId,
   type StoreHolds,
   type TankHolds,
@@ -561,16 +561,28 @@ export interface LifeFlows {
   full?: number[];
 }
 
-/** What each of the base's fuel cell plants makes now, by its index into the base's modules (an idle one isn't in it),
- *  from its flows with their `grids` (lifeFlows `detail`): what its grid does, if its mode lets it. */
-export function plantsMaking(mods: readonly LifeModule[], f: Pick<LifeFlows, 'running' | 'grids'>): Map<number, PlantMakes> {
-  const out = new Map<number, PlantMakes>();
+/** The batteries are as good as empty at this share of what they hold. */
+export const BATTERY_EMPTY = 0.01;
+/** What each of the base's fuel cell plants and batteries does now, by its index into the base's modules (an idle one
+ *  isn't in it), from its flows with their `grids` (lifeFlows `detail`): what its grid does, if a plant's mode lets it. The batteries'
+ *  charge (`stocks`) is the whole base's: with next to none of it, those on a grid that charges none are empty. */
+export function modulesMaking(
+  base: Pick<LifeBase, 'modules' | 'world'>,
+  stocks: LifeStocks,
+  f: Pick<LifeFlows, 'running' | 'grids'>,
+): Map<number, ModuleMakes> {
+  const out = new Map<number, ModuleMakes>();
+  const mods = base.modules;
+  // (a trickle over nothing, which feeds a small module one step and not the next, is empty all the same)
+  const empty = stockOf(stocks, 'kwh') <= BATTERY_EMPTY * stockOf(lifeCaps(mods, false, worldOf(base)), 'kwh');
   for (const g of f.grids ?? []) {
     const makes = g.fuelCell > 1e-6 ? 'power' : g.split > 1e-6 ? 'hydrogen' : null;
-    if (!makes) continue;
+    const bats = g.charge > 1e-6 ? 'charging' : empty ? 'empty' : g.battery > 1e-6 ? 'discharging' : null;
+    if (!makes && !bats) continue;
     for (const i of g.modules) {
       const m = mods[i];
-      if (m.id === 'fuelcell' && f.running.includes(i) && ((m.mode ?? 'auto') === 'auto' || m.mode === makes)) out.set(i, makes);
+      if (bats && m.id === 'battery') out.set(i, bats);
+      if (makes && m.id === 'fuelcell' && f.running.includes(i) && ((m.mode ?? 'auto') === 'auto' || m.mode === makes)) out.set(i, makes);
     }
   }
   return out;
