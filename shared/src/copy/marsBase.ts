@@ -48,8 +48,8 @@ export const marsBase = {
     stations: (max: number) => `At most ${max} freight stations at the base`,
     // a freight station at a gate that has a pipe
     gatePiped: 'This gate has a pipe',
-    // domes: `name` as its tool has it
-    most: (max: number, name: string) => `At most ${max} ${name.toLowerCase()}s`,
+    // domes, all sizes together
+    domes: (max: number) => `At most ${max} domes`,
     // what only a workshop makes, with none at the base
     noShop: 'No workshop',
     // a room in a dome: off its floor (or no dome there), or on another room
@@ -191,11 +191,34 @@ export const marsBase = {
       unlocked: 'Unlocked: built by the workshop',
       news: (k: number) => `🔴 ${n(k)} people live on Mars! You unlocked domes.`,
     },
+    // the third: the 11x11 dome, and more land
+    dome11: {
+      name: 'Large Mars dome',
+      builds: 'Unlocks the large dome',
+      rooms: (k: number) => `Room for ${n(k)} buildings`,
+      unlocked: 'Unlocked: built by the workshop',
+      news: (k: number) => `🔴 ${n(k)} people live on Mars! You unlocked the large dome and a second plot.`,
+    },
+    plot: {
+      adds: 'Unlocks a second plot for your Mars base',
+    },
   },
   // the milestone of a dome that lives on what Mars makes
   sustained: {
     name: 'Self-sustaining dome',
     unlock: (sols: number) => `People live in a dome for ${n(sols)} sols on air, water and food made on Mars`,
+  },
+  // more land for the base: the button over the map, then the plot clicked
+  plots: {
+    claim: 'Claim a plot',
+    pick: 'Pick a plot',
+    news: 'Your Mars base has a new plot',
+    cant: {
+      none: 'Your base has no plot to claim',
+      beside: 'It has to touch your base',
+      taken: (city: string) => `${city} has this plot`,
+      pole: 'Nothing can be built here',
+    },
   },
   manifest: {
     // the supplies a crew brings along, in days

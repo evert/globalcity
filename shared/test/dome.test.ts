@@ -1,10 +1,13 @@
 // Domes (dome.ts): the floor, what fits on it, and what the rooms hold and use.
 import { describe, expect, it } from 'vitest';
 import {
+  DOMES,
   HABITAT_ROOM,
   MARS_BASE,
+  MARS_PEOPLE,
   cantRoom,
   cleanRooms,
+  copy,
   defOf,
   domeBeds,
   MODULES,
@@ -59,6 +62,42 @@ describe('a 7x7 dome', () => {
   it('drops what makes no sense from a save', () => {
     expect(cleanRooms('dome7', undefined)).toEqual([]);
     expect(cleanRooms('dome7', [null, { id: 'park', x: 2, y: 2 }, { id: 'quarters' }, four[0], four[0]])).toEqual([four[0]]);
+  });
+});
+
+describe('an 11x11 dome', () => {
+  const all = DOMES.dome11.spots.map((s): DomeRoom => ({ id: 'greenhouse', ...s }));
+  const tile = (r: { x: number; y: number }): string[] => [0, 1].flatMap((i) => [0, 1].map((j) => `${r.x + i},${r.y + j}`));
+  it('has eight spots inside the glass, off the park in the middle and the walks to its gates', () => {
+    expect(cleanRooms('dome11', all)).toEqual(all);
+    for (const id of ROOM_IDS) expect(roomFits('dome11', all, id)).toBe(false);
+    for (const { x, y } of all) {
+      for (const [i, j] of [
+        [0, 0],
+        [2, 0],
+        [0, 2],
+        [2, 2],
+      ])
+        expect(Math.hypot(x + i - 5.5, y + j - 5.5)).toBeLessThan(5.3);
+      expect(
+        tile({ x, y }).some((t) => t.split(',').includes('5')),
+        `${x},${y} on a walk`,
+      ).toBe(false);
+    }
+    for (let x = 4; x < 7; x++) for (let y = 4; y < 7; y++) expect(roomAt(all, x, y)).toBeUndefined();
+    expect(cantRoom('dome11', [], 'quarters', 4, 4)).toBe('edge');
+    // (as many as its texts say)
+    expect(MARS_PEOPLE.find((s) => s.module === 'dome11')!.benefits).toContain(copy.marsBase.people.dome11.rooms(all.length));
+    expect(MODULES.dome11.blurb).toBe(copy.moonBuildings.modules.dome11.blurb(all.length));
+  });
+  it('is the same from each gate', () => {
+    const at = new Set(all.map((r) => `${r.x},${r.y}`));
+    for (const r of all) expect(at.has(`${9 - r.y},${r.x}`)).toBe(true);
+  });
+  it('holds more for its materials than a 7x7', () => {
+    const each = (id: 'dome7' | 'dome11'): number => shopTonnes(id, MARS_BASE) / DOMES[id].spots.length;
+    expect(each('dome11')).toBeLessThan(each('dome7'));
+    expect(shopTonnes('dome11', MARS_BASE)).toBe(MODULES.dome11.tonnes);
   });
 });
 

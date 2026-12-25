@@ -171,8 +171,8 @@ export class Input {
   }
 
   private updateHover(cssX: number, cssY: number): void {
-    // (Venus' landing squares are big enough to point at from further out)
-    if (!this.renderer.isTileMode() && this.state.here.def.arrivals !== 'venus') {
+    // (Venus' landing squares, and a plot to claim on Mars, are big enough to point at from further out)
+    if (!this.renderer.isTileMode() && this.state.here.def.arrivals !== 'venus' && !this.renderer.plotPick) {
       this.renderer.setHover(null);
       return;
     }

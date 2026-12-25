@@ -179,6 +179,8 @@ export interface MyMarsBase extends Omit<MyMoonBase, keyof MarsBaseInfo>, MarsBa
   air?: { x: number; y: number; kg: number; holds: number; made: number; domes: number }[];
   /** the clean-up (SMASH, FILL) open: the first cargo is down */
   clean: boolean;
+  /** plots it may claim now */
+  plotsLeft?: number;
   /** a rocket packed now would find no free landing pad at Mars, and may crash (MARS_BASE bareCrashOdds) */
   nextBare?: true;
   cargo: MyCargo[];

@@ -639,7 +639,7 @@ async function boot(): Promise<void> {
     onInteract: () => ui.hideQuery(),
     onPickTile: (x, y) => {
       if (state.here.world === 'mars') {
-        if (!ui.mars.pick(x, y)) return false;
+        if (!ui.plotPicker.pick(x, y) && !ui.mars.pick(x, y)) return false;
         ui.hideQuery();
         return true;
       }

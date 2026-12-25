@@ -42,10 +42,13 @@ export const MARSBASE_MILESTONE = {
 } as const satisfies MissionMilestone & { benefits: readonly string[] };
 
 /** A step of the ladder after it: this many people at the city's Mars base at once, each with a bed in a running habitat
- *  (LifeFlows.housed: a parked lander's don't count), and the module it unlocks (for the rockets' cargo, or the workshop). */
+ *  (LifeFlows.housed: a parked lander's don't count), and what it unlocks: a module (for the rockets' cargo, or the
+ *  workshop), plots of land. */
 export interface MarsPeopleStep extends MissionMilestone {
   people: number;
-  module: ModuleId;
+  module?: ModuleId;
+  /** plots its base may claim, more than it had (plots.ts) */
+  plots?: number;
   /** what else it unlocks, for the workshop to build */
   also?: readonly ShopId[];
   benefits: readonly string[];
@@ -81,14 +84,28 @@ export const MARS_PEOPLE: readonly MarsPeopleStep[] = [
     unlocked: P.dome.unlocked,
     news: P.dome.news(16),
   },
+  {
+    id: 'marspeople40',
+    people: 40,
+    name: P.dome11.name,
+    unlock: P.unlock(40),
+    module: 'dome11',
+    plots: 1,
+    benefits: [P.dome11.builds, P.dome11.rooms(8), P.plot.adds],
+    lock: P.lock(40),
+    unlocked: P.dome11.unlocked,
+    news: P.dome11.news(40),
+  },
 ];
 /** The steps a city that reached `people` has. */
 export const marsPeopleSteps = (people: number): readonly MarsPeopleStep[] => MARS_PEOPLE.filter((s) => s.people <= people);
+/** Plots the base of a city that reached `people` may have, its first too. */
+export const marsPlotsMax = (people: number): number => marsPeopleSteps(people).reduce((n, s) => n + (s.plots ?? 0), 1);
 /** The step `id` (a module, or a tile of track or pipe) still waits for, in a city with these milestones (its unlocked list), or null. */
 export const marsModuleLock = (id: string, unlocked: readonly string[]): MarsPeopleStep | null =>
   MARS_PEOPLE.find((s) => (s.module === id || (s.also as readonly string[] | undefined)?.includes(id)) && !unlocked.includes(s.id)) ?? null;
 /** A dome has lived SUSTAINED_SOLS on what Mars makes, with nothing from the Earth used (domelife.ts isSustained). Earned
- *  once, for good (PlayerRecord.marsSustained); a bigger dome will need it. */
+ *  once, for good (PlayerRecord.marsSustained); it unlocks nothing. */
 export const SUSTAINED_MILESTONE = {
   id: 'marssustained',
   name: copy.marsBase.sustained.name,

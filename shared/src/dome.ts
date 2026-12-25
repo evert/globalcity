@@ -1,10 +1,10 @@
 // Domes on Mars (docs/mars-colony.md, stage 5): round, in fixed sizes. A dome is one building on the map; the rooms its
-// mayor has built inside stand on its spots, round the square in the middle, and are a list the dome keeps (DomeRoom, tiles from its top-left),
+// mayor has built inside stand on its spots, round the square or park in the middle, and are a list the dome keeps (DomeRoom, tiles from its top-left),
 // so the map knows only the dome and a room can't outlive it. Pure: what fits where, what the rooms hold and use; how a dome lives is domelife.ts. Every
 // number a default to confirm.
 import { CREW_FOOD_KG_DAY } from './lunarlife.ts';
 
-export type DomeId = 'dome7';
+export type DomeId = 'dome7' | 'dome11';
 export type RoomId = 'quarters' | 'greenhouse';
 export interface DomeDef {
   id: DomeId;
@@ -46,6 +46,22 @@ export const DOMES: Record<DomeId, DomeDef> = {
     ],
     holds: { air: 5_000, water: 3_000, food: 1_000 },
   },
+  // (the 3x3 in the middle, from (4, 4), is its park, for a building to come; a straight walk from each gate to it)
+  dome11: {
+    id: 'dome11',
+    size: 11,
+    spots: [
+      { x: 3, y: 1 },
+      { x: 6, y: 2 },
+      { x: 2, y: 3 },
+      { x: 8, y: 3 },
+      { x: 1, y: 6 },
+      { x: 7, y: 6 },
+      { x: 3, y: 7 },
+      { x: 6, y: 8 },
+    ],
+    holds: { air: 8_000, water: 6_000, food: 2_000 },
+  },
 };
 /** People a greenhouse grows food for, fully staffed. */
 export const GREENHOUSE_FEEDS = 24;
@@ -66,7 +82,7 @@ export const ROOMS: Record<RoomId, RoomDef> = {
 export const ROOM_IDS = Object.keys(ROOMS) as RoomId[];
 export const isDomeId = (v: unknown): v is DomeId => typeof v === 'string' && Object.hasOwn(DOMES, v);
 export const isRoomId = (v: unknown): v is RoomId => typeof v === 'string' && Object.hasOwn(ROOMS, v);
-/** Domes a base may have. */
+/** Domes a base may have, all sizes together. */
 export const DOMES_MAX = 4;
 
 const hits = (r: DomeRoom, x: number, y: number): boolean => x >= r.x && y >= r.y && x < r.x + ROOMS[r.id].w && y < r.y + ROOMS[r.id].h;

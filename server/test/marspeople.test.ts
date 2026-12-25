@@ -113,6 +113,17 @@ describe('the workshop’s lock', () => {
     expect(w.told).toHaveLength(1);
   });
 
+  it('40 at once open the large dome, for good', () => {
+    const w = setup(4);
+    for (let i = 0; i < 4; i++) w.crew(8);
+    expect(w.told.map(([n]) => n)).toEqual([8, 16]);
+    w.crew(8);
+    expect(w.told.at(-1)).toEqual([40, true]);
+    w.rec().crew = 0;
+    w.tick();
+    expect(w.rec().people).toBe(40);
+  });
+
   it('8 people with too few beds don’t: in their lander, or with the habitat switched off', () => {
     const none = setup(0);
     none.crew(8);

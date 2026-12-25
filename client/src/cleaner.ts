@@ -5,7 +5,7 @@
 // tile), of where the cleaner stands: 2 px wide and 2 deep, the feet on the lower row; the rest of them rises over it.
 // In a solar storm (docs/solar-storms.md) the crew of each module set to shelter (MoonBaseInfo.shelter) walk to the
 // nearest habitat as it starts, and back as it ends, one behind another, the same way on every page.
-import { CHUNK, type MoonBaseInfo } from '@globalcity/shared';
+import { CHUNK, plotsOf, type MoonBaseInfo } from '@globalcity/shared';
 import type { CustomLayer } from './custom.ts';
 import type { RoverView } from './rovers.ts';
 
@@ -247,6 +247,16 @@ const reversed = (trip: CleanerTrip): Leg[] =>
     west: l.to.x === l.from.x ? !l.west : l.to.x > l.from.x,
   }));
 
+type Placed = NonNullable<ReturnType<CustomLayer['at']>>;
+/** What stands on base b's plots (one over their seam once), and whether any of them is in view. */
+const blocksOf = (customs: CustomLayer, b: MoonBaseInfo): Placed[] => [
+  ...new Map(
+    plotsOf(b).flatMap(([cx, cy]) => [...customs.within(cx * CHUNK, cy * CHUNK, (cx + 1) * CHUNK, (cy + 1) * CHUNK)].map((m) => [`${m.x},${m.y}`, m])),
+  ).values(),
+];
+const baseSeen = (b: MoonBaseInfo, v: RoverView): boolean =>
+  plotsOf(b).some(([cx, cy]) => (cx + 1) * CHUNK >= v.x0 && cx * CHUNK <= v.x1 && (cy + 1) * CHUNK >= v.y0 && cy * CHUNK <= v.y1);
+
 export class CleanerLayer {
   /** each base's trip under way (by base id): the array it's to, when it began */
   private readonly trips = new Map<string, { x: number; y: number; from: number; trip: CleanerTrip }>();
@@ -261,9 +271,7 @@ export class CleanerLayer {
     this.trips.delete(b.id);
     if (!b.cleaning || b.cx === null || b.cy === null) return null;
     const { x, y } = b.cleaning;
-    const x0 = b.cx * CHUNK,
-      y0 = b.cy * CHUNK;
-    const blocks = [...this.customs.within(x0, y0, x0 + CHUNK, y0 + CHUNK)];
+    const blocks = blocksOf(this.customs, b);
     const homes = blocks.filter((m) => m.kind === 'moon_habitat' && !off.has(`${m.x},${m.y}`));
     const trip = cleanerTrip({ x, y }, homes, blocks);
     // (just back: off again now; else where the clock has it, the same on every page)
@@ -283,7 +291,7 @@ export class CleanerLayer {
     let next = Infinity;
     for (const b of bases) {
       if (b.cx === null || b.cy === null) continue;
-      if ((b.cx + 1) * CHUNK < v.x0 || b.cx * CHUNK > v.x1 || (b.cy + 1) * CHUNK < v.y0 || b.cy * CHUNK > v.y1) continue;
+      if (!baseSeen(b, v)) continue;
       const c = this.trip(b, now, off);
       if (!c) continue;
       const p = cleanerAt(c.trip, now - c.from);
@@ -315,9 +323,7 @@ export class ShelterLayer {
   constructor(private readonly customs: CustomLayer) {}
 
   private walk(b: MoonBaseInfo, at: readonly number[], off: ReadonlySet<string>): { trip: CleanerTrip | null; back: CleanerTrip | null } {
-    const x0 = b.cx! * CHUNK,
-      y0 = b.cy! * CHUNK;
-    const blocks = [...this.customs.within(x0, y0, x0 + CHUNK, y0 + CHUNK)];
+    const blocks = blocksOf(this.customs, b);
     const homes = blocks.filter((m) => m.kind === 'moon_habitat' && !off.has(`${m.x},${m.y}`));
     const key = `${b.id}|${at[0]},${at[1]}|${blocks.length}|${homes.map((h) => `${h.x},${h.y}`).join(';')}`;
     let t = this.trips.get(key);
@@ -351,7 +357,7 @@ export class ShelterLayer {
     const u = v.tile / 16;
     for (const b of bases) {
       if (!b.shelter?.length || b.cx === null || b.cy === null) continue;
-      if ((b.cx + 1) * CHUNK < v.x0 || b.cx * CHUNK > v.x1 || (b.cy + 1) * CHUNK < v.y0 || b.cy * CHUNK > v.y1) continue;
+      if (!baseSeen(b, v)) continue;
       for (const at of b.shelter) {
         const n = Math.min(WALKERS_MAX, at[2]);
         for (const [s, e] of storms)

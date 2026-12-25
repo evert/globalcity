@@ -79,6 +79,7 @@ import {
   type MarsSite,
   type MyMarsRover,
   claimClash,
+  plotOwner,
   type Program,
   type RoverLogEntry,
   type RoverStep,
@@ -310,6 +311,7 @@ export class MarsRovers {
     this.base.marsHooks.movable = (x, y) => [...this.rovers.values()].some((r) => this.works(r) && r.m.pose.x === x && r.m.pose.y === y);
     this.base.marsHooks.moveOff = (at, t, way) => this.moveOff(at, t, way);
     this.base.marsHooks.sites = () => this.hooks.sites();
+    this.base.marsHooks.plotOwner = (cx, cy) => plotOwner(this.sites(), cx, cy);
     try {
       if (fs.existsSync(file)) {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile;
@@ -1267,7 +1269,7 @@ export class MarsRovers {
   /** Claims from before plots (Dec 20) that share a plot: both keep one (the user, Dec 20). A city with a base, else the
    *  first claimed, keeps the plot its site is in; the others get the free plot nearest their site. */
   private movePlots(): void {
-    const taken = new Set<string>();
+    const taken = new Set([...this.cities.keys()].flatMap((id) => this.base.morePlots(id).map((p) => p.join(','))));
     const claims = [...this.cities]
       .filter(([, c]) => c.claim)
       .sort(([a, x], [b, y]) => Number(this.base.has(b)) - Number(this.base.has(a)) || x.claim!.at - y.claim!.at);
@@ -1302,6 +1304,7 @@ export class MarsRovers {
           w: s.w,
           h: s.h,
           ...(c.claim!.plot ? { plot: c.claim!.plot } : {}),
+          ...(this.base.morePlots(ownerId).length ? { plots: this.base.morePlots(ownerId) } : {}),
           ...(this.base.paved(ownerId) ? { zone: true as const } : {}),
         });
     }

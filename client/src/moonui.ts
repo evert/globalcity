@@ -120,6 +120,7 @@ import {
   MARSBASE_MILESTONE,
   marsModuleLock,
   onPad,
+  onPlots,
   type MyMarsBase,
   cargoIdsOf,
   defOf,
@@ -1531,10 +1532,11 @@ function cardOf(t: EventTarget | null): HTMLElement | null {
   return t instanceof Element ? t.closest<HTMLElement>('[data-follow]') : null;
 }
 
-/** The middle of my base: of its modules, or of its plot while it has none. */
+/** The middle of my base: of its modules, or of its plot while it has none; with more plots, of its first. */
 export function baseCentre(b: MyMoonBase | null): { x: number; y: number } | null {
   if (!b || b.cx === null || b.cy === null) return null;
-  const mods = b.life?.modules ?? [];
+  const { cx, cy } = b;
+  const mods = (b.life?.modules ?? []).filter((m) => !b.plots?.length || onPlots([[cx, cy]], m.x, m.y));
   if (!mods.length) return { x: (b.cx + 0.5) * CHUNK, y: (b.cy + 0.5) * CHUNK };
   let x0 = Infinity,
     y0 = Infinity,
@@ -3370,8 +3372,10 @@ export class MoonToolbar {
             d = at && b.domes?.find((q) => q.x === at.x && q.y === at.y);
           return !!d && roomFits(d.id, d.rooms, id);
         }
+        // (domes: so many, whatever their size)
+        if (isDomeId(id)) return [...queue, ...placed].filter((q) => isDomeId(q.id)).length < DOMES_MAX;
         // (freight stations: so many of the base's own, and one at each gate of its domes)
-        const most = isDomeId(id) ? DOMES_MAX : id === 'freight' ? STATIONS_MAX + STATION_SIDES.length * (b.domes?.length ?? 0) : Infinity;
+        const most = id === 'freight' ? STATIONS_MAX + STATION_SIDES.length * (b.domes?.length ?? 0) : Infinity;
         if (count(id) + placed.filter((m) => m.id === id).length >= most) return false;
         return !defOf(id, MARS_BASE).unique || !(count(id) || placed.some((m) => m.id === id));
       },

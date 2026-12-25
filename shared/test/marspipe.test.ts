@@ -1,6 +1,7 @@
 // Mars' pipes (marspipe.ts): how they are laid (build.ts), what they join, and what they carry.
 import { describe, expect, it } from 'vitest';
 import {
+  CHUNK,
   CONDBIT,
   CUSTOM_BUILDINGS,
   DIRT,
@@ -18,6 +19,7 @@ import {
   isRail,
   isWire,
   kept,
+  landOf,
   moduleTool,
   newDomeLife,
   pipePieces,
@@ -62,7 +64,7 @@ function base(track = true) {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) expect(click(tool, x, y), `${tool} ${x},${y}`).toMatchObject({ ok: true });
   };
   const kind = (x: number, y: number) => world.get(x, y) & LOMASK;
-  return { world, click, put, line, kind, pieces: () => pipePieces(world as never, 0, 0) };
+  return { world, click, put, line, kind, pieces: () => pipePieces(world as never, landOf([[0, 0]])) };
 }
 
 describe('laying pipe', () => {
@@ -145,6 +147,26 @@ describe('what a pipe carries', () => {
     // (cut)
     expect(b.click('bulldozer', 6, west.y).ok).toBe(true);
     expect(to()).toEqual({ pipe: true, air: false, water: true });
+  });
+  it('goes on over the seam of a base’s plots, and stops where its land does', () => {
+    const b = base();
+    b.put('airplant', CHUNK - 6, 10);
+    b.put('dome7', CHUNK + 4, 8);
+    b.line('pipe', CHUNK - 3, 11, CHUNK + 3, 11);
+    const on = (...plots: [number, number][]) => pipePieces(b.world as never, landOf(plots));
+    const whole = [{ plants: [`${CHUNK - 6},10`], domes: [`${CHUNK + 4},8`] }];
+    expect(on([0, 0], [1, 0])).toMatchObject(whole);
+    expect(on([1, 0], [0, 0]), 'whichever was first').toMatchObject(whole);
+    // (in an L: the box's fourth corner isn't its land)
+    expect(on([0, 0], [1, 0], [0, 1])).toMatchObject(whole);
+    expect(on([0, 0], [0, 1])).toMatchObject([{ plants: [`${CHUNK - 6},10`], domes: [] }]);
+    expect(
+      landOf([
+        [0, 0],
+        [1, 0],
+        [0, 1],
+      ]).at(CHUNK, CHUNK),
+    ).toBe(-1);
   });
   it('doesn’t join pipe it crosses nothing with: a crossing leads only straight on', () => {
     const b = base();

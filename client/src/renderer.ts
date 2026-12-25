@@ -80,7 +80,7 @@ import {
   roomOfTool,
   MARS_CREW_LANDER_KIND,
 } from '@globalcity/shared';
-import { DOME_KINDS, domeLayers, roomImage, type DomeLayer } from './marsdome.ts';
+import { DOME_KINDS, domeLayers, domeLit, roomImage, type DomeLayer } from './marsdome.ts';
 import { CAR, MARS_PIPE, MARS_TRACK, MARS_TRAIN, MARS_TRAIN_LIGHTS, freightCars, pipeFrame, trackFrame, underLine, type CarNow } from './marsfreight.ts';
 import { STATION_KINDS, backToFront, carBox, carIn, cutAtDoor, infront, stationPicture, type Box, type Item } from './marsstation.ts';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
@@ -92,6 +92,7 @@ import {
   fireStationRange,
   heliportRange,
   onPad,
+  type PlotAt,
   type FlightInfo,
   type PassengerLine,
   type Shipment,
@@ -157,7 +158,7 @@ import { CleanerLayer, ShelterLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
-import { drawCrewLanderFar, drawMarsBases, drawMarsLit, drawMarsPlots, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
+import { drawCrewLanderFar, drawMarsBases, drawMarsLit, drawMarsPlots, drawPlotPick, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { LOADER_IMAGE, MarsLoader } from './marsloader.ts';
 import { CREW_IMAGE, CREW_MIN_TILE, CrewLayer, drawParked } from './crews.ts';
@@ -455,6 +456,8 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly ctx: CanvasRenderingContext2D;
   cam: Camera = { x: WORLD_W / 2, y: WORLD_H / 2, zoom: 0.03 };
   hover: TilePos | null = null;
+  /** the plots offered while my Mars base's next is picked (marsplots.ts); null: it isn't */
+  plotPick: readonly PlotAt[] | null = null;
   /** Phones have no hover: the tile last touched (or the end of the line being drawn) stands in as the
    *  cursor other players see. Not drawn locally. */
   touchCursor: TilePos | null = null;
@@ -1488,6 +1491,11 @@ export class Renderer extends Emitter<RendererEvents> {
       // (zoomed in, the rovers are the ground's, drawn under the night's shade: renderTiles)
       if (!this.isTileMode()) this.drawMarsRovers(g);
       this.drawMarsPick(g);
+      if (this.plotPick) {
+        const me = this.state.me;
+        if (!this.isTileMode()) drawMarsPlots(g, this.roverView(), this.marsBasesDrawn(), me?.id ?? null, this.dpr, this.overlayInset);
+        drawPlotPick(g, this.roverView(), this.plotPick, me?.color ?? '#ffffff', this.hover, this.dpr);
+      }
     }
     if (this.trackedFar) this.drawTracked(g);
     this.renderDisasters(g, now);
@@ -2108,7 +2116,7 @@ export class Renderer extends Emitter<RendererEvents> {
           const p = STATION_KINDS.has(b.kind) ? stationPicture(b.kind, b.x, b.y) : b;
           this.drawNightImage(g, frames[f], this.dx(p.x), this.dy(p.y), this.dx(p.x + p.w) - this.dx(p.x), this.dy(p.y + p.h) - this.dy(p.y));
           for (const l of this.domeOf(b)) {
-            const lit = /-(square|port-.)$/.test(l.image) ? null : lights.forCustom(`/assets/buildings/${l.image}.png`);
+            const lit = domeLit(l.image) ? lights.forCustom(`/assets/buildings/${l.image}.png`) : null;
             if (lit)
               this.drawNightImage(
                 g,
@@ -2283,7 +2291,7 @@ export class Renderer extends Emitter<RendererEvents> {
   private renderCursor(g: CanvasRenderingContext2D): void {
     this.renderPlan(g);
     const h = this.hover;
-    if (!h || !inWorld(h.x, h.y) || this.state.here.def.arrivals === 'venus') return; // (Venus' is a landing square: drawVenus)
+    if (!h || !inWorld(h.x, h.y) || this.state.here.def.arrivals === 'venus' || this.plotPick) return; // (Venus' is a landing square: drawVenus; a plot picked: drawPlotPick)
     const as = this.placeAs(this.state.tool, h.x, h.y),
       tool = TOOLS[as.tool];
     // (an extra lander goes in the middle of the landing pad under the pointer)
