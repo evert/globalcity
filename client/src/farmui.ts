@@ -410,10 +410,12 @@ export class FarmUi {
     const { money: has, fields } = this.h.state.farm!.farm.s,
       open = this.opens(id),
       cost = farmToolCost(id),
-      name = nameOf(id);
+      name = nameOf(id),
+      key = KEYS[TOOL_IDS.indexOf(id)].toUpperCase();
     return {
       name,
-      title: open ? `${name} (${KEYS[TOOL_IDS.indexOf(id)].toUpperCase()})` : `${name}: ${this.lock}`,
+      key,
+      title: open ? `${name} (${key})` : `${name}: ${this.lock}`,
       cost: !open ? this.lock : cost ? money(cost) : '',
       hidden: !open && !this.next(id as FarmThing),
       locked: !open,
