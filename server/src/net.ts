@@ -84,6 +84,8 @@ import {
   isFuelCellMode,
   isAnyTankHolds,
   isScrapInto,
+  LANDER_STEEL,
+  type ScrapInto,
   isStoreHolds,
   isTankHolds,
   isStormSwitch,
@@ -212,6 +214,12 @@ const YARD_MSGS = [
 ] as const;
 /** The rover test yard's messages (roveryard.ts): all the rover levels' own page may send but ping. */
 type YardMsg = Extract<ClientMsg, { t: (typeof YARD_MSGS)[number] }>;
+/** What a mayor is told of a lander scrapped `into` that, where it can become any of `choices` (baseworld.ts scrap). */
+export function scrappedText(choices: readonly ScrapInto[], into: ScrapInto = 'tank'): string {
+  const { moonMessage: M } = copy.replies,
+    T = copy.moonPanel.scrap.into;
+  return choices.length === 1 ? M.landerScrapped : M.landerScrappedInto(into === 'steel' ? T.steel(GOODS.steel.fmt(LANDER_STEEL)) : T[into]);
+}
 const isYardMsg = (m: ClientMsg): m is YardMsg => (YARD_MSGS as readonly string[]).includes(m.t);
 
 interface Client {
@@ -2160,7 +2168,7 @@ export class Net {
       else this.liftoffNews(client, p, copy.replies.moonMessage.landerLiftedOffForEarth(msg.crew));
     } else if (msg.t === 'moonScrap') {
       const why = mb.scrapLander(p, msg.x, msg.y, undefined, msg.into);
-      this.toast(client, why ?? copy.replies.moonMessage.landerScrapped, why ? 'error' : 'success');
+      this.toast(client, why ?? scrappedText(mb.world.scrap, msg.into), why ? 'error' : 'success');
     }
   }
 

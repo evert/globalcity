@@ -8,7 +8,9 @@ import {
   AHEAD,
   CRATES_EACH,
   LANDER_STEEL,
+  GOODS,
   MARS_BASE,
+  MOON_BASE,
   ROVER_LANDING_MS,
   canisterOfKind,
   copy,
@@ -25,6 +27,7 @@ import {
 import type { LanderRec } from '../src/basecore.ts';
 import type { MarsRec } from '../src/marsbase.ts';
 import { MarsRovers } from '../src/marsrovers.ts';
+import { scrappedText } from '../src/net.ts';
 import type { PlayerRecord } from '../src/players.ts';
 import { World } from '../src/world.ts';
 
@@ -354,5 +357,13 @@ describe('goods aboard the landers', () => {
     const s = old.base.stateOf('a')!;
     expect(s.landers.every((l) => !l.aboard)).toBe(true);
     expect(s.stocks).toEqual(w.state().stocks);
+  });
+
+  it('scrapped, says what it became: on the Moon, always a tank', () => {
+    const { into } = copy.moonPanel.scrap;
+    expect(scrappedText(MARS_BASE.scrap, 'steel')).toContain(into.steel(GOODS.steel.fmt(LANDER_STEEL)));
+    expect(scrappedText(MARS_BASE.scrap, 'store')).toContain(into.store);
+    expect(scrappedText(MARS_BASE.scrap)).toContain(into.tank);
+    expect(scrappedText(MOON_BASE.scrap)).toBe(copy.replies.moonMessage.landerScrapped);
   });
 });
