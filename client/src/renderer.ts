@@ -80,7 +80,7 @@ import {
   roomOfTool,
   MARS_CREW_LANDER_KIND,
 } from '@globalcity/shared';
-import { DOME_KINDS, domeLayers, roomImage, type DomeLayer } from './marsdome.ts';
+import { DOME_KINDS, domeLayers, domeLit, roomImage, type DomeLayer } from './marsdome.ts';
 import { CAR, MARS_PIPE, MARS_TRACK, MARS_TRAIN, MARS_TRAIN_LIGHTS, freightCars, pipeFrame, trackFrame, underLine, type CarNow } from './marsfreight.ts';
 import { STATION_KINDS, backToFront, carBox, carIn, cutAtDoor, infront, stationPicture, type Box, type Item } from './marsstation.ts';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
@@ -2108,7 +2108,7 @@ export class Renderer extends Emitter<RendererEvents> {
           const p = STATION_KINDS.has(b.kind) ? stationPicture(b.kind, b.x, b.y) : b;
           this.drawNightImage(g, frames[f], this.dx(p.x), this.dy(p.y), this.dx(p.x + p.w) - this.dx(p.x), this.dy(p.y + p.h) - this.dy(p.y));
           for (const l of this.domeOf(b)) {
-            const lit = /-(square|port-.)$/.test(l.image) ? null : lights.forCustom(`/assets/buildings/${l.image}.png`);
+            const lit = domeLit(l.image) ? lights.forCustom(`/assets/buildings/${l.image}.png`) : null;
             if (lit)
               this.drawNightImage(
                 g,

@@ -81,6 +81,17 @@ export const MARS_PEOPLE: readonly MarsPeopleStep[] = [
     unlocked: P.dome.unlocked,
     news: P.dome.news(16),
   },
+  {
+    id: 'marspeople40',
+    people: 40,
+    name: P.dome11.name,
+    unlock: P.unlock(40),
+    module: 'dome11',
+    benefits: [P.dome11.builds, P.dome11.rooms(8)],
+    lock: P.lock(40),
+    unlocked: P.dome11.unlocked,
+    news: P.dome11.news(40),
+  },
 ];
 /** The steps a city that reached `people` has. */
 export const marsPeopleSteps = (people: number): readonly MarsPeopleStep[] => MARS_PEOPLE.filter((s) => s.people <= people);
@@ -88,7 +99,7 @@ export const marsPeopleSteps = (people: number): readonly MarsPeopleStep[] => MA
 export const marsModuleLock = (id: string, unlocked: readonly string[]): MarsPeopleStep | null =>
   MARS_PEOPLE.find((s) => (s.module === id || (s.also as readonly string[] | undefined)?.includes(id)) && !unlocked.includes(s.id)) ?? null;
 /** A dome has lived SUSTAINED_SOLS on what Mars makes, with nothing from the Earth used (domelife.ts isSustained). Earned
- *  once, for good (PlayerRecord.marsSustained); a bigger dome will need it. */
+ *  once, for good (PlayerRecord.marsSustained); it unlocks nothing. */
 export const SUSTAINED_MILESTONE = {
   id: 'marssustained',
   name: copy.marsBase.sustained.name,

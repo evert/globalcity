@@ -48,8 +48,8 @@ export const marsBase = {
     stations: (max: number) => `At most ${max} freight stations at the base`,
     // a freight station at a gate that has a pipe
     gatePiped: 'This gate has a pipe',
-    // domes: `name` as its tool has it
-    most: (max: number, name: string) => `At most ${max} ${name.toLowerCase()}s`,
+    // domes, all sizes together
+    domes: (max: number) => `At most ${max} domes`,
     // what only a workshop makes, with none at the base
     noShop: 'No workshop',
     // a room in a dome: off its floor (or no dome there), or on another room
@@ -190,6 +190,14 @@ export const marsBase = {
       needs: 'Unlocks the air plant, pipes, the freight station and track',
       unlocked: 'Unlocked: built by the workshop',
       news: (k: number) => `🔴 ${n(k)} people live on Mars! You unlocked domes.`,
+    },
+    // the third: the 11x11 dome
+    dome11: {
+      name: 'Large Mars dome',
+      builds: 'Unlocks the large dome',
+      rooms: (k: number) => `Room for ${n(k)} buildings`,
+      unlocked: 'Unlocked: built by the workshop',
+      news: (k: number) => `🔴 ${n(k)} people live on Mars! You unlocked the large dome.`,
     },
   },
   // the milestone of a dome that lives on what Mars makes

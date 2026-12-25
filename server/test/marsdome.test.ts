@@ -205,6 +205,32 @@ describe('the first dome', () => {
     expect(w.dome()).toEqual(was);
   });
 
+  it('comes in two sizes, the large one from 40 people: side by side, so many together, over a restart', () => {
+    const w = setup();
+    const step = MARS_PEOPLE.find((s) => s.module === 'dome11')!;
+    expect(step.people).toBe(40);
+    w.withDome();
+    expect(w.put('dome11', 20, 20)).toMatchObject({ ok: false, msg: step.unlock });
+    w.rec().people = 40;
+    w.goods(80, 120);
+    expect(w.put('dome11', 20, 20)).toEqual({ ok: true, cost: 0 });
+    w.run(51);
+    expect(w.built('dome11')).toHaveLength(1);
+    // (a room on the nearest of its spots, never in its middle)
+    for (let i = 0; i < 8; i++) expect(w.click(i % 2 ? GREENHOUSE : QUARTERS, 25, 25), `room ${i}`).toEqual({ ok: true, cost: 0 });
+    expect(w.click(QUARTERS, 25, 25).ok, 'full').toBe(false);
+    w.run(17);
+    const large = () => w.base.mine(w.p, w.now())!.domeLife!.find((d) => d.id === 'dome11')!;
+    expect(large().rooms).toHaveLength(8);
+    expect(large().stocks.air.holds).toBe(domeHolds('dome11', 'air'));
+    // (at most so many of both)
+    for (let i = 2; i < DOMES_MAX; i++) expect(w.put('dome7', 8 * i, 52).ok).toBe(true);
+    for (const id of ['dome7', 'dome11'] as const) expect(w.put(id, 42, 36)).toMatchObject({ ok: false, msg: copy.marsBase.cant.domes(DOMES_MAX) });
+    const was = w.base.mine(w.p, w.now())!.domeLife;
+    w.reopen();
+    expect(w.base.mine(w.p, w.now())!.domeLife).toEqual(was);
+  });
+
   it('has its rooms built on its floor only, and no two on one spot', () => {
     const w = setup();
     expect(w.click(QUARTERS, 13, 23).ok, 'no dome').toBe(false);

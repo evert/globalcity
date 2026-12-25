@@ -1274,9 +1274,8 @@ export class MarsBases extends BaseCore<MarsRec> {
     } else {
       if (id === 'freight' && !side && this.ownStations(b).length + (b.plans ?? []).filter((q) => q.id === id && !q.side).length >= STATIONS_MAX)
         return no(copy.marsBase.cant.stations(STATIONS_MAX));
-      const most = isDomeId(id) ? DOMES_MAX : Infinity;
-      if (this.placed(b).filter((q) => q.id === id).length + (b.plans ?? []).filter((q) => q.id === id).length >= most)
-        return no(copy.marsBase.cant.most(most, this.def(id).name));
+      if (isDomeId(id) && [...this.placed(b), ...(b.plans ?? [])].filter((q) => isDomeId(q.id)).length >= DOMES_MAX)
+        return no(copy.marsBase.cant.domes(DOMES_MAX));
       if (this.plansFull(b)) return { ok: false, msg: copy.marsBase.cant.plans(PLANS_MAX), kind: 'info' };
       if (this.def(id).unique && (this.hasModule(b, id) || b.plans?.some((q) => q.id === id)))
         return { ok: false, msg: copy.moonEvents.moonBases.baseOnlyGetsOne(this.def(id).name.toLowerCase()), kind: 'info' };

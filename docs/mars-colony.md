@@ -332,16 +332,16 @@ prototype. What each place gives should be something Mars is short of, or it is 
 ### Population milestones
 
 People living at the city's Mars base at once, each with a bed in a powered habitat (seats in parked landers don't
-count). Each step is a milestone, kept for good even if they leave. Only the first is in the game; the rest are first
+count). Each step is a milestone, kept for good even if they leave. The first three are in the game; the rest are first
 guesses. They are entries in one list, `MARS_PEOPLE` in shared/src/marsmilestone.ts, each with the module it unlocks:
 
-| People | Unlocks                   |
-| ------ | ------------------------- |
-| 8      | the workshop (built)      |
-| 16     | the 7x7 dome              |
-| 40     | the 11x11 dome and a plot |
-| 100    | the 15x15 dome and a plot |
-| 250    | the 19x19 dome and a plot |
+| People | Unlocks                           |
+| ------ | --------------------------------- |
+| 8      | the workshop (built)              |
+| 16     | the 7x7 dome (built)              |
+| 40     | the 11x11 dome (built) and a plot |
+| 100    | the 15x15 dome and a plot         |
+| 250    | the 19x19 dome and a plot         |
 
 - Its milestone is called **Mars workshop** (the user, Dec 24: "make it a clear milestone"): its row says what the
   workshop does, and reaching it is big news to the mayor and space news to everyone else.
@@ -371,7 +371,7 @@ workshop as a module is, its outline naming its dome.
 
 | What       | Tiles | Steel | Glass | Power | Does                                                                 |
 | ---------- | ----- | ----- | ----- | ----- | -------------------------------------------------------------------- |
-| Dome       | 7x7   | 20 t  | 40 t  | 3 kW  | four 2x2 spots round a square; at most 4 a base                     |
+| Dome       | 7x7   | 20 t  | 40 t  | 3 kW  | four 2x2 spots round a square; at most 4 a base                      |
 | Quarters   | 2x2   | 3 t   | 1 t   | 3 kW  | 24 beds                                                              |
 | Greenhouse | 2x2   | 1.5 t | 2.5 t | 4 kW  | 2 workers, food for 24 people and 14 kg of air a day for 30 kg water |
 
@@ -380,7 +380,7 @@ Quarters have three looks, by the column they stand in (`roomImage`): a dome of 
 One greenhouse feeds one quarters: two of each is a dome of 48 that grows all its food. Against habitats, once full:
 
 |                   | Habitats, 96 beds | Dome with 4 quarters | Hydroponics for 48 | 2 greenhouses |
-| ----------------- | ----------------- | -------------------- | ------------------ | ----------- |
+| ----------------- | ----------------- | -------------------- | ------------------ | ------------- |
 | Beds / people fed | 96 (9.6 habitats) | 96                   | 48 (4 bays)        | 48            |
 | Materials         | 96 t              | 76 t                 | 24 t               | 8 t + dome    |
 | Ground            | 86 tiles          | 49 tiles             | 32 tiles           | 8 in a dome   |
@@ -389,6 +389,55 @@ One greenhouse feeds one quarters: two of each is a dome of 48 that grows all it
 
 The prototype's 14 beds a quarters would make a full dome 1.4 t a bed, worse than a habitat's 1 t. A dome pays off only
 as it fills: with three quarters it weighs the same a bed as habitats, with fewer it is heavier.
+
+### The large dome (branch mars-dome11)
+
+Built Dec 25: `dome11`, 11x11, from 40 people on Mars. The same code as the 7x7, another entry in `DOMES`; every number a
+default to confirm.
+
+- **Eight 2x2 spots round a 3x3 park.** What goes in the middle is not decided (the user, Dec 24: "nothing for now"), so
+  nothing can be put there: a pond, lawns, trees and benches. The spots go round it as a pinwheel, the same from each
+  gate, and leave a straight walk from every gate to the park. A dome full of quarters has all three looks.
+- **The same rooms, gates, pipes, stations and rules.** At most 4 domes a base, both sizes together.
+- **35 t of steel and 65 t of glass**, 50 hours of one workshop. Taken down, it needs that much room in dry stores.
+- **It holds** 8 t of air, 6 t of water, 2 t of food: water and food twice the 7x7's, as its rooms; air less than by its
+  floor (12 t) or volume (17 t), so that filling it isn't endless.
+
+| Full of quarters     | Habitats | 7x7    | 11x11  |
+| -------------------- | -------- | ------ | ------ |
+| Beds                 | 10       | 96     | 192    |
+| Materials, with them | 10 t     | 76 t   | 132 t  |
+| ... a bed            | 1 t      | 0.79 t | 0.69 t |
+| Tiles a bed          | 0.9      | 0.51   | 0.63   |
+| Power a bed          | 0.5 kW   | 0.16   | 0.16   |
+
+A day, once full. Power is for the dome, its rooms, two stations and the air plant; arrays at 20 degrees north by the
+year's mean (2.9 kW each), batteries for a 12 hour night. (So more arrays than in the 7x7's own table below.)
+
+|                           | 7x7, 96 people | 11x11, 4 quarters, 4 greenhouses, 96 | 11x11, 8 quarters, 192 |
+| ------------------------- | -------------- | ------------------------------------ | ---------------------- |
+| Air lost and breathed     | 181 kg         | 241 kg, 56 made inside               | 321 kg                 |
+| Air plants, once full     | 15% of one     | 15% of one                           | 27% of one             |
+| Water                     | 960 kg         | 1,080 kg                             | 1,920 kg               |
+| Food: needed / grown      | 173 / 0 kg     | 173 / 173 kg                         | 346 / 0 kg             |
+| Dome and rooms            | 76 t           | 132 t                                | 132 t                  |
+| Power                     | 24 kW          | 43 kW                                | 42 kW                  |
+| ... arrays and batteries  | 8 and 2        | 15 and 3                             | 15 and 3               |
+| Filling, one plant / two  | 4 / 2 days     | 7 / 4 days                           | 7 / 4 days             |
+| Cut off, first to run out | water, 3 days  | water, 6 days                        | water, 3 days          |
+
+Where the base is pinched:
+
+1. **Oxygen for the flight home.** A base keeps 1.75 t for everyone there before its air plants get any: 70 t for 40
+   people (9 tanks), 168 t for 96 (21), 336 t for 192 (42). Short of it the air plants stand still, and the dome leaks till
+   its people must go. An evacuation of 192 needs that and 96 t of methane (48 tanks), in 24 crew landers.
+2. **Water.** One ice mine beside a fuel plant at full power leaves 973 kg a day: too little for either. It takes a second
+   mine, or a fuel plant that rests.
+3. **Food.** Eight quarters eat what eight greenhouses in other domes grow, or 16 hydroponics bays. The train is no limit:
+   250 kg a round, a round every few minutes.
+4. **Ground.** 11x11 fits a plot easily, 15x15 with a station at every gate: four of those take a fifth of it.
+   But it needs all its ground clear: on the plot it was tried on there are 4 rocks and drifts under one on average (1.6
+   under a 7x7), and 31 places in 2,916 with none. Rovers clear them.
 
 ### Inside a dome
 
@@ -430,8 +479,8 @@ mostly nitrogen and argon, not the tanks' pure oxygen, and it needs a lot of it.
 4. **The balance.** The dome's panel shows, for each need, made and used a day and how long the store lasts. Numbers only.
 5. **Falling short.** Low air, water or food: nobody new moves in, then people move to free beds elsewhere in the base,
    then the base's own rules (evacuation). No new way to die.
-6. **Sustained.** A dome that lives 5 sols on what Mars makes, with nothing from Earth used, earns a milestone. The next
-   dome size needs it as well as the people.
+6. **Sustained.** A dome that lives 5 sols on what Mars makes, with nothing from Earth used, earns a milestone. (The
+   11x11 dome waits for its 40 people only.)
 
 **The order for the first dome:** air plant and pipe, station and track; the dome; fill it with air; water and food in store;
 quarters; people.
@@ -459,18 +508,18 @@ One dome, a day. Power is for the dome, its rooms, the station and the air plant
 (Worked out with the train bringing it all; a pipe adds 0.1 t of steel a tile.)
 
 |                                 | 24 people, 2 greenhouses | 48 people        | 96 people       |
-| ------------------------------- | ----------------------- | ---------------- | --------------- |
-| Air lost and breathed           | 120 kg, 28 made inside  | 140 kg           | 181 kg          |
-| Air plants, once full           | 8% of one               | 12% of one       | 15% of one      |
-| Water                           | 300 kg                  | 480 kg           | 960 kg          |
-| Food: needed / grown            | 43 / 86 kg              | 86 / 0 kg        | 173 / 0 kg      |
-| Dome and rooms                  | 72 t                    | 68 t             | 76 t            |
-| Air plant, 2 stations, 20 track | 23 t                    | 23 t             | 23 t            |
-| Arrays and batteries to live    | 5 and 2 (13.5 t)        | 5 and 1 (10.5 t) | 6 and 2 (15 t)  |
-| ... to fill it night and day    | 14 and 3 (30 t)         | 12 and 3 (27 t)  | 14 and 4 (33 t) |
-| **Rockets of 30 t**             | **4**                   | **4**            | **4**           |
-| All from the Earth, for 30 days | 10 t                    | 18 t             | 35 t            |
-| Cut off, first to run out       | water, 10 days          | water, 6 days    | water, 3 days   |
+| ------------------------------- | ------------------------ | ---------------- | --------------- |
+| Air lost and breathed           | 120 kg, 28 made inside   | 140 kg           | 181 kg          |
+| Air plants, once full           | 8% of one                | 12% of one       | 15% of one      |
+| Water                           | 300 kg                   | 480 kg           | 960 kg          |
+| Food: needed / grown            | 43 / 86 kg               | 86 / 0 kg        | 173 / 0 kg      |
+| Dome and rooms                  | 72 t                     | 68 t             | 76 t            |
+| Air plant, 2 stations, 20 track | 23 t                     | 23 t             | 23 t            |
+| Arrays and batteries to live    | 5 and 2 (13.5 t)         | 5 and 1 (10.5 t) | 6 and 2 (15 t)  |
+| ... to fill it night and day    | 14 and 3 (30 t)          | 12 and 3 (27 t)  | 14 and 4 (33 t) |
+| **Rockets of 30 t**             | **4**                    | **4**            | **4**           |
+| All from the Earth, for 30 days | 10 t                     | 18 t             | 35 t            |
+| Cut off, first to run out       | water, 10 days           | water, 6 days    | water, 3 days   |
 
 - **Filling** takes 4 days with one plant at full power, 2 with two, about 10 by daylight alone.
 - **Reachable with 16 people**: it needs 6 of them (2 in the workshop, 4 in two greenhouses), 4 rockets of materials and
