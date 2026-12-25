@@ -1,7 +1,7 @@
 # Mars base and colony
 
-Status: stage 3 (the base) is live since Dec 22 2026. The workshop, step 1 of stage 4, is built (Dec 22, not live
-yet). The rest of stages 4 and 5 is the long-term plan the user set Dec 22; its numbers are proposals. We build them
+Status: stage 3 (the base) is live since Dec 22 2026. The workshop is live since Dec 24, domes, trains
+and local steel since Dec 25. The rest of stages 4 and 5 is the long-term plan the user set Dec 22; its numbers are proposals. We build them
 one step at a time (Build order, below).
 
 ## The plan
@@ -624,7 +624,7 @@ How (`shared/src/marsfreight.ts`; to confirm):
 
 ### Steel made on Mars
 
-Built Dec 25 on branch mars-iron (`shared/src/marssteel.ts`; every number a default to confirm). Two buildings and the train between
+Live since Dec 25 (`shared/src/marssteel.ts`; every number a default to confirm). Two buildings and the train between
 them; any base can make steel, one on poor ground less.
 
 - **The start is an iron meteorite** (the user, instead of a research tech). Each base has one: a dark, shiny rock 6 to 24
