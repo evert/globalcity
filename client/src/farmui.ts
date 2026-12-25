@@ -7,7 +7,6 @@ import {
   FARM_COST,
   FARM_FIELDS_MAX,
   FARM_HA,
-  FARM_LOTS,
   FARM_N,
   FARM_PLAN_MAX,
   FARM_TRACTORS_MAX,
@@ -41,12 +40,11 @@ import type { Panels } from './panels.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
 import { toolGrip } from './toolgrip.ts';
-import { uiIcon, type UiIcon } from './uiicons.ts';
+import { uiIcon } from './uiicons.ts';
 
 const C = copy.farm;
-const TOOL_IDS: readonly ToolId[] = ['query', 'bulldozer', 'field', 'pasture', 'unfield', 'track', 'road', 'silo', 'cowbarn', 'pump', 'lot'];
+const TOOL_IDS: readonly ToolId[] = ['query', 'bulldozer', 'field', 'pasture', 'unfield', 'track', 'road', 'silo', 'cowbarn', 'pump'];
 const NAMES: Partial<Record<ToolId, string>> = {
-  query: C.tools.select,
   field: C.tools.field,
   pasture: C.tools.pasture,
   unfield: C.tools.unfield,
@@ -56,9 +54,12 @@ const NAMES: Partial<Record<ToolId, string>> = {
   silo: C.tools.silo,
   cowbarn: C.tools.cowbarn,
   pump: C.tools.pump,
-  lot: C.tools.lot,
 };
-const KEYS = 'qbfextrscpl';
+const KEYS = 'qbfextrscp';
+const nameOf = (id: ToolId): string => NAMES[id] ?? TOOLS[id].name;
+/** the map views' icons, as a city's have (overlays.ts OVERLAY_INFO) */
+const VIEW_ICONS: Record<FarmView, string> = { farm: '🗺', ground: '⛰', water: '💧', food: '🌱', pests: '🐛' };
+const viewName = (v: FarmView): string => (v === 'farm' ? copy.toolbar.overlayBar.normal : C.views[v]);
 const MONTH = new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' });
 const money = (n: number): string => `${n < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
 const tonnes = (n: number): string => (n > 0 && n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString('en-US'));
@@ -67,7 +68,8 @@ export const fieldLetter = (id: number): string =>
   (id > 26 ? String.fromCharCode(64 + Math.floor((id - 1) / 26)) : '') + String.fromCharCode(65 + ((id - 1) % 26));
 const cropName = (s: FarmStep): string => C.crops[s];
 
-type Side = 'field' | 'market' | 'cows' | 'tractors' | 'years';
+/** a panel of the farm: a field's beside the map, the rest dialogs, opened from the dock (ui.ts) */
+export type FarmPanel = 'field' | 'market' | 'cows' | 'tractors' | 'budget';
 const CLOVER = CROP_INDEX.clover;
 /** a view's colours, for the least and the most of it */
 const RAMP: Record<Exclude<FarmView, 'farm'>, readonly [number, number, number][]> = {
@@ -98,6 +100,11 @@ export interface FarmUiHost {
   icons: ToolIcons;
   measure(): void;
   toast(msg: string): void;
+  /** the dock, ☰, and the top bar's plots and Claim: the farm began or stopped, or changed */
+  refresh(): void;
+  /** the map views' menu open or shut, one choice for cities and farms */
+  viewsOpen(): boolean;
+  keepViewsOpen(open: boolean): void;
   /** to and from the farm: the globe and what follows the camera let go */
   leaveSky(): void;
   /** to my city's map */
@@ -109,17 +116,18 @@ export interface FarmUiHost {
 export class FarmUi {
   private readonly tools = new Map<ToolId, HTMLButtonElement>();
   private readonly toolbar = elc('div');
-  private readonly dock = elc('nav', 'panel');
   private readonly views = elc('div', 'panel');
+  private readonly viewToggle = elc('button', 'btn ov-toggle');
+  private readonly viewBody = elc('div', 'ov-body');
   private readonly viewBtns = new Map<FarmView, HTMLButtonElement>();
   private readonly cash = elc('span', 'val');
   private readonly sky = elc('span', 'val');
   private readonly side = elc('div', 'panel card hidden');
   private readonly offers = elc('div');
-  private readonly cityBtn: HTMLButtonElement;
-  private readonly cowBtn: HTMLButtonElement;
   private view: FarmView = 'farm';
-  private shown: Side = 'field';
+  private shown: FarmPanel = 'field';
+  /** a lot for sale that was clicked, till the map moves */
+  private picked: number | null = null;
   private field = 0;
   /** the last field asked for, to open when it comes */
   private known = new Set<number>();
@@ -138,54 +146,59 @@ export class FarmUi {
     TOOL_IDS.forEach((id) => {
       const icon = elc('canvas', 'icon');
       this.paintIcon(icon, id);
-      const b = elc('button', 'tool', icon, elc('span', 'label', NAMES[id]!), elc('span', 'cost'));
+      const b = elc(
+        'button',
+        'tool',
+        icon,
+        elc('span', 'key', KEYS[TOOL_IDS.indexOf(id)].toUpperCase()),
+        elc('span', 'label', nameOf(id)),
+        elc('span', 'cost'),
+      );
       b.type = 'button';
       b.dataset.tool = id;
-      b.setAttribute('aria-label', NAMES[id]!);
+      b.setAttribute('aria-label', nameOf(id));
       b.onclick = () => this.take(id);
       this.tools.set(id, b);
       this.toolbar.append(b);
     });
     toolGrip(this.toolbar, () => h.measure());
-    this.dock.id = 'farmDock';
-    const dock = (ico: UiIcon, label: string, run: () => void): HTMLButtonElement => {
-      const b = elc('button', 'dock-btn', uiIcon(ico, 1.5), elc('span', 'dock-label', label));
-      b.type = 'button';
-      b.onclick = run;
-      this.dock.append(b);
-      return b;
-    };
-    this.cityBtn = dock('city', C.bar.myCity, () => {
-      this.leave();
-      h.goCity();
-    });
-    dock('market', C.bar.market, () => this.toggle('market'));
-    this.cowBtn = dock('cow', C.bar.cows, () => this.toggle('cows'));
-    dock('tractor', C.bar.tractors, () => this.toggle('tractors'));
-    dock('budget', C.bar.years, () => this.toggle('years'));
     this.views.id = 'farmViews';
+    this.viewToggle.type = 'button';
+    this.viewToggle.title = copy.toolbar.overlayBar.mapViews;
+    this.viewToggle.setAttribute('aria-controls', 'farmViewBody');
+    this.viewToggle.onclick = () => {
+      const open = !this.views.classList.contains('open');
+      h.keepViewsOpen(open);
+      this.setViewsOpen(open);
+    };
+    this.viewBody.id = 'farmViewBody';
+    const viewList = elc('div', 'ov-buttons');
     for (const v of FARM_VIEWS) {
-      const b = button('btn ov-btn', C.views[v], () => this.setView(v));
+      const b = button('btn ov-btn', viewName(v), () => this.setView(v));
       this.viewBtns.set(v, b);
-      this.views.append(b);
+      viewList.append(b);
     }
+    this.viewBody.append(viewList);
+    this.views.append(this.viewToggle, this.viewBody);
     this.side.id = 'farmSide';
     this.side.append(elc('h2'));
     this.offers.id = 'farmOffers';
-    this.viewBtns.get('farm')!.classList.add('active');
     h.panels.register(this.side, { onClose: () => this.closed() });
-    root.append(this.toolbar, this.dock, this.views, this.side, this.offers);
+    root.append(this.toolbar, this.views, this.side, this.offers);
     // (in the top bar, where a city's money and people are)
     const stat = (id: string, ico: string, v: HTMLElement): HTMLElement => {
       const s = elc('div', 'stat', ...(ico ? [elc('span', 'ico', ico)] : []), v);
       s.id = id;
       return s;
     };
-    root.querySelector('#fundsStat')!.before(stat('farmMoney', '💵', this.cash), stat('farmSky', '', this.sky));
+    const cash = stat('farmMoney', '💵', this.cash);
+    cash.classList.add('clickable');
+    cash.onclick = () => this.toggle('budget');
+    root.querySelector('#fundsStat')!.before(cash, stat('farmSky', '', this.sky));
 
     state.on('farm', () => this.changed());
     state.on('tool', () => this.refreshTools());
-    state.on('stats', () => this.cityBtn.classList.toggle('hidden', !state.hasCity));
+    renderer.on('camera', () => (this.picked = null));
     renderer.map.on('chunk', () => {
       const f = state.farm;
       if (f && !f.whole && f.landIn()) {
@@ -222,13 +235,15 @@ export class FarmUi {
   enter(): void {
     const { state, renderer, root } = this.h,
       f = state.farm;
-    if (!f || state.farming) return;
+    if (!f) return;
+    if (state.farming) return this.look();
     this.h.leaveSky();
     this.h.panels.closeAll();
     state.farming = true;
     state.setTool('query');
     root.classList.add('farming');
     document.body.classList.add('farming');
+    this.setViewsOpen(this.h.viewsOpen());
     this.known = new Set(f.farm.s.fields.map((q) => q.id));
     this.level = -1;
     this.fence();
@@ -236,7 +251,13 @@ export class FarmUi {
     this.look(0);
     this.changed();
     state.emit('time', undefined);
+    this.h.refresh();
     this.h.measure();
+  }
+  /** ... and to my city. */
+  toCity(): void {
+    this.leave();
+    this.h.goCity();
   }
   leave(): void {
     const { state, renderer, root } = this.h;
@@ -252,6 +273,7 @@ export class FarmUi {
     this.offers.replaceChildren();
     this.built = '';
     state.emit('time', undefined);
+    this.h.refresh();
     this.h.measure();
   }
   private fence(): void {
@@ -292,8 +314,6 @@ export class FarmUi {
     this.cash.classList.toggle('bad', s.money < 0);
     const news = s.news[0]?.day > s.day - 10 ? elc('span', 'bad', ` ${C.news[s.news[0].what]}`) : '';
     this.sky.replaceChildren(`${Math.round(s.temp)} °C`, news);
-    this.cityBtn.classList.toggle('hidden', !state.hasCity);
-    this.cowBtn.classList.toggle('hidden', !f.farm.stalls(0));
     const added = s.fields.find((q) => !this.known.has(q.id));
     if (this.known.size + 1 === s.fields.length && added) this.pick(added.id);
     this.known = new Set(s.fields.map((q) => q.id));
@@ -305,7 +325,22 @@ export class FarmUi {
     this.refreshTools();
     this.refreshOffers(f);
     this.refreshSide(f);
+    this.h.refresh();
     this.h.renderer.invalidate();
+  }
+
+  // ---------- land ----------
+  /** The lot the top bar offers: the one clicked, else the one in the middle of the screen, as a city's plots. */
+  forSale(): number | null {
+    const f = this.h.state.farm;
+    if (!f) return null;
+    if (this.picked !== null && f.farm.canBuyLot(this.picked)) return this.picked;
+    const { x, y } = this.h.renderer.cam;
+    return f.lotForSale(x, y);
+  }
+  buyLot(): void {
+    const lot = this.forSale();
+    if (lot !== null) this.h.actions.farm({ op: 'lot', lot });
   }
 
   // ---------- tools, views ----------
@@ -322,7 +357,7 @@ export class FarmUi {
             ? ['pump', 0, 0, 16]
             : id === 'track'
               ? ['track', 5 * 16, 0, 16]
-              : id === 'lot' || id === 'pasture'
+              : id === 'pasture'
                 ? ['pasture', 0, 0, 32]
                 : id === 'field'
                   ? ['fields', 5 * 64, 0, 16]
@@ -334,12 +369,6 @@ export class FarmUi {
       g.fillRect(0, 0, 32, 32);
       g.drawImage(img, x as number, y as number, w as number, w as number, 0, 0, 32, 32);
       inGreen(c);
-      if (id === 'lot') {
-        g.strokeStyle = '#fff';
-        g.lineWidth = 2;
-        g.setLineDash([5, 3]);
-        g.strokeRect(4, 8, 24, 16);
-      }
       if (id === 'pasture') {
         const f = new Image();
         // (a corner of its fence)
@@ -399,7 +428,7 @@ export class FarmUi {
       b.classList.toggle('hidden', !open && !this.next(id as FarmThing));
       b.classList.toggle('locked', !open);
       b.setAttribute('aria-disabled', String(!open));
-      b.title = open ? `${NAMES[id]} (${KEYS[TOOL_IDS.indexOf(id)].toUpperCase()})` : `${NAMES[id]}: ${this.lock}`;
+      b.title = open ? `${nameOf(id)} (${KEYS[TOOL_IDS.indexOf(id)].toUpperCase()})` : `${nameOf(id)}: ${this.lock}`;
       b.querySelector('.cost')!.textContent = !open ? this.lock : cost ? money(cost) : '';
     }
     for (const [v, b] of this.viewBtns) {
@@ -407,7 +436,7 @@ export class FarmUi {
       b.classList.toggle('hidden', !open && !this.next(v));
       b.classList.toggle('locked', !open);
       b.setAttribute('aria-disabled', String(!open));
-      b.textContent = open ? C.views[v] : C.steps.lock(C.views[v]);
+      b.textContent = open ? `${VIEW_ICONS[v]} ${viewName(v)}` : C.steps.lock(viewName(v));
       b.title = open ? '' : this.lock;
     }
     this.h.measure();
@@ -429,8 +458,22 @@ export class FarmUi {
     if (v !== this.view) this.h.actions.farm({ op: 'view', view: v });
     this.view = v;
     this.heatOf = null;
-    for (const [k, b] of this.viewBtns) b.classList.toggle('active', k === v);
+    for (const [k, b] of this.viewBtns) b.classList.toggle('active', k === v && v !== 'farm');
+    this.nameViews();
     this.h.renderer.invalidate();
+  }
+  private setViewsOpen(open: boolean): void {
+    this.viewBody.classList.toggle('hidden', !open);
+    this.views.classList.toggle('open', open);
+    this.viewToggle.setAttribute('aria-expanded', String(open));
+    this.nameViews();
+    this.h.measure();
+  }
+  /** The menu's button: the view that is on (as ui.ts refreshOverlayToggle). */
+  private nameViews(): void {
+    const on = this.view !== 'farm';
+    this.viewToggle.textContent = `${on ? `${VIEW_ICONS[this.view]} ${viewName(this.view)}` : copy.toolbar.overlayBar.mapViewTitle} ${this.views.classList.contains('open') ? '▴' : '▾'}`;
+    this.viewToggle.classList.toggle('active', on);
   }
 
   // ---------- on the map ----------
@@ -438,6 +481,12 @@ export class FarmUi {
   click(x: number, y: number): boolean {
     const f = this.h.state.farm;
     if (!this.h.state.farming || !f?.has(x, y)) return false;
+    const lot = f.lotForSale(x, y);
+    if (lot !== null) {
+      this.picked = lot;
+      this.h.refresh();
+      this.h.renderer.invalidate();
+    }
     const q = f.fieldAt(x, y);
     if (q) this.pick(q.id);
     else {
@@ -509,26 +558,16 @@ export class FarmUi {
       g.fillText(text, x, y);
     };
     const { tool } = this.h.state,
-      { plan, hover } = this.h.renderer;
-    if (tool === 'lot') {
-      const over = hover ? f.lotAt(hover.x, hover.y) : null;
-      for (let l = 0; l < FARM_LOTS; l++) {
-        if (!farm.canBuyLot(l)) continue;
-        const x = f.x0 + (l % LOTS_X) * LOT_W,
-          y = f.y0 + Math.floor(l / LOTS_X) * LOT_H,
-          price = farm.lotPrice(l),
-          can = farm.s.money >= price;
-        const box = [dx(x), dy(y), dx(x + LOT_W) - dx(x), dy(y + LOT_H) - dy(y)] as const;
-        g.fillStyle = l === over ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.1)';
-        g.fillRect(...box);
-        g.strokeStyle = 'rgba(255,255,255,0.9)';
-        g.lineWidth = Math.max(1, 1.5 * d);
-        g.setLineDash([6 * d, 4 * d]);
-        g.strokeRect(box[0] + 0.5, box[1] + 0.5, box[2] - 1, box[3] - 1);
-        g.setLineDash([]);
-        const at = f.lotCentre(l);
-        label(money(price), dx(at.x), dy(at.y), can ? '#fff' : '#ff8a8a');
-      }
+      { plan } = this.h.renderer,
+      lot = this.forSale();
+    if (lot !== null) {
+      const x = f.x0 + (lot % LOTS_X) * LOT_W,
+        y = f.y0 + Math.floor(lot / LOTS_X) * LOT_H;
+      g.strokeStyle = 'rgba(255,255,255,0.9)';
+      g.lineWidth = Math.max(1, 1.5 * d);
+      g.setLineDash([6 * d, 4 * d]);
+      g.strokeRect(dx(x) + 0.5, dy(y) + 0.5, dx(x + LOT_W) - dx(x) - 1, dy(y + LOT_H) - dy(y) - 1);
+      g.setLineDash([]);
     }
     if ((tool === 'field' || tool === 'pasture') && plan?.area) {
       const { x0, y0, x1, y1 } = plan.area,
@@ -569,22 +608,34 @@ export class FarmUi {
     this.field = id;
     this.open('field');
   }
-  private toggle(s: Side): void {
+  toggle(s: FarmPanel): void {
     if (this.h.panels.isOpen(this.side) && this.shown === s) this.h.panels.close(this.side);
     else this.open(s);
   }
-  private open(s: Side): void {
+  private open(s: FarmPanel): void {
     this.shown = s;
+    const beside = s === 'field';
+    if (this.side.classList.contains('beside') !== beside) {
+      this.side.classList.toggle('beside', beside);
+      // (dragged where the other kind was: draggable.ts)
+      for (const k of ['left', 'top', 'transform', '--top']) this.side.style.removeProperty(k);
+    }
     this.built = '';
     this.asking = '';
     const f = this.h.state.farm;
     if (!f) return;
     this.h.panels.open(this.side);
     this.refreshSide(f);
+    this.h.refresh();
     this.h.renderer.invalidate();
+  }
+  /** The panel that is open (its button in the dock is lit). */
+  get panel(): FarmPanel | null {
+    return this.h.panels.isOpen(this.side) ? this.shown : null;
   }
   private closed(): void {
     this.field = 0;
+    this.h.refresh();
     this.h.renderer.invalidate();
   }
   /** What is open, brought up to date: built again only when it holds something else, so that a menu being picked from
@@ -599,7 +650,7 @@ export class FarmUi {
         ? JSON.stringify([q!.id, q!.plan, q!.at, q!.log, f.farm.tiles(q!).length, q!.cut])
         : this.shown === 'tractors'
           ? `t${s.tractors.length}`
-          : this.shown === 'years'
+          : this.shown === 'budget'
             ? `y${s.years.length}${this.asking}`
             : this.shown === 'cows'
               ? `c${s.herds[0].n},${f.farm.stalls(0)}`
@@ -619,7 +670,7 @@ export class FarmUi {
               ? this.tractorView()
               : this.shown === 'cows'
                 ? this.cowView()
-                : this.yearsView();
+                : this.budgetView();
       this.side.replaceChildren(close, elc('h2', '', title as string), ...(body as Node[]));
     }
     this.live();
@@ -825,7 +876,7 @@ export class FarmUi {
       stored.textContent = M.stored(tonnes(farm.stored()), tonnes(farm.room()));
       for (const r of rows) r.live();
     };
-    return [C.bar.market, stored, ...rows.map((r) => r.el)];
+    return [copy.market.title, stored, ...rows.map((r) => r.el)];
   }
 
   private tractorView(): (string | Node)[] {
@@ -837,7 +888,7 @@ export class FarmUi {
     return [C.bar.tractors, elc('p', '', T.count(n)), elc('div', 'row', buy)];
   }
 
-  private yearsView(): (string | Node)[] {
+  private budgetView(): (string | Node)[] {
     const G = C.giveUp,
       { s } = this.now().farm;
     const rows = [...s.years]
@@ -857,7 +908,7 @@ export class FarmUi {
     };
     const year = Math.floor((s.day + (this.now().farm.place.south ? FARM_YEAR / 2 : 0)) / FARM_YEAR);
     return [
-      C.bar.years,
+      copy.topbar.topBar.budget,
       elc('table', 'fm-table', elc('tr', '', elc('td', 'muted', String(year)), now), ...rows),
       ...(this.asking
         ? [
@@ -925,4 +976,4 @@ function sparkline(c: HTMLCanvasElement, v: readonly number[]): void {
   g.stroke();
 }
 /** (its names are the farm's, not a city's) */
-export const farmToolName = (id: ToolId): string => NAMES[id] ?? TOOLS[id].name;
+export const farmToolName = nameOf;

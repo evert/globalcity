@@ -2437,7 +2437,7 @@ export class Renderer extends Emitter<RendererEvents> {
   private renderCursor(g: CanvasRenderingContext2D): void {
     this.renderPlan(g);
     const h = this.hover;
-    if (!h || !inWorld(h.x, h.y) || this.state.here.def.arrivals === 'venus' || this.state.tool === 'lot') return; // (Venus' is a landing square: drawVenus; land comes a lot at a time: farmui.ts)
+    if (!h || !inWorld(h.x, h.y) || this.state.here.def.arrivals === 'venus') return; // (Venus' is a landing square: drawVenus)
     const tool = TOOLS[this.state.tool];
     // (an extra lander goes in the middle of the landing pad under the pointer)
     const pad = tool.id === 'moon_lander' ? this.customs.at(h.x, h.y) : undefined;

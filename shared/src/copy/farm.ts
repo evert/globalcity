@@ -6,7 +6,6 @@ export const farm = {
   buildings: { home: 'Farm', silo: 'Silo', pump: 'Pump', cowbarn: 'Cow barn' },
   // the farmer's toolbar
   tools: {
-    select: 'Select',
     field: 'Field',
     pasture: 'Pasture',
     unfield: 'Remove field',
@@ -16,7 +15,6 @@ export const farm = {
     silo: 'Silo',
     cowbarn: 'Cow barn',
     pump: 'Pump',
-    lot: 'Buy land',
   },
   // what opens later, and what it needs
   steps: {
@@ -38,10 +36,8 @@ export const farm = {
   },
   // the farm's bar and buttons
   bar: {
-    market: 'Market',
     tractors: 'Tractors',
     cows: 'Cows',
-    years: 'Years',
     leave: 'Give up farm',
     myFarm: 'My farm',
     myCity: 'My city',

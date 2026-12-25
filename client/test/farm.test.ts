@@ -6,6 +6,7 @@ import {
   Farm,
   FarmGround,
   FARM_COST,
+  FARM_LOTS,
   FARM_N,
   LOTS_X,
   LOT_H,
@@ -50,8 +51,6 @@ describe('what a farm’s tools cost', () => {
     expect(m.price('road', row)).toBe(3 * FARM_COST.road);
     expect(m.price('bulldozer', row)).toBe(0);
     expect(m.price('silo', [row[0]])).toBe(FARM_COST.silo);
-    expect(m.price('lot', [at(2 * LOT_W + 3, LOT_H + 3)])).toBe(m.farm.lotPrice(6));
-    expect(m.price('lot', [row[0]]), 'mine already').toBe(0);
     const land = new Uint32Array(CHUNK * CHUNK);
     land[LOT_H * CHUNK + LOT_W] = TREEBASE;
     map.setChunk(CX, CY, land);
@@ -105,10 +104,16 @@ describe('my farm on the page', () => {
     expect(m.can('field', ...at(LOT_W, LOT_H))).toBe(true);
     expect(m.can('silo', ...at(LOT_W, LOT_H))).toBe(true);
     expect(m.can('silo', ...at(2 * LOT_W - 5, LOT_H))).toBe(false);
-    expect(m.can('lot', ...at(2 * LOT_W, LOT_H))).toBe(true);
-    expect(m.can('lot', ...at(LOT_W, LOT_H))).toBe(false);
     expect(m.open(...at(LOT_W, LOT_H))).toBe(true);
     expect(m.open(...at(LOT_W, LOT_H + 4))).toBe(false);
+  });
+  it('knows which lots are for sale: those beside its own', () => {
+    const { m } = model();
+    expect(m.lotForSale(m.x0 + 2 * LOT_W + 3.5, m.y0 + LOT_H + 3.5)).toBe(6);
+    expect(m.lotForSale(m.x0 + LOT_W, m.y0 + LOT_H), 'mine already').toBeNull();
+    expect(m.lotForSale(m.x0 + 3 * LOT_W, m.y0 + 6 * LOT_H), 'apart from mine').toBeNull();
+    expect(m.lotForSale(m.x0 - 1, m.y0), 'off the plot').toBeNull();
+    expect(m.lotsMax).toBe(FARM_LOTS);
   });
   it('reads its land again when more of the map comes in', () => {
     const { m } = model();
