@@ -3,6 +3,7 @@
 // arm down, sparks flying) till its next leg; home into its bay, where the renderer draws it parked while it isn't out
 // (out()). Sprites from art/prototype/mars/depot.py (crew.png), upright, as small craft are. Drawn only zoomed in and
 // in view, a sprite a crew; nothing is made per frame.
+import type { Hits } from './hits.ts';
 import { DEPOT_BAYS_PX, crewLegMs, crewNow, type CrewLeg } from '@globalcity/shared';
 
 /** Its sprites' name among the custom images (custom.ts: /assets/buildings/crew.png). */
@@ -52,7 +53,7 @@ export class CrewLayer {
 
   /** The crews out, those in view (`to` says where on the screen; `art`: device px an art px): ms till one looks
    *  different (0: every frame; Infinity: none in view). */
-  draw(g: CanvasRenderingContext2D, img: CanvasImageSource, to: ToScreen, art: number): number {
+  draw(g: CanvasRenderingContext2D, img: CanvasImageSource, to: ToScreen, art: number, hits?: Hits): number {
     const now = this.now();
     let next = Infinity;
     for (const [id, l] of this.legs) {
@@ -67,6 +68,8 @@ export class CrewLayer {
       if (!at) continue;
       const frame = (c.dir === 3 ? 1 : 0) + (c.working ? 2 : 0);
       drawCrew(g, img, frame, at.x, at.y, art);
+      // (a click on it: its depot's)
+      hits?.around('tile', null, at.x, at.y, MID_X * art, l.depot[0], l.depot[1]);
       if (c.working) {
         sparks(g, at.x, at.y, art, c.dir === 3 ? -1 : 1, Math.floor(now / SPARK_MS) + id);
         next = Math.min(next, SPARK_MS - (now % SPARK_MS));

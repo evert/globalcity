@@ -166,6 +166,7 @@ import {
 import { VenusScrapLayer } from './venusscrap.ts';
 import { VenusSurfaceLayer } from './venussurface.ts';
 import { CleanerLayer, ShelterLayer } from './cleaner.ts';
+import { marsThing, moonThing, type Thing } from './things.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
@@ -1476,6 +1477,7 @@ export class Renderer extends Emitter<RendererEvents> {
       g.globalAlpha = Math.max(0, fade) * (wet ? 0.55 : 1);
       this.sprites?.drawMonster(g, x, y, Math.max(tp * 3, MONSTER_LEAST_PX * this.dpr), m.vx, m.vy, still || !e ? 0 : now);
       g.globalAlpha = 1;
+      if (e) this.hits.around('disaster', e.d, x, y, Math.max(tp * 1.5, (MONSTER_LEAST_PX * this.dpr) / 2));
       shown = true;
     }
     return shown;
@@ -1530,12 +1532,14 @@ export class Renderer extends Emitter<RendererEvents> {
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillText(DISASTERS[kind].emoji, x, y - r - 8 * d);
+        this.hits.add('disaster', e.d, x - r, y - r - 16 * d, x + r, y + r);
         if (!still) animate = true;
         continue;
       }
       const tp = this.tilePx() * d;
       if (kind === Disaster.Tornado) {
         if (x < -tp * 6 || y < -tp * 6 || x > W + tp * 6 || y > H + tp * 6) continue;
+        this.hits.add('disaster', e.d, x - tp * 1.5, y - tp * 2.4, x + tp * 1.5, y + tp * 0.6);
         if (this.sprites) this.sprites.drawTornado(g, x, y, tp * 3, now);
         else {
           g.fillStyle = 'rgba(200,200,200,0.8)';
@@ -1724,7 +1728,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const v = this.viewRect(),
       r = this.visibleChunkRect(0);
     const more = s.frame(now, { ...v, ...r });
-    s.draw(g, (tx, ty) => ({ x: this.dx(tx), y: this.dy(ty) }), this.tilePx() * this.dpr);
+    s.draw(g, (tx, ty) => ({ x: this.dx(tx), y: this.dy(ty) }), this.tilePx() * this.dpr, this.hits);
     if (more) this.invalidateMoving();
   }
 
@@ -1788,6 +1792,8 @@ export class Renderer extends Emitter<RendererEvents> {
       const at = toPx(c.x + 0.5, c.y + 0.5, c.down < 1 ? CAPSULE_REACH_TILES * this.tilePx() * d + 64 * d : 64 * d);
       if (!at) continue;
       visible++;
+      // (coming down it is its flight's: pickAt)
+      if (c.down >= 1) this.hits.around('thing', 'capsule', at.x, at.y, reach, c.x, c.y);
       if (tile) {
         const art = (this.tilePx() * d) / TILE_PX;
         if (c.down < 1) drawCapsuleDown(g, at.x, at.y, art, c.down, performance.now(), c.id !== undefined && c.id === this.track?.id);
@@ -1942,6 +1948,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const h = (w * SLEIGH_PX.h) / SLEIGH_PX.w;
     const x0 = Math.round(at.x - w / 2),
       y0 = Math.round(at.y - h * 0.9); // riding just above the tree top
+    this.hits.add('thing', 'sleigh', x0, y0, x0 + w, y0 + h, Math.floor(s.x), Math.floor(s.y));
     g.imageSmoothingEnabled = false;
     g.globalAlpha = s.alpha;
     g.drawImage(img, x0, y0, Math.round(w), Math.round(h));
@@ -2235,7 +2242,7 @@ export class Renderer extends Emitter<RendererEvents> {
         const view = this.viewRect();
         const to = (tx: number, ty: number): { x: number; y: number } | null =>
           tx < view.x0 - 1 || tx > view.x1 + 1 || ty < view.y0 - 1 || ty > view.y1 + 1 ? null : { x: this.dx(tx), y: this.dy(ty) };
-        const ms = this.crews.draw(g, crew, to, crewPx / 16);
+        const ms = this.crews.draw(g, crew, to, crewPx / 16, this.hits);
         if (this.animated) customAnimMs = Math.min(customAnimMs, ms === 0 ? MOVING_FRAME_MS : ms);
       }
     }
@@ -2278,9 +2285,9 @@ export class Renderer extends Emitter<RendererEvents> {
       const to = (x: number, y: number): { x: number; y: number } | null =>
         x < v.x0 - 2 || x > v.x1 + 2 || y < v.y0 - 2 || y > v.y1 + 2 ? null : { x: this.dx(x), y: this.dy(y) };
       Object.assign(this.farmLayer.eye, { x: this.cam.x, y: this.cam.y });
-      const cows = this.farmLayer.drawCows(g, this.mapGet, to, t, reducedMotion() || !this.animated);
+      const cows = this.farmLayer.drawCows(g, this.mapGet, to, t, reducedMotion() || !this.animated, this.hits);
       if (this.animated) customAnimMs = Math.min(customAnimMs, Math.max(MOVING_FRAME_MS + 1, cows));
-      if (this.farmLayer.drawTractors(g, to, t, reducedMotion()) && this.animated) customAnimMs = Math.min(customAnimMs, MOVING_FRAME_MS);
+      if (this.farmLayer.drawTractors(g, to, t, reducedMotion(), this.hits) && this.animated) customAnimMs = Math.min(customAnimMs, MOVING_FRAME_MS);
     }
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
     lap('r.customs');
@@ -3469,7 +3476,10 @@ export class Renderer extends Emitter<RendererEvents> {
         standing.push({
           box,
           ...(at?.in === 'front' ? { over: at.i } : at ? { under: at.i } : after !== undefined ? { over: after } : {}),
-          draw: () => this.drawCar(g, img, c, c.pic, k, cut),
+          draw: () => {
+            this.drawCar(g, img, c, c.pic, k, cut);
+            this.hits.around('thing', 'freightTrain', c.px, c.py, tile / 2, Math.floor(c.x), Math.floor(c.y));
+          },
         });
         after = standing.length - 1;
       }
@@ -3633,6 +3643,30 @@ export class Renderer extends Emitter<RendererEvents> {
     const all = this.state.marsBases;
     if (!mine) return all;
     return all.some((b) => b.id === mine.id) ? all.map((b) => (b.id === mine.id ? mine : b)) : [...all, mine];
+  }
+  /** What lies or stands on tile (x, y), `v`, besides the tile and its building (things.ts). */
+  thingAt(x: number, y: number, v: number): Thing | null {
+    const { state } = this,
+      { world } = state.here;
+    if (world === 'mars')
+      return marsThing(
+        {
+          wrecks: state.marsWrecks,
+          shields: state.marsShields,
+          bases: this.marsBasesHere() as MarsBaseInfo[],
+          mine: state.myMars ? this.marsMine : null,
+          heights: this.marsHeights,
+        },
+        x,
+        y,
+        v,
+        Date.now() + state.serverOffset,
+      );
+    if (world === 'venus') {
+      const l = this.venusLayer.at(x, y);
+      return l ? { name: copy.venusMissions.map.lander(l.cityName, l.n) } : null;
+    }
+    return world === 'moon' ? moonThing(this.moonRoverBases(), x, y) : null;
   }
   private roverView(): RoverView {
     const v = this.viewRect();
