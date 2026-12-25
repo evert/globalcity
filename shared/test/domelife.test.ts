@@ -34,8 +34,9 @@ const quarters: DomeRoom[] = [
   { id: 'quarters', x: 1, y: 3 },
 ];
 const farm: DomeRoom[] = [
-  { id: 'greenhouse', x: 1, y: 2 },
-  { id: 'quarters', x: 2, y: 4 },
+  { id: 'greenhouse', x: 4, y: 2 },
+  { id: 'greenhouse', x: 1, y: 3 },
+  { id: 'quarters', x: 3, y: 4 },
 ];
 const full = (earth = 0): DomeLife => ({
   stock: { air: kept(FULL), water: kept(domeHolds(D, 'water'), earth), food: kept(domeHolds(D, 'food'), earth) },

@@ -178,6 +178,7 @@ import {
   newDome,
   roomAt,
   roomOfTool,
+  roomSpot,
   roomsKw,
   trackNet,
   FREIGHT_CARGO,
@@ -323,9 +324,10 @@ export interface MarsRec extends CoreRec {
   earth?: Partial<Record<'water' | 'oxygen' | 'food', number>>;
 }
 interface SaveFile {
-  /** 4 since a new storage tank holds nothing till its mayor picks (Dec 22; before, one with none picked held water);
+  /** 7 since a greenhouse is 2x2 and rooms have spots (Dec 24; before, 4x2, anywhere on the floor);
+   *  4 since a new storage tank holds nothing till its mayor picks (Dec 22; before, one with none picked held water);
    *  3 since supplies are goods, by the kg (Dec 22); 2: by the 1 t unit (OLD_MARS_SUPPLY_UNIT_KG) */
-  v: 2 | 3 | 4 | 5 | 6;
+  v: 2 | 3 | 4 | 5 | 6 | 7;
   bases: MarsRec[];
   /** the tiles cleared, and by whom (tile key, mayor id) */
   cleared: [number, string][];
@@ -396,7 +398,7 @@ export class MarsBases extends BaseCore<MarsRec> {
   private readonly programs = new Map<string, Program>();
   private dirty = false;
   /** the save's version as written (SaveFile v): 3 while its tanks wait for a Mars world to say what they hold */
-  private saveV: 3 | 4 | 5 | 6 = 6;
+  private saveV: 3 | 4 | 5 | 6 | 7 = 7;
   private savedAt = 0;
   /** the tiles each base's machines charge on (by a powered grid), as of the base's life (`at`) */
   private readonly charging = new Map<string, { at: string; tiles: Set<number> }>();
@@ -454,7 +456,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile | { bases?: { ownerId: string }[]; cleared?: [number, string][] };
         for (const [k, id] of f.cleared ?? []) this.clearedBy.set(k, id);
         for (const k of this.clearedBy.keys()) this.cleared.add(k);
-        if ('v' in f && (f.v === 2 || f.v === 3 || f.v === 4 || f.v === 5 || f.v === 6))
+        if ('v' in f && (f.v === 2 || f.v === 3 || f.v === 4 || f.v === 5 || f.v === 6 || f.v === 7))
           for (const b of f.bases) {
             if (oneRover(b)) log(`Mars base ${b.cityName}: its robots are rovers now`);
             if (f.v < 3 && suppliesInKg(b)) {
@@ -463,6 +465,10 @@ export class MarsBases extends BaseCore<MarsRec> {
             }
             this.bases.set(b.id, b);
             if (shopGone(b)) this.dirty = true;
+            if (f.v < 7 && roomsToSpots(b)) {
+              log(`Mars base ${b.cityName}: its domes' rooms on their spots now`);
+              this.dirty = true;
+            }
             cleanDomes(b);
             // (materials went in all at once till v6)
             if (f.v < 6 && mars && unspent(b)) this.dirty = true;
@@ -1258,7 +1264,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       marsPeopleSteps(b.people ?? 0).map((s) => s.id),
     );
     if (lock) return no(lock.unlock);
-    if (isRoomId(id)) return this.outlineRoom(b, id, tool, x, y, now);
+    if (isRoomId(id)) return this.outlineRoom(b, id, x, y, now);
     if (isLineId(id)) {
       const n = (b.plans ?? []).filter((q) => q.id === id).length;
       const T = copy.marsBase.cant;
@@ -1425,13 +1431,12 @@ export class MarsBases extends BaseCore<MarsRec> {
     );
   }
   /** An outline of room `id` clicked at (x, y), on the floor of a dome. */
-  private outlineRoom(b: MarsRec, id: RoomId, tool: ToolId, x: number, y: number, now: number): BuildResult {
+  private outlineRoom(b: MarsRec, id: RoomId, x: number, y: number, now: number): BuildResult {
     if (this.plansFull(b)) return { ok: false, msg: copy.marsBase.cant.plans(PLANS_MAX), kind: 'info' };
-    const o = footprintOrigin(TOOLS[tool], x, y),
-      at = this.domeAt(b, x, y);
-    const why = at ? cantRoom(at.d.id, [...at.d.rooms, ...this.roomPlans(b, at).map((q) => q.room)], id, o.x0 - at.x, o.y0 - at.y) : 'edge';
-    if (why) return { ok: false, msg: copy.marsBase.cant.roomSpot[why], kind: 'info' };
-    return this.outlined(b, { id, x: o.x0, y: o.y0, shop: true }, now);
+    const at = this.domeAt(b, x, y),
+      spot = at && roomSpot(at.d.id, [...at.d.rooms, ...this.roomPlans(b, at).map((q) => q.room)], id, wrapX(x) - at.x, y - at.y);
+    if (!at || !spot) return { ok: false, msg: copy.marsBase.cant.roomSpot[at ? 'taken' : 'edge'], kind: 'info' };
+    return this.outlined(b, { id, x: at.x + spot.x, y: at.y + spot.y, shop: true }, now);
   }
   private raiseRoom(b: MarsRec, k: MarsPlan, id: RoomId): boolean {
     const at = this.domeAt(b, k.x, k.y);
@@ -2781,6 +2786,38 @@ export function suppliesInKg(b: MarsRec): boolean {
       old = true;
     }
   return old;
+}
+
+/** A base from when a dome's rooms stood anywhere on its floor and a greenhouse was 4x2 (Dec 24): each room, built or
+ *  outlined, on the free spot nearest it, a greenhouse as two of half its size. In place; true if it had any. */
+export function roomsToSpots(b: MarsRec): boolean {
+  let any = false;
+  for (const [k, d] of Object.entries(b.domes ?? {})) {
+    if (!isDomeId(d?.id) || !Array.isArray(d.rooms)) continue;
+    const [x, y] = k.split(',').map(Number),
+      { size } = DOMES[d.id],
+      on: DomeRoom[] = [];
+    const put = (r: DomeRoom): DomeRoom[] => {
+      any = true;
+      return (r.id === 'greenhouse' ? [0, 2] : [0]).flatMap((dx) => {
+        // (by the tile of the spot next to its corner: the rooms put so far may be on its own)
+        const free = DOMES[d.id].spots.filter((s) => !cantRoom(d.id, on, r.id, s.x, s.y)),
+          far = (s: { x: number; y: number }): number => Math.hypot(s.x - r.x - dx, s.y - r.y);
+        if (!free.length) return [];
+        const s = free.reduce((p, q) => (far(q) < far(p) ? q : p)),
+          room: DomeRoom = { id: r.id, x: s.x, y: s.y };
+        on.push(room);
+        return [room];
+      });
+    };
+    d.rooms = d.rooms.filter((r) => isRoomId(r?.id)).flatMap(put);
+    b.plans = b.plans?.flatMap((p) => {
+      if (!isRoomId(p.id) || p.x < x || p.y < y || p.x >= x + size || p.y >= y + size) return [p];
+      const rooms = put({ id: p.id, x: p.x - x, y: p.y - y });
+      return rooms.map((r) => ({ ...p, x: x + r.x, y: y + r.y, ...(p.done === undefined ? {} : { done: p.done / rooms.length }) }));
+    });
+  }
+  return any;
 }
 
 /** A saved base's domes, air and what of its stocks came from the Earth, whatever is in the save. In place. */

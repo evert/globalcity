@@ -247,7 +247,7 @@ export const MARS_BASE: BaseWorld = {
     pipe: { steel: 0.1, glass: 0 },
     // (rooms, inside a dome: dome.ts)
     quarters: { steel: 3, glass: 1 },
-    greenhouse: { steel: 3, glass: 5 },
+    greenhouse: { steel: 1.5, glass: 2.5 },
   },
   machines: ['rover'],
   kits: [

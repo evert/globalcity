@@ -16,6 +16,8 @@ import { ROCKETS } from './rockets.ts';
 
 /** The images key of a custom building's frames while it works (CustomDef.workFrames). */
 export const workKey = (kind: string): string => `${kind}:work`;
+/** An air plant's ports, a frame for each tile of its edge: north, east, south, west (art/prototype/mars/freight.py). */
+export const AIR_PORTS = 'mars_airplant-ports';
 /** The Moon's solar arrays with dust on them, by their look (lunardust.ts dustLook: dusty, very dusty;
  *  art/prototype/moon/dust.py). */
 export const DUSTY_SOLAR = { 1: 'moon_solar-dusty', 2: 'moon_solar-verydusty' } as const;
@@ -107,6 +109,7 @@ export class CustomLayer {
     // (Mars' domes, their trains, track and pipes)
     for (const [name, dir] of [
       ...DOME_IMAGES.map((n: string) => [n, 'buildings']),
+      [AIR_PORTS, 'buildings'],
       [MARS_TRAIN, 'vehicles'],
       [MARS_TRAIN_LIGHTS, 'vehicles'],
       [MARS_TRACK, 'vehicles'],

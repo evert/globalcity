@@ -7,11 +7,12 @@ import {
   cleanRooms,
   defOf,
   domeBeds,
-  domeFloor,
   MODULES,
   roomsKw,
   roomAt,
   roomFits,
+  roomSpot,
+  ROOM_IDS,
   shopTonnes,
   type DomeRoom,
 } from '../src/index.ts';
@@ -23,29 +24,37 @@ const four: DomeRoom[] = [
   { id: 'quarters', x: 1, y: 3 },
 ];
 const mixed: DomeRoom[] = [
-  { id: 'greenhouse', x: 1, y: 2 },
-  { id: 'quarters', x: 2, y: 4 },
+  { id: 'greenhouse', x: 4, y: 2 },
+  { id: 'greenhouse', x: 1, y: 3 },
+  { id: 'quarters', x: 3, y: 4 },
 ];
 
 describe('a 7x7 dome', () => {
-  it('has a round floor of 21 tiles', () => {
-    const rows = Array.from({ length: 7 }, (_, y) => Array.from({ length: 7 }, (_, x) => (domeFloor(7, x, y) ? '#' : '.')).join(''));
-    expect(rows).toEqual(['.......', '..###..', '.#####.', '.#####.', '.#####.', '..###..', '.......']);
-  });
-  it('takes four quarters, or a greenhouse and one', () => {
-    for (const rooms of [four, mixed]) {
+  it('has four spots, any room on any of them', () => {
+    for (const rooms of [four, [...mixed, { id: 'quarters' as const, x: 2, y: 1 }]]) {
       expect(cleanRooms('dome7', rooms)).toEqual(rooms);
-      expect(roomFits('dome7', rooms, 'quarters')).toBe(false);
+      for (const id of ROOM_IDS) expect(roomFits('dome7', rooms, id)).toBe(false);
     }
-    expect(roomFits('dome7', four.slice(1), 'quarters')).toBe(true);
+    expect(roomFits('dome7', mixed, 'greenhouse')).toBe(true);
+    expect(roomAt(four, 3, 3), 'the square in the middle').toBeUndefined();
   });
-  it('refuses a room off the floor or on another', () => {
-    expect(cantRoom('dome7', [], 'quarters', 1, 1)).toBe('edge');
-    expect(cantRoom('dome7', [], 'quarters', -1, 2)).toBe('edge');
-    expect(cantRoom('dome7', [], 'quarters', 2.5, 2)).toBe('edge');
-    expect(cantRoom('dome7', mixed, 'quarters', 3, 3)).toBe('taken');
-    expect(roomAt(mixed, 4, 3)?.id).toBe('greenhouse');
-    expect(roomAt(mixed, 5, 3)).toBeUndefined();
+  it('refuses a room off its spots or on another', () => {
+    for (const [x, y] of [
+      [1, 1],
+      [2, 2],
+      [-1, 2],
+      [2.5, 2],
+    ])
+      expect(cantRoom('dome7', [], 'quarters', x, y)).toBe('edge');
+    expect(cantRoom('dome7', mixed, 'quarters', 4, 2)).toBe('taken');
+    expect(roomAt(mixed, 5, 3)?.id).toBe('greenhouse');
+  });
+  it('puts a room on the free spot nearest the click', () => {
+    expect(roomSpot('dome7', [], 'greenhouse', 0, 0)).toEqual({ x: 2, y: 1 });
+    expect(roomSpot('dome7', [], 'greenhouse', 6, 3)).toEqual({ x: 4, y: 2 });
+    expect(roomSpot('dome7', mixed, 'greenhouse', 3, 3)).toEqual({ x: 2, y: 1 });
+    expect(roomSpot('dome7', mixed, 'greenhouse', 5, 3), 'on a room').toBeNull();
+    expect(roomSpot('dome7', four, 'greenhouse', 3, 3), 'full').toBeNull();
   });
   it('drops what makes no sense from a save', () => {
     expect(cleanRooms('dome7', undefined)).toEqual([]);

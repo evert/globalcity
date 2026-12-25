@@ -73,6 +73,8 @@ import {
   isDomeId,
   isLineId,
   isPipe,
+  DOMES,
+  pipePorts,
   isRail,
   isRoomId,
   roomOfTool,
@@ -121,6 +123,7 @@ import { OVERLAY_DIM, OverlayLayer } from './overlays.ts';
 import { GROUND_STEPS, VenusViews, isGroundMode, venusGroundLoader, venusViews } from './venusviews.ts';
 import {
   CustomLayer,
+  AIR_PORTS,
   DUSTY_SOLAR,
   MARS_DUSTY_SOLAR,
   artOf,
@@ -1972,6 +1975,7 @@ export class Renderer extends Emitter<RendererEvents> {
           this.drawModuleState(g, mod, img, x0, y0, x1, y1, life!);
         // (another base's module standing still: greyed as mine are, without the chip that says why)
         else if (!mod && still && img) g.drawImage(this.dimmedImage(artOf(b.kind, this.state.here.world), img), x0, y0, x1 - x0, y1 - y0);
+        if (onMars && b.kind === 'moon_airplant') this.drawPorts(g, b, still, x0, y0, x1, y1);
         if (onMars && DOME_KINDS.has(b.kind)) {
           // (over the trains and what stands north of it)
           standing.push({
@@ -2101,7 +2105,7 @@ export class Renderer extends Emitter<RendererEvents> {
           const p = STATION_KINDS.has(b.kind) ? stationPicture(b.kind, b.x, b.y) : b;
           this.drawNightImage(g, frames[f], this.dx(p.x), this.dy(p.y), this.dx(p.x + p.w) - this.dx(p.x), this.dy(p.y + p.h) - this.dy(p.y));
           for (const l of this.domeOf(b)) {
-            const lit = l.image.endsWith('-square') ? null : lights.forCustom(`/assets/buildings/${l.image}.png`);
+            const lit = /-(square|port-.)$/.test(l.image) ? null : lights.forCustom(`/assets/buildings/${l.image}.png`);
             if (lit)
               this.drawNightImage(
                 g,
@@ -3091,7 +3095,28 @@ export class Renderer extends Emitter<RendererEvents> {
     const open = this.state.domeOpen,
       mine = this.state.myBase?.domes?.some((d) => d.x === b.x && d.y === b.y);
     const edited = mine && ((open?.x === b.x && open.y === b.y) || !!roomOfTool(this.state.tool));
-    return domeLayers(id, this.domeAt(b.x, b.y)?.rooms ?? [], !edited);
+    const { size } = DOMES[id],
+      piped = this.pipesInto(b, size, size).filter((p) => p.tile === (size - 1) / 2);
+    return domeLayers(
+      id,
+      this.domeAt(b.x, b.y)?.rooms ?? [],
+      !edited,
+      piped.map((p) => p.side),
+    );
+  }
+  /** Where pipe goes into building `b`, w x h (shared marspipe.ts). */
+  private pipesInto(b: CustomBuilding, w: number, h: number): ReturnType<typeof pipePorts> {
+    return pipePorts({ W: MARS_W, get: (x, y) => this.map.get(x, y) }, { x: b.x, y: b.y, w, h });
+  }
+  /** The ports of an air plant, where pipe goes into it; `dim`: it stands still. */
+  private drawPorts(g: CanvasRenderingContext2D, b: CustomBuilding, dim: boolean, x0: number, y0: number, x1: number, y1: number): void {
+    const { w, h } = MODULES.airplant,
+      img = this.customs.ready(AIR_PORTS),
+      ports = this.pipesInto(b, w, h);
+    if (!img || !ports.length) return;
+    const from = dim ? this.dimmedImage(AIR_PORTS, img) : img,
+      px = img.naturalHeight;
+    for (const p of ports) g.drawImage(from, (p.side * w + p.tile) * px, 0, px, px, x0, y0, x1 - x0, y1 - y0);
   }
   private drawDome(g: CanvasRenderingContext2D, b: CustomBuilding): void {
     for (const l of this.domeOf(b)) {

@@ -8,6 +8,7 @@ canvas with room round the footprint, (LEFT, TOP) px to its top-left corner: hei
   mars_dome7-glass.png    the shell and the ground's shadow
   mars_dome7-back.png     the two square ports behind its rooms (north, east), closed
   mars_dome7-front.png    the two before them (south, west)
+  mars_dome7-port-<n|e|s|w>.png   where a pipe goes into a gate: a valve house against it, as the air plant's ports
   mars_dome7-square.png   the tree and benches in the middle, for a dome with nothing there
   mars_room_<id>.png      a room, on its own footprint
 Each has a -night.png with only its lights, as every building's (the game dims the day picture).
@@ -27,7 +28,8 @@ D = 7
 # (the quarters' densest look: 24 beds)
 # (things lean up-right: the ports at the north and the east stand behind the rooms)
 BACK, FRONT = 'NE', 'SW'
-ROOMS = {'quarters': (2, 2, 3), 'greenhouse': (4, 2, 0)}
+ROOMS = {'quarters': (2, 2, 3), 'greenhouse': (2, 2, 0)}
+DRAWN = {'greenhouse': 'greenhouse2'}   # (the sheets' own is 4x2)
 
 
 def matte(w, h, draw):
@@ -87,6 +89,22 @@ def gates(sc, night, sides='NESW'):
         if side in sides: D2.gate(sc, LEFT, TOP, D, side, k, 'closed', night)
 
 
+def port(sc, night, side):
+    """A pipe into the gate at `side`: a valve house out of its outer face, a blue collar where the pipe goes in."""
+    m, far = D * T // 2 - 8 + 5, D * T
+    ns = side in 'ns'
+    def dot(t, k, c): px(sc, LEFT + (m + k if ns else t), TOP + (t if ns else m + k), K(c, night))
+    at = {'n': -12, 'w': -6, 's': far - 3, 'e': far + 2}[side]                  # the house's first px, 8 deep
+    for t in range(at + 8, at + 14) if side == 'e' else range(at - 4, at) if side == 'n' else ():
+        for k, c in enumerate(B.PIPE): dot(t, k, c)
+    gx, gy, w, d = (m - 2, at, 9, 8) if ns else (at, m - 1, 8, 8)
+    x, y = B.blk(sc, LEFT + gx, TOP + gy, w, d, 4, roof=WHITE, west=LIGHT, south=MID, night=night)
+    rect(sc, x + 3, y + 3, x + 5, y + 5, K(BLUE, night)); px(sc, x + 3, y + 3, K(B.WATER, night))
+    t = {'n': at - 2, 'w': at - 2, 's': at + 8, 'e': at + 12}[side]
+    for k in range(-1, 6):
+        dot(t, k, DARK if k == 5 else MID if k == -1 else BLUE); dot(t + 1, k, DARK if k > 3 else MID)
+
+
 def square(sc, night):
     c = D * T // 2; ox, oy = LEFT, TOP
     B.tree(sc, ox + c - 2, oy + c - 3, night, True)
@@ -96,10 +114,11 @@ def square(sc, night):
 def pictures():
     S = canvas_size(D, D); F = (D * T, D * T)
     out = {}
-    for name, size, fn in [('dome7', F, floor), ('dome7-glass', S, glass), ('dome7-back', S, lambda sc, n: gates(sc, n, BACK)), ('dome7-front', S, lambda sc, n: gates(sc, n, FRONT)), ('dome7-square', S, square)]:
+    for name, size, fn in [('dome7', F, floor), ('dome7-glass', S, glass), ('dome7-back', S, lambda sc, n: gates(sc, n, BACK)), ('dome7-front', S, lambda sc, n: gates(sc, n, FRONT)), ('dome7-square', S, square),
+                           *((f'dome7-port-{s}', S, lambda sc, n, s=s: port(sc, n, s)) for s in 'nesw')]:
         out[name] = [matte(*size, lambda sc, n=n: fn(sc, n)) for n in (False, True)]
     for kind, (w, h, step) in ROOMS.items():
-        out['room_' + kind] = [matte(*canvas_size(w, h), lambda sc, n=n: B.draw_building(sc, kind, LEFT, TOP, step, n)) for n in (False, True)]
+        out['room_' + kind] = [matte(*canvas_size(w, h), lambda sc, n=n: B.draw_building(sc, DRAWN.get(kind, kind), LEFT, TOP, step, n)) for n in (False, True)]
     return {k: (day, lights(day, night)) for k, (day, night) in out.items()}
 
 
@@ -111,7 +130,7 @@ def shown(pics, rooms, glass_on, night, up=1.0):
         im.alpha_composite(pics[name][0], (x, y)); lit.alpha_composite(pics[name][1], (x, y))
     put('dome7', LEFT, TOP)
     put('dome7-back', 0, 0)
-    if not any(x <= 3 < x + ROOMS[k][0] and y <= 3 < y + ROOMS[k][1] for k, x, y in rooms): put('dome7-square', 0, 0)
+    put('dome7-square', 0, 0)
     for k, x, y in sorted(rooms, key=lambda r: (r[2] + ROOMS[r[0]][1], -r[1])): put('room_' + k, x * T, y * T)
     if glass_on: put('dome7-glass', 0, 0)
     put('dome7-front', 0, 0)
@@ -125,7 +144,7 @@ def shown(pics, rooms, glass_on, night, up=1.0):
 
 
 FOUR = [('quarters', 2, 1), ('quarters', 4, 2), ('quarters', 1, 3), ('quarters', 3, 4)]
-MIXED = [('greenhouse', 1, 2), ('quarters', 2, 4)]
+MIXED = [('quarters', 2, 1), ('greenhouse', 4, 2), ('greenhouse', 1, 3), ('quarters', 3, 4)]
 
 
 def sheet(pics):

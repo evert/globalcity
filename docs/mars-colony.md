@@ -371,19 +371,20 @@ workshop as a module is, its outline naming its dome.
 
 | What       | Tiles | Steel | Glass | Power | Does                                                                 |
 | ---------- | ----- | ----- | ----- | ----- | -------------------------------------------------------------------- |
-| Dome       | 7x7   | 20 t  | 40 t  | 3 kW  | a round floor of 21 tiles; at most 4 a base                          |
+| Dome       | 7x7   | 20 t  | 40 t  | 3 kW  | four 2x2 spots round a square; at most 4 a base                     |
 | Quarters   | 2x2   | 3 t   | 1 t   | 3 kW  | 24 beds                                                              |
-| Greenhouse | 4x2   | 3 t   | 5 t   | 8 kW  | 4 workers, food for 48 people and 28 kg of air a day for 60 kg water |
+| Greenhouse | 2x2   | 1.5 t | 2.5 t | 4 kW  | 2 workers, food for 24 people and 14 kg of air a day for 30 kg water |
 
-The floor takes four quarters, or a greenhouse and one quarters. Against habitats, once full:
+A room goes to the free spot nearest the click (the user, Dec 24: the first greenhouse, 4x2, "sits very awkwardly in the dome").
+One greenhouse feeds one quarters: two of each is a dome of 48 that grows all its food. Against habitats, once full:
 
-|                   | Habitats, 96 beds | Dome with 4 quarters | Hydroponics for 48 | Greenhouse  |
+|                   | Habitats, 96 beds | Dome with 4 quarters | Hydroponics for 48 | 2 greenhouses |
 | ----------------- | ----------------- | -------------------- | ------------------ | ----------- |
-| Beds / people fed | 96 (9.6 habitats) | 96                   | 48 (4 bays)        | 48          |
-| Materials         | 96 t              | 76 t                 | 24 t               | 8 t + dome  |
-| Ground            | 86 tiles          | 49 tiles             | 32 tiles           | 8 in a dome |
-| Power             | 48 kW             | 15 kW                | 24 kW              | 8 kW        |
-| Workers           | 0                 | 0                    | 12                 | 4           |
+| Beds / people fed | 96 (9.6 habitats) | 96                   | 48 (4 bays)        | 48            |
+| Materials         | 96 t              | 76 t                 | 24 t               | 8 t + dome    |
+| Ground            | 86 tiles          | 49 tiles             | 32 tiles           | 8 in a dome   |
+| Power             | 48 kW             | 15 kW                | 24 kW              | 8 kW          |
+| Workers           | 0                 | 0                    | 12                 | 4             |
 
 The prototype's 14 beds a quarters would make a full dome 1.4 t a bed, worse than a habitat's 1 t. A dome pays off only
 as it fills: with three quarters it weighs the same a bed as habitats, with fewer it is heavier.
@@ -418,7 +419,7 @@ mostly nitrogen and argon, not the tanks' pure oxygen, and it needs a lot of it.
 | ----- | --------------------------------------- | ------------------------------------------------------------------------- |
 | Air   | Air plant (new, outside)                | takes power, and oxygen the crew's fuel home needs too                    |
 | Water | Ice mine                                | the fuel plant, the air plant's oxygen and the greenhouses all draw on it |
-| Food  | Greenhouse, in a dome                   | takes the floor of two quarters: a full living dome can't feed itself     |
+| Food  | Greenhouse, in a dome                   | takes the spot of a quarters: a full living dome can't feed itself        |
 | Power | Solar arrays and batteries, on the grid | a dome needs it every night                                               |
 
 1. **Filling.** A finished dome is empty. It takes 5 t of air before anyone can live in it. Its gauge fills as air comes.
@@ -442,7 +443,7 @@ Later: dust storms that dim the sun for days, wear and spare parts.
   goes, till it is full again. A person breathes 0.84 kg a day out of it.
 - **The air plant**: 3x3, 9 t of steel, 30 kW, no workers. At full power it makes 1,200 kg a day, a quarter of it oxygen
   from the base's tanks, and holds 1 t, each its own. Full, it stands still and draws nothing.
-- **Water**: a dome holds 3 t. A person there uses **10 kg** a day (see below), a greenhouse 60 kg. People drink first.
+- **Water**: a dome holds 3 t. A person there uses **10 kg** a day (see below), a greenhouse 30 kg. People drink first.
 - **Food**: a dome holds 1 t. A greenhouse stops when there is no room.
 - **Falling short**: under 2 days of water or food nobody new moves in; under 1 day as many leave as leaves the rest a
   day. With no bed elsewhere they stay, and the base's own rules hold.
@@ -456,7 +457,7 @@ Later: dust storms that dim the sun for days, wear and spare parts.
 One dome, a day. Power is for the dome, its rooms, the station and the air plant; batteries carry the night.
 (Worked out with the train bringing it all; a pipe adds 0.1 t of steel a tile.)
 
-|                                 | 24 people, a greenhouse | 48 people        | 96 people       |
+|                                 | 24 people, 2 greenhouses | 48 people        | 96 people       |
 | ------------------------------- | ----------------------- | ---------------- | --------------- |
 | Air lost and breathed           | 120 kg, 28 made inside  | 140 kg           | 181 kg          |
 | Air plants, once full           | 8% of one               | 12% of one       | 15% of one      |
@@ -471,10 +472,10 @@ One dome, a day. Power is for the dome, its rooms, the station and the air plant
 | Cut off, first to run out       | water, 10 days          | water, 6 days    | water, 3 days   |
 
 - **Filling** takes 4 days with one plant at full power, 2 with two, about 10 by daylight alone.
-- **Reachable with 16 people**: it needs 6 of them (2 in the workshop, 4 in the greenhouse), 4 rockets of materials and
+- **Reachable with 16 people**: it needs 6 of them (2 in the workshop, 4 in two greenhouses), 4 rockets of materials and
   about 50 hours of workshop time.
-- **Food is what decides**: only a dome with a greenhouse feeds itself, and has 43 kg over for 24 more. A full dome of 96
-  needs two greenhouses' worth from other domes or 8 hydroponics bays.
+- **Food is what decides**: a dome feeds itself with a greenhouse for each quarters: two and two, 48 people. A full dome of 96
+  needs four greenhouses in other domes or 8 hydroponics bays.
 - **Farther north it is harder**: at 40 degrees an array gives under a third as much in winter as in summer.
 
 Where the first numbers failed, and what is proposed:
@@ -512,6 +513,8 @@ Decided by the user (Dec 24): one shared pipe carries air and water, and ends at
 - **On the map** a pipe is a tile kind for each shape (`tiles.ts` PIPEBASE + the sides it goes on at, as buried power
   lines), and four for its crossings, which count as the power line or track they cross too. Drawn by
   `art/prototype/mars/pipe.py`.
+- **An air plant has a port wherever a pipe goes into it** (the user, Dec 24: "so it looks like they are physically
+  connected"): a valve house on its slab, any tile of its edge. So has a dome's gate.
 
 ### Trains
 

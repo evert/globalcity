@@ -249,8 +249,9 @@ describe('what it moves', () => {
 
 describe('the first dome, all of it', () => {
   const rooms: DomeRoom[] = [
-    { id: 'greenhouse', x: 1, y: 2 },
-    { id: 'quarters', x: 2, y: 4 },
+    { id: 'greenhouse', x: 4, y: 2 },
+    { id: 'greenhouse', x: 1, y: 3 },
+    { id: 'quarters', x: 3, y: 4 },
   ];
   /** `days` of a base with one air plant, a dome, its pipe and its train; the ice left by a fuel plant */
   function run(days: number, people: number, earthFood: number, workers = 4) {

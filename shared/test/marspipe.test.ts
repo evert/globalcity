@@ -22,6 +22,7 @@ import {
   newDomeLife,
   pipePieces,
   pipedTo,
+  pipePorts,
   portTiles,
   type BuildPlayer,
   type BuildWorld,
@@ -111,6 +112,11 @@ describe('laying pipe', () => {
     expect(b.kind(13, 11)).toBe(PIPEBASE + 2);
     b.put('airplant', 10, 10);
     expect(b.kind(13, 11)).toBe(PIPEBASE + 10);
+    b.line('pipe', 12, 13, 12, 14);
+    expect(pipePorts(b.world, { x: 10, y: 10, w: 3, h: 3 }), 'east, south').toEqual([
+      { side: 1, tile: 1 },
+      { side: 2, tile: 2 },
+    ]);
     expect(b.click('bulldozer', 11, 11).ok).toBe(true);
     expect(b.kind(13, 11)).toBe(PIPEBASE + 2);
     b.put('dome7', 20, 20);

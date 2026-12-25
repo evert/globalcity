@@ -34,7 +34,7 @@ import {
   type Manifest,
   type ModuleId,
 } from '@globalcity/shared';
-import type { MarsRec } from '../src/marsbase.ts';
+import { roomsToSpots, type MarsRec } from '../src/marsbase.ts';
 import { config } from '../src/config.ts';
 import { MarsRovers } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
@@ -209,11 +209,11 @@ describe('the first dome', () => {
     const w = setup();
     expect(w.click(QUARTERS, 13, 23).ok, 'no dome').toBe(false);
     w.withDome();
-    expect(w.click(QUARTERS, 11, 21).ok, 'under the glass').toBe(false);
-    expect(w.click(QUARTERS, 13, 22)).toEqual({ ok: true, cost: 0 });
-    expect(w.click(QUARTERS, 14, 22).ok, 'on its outline').toBe(false);
+    // (each to the free spot nearest the click)
+    expect(w.click(QUARTERS, 11, 20)).toEqual({ ok: true, cost: 0 });
+    expect(w.click(QUARTERS, 13, 22).ok, 'on its outline').toBe(false);
     expect(w.click(GREENHOUSE, 12, 24)).toEqual({ ok: true, cost: 0 });
-    w.run(7);
+    w.run(5);
     expect(w.plans()).toEqual([]);
     expect(w.dome()!.rooms).toEqual([
       { id: 'quarters', x: 2, y: 1 },
@@ -223,7 +223,36 @@ describe('the first dome', () => {
     const goods = { ...w.rec().goods };
     expect(w.click('bulldozer', 12, 24).ok).toBe(true);
     expect(w.dome()!.rooms.map((r) => r.id)).toEqual(['quarters']);
-    expect(w.rec().goods).toEqual({ steel: goods.steel! + 3, glass: goods.glass! + 5 });
+    expect(w.rec().goods).toEqual({ steel: goods.steel! + 1.5, glass: goods.glass! + 2.5 });
+  });
+
+  it('has the rooms of a save from before spots put on them, a 4x2 greenhouse as two', () => {
+    const w = setup();
+    w.withDome();
+    const [x, y] = [w.plot.x + 10, w.plot.y + 20];
+    const spots = (id: string, ...at: [number, number][]) => at.map(([i, j]) => ({ id, x: i, y: j }));
+    const b = {
+      crew: 0,
+      domes: { [`${x},${y}`]: { ...w.rec().domes![`${x},${y}`], rooms: spots('quarters', [2, 4]) } },
+      plans: [
+        { id: 'solar', x: 0, y: 0, shop: true },
+        { id: 'greenhouse', x: x + 2, y: y + 2, shop: true, done: 5 },
+      ],
+    } as unknown as MarsRec;
+    expect(roomsToSpots(b)).toBe(true);
+    expect(b.domes![`${x},${y}`].rooms).toEqual(spots('quarters', [3, 4]));
+    expect(b.plans).toEqual([
+      { id: 'solar', x: 0, y: 0, shop: true },
+      { id: 'greenhouse', x: x + 2, y: y + 1, shop: true, done: 2.5 },
+      { id: 'greenhouse', x: x + 4, y: y + 2, shop: true, done: 2.5 },
+    ]);
+    // (four quarters as they stood stay)
+    const four = spots('quarters', [2, 1], [4, 2], [3, 4], [1, 3]);
+    b.domes![`${x},${y}`].rooms = four as never;
+    b.plans = [];
+    roomsToSpots(b);
+    expect(b.domes![`${x},${y}`].rooms).toEqual(four);
+    expect(roomsToSpots({ crew: 0 } as MarsRec)).toBe(false);
   });
 
   it('fills with air and water by pipe and food by train, and its people move in', () => {
@@ -309,7 +338,7 @@ describe('the first dome', () => {
     w.click(QUARTERS, 13, 22);
     w.click(GREENHOUSE, 12, 24);
     w.run(24 * 9);
-    expect(w.dome()).toMatchObject({ people: 16, workers: 4 });
+    expect(w.dome()).toMatchObject({ people: 16, workers: 2 });
     expect(w.dome()!.stocks.food.made).toBeGreaterThan(w.dome()!.stocks.food.used);
     expect(w.told).toEqual([]);
     w.run(24 * 6);
@@ -358,7 +387,7 @@ describe('the first dome', () => {
     w.click(QUARTERS, 13, 23);
     w.run(3);
     expect(w.click('bulldozer', 15, 25).ok, 'a room in it').toBe(false);
-    expect(w.click('bulldozer', 13, 23).ok).toBe(true);
+    expect(w.click('bulldozer', 13, 22).ok).toBe(true);
     w.goods(40, 60);
     expect(w.click('bulldozer', 15, 25).ok, 'stores full').toBe(false);
     w.goods(10, 0);
@@ -426,7 +455,7 @@ describe('the stations', () => {
     expect(w.click('bulldozer', 13, 23)).toMatchObject({ ok: false, msg: copy.marsBase.cant.domeStations });
     expect(w.click('bulldozer', 13, 18).ok).toBe(true);
     expect(w.rec().goods).toMatchObject({ steel: 5, glass: 1 });
-    expect(w.click('bulldozer', 13, 23).ok).toBe(true);
+    expect(w.click('bulldozer', 13, 22).ok).toBe(true);
     expect(w.plans().map((k) => k.side)).toEqual([undefined, undefined]);
   });
 });

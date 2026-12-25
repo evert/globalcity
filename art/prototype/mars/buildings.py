@@ -317,6 +317,34 @@ def greenhouse(sc, bx, by, night=False):
     for u in range(0, 10, 2): swin(sc, x, y, 7, u, 2, K(DARK, night) if not night else (GROW3 if u % 4 == 0 else darken(MID, 0.4)))
 
 
+def greenhouse2(sc, bx, by,night=False):
+    """2x2: one glass house of crops, a ridge every four rows, a glass porch south, a tank and seedbeds beside it."""
+    h,d,gw=7,21,23
+    sphere(sc,bx+28,by+7,3,night,band=WATER)
+    x,y=blk(sc,bx+2,by+8,gw,d,h,roof=GRASS,west=WHITE,south=FOREST,night=night)
+    mid=gw//2
+    for j in range(y,y+d):
+        for i in range(x,x+gw):
+            r=(j-y)%5
+            if r==0: c=WHITE if (i+j)%5 else LIGHT
+            elif abs(i-x-mid)<1: c=LIGHT
+            elif r==4: c=FOREST
+            else: c=GRASS if (i*3+j)%7 else FOREST
+            if night: c=darken(LIGHT,.45) if r==0 or abs(i-x-mid)<1 else GROW2 if r==2 and (i-x)%6==3 else darken(FOREST,.35)
+            px(sc,i,j,c)
+    line(sc,[(x,y),(x,y+d-1)],K(WHITE,night)); line(sc,[(x+gw-1,y),(x+gw-1,y+d-1)],K(MID,night))
+    for v in range(1,h):
+        for u in range(gw):
+            c=LIGHT if u%5==0 else (GRASS if v<4 else FOREST)
+            if night: c=darken(LIGHT,.45) if u%5==0 else (GROW3 if v==3 and u%5 in(2,3) else darken(FOREST,.35))
+            swin(sc,x,y,d,u,v,c)
+    for u in range(d-1):
+        for v in range(1,h):
+            c=WHITE if u%5==0 else GRASS
+            if night: c=darken(LIGHT,.45) if u%5==0 else (GROW3 if v==3 and u%5 in(2,3) else darken(FOREST,.35))
+            wwin(sc,x,y,u,v,c)
+
+
 def park(sc, bx, by, night=False):
     """4x2 tiles (64x32 px): grass, trees, a pond and a play corner, a path winding through: the one place in a dome
     that isn't built on or paved."""
@@ -444,31 +472,64 @@ def dock(sc, bx, by, w, night):
         for i in (bx + 6, bx + w - 8): px(sc, i, by + 41, YELLOW)
 
 
-def air_plant(sc, bx, by, night=False):
-    """Breathes in the Martian air and makes oxygen: a louvred intake tower with a fan on top, a compressor hall with
-    fans on its roof, two ball tanks of oxygen (blue band), pipes between."""
-    s = ('air', bx, by)
-    dock(sc, bx, by, 48, night)
-    sphere(sc, bx + 38, by + 9, 6, night, band=BLUE)
+PIPE = (LIGHT, WHITE, LIGHT, MID, DARK)                                       # across a pipe, from its lit side (pipe.py ROUND)
+
+
+def air_port(sc, bx, by, side, i, night):
+    """Where a pipe goes into the air plant, at tile i of a side (n, e, s, w): a valve house on the slab's edge, the pipe
+    out of it to the footprint's edge under a blue collar, in line with pipe.py's."""
+    o = 16 * i + 5
+    ns = side in 'ns'
+    out = range(41, 48) if side in 'se' else range(0, 7)
+    def dot(t, k, c): px(sc, bx + (o + k if ns else t), by + (t if ns else o + k), c)
+    if side in 'ne':
+        for t in out:
+            for k, c in enumerate(PIPE): dot(t, k, K(c, night))
+    gx, gy = {'n': (o - 2, 5), 's': (o - 2, 35), 'w': (4, o - 1), 'e': (34, o - 1)}[side]
+    x, y = blk(sc, bx + gx, by + gy, 9, 8, 4, roof=WHITE, west=LIGHT, south=MID, night=night)
+    rect(sc, x + 3, y + 3, x + 5, y + 5, K(BLUE, night)); px(sc, x + 3, y + 3, K(WATER, night))
+    if side in 'sw':
+        for t in out:
+            for k, c in enumerate(PIPE): dot(t, k, K(c, night))
+    t = {'n': 2, 's': 44, 'w': 2, 'e': 45}[side]                               # the collar, a px proud of the pipe
+    for k in range(-1, 6):
+        dot(t, k, K(DARK if k == 5 else MID if k == -1 else BLUE, night)); dot(t + 1, k, K(DARK if k > 3 else MID, night))
+
+
+def air_plant(sc, bx, by, night=False, port=None):
+    """Breathes in the Martian air and makes oxygen, on a slab of its own: a louvred intake tower with a fan on top, a
+    compressor hall with fans on its roof, two ball tanks of oxygen (blue band), pipes between. `port`: (side, tile) a pipe goes in at."""
+    rect(sc, bx + 2, by + 3, bx + 45, by + 44, K(LIGHT, night))                # the slab, its joints and its edge
+    rect(sc, bx + 3, by + 4, bx + 44, by + 43, K(MID, night))
+    for t in (16, 31): line(sc, [(bx + t, by + 4), (bx + t, by + 43)], K(DARK, night, 0.5) if night else darken(MID, 0.85))
+    for t in (17, 31): line(sc, [(bx + 3, by + t), (bx + 44, by + t)], K(DARK, night, 0.5) if night else darken(MID, 0.85))
+    line(sc, [(bx + 2, by + 45), (bx + 45, by + 45)], K(DARK, night)); line(sc, [(bx + 45, by + 4), (bx + 45, by + 45)], K(DARK, night))
+    side, i = port or (None, 0)
+    def at(*which):
+        if port and (side, i) in which: air_port(sc, bx, by, side, i, night)
+    at(('n', 0), ('n', 1), ('n', 2), ('w', 0), ('e', 0))
+    sphere(sc, bx + 37, by + 11, 6, night, band=BLUE)
     for yy in (by + 18, by + 21):                                              # pipes, the hall to the tanks
         line(sc, [(bx + 34, yy), (bx + 41, yy - 4)], K(LIGHT, night))
-    x, y = blk(sc, bx + 3, by + 13, 10, 10, 12, roof=MID, west=LIGHT, south=MID, night=night)   # intake tower
+    x, y = blk(sc, bx + 8, by + 13, 10, 10, 12, roof=MID, west=LIGHT, south=MID, night=night)   # intake tower
     for v in range(2, 11, 2):
         for u in range(1, 9): swin(sc, x, y, 10, u, v, K(DARK, night))
         for u in range(1, 9): wwin(sc, x, y, u, v, K(MID, night))
     ellipse(sc, x + 1, y + 1, x + 8, y + 8, K(DARK, night), K(BLACK, night))
     line(sc, [(x + 2, y + 4), (x + 7, y + 5)], K(MID, night)); line(sc, [(x + 4, y + 2), (x + 5, y + 7)], K(MID, night))
     px(sc, x + 9, y, RED if night else K(RED, night))
-    sphere(sc, bx + 41, by + 27, 6, night, band=BLUE)
-    x, y = blk(sc, bx + 6, by + 25, 26, 12, 7, roof=LIGHT, west=WHITE, south=MID, night=night)  # compressor hall
+    at(('w', 1), ('e', 1))
+    if (side, i) != ('e', 1): sphere(sc, bx + 39, by + 27, 5, night, band=BLUE)
+    x, y = blk(sc, bx + 7, by + 26, 26, 12, 7, roof=LIGHT, west=WHITE, south=MID, night=night)  # compressor hall
     for fx in (x + 5, x + 13, x + 21):
         fy = y + 5
         ellipse(sc, fx - 3, fy - 3, fx + 3, fy + 3, K(DARK, night), K(MID, night))
         line(sc, [(fx - 2, fy - 2), (fx + 2, fy + 2)], K(MID, night)); line(sc, [(fx - 2, fy + 2), (fx + 2, fy - 2)], K(MID, night))
-    for u in range(10, 17):                                                    # the dock door, banded
+    for u in range(10, 17):                                                    # its door, banded
         for v in range(1, 7): swin(sc, x, y, 12, u, v, (WARM if night else DARK) if v > 1 else K(YELLOW, night))
     for u in range(19, 25, 2): swin(sc, x, y, 12, u, 3, WARM if night else DARK)
     for u in range(2, 9, 2): swin(sc, x, y, 12, u, 3, WARM if night else DARK)
+    at(('s', 0), ('s', 1), ('s', 2), ('w', 2), ('e', 2))
 
 
 def glassworks(sc, bx, by, night=False):
@@ -516,6 +577,7 @@ def draw_building(sc, kind, bx, by, step, night):
     elif kind == 'clinic': clinic(sc, bx, by, night)
     elif kind == 'gym': gym(sc, bx, by, night)
     elif kind == 'greenhouse': greenhouse(sc, bx, by, night)
+    elif kind == 'greenhouse2': greenhouse2(sc, bx, by, night)
     elif kind == 'park': park(sc, bx, by, night)
     elif kind == 'air': air_plant(sc, bx, by, night)
     elif kind == 'glass': glassworks(sc, bx, by, night)

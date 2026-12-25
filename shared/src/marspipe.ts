@@ -58,6 +58,17 @@ function endsAt(world: PipeMap, x: number, y: number, s: (typeof SIDES)[number])
 export const pipeSides = (world: PipeMap, x: number, y: number): number =>
   SIDES.reduce((m, s) => m | (joins(world, x, y, s) || endsAt(world, x, y, s) ? s.bit : 0), 0);
 
+/** Where pipe goes into the building at `b`, along its edge: the side (SIDES' order) and the tile of it, from the north or the west. */
+export function pipePorts(world: Pick<PipeMap, 'W' | 'get'>, b: { x: number; y: number; w: number; h: number }): { side: number; tile: number }[] {
+  return SIDES.flatMap(({ bit, dx, dy }, side) =>
+    Array.from({ length: dx ? b.h : b.w }, (_, tile) => tile).flatMap((tile) => {
+      const x = b.x + (dx ? (dx > 0 ? b.w : -1) : tile),
+        y = b.y + (dy ? (dy > 0 ? b.h : -1) : tile);
+      return pipeWays(world.get(wrap(x, world.W), y) ?? 0) & across(bit) ? [{ side, tile }] : [];
+    }),
+  );
+}
+
 /** A connected piece of pipe that ends at something: the keys ("x,y", their top-left tile) of the buildings it ends at. */
 export interface PipePiece {
   plants: string[];

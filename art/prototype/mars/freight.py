@@ -4,6 +4,7 @@ maglev.py, which bakes the train, its track and its stations.
 python3 art/prototype/mars/freight.py          # the sprites, into client/public/assets
 
 buildings/mars_airplant.png       3x3; -night: its lights; -work: FANS frames, its fans turning
+buildings/mars_airplant-ports.png 12 frames, what a port changes of it: tiles 0 to 2 of its north side, then east, south, west
 """
 import os, sys
 from dome import *  # noqa: F401,F403
@@ -23,11 +24,11 @@ def fan(sc, cx, cy, r, a, night):
         for t in range(-r + 1, r): px(sc, round(cx + t * c), round(cy + t * s), K(LIGHT, night))
 
 
-def air_plant(sc, bx, by, night, f=None):
-    B.air_plant(sc, bx, by, night)
+def air_plant(sc, bx, by, night, f=None, port=None):
+    B.air_plant(sc, bx, by, night, port)
     if f is None: return
-    for i, fx in enumerate((18, 26, 34)): fan(sc, bx + fx, by + 23, 3, 45 + (f + i) % 2 * 45, night)
-    fan(sc, bx + 19, by + 5, 3, f * 90 / FANS, night)
+    for i, fx in enumerate((19, 27, 35)): fan(sc, bx + fx, by + 24, 3, 45 + (f + i) % 2 * 45, night)
+    fan(sc, bx + 24, by + 5, 3, f * 90 / FANS, night)
 
 
 # ---- the track ------------------------------------------------------------------------------------------------------
@@ -63,6 +64,13 @@ if __name__ == '__main__':
     day, night = baked(3, 3, air_plant)
     day.save(os.path.join(OUT, 'mars_airplant.png'), optimize=True)
     night.save(os.path.join(OUT, 'mars_airplant-night.png'), optimize=True)
+    ports = Image.new('RGBA', (48 * 12, 48))
+    for n in range(12):
+        had = baked(3, 3, lambda sc, x, y, dark, n=n: air_plant(sc, x, y, dark, port=('nesw'[n // 3], n % 3)))[0]
+        for y in range(48):
+            for x in range(48):
+                if had.getpixel((x, y)) != day.getpixel((x, y)): ports.putpixel((48 * n + x, y), had.getpixel((x, y)))
+    ports.save(os.path.join(OUT, 'mars_airplant-ports.png'), optimize=True)
     work = Image.new('RGBA', (48 * FANS, 48))
     for f in range(FANS): work.paste(baked(3, 3, lambda sc, x, y, n, f=f: air_plant(sc, x, y, n, f))[0], (48 * f, 0))
     work.save(os.path.join(OUT, 'mars_airplant-work.png'), optimize=True)

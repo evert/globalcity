@@ -286,7 +286,7 @@ describe('the Mars workshop', () => {
       fs.readdirSync(path.dirname(w.file)).find((n) => n.startsWith('marsbase'))!,
     );
     const f = JSON.parse(fs.readFileSync(saved, 'utf8'));
-    expect(f.v).toBe(6);
+    expect(f.v).toBe(7);
     f.v = 5;
     delete f.bases[0].goods;
     fs.writeFileSync(saved, JSON.stringify(f));

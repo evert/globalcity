@@ -1,7 +1,7 @@
 // A Mars dome as the map draws it (shared dome.ts; art/prototype/mars/dome.py): its floor is the building's own image,
 // and over it go, in order, the ports at the back (north, east), the square in the middle, its rooms, the glass and the
 // ports in front. While its mayor edits it the glass is left out.
-import { DOMES, ROOMS, moduleKind, roomAt, type DomeId, type DomeRoom } from '@globalcity/shared';
+import { DOMES, ROOMS, moduleKind, type DomeId, type DomeRoom } from '@globalcity/shared';
 
 /** The room the pictures leave round a footprint, tiles: things stand up-right past it (dome.py LEFT, TOP, RIGHT, BOTTOM). */
 const PAD = { left: 0.5, top: 2, right: 2, bottom: 0.5 };
@@ -28,19 +28,23 @@ const over = (image: string, x: number, y: number, w: number, h: number): DomeLa
 });
 export const roomLayer = (r: DomeRoom): DomeLayer => over(roomImage(r.id), r.x, r.y, ROOMS[r.id].w, ROOMS[r.id].h);
 
-/** What goes over a dome's floor, back to front; `glass` false: it is being edited. */
-export function domeLayers(id: DomeId, rooms: readonly DomeRoom[], glass: boolean): DomeLayer[] {
-  const { size } = DOMES[id],
-    mid = Math.floor(size / 2);
+/** What goes over a dome's floor, back to front; `glass` false: it is being edited. `piped`: the
+ *  gates a pipe goes in at (shared marspipe.ts SIDES' order). */
+export function domeLayers(id: DomeId, rooms: readonly DomeRoom[], glass: boolean, piped: readonly number[] = []): DomeLayer[] {
+  const { size } = DOMES[id];
   const all = (part: string): DomeLayer => over(`mars_${id}-${part}`, 0, 0, size, size);
   // (a room further south stands before one north of it; of two in a row, the west one)
   const south = (r: DomeRoom): number => r.y + ROOMS[r.id].h;
+  // (as the gates: those at the north and the east stand behind)
+  const ports = (sides: number[]): DomeLayer[] => sides.filter((q) => piped.includes(q)).map((q) => all(`port-${'nesw'[q]}`));
   return [
+    ...ports([0, 1]),
     all('back'),
-    ...(roomAt(rooms, mid, mid) ? [] : [all('square')]),
+    all('square'),
     ...[...rooms].sort((a, b) => south(a) - south(b) || b.x - a.x).map(roomLayer),
     ...(glass ? [all('glass')] : []),
     all('front'),
+    ...ports([2, 3]),
   ];
 }
 /** A dome being built (art/prototype/mars/dome_build.py): a row of frames on the same canvas, those of its steel, then
@@ -59,6 +63,8 @@ export const domeBuild = (id: DomeId): DomeLayer & { frames: number } => ({
 
 /** Every picture a dome can take: to load. */
 export const DOME_IMAGES: readonly string[] = [
-  ...(Object.keys(DOMES) as DomeId[]).flatMap((id) => ['square', 'glass', 'back', 'front', 'build'].map((p) => `mars_${id}-${p}`)),
+  ...(Object.keys(DOMES) as DomeId[]).flatMap((id) =>
+    ['square', 'glass', 'back', 'front', 'build', 'port-n', 'port-e', 'port-s', 'port-w'].map((p) => `mars_${id}-${p}`),
+  ),
   ...(Object.keys(ROOMS) as DomeRoom['id'][]).map(roomImage),
 ];
