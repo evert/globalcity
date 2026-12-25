@@ -23,7 +23,7 @@ import {
   type CanisterHolds,
   type CrateHolds,
   type FuelCellMode,
-  type PlantMakes,
+  type ModuleMakes,
   type ModuleId,
   type StoreHolds,
   type TankHolds,
@@ -548,16 +548,18 @@ export interface LifeFlows {
   full?: number[];
 }
 
-/** What each of the base's fuel cell plants makes now, by its index into the base's modules (an idle one isn't in it),
- *  from its flows with their `grids` (lifeFlows `detail`): what its grid does, if its mode lets it. */
-export function plantsMaking(mods: readonly LifeModule[], f: Pick<LifeFlows, 'running' | 'grids'>): Map<number, PlantMakes> {
-  const out = new Map<number, PlantMakes>();
+/** What each of the base's fuel cell plants and batteries does now, by its index into the base's modules (an idle one
+ *  isn't in it), from its flows with their `grids` (lifeFlows `detail`): what its grid does, if a plant's mode lets it. */
+export function modulesMaking(mods: readonly LifeModule[], f: Pick<LifeFlows, 'running' | 'grids'>): Map<number, ModuleMakes> {
+  const out = new Map<number, ModuleMakes>();
   for (const g of f.grids ?? []) {
     const makes = g.fuelCell > 1e-6 ? 'power' : g.split > 1e-6 ? 'hydrogen' : null;
-    if (!makes) continue;
+    const bats = g.battery > 1e-6 ? 'discharging' : g.charge > 1e-6 ? 'charging' : null;
+    if (!makes && !bats) continue;
     for (const i of g.modules) {
       const m = mods[i];
-      if (m.id === 'fuelcell' && f.running.includes(i) && ((m.mode ?? 'auto') === 'auto' || m.mode === makes)) out.set(i, makes);
+      if (bats && m.id === 'battery') out.set(i, bats);
+      if (makes && m.id === 'fuelcell' && f.running.includes(i) && ((m.mode ?? 'auto') === 'auto' || m.mode === makes)) out.set(i, makes);
     }
   }
   return out;

@@ -2112,6 +2112,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (!b) return;
     const aboard = this.aboard(b);
     for (const [k, n] of Object.entries(s) as [keyof typeof s, number][]) b.stocks[k] = n + (k === 'methane' || k === 'kwh' ? 0 : (aboard[k] ?? 0));
+    this.changedNow(b, this.now());
     this.saveNow();
     this.marsHooks.mine(id);
   }
