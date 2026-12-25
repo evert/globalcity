@@ -93,6 +93,7 @@ import {
   CRATE_HOLDS,
   isCanisterHolds,
   homeOxygen,
+  domeHomes,
   oxygenParts,
   CUSTOM_BUILDINGS,
   TOOLS,
@@ -1135,7 +1136,7 @@ export class LaunchPanel {
       about: id === 'hydrogen' ? copy.moonPanel.cargo.burnsWithOxygen(Math.round(good.landerMax * 8)) : '',
     });
   }
-  /** What a crew to Mars needs, held and needed: the fuel to fly everyone home (on Mars, on the way, aboard) in my
+  /** What a crew to Mars needs, held and needed: the fuel to fly everyone home (on Mars but for the domes' people, on the way, aboard) in my
    *  base's tanks (kg), and room in its powered habitats. */
   private crewNeeds(crew: number): Record<'methane' | 'oxygen' | 'room', [number, number]> {
     const base = this.state.myBase;
@@ -1143,10 +1144,11 @@ export class LaunchPanel {
     if (!base && !this.askedBase) this.askedBase = this.actions.askMarsBase();
     const s = base?.life?.stocks,
       f = MARS_BASE.returnFuel!;
-    const all = (base?.crew ?? 0) + (base?.crewComing ?? 0) + crew;
+    const all = (base?.crew ?? 0) + (base?.crewComing ?? 0) + crew,
+      back = all - domeHomes(base);
     return {
-      methane: [s ? stockOf(s, 'methane') : 0, f.methane * all],
-      oxygen: [base?.life ? inTanks(base.life, 'oxygen') : 0, f.oxygen * all],
+      methane: [s ? stockOf(s, 'methane') : 0, f.methane * back],
+      oxygen: [base?.life ? inTanks(base.life, 'oxygen') : 0, f.oxygen * back],
       room: [base?.life?.room ?? 0, all],
     };
   }
@@ -1977,7 +1979,8 @@ export class MoonHud {
     this.box.classList.toggle('hidden', !life);
     if (!b || !life) return;
     const now = Date.now() + this.state.serverOffset;
-    const seats = life.seats ?? life.landers * LANDER_SEATS;
+    const seats = life.seats ?? life.landers * LANDER_SEATS,
+      back = flyBack(this.state, life.crew);
     const homeward = b.homeward.reduce((n, h) => n + h.crew, 0);
     const dark = life.modules.filter((m) => m.state === 'dark').length;
     const lander = landerLine(life);
@@ -1986,11 +1989,7 @@ export class MoonHud {
       copy.moonPanel.moonHud.crewRoomForInHabitats(life.crew, life.room, lander, life.idle, homeward),
       life.inLander ? 'bad' : life.crew === 0 || life.idle > 0 ? 'warn' : '',
     );
-    this.landers.set(
-      String(life.landers),
-      copy.moonPanel.moonHud.landerSParked(life.landers, seats, life.crew, life.crew - seats),
-      seats < life.crew ? 'bad' : '',
-    );
+    this.landers.set(String(life.landers), copy.moonPanel.moonHud.landerSParked(life.landers, seats, back, back - seats), seats < back ? 'bad' : '');
     const mars = this.state.here.world === 'mars';
     this.pads.set(
       `${life.padsFree}/${life.pads}`,
@@ -2028,8 +2027,8 @@ export class MoonHud {
       );
     // (Mars: the crew's air apart from the oxygen held back for their flight home)
     const W = baseWorldHere(this.state),
-      need = homeOxygen(life.crew, W),
-      { air, home } = oxygenParts(st.oxygen, life.crew, W);
+      need = homeOxygen(back, W),
+      { air, home } = oxygenParts(st.oxygen, back, W);
     const part = (name: string, title: string, have: number, of: number, warn: boolean, rate?: HTMLElement): HTMLElement =>
       el(
         'div',
@@ -2531,7 +2530,7 @@ export class ModulePanel {
           button(T.empty, 'mb-toggle', () => ask(true)),
         ),
       ];
-    const { lost, home } = emptying(m, life.crew, base);
+    const { lost, home } = emptying(m, flyBack(this.state, life.crew), base);
     const amount = holds === 'steel' || holds === 'glass' ? tonnesOf(lost) : kgOf(lost);
     return [
       el('p', { class: 'mb-why', text: lost ? T.throwsAway(amount, holds) : T.throwsNothing }),
@@ -3250,6 +3249,8 @@ export class ModulePanel {
   }
 }
 
+/** Of my base's crew, those a flight home is kept for: all but the people of Mars' domes. */
+const flyBack = (state: AppState, crew: number): number => Math.max(0, crew - (state.here.world === 'mars' ? domeHomes(state.myBase) : 0));
 const storeBase = (state: AppState, life: MoonLife): StoreBase => ({ life, goods: state.baseShown?.goods, world: baseWorldHere(state) });
 /** The warning that a landing with no free pad crashes, by its `odds`. */
 const padRisk = (odds: number): HTMLElement =>

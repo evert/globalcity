@@ -853,8 +853,13 @@ export class MarsBases extends BaseCore<MarsRec> {
   private crewOf(b: MarsRec): { here: number; coming: number } {
     return { here: b.crew, coming: Object.values(b.cargo).reduce((a, c) => a + (c.crew ?? 0), 0) };
   }
+  /** Those of them a flight home is kept for: all but the people living in its domes. */
+  private flyBack(b: MarsRec): number {
+    const { here, coming } = this.crewOf(b);
+    return Math.max(0, here - domePeople(Object.values(b.domes ?? {}))) + coming;
+  }
   /** Why p can't send a crew rocket with `n` aboard (and `cargo`) now, or null: the tanks
-   *  hold the fuel to fly everyone home (on Mars, on the way, aboard), and the habitats with power have room for them
+   *  hold the fuel to fly everyone home (on Mars but for the domes' people, on the way, aboard), and the habitats with power have room for them
    *  all. */
   cantCrew(p: PlayerRecord, n: number, now = this.now(), cargo: Manifest = {}): string | null {
     const C = copy.marsBase.cant;
@@ -897,7 +902,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (b.cx === null) return C.crewFuel;
     const { here, coming } = this.crewOf(b);
     const all = here + coming + n;
-    if (this.fuelFor(b) < all) return C.crewFuel;
+    if (this.fuelFor(b) < this.flyBack(b) + n) return C.crewFuel;
     const { lb } = this.flowsNow(b, now);
     // (the room as the habitats run with power, by day: a crew rocket flies for weeks)
     const room = lifeFlows({ ...lb, crew: Math.max(1, b.crew) }, b.stocks, 1).room;
@@ -1693,12 +1698,11 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.spent(b, 'water', was, fillDomes(was, 'water', domes([...new Set(wet.flatMap((p) => p.domes))])));
   }
   /** What base b can do without of a supply: all in its stores but DOME_SPARE_DAYS of what those who live on them use,
-   *  and the oxygen of everyone's flight home. What Mars made first. */
+   *  and the oxygen of the flight home of all but the domes' people. What Mars made first. */
   private spare(b: MarsRec, k: 'water' | 'oxygen' | 'food'): Kept {
     const fed = b.crew - domeFed(Object.values(b.domes ?? {})),
       day = k === 'water' ? CREW_WATER_KG_DAY : k === 'oxygen' ? CREW_O2_KG_DAY : CREW_FOOD_KG_DAY;
-    const { here, coming } = this.crewOf(b);
-    const keep = fed * day * DOME_SPARE_DAYS + (k === 'oxygen' ? homeOxygen(here + coming, MARS_BASE) : 0);
+    const keep = fed * day * DOME_SPARE_DAYS + (k === 'oxygen' ? homeOxygen(this.flyBack(b), MARS_BASE) : 0);
     const all = b.stocks[k],
       kg = Math.max(0, all - (this.aboard(b)[k] ?? 0) - keep);
     return kept(kg, Math.max(0, kg - (all - Math.min(all, b.earth?.[k] ?? 0))));
