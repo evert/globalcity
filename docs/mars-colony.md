@@ -188,7 +188,8 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 - Server: `server/src/basecore.ts` (the engine), `server/src/marsbase.ts` (`MarsBases`: landings, machines, crew
   flights; saved in `marsbase.json` v5), `server/src/marsrovers.ts` (survey rover joining, plot claims),
   `server/src/launches.ts` (the two rockets).
-- Client: the Moon's panels and toolbar (`client/src/moonui.ts`), Mars' art by `client/src/custom.ts` `MARS_ART`,
+- Client: the Moon's panels and toolbar (`client/src/moonui.ts`; the one toolbar of every place: `client/src/toolbar.ts`, Mars' groups:
+  `client/src/moontools.ts` `MARS_GROUPS`), Mars' art by `client/src/custom.ts` `MARS_ART`,
   `client/src/marsbaseart.ts` (landers on pads and coming down, ghosts, plots), `client/src/marsbasepanel.ts` (the
   base block), `client/src/marspanel.ts` (machine picking, landing).
 

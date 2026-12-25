@@ -234,11 +234,9 @@ a {
   font-size: 12px;
 }
 
-/* toolbar (on the Moon and Mars: an Earth mayor's base, moonui.ts): at the left edge, whatever else is open; its grip
+/* toolbar (toolbar.ts: every place's): at the left edge, whatever else is open; its grip
    moves it for the rest of the visit (toolgrip.ts: --tools-x, --tools-y) */
-#toolbar,
-#farmToolbar,
-#moonToolbar {
+.toolbar {
   position: fixed;
   z-index: 25;
   left: var(--tools-x, 8px);
@@ -338,9 +336,31 @@ a {
   font-size: 10px;
   color: var(--muted);
 }
-/* the Moon toolbar's cargo counts on a phone (on a desktop the label says it) */
-.tool .mb-count {
+/* a number on the icon: on a phone how many landed (on a desktop the label says it); on a closed group's, both, how many
+   in it are ready to be placed */
+.tool-count {
+  position: absolute;
+  min-width: 16px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: #1a2233;
+  border: 1px solid var(--accent);
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+  color: var(--fg);
+}
+.tool-count:empty,
+.tool:not(.group-head) .tool-count {
   display: none;
+}
+/* (nearly all groups: their carets in line) */
+#marsToolbar .group-head {
+  width: 100%;
+}
+.group-head .tool-count {
+  left: 21px;
+  top: 21px;
 }
 /* room for the caret */
 .tool.group-head {
@@ -1123,8 +1143,7 @@ a {
   align-items: center;
 }
 /* space (the globe and the rest of the solar system, UI.setGlobeShown): nothing to build or jump to from out there */
-.in-space #toolbar,
-.in-space #moonToolbar,
+.in-space .toolbar,
 .in-space .tool-flyout,
 .in-space #rci,
 .in-space #miniwrap {
@@ -1425,9 +1444,7 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
   #topbar .btn.city {
     display: none;
   } /* the city is renamed from its city hall instead */
-  #toolbar,
-  #farmToolbar,
-  #moonToolbar {
+  .toolbar {
     top: auto;
     bottom: 8px;
     left: 8px;
@@ -1460,20 +1477,13 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
   .tool .cost {
     display: none;
   }
-  .tool .mb-count {
+  .tool:not(.group-head) .tool-count:not(:empty) {
     display: block;
-    position: absolute;
     right: -2px;
     bottom: -2px;
-    min-width: 16px;
-    padding: 0 3px;
-    border-radius: 8px;
-    background: #1a2233;
-    border: 1px solid var(--accent);
-    font-size: 10px;
-    line-height: 14px;
-    text-align: center;
-    color: var(--fg);
+  }
+  .tool-flyout .tool:not(.group-head) .tool-count:not(:empty) {
+    display: none;
   }
   .tool-flyout .tool {
     grid-template-columns: 32px 1fr;
@@ -2709,9 +2719,6 @@ a.btn {
 }
 #modulePanel .mb-goto:hover .mb-name {
   text-decoration: underline;
-}
-#moonToolbar .mb-count:empty {
-  display: none;
 }
 /* what the workshop takes: "Steel 9 t · Glass 1 t" */
 .mb-mat:not(:first-child)::before,

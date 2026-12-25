@@ -40,7 +40,7 @@ import { addShortcuts } from './keys.ts';
 import type { Panels } from './panels.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
-import { toolGrip } from './toolgrip.ts';
+import { Toolbar, type ToolLook } from './toolbar.ts';
 import { uiIcon, type UiIcon } from './uiicons.ts';
 
 const C = copy.farm;
@@ -107,8 +107,7 @@ export interface FarmUiHost {
 }
 
 export class FarmUi {
-  private readonly tools = new Map<ToolId, HTMLButtonElement>();
-  private readonly toolbar = elc('div');
+  private readonly toolbar: Toolbar;
   private readonly dock = elc('nav', 'panel');
   private readonly views = elc('div', 'panel');
   private readonly viewBtns = new Map<FarmView, HTMLButtonElement>();
@@ -134,19 +133,16 @@ export class FarmUi {
 
   constructor(private readonly h: FarmUiHost) {
     const { state, renderer, root } = h;
-    this.toolbar.id = 'farmToolbar';
-    TOOL_IDS.forEach((id) => {
-      const icon = elc('canvas', 'icon');
-      this.paintIcon(icon, id);
-      const b = elc('button', 'tool', icon, elc('span', 'label', NAMES[id]!), elc('span', 'cost'));
-      b.type = 'button';
-      b.dataset.tool = id;
-      b.setAttribute('aria-label', NAMES[id]!);
-      b.onclick = () => this.take(id);
-      this.tools.set(id, b);
-      this.toolbar.append(b);
+    this.toolbar = new Toolbar({
+      id: 'farmToolbar',
+      tools: TOOL_IDS,
+      look: (id) => this.toolLook(id),
+      paint: (icon, id) => this.paintIcon(icon, id),
+      tool: () => state.tool,
+      pick: (id) => this.take(id),
+      measure: () => h.measure(),
+      into: root,
     });
-    toolGrip(this.toolbar, () => h.measure());
     this.dock.id = 'farmDock';
     const dock = (ico: UiIcon, label: string, run: () => void): HTMLButtonElement => {
       const b = elc('button', 'dock-btn', uiIcon(ico, 1.5), elc('span', 'dock-label', label));
@@ -174,7 +170,7 @@ export class FarmUi {
     this.offers.id = 'farmOffers';
     this.viewBtns.get('farm')!.classList.add('active');
     h.panels.register(this.side, { onClose: () => this.closed() });
-    root.append(this.toolbar, this.dock, this.views, this.side, this.offers);
+    root.append(this.toolbar.root, this.dock, this.views, this.side, this.offers);
     // (in the top bar, where a city's money and people are)
     const stat = (id: string, ico: string, v: HTMLElement): HTMLElement => {
       const s = elc('div', 'stat', ...(ico ? [elc('span', 'ico', ico)] : []), v);
@@ -387,21 +383,29 @@ export class FarmUi {
     if (this.opens(id)) this.h.state.setTool(id);
     else if (this.next(id as FarmThing)) this.sayLock(id as FarmThing);
   }
-  /** the stage the tools and views were last put out for */
+  /** A tool as it is open: the next stage's greyed with what it needs, later ones left out. */
+  private toolLook(id: ToolId): ToolLook {
+    const { money: has, fields } = this.h.state.farm!.farm.s,
+      open = this.opens(id),
+      cost = farmToolCost(id),
+      name = NAMES[id]!;
+    return {
+      name,
+      title: open ? `${name} (${KEYS[TOOL_IDS.indexOf(id)].toUpperCase()})` : `${name}: ${this.lock}`,
+      cost: !open ? this.lock : cost ? money(cost) : '',
+      hidden: !open && !this.next(id as FarmThing),
+      locked: !open,
+      shut: !open,
+      poor: open && has < cost,
+      disabled: id === 'field' && fields.length >= FARM_FIELDS_MAX,
+    };
+  }
+  /** the stage the views were last put out for */
   private level = -1;
-  /** Tools and views as they are open: the next stage's greyed with what they need, later ones left out. */
+  /** Views as they are open, as the tools (toolLook). */
   private refreshStage(level: number): void {
     if (level === this.level) return;
     this.level = level;
-    for (const [id, b] of this.tools) {
-      const open = this.opens(id),
-        cost = farmToolCost(id);
-      b.classList.toggle('hidden', !open && !this.next(id as FarmThing));
-      b.classList.toggle('locked', !open);
-      b.setAttribute('aria-disabled', String(!open));
-      b.title = open ? `${NAMES[id]} (${KEYS[TOOL_IDS.indexOf(id)].toUpperCase()})` : `${NAMES[id]}: ${this.lock}`;
-      b.querySelector('.cost')!.textContent = !open ? this.lock : cost ? money(cost) : '';
-    }
     for (const [v, b] of this.viewBtns) {
       const open = this.opens(v);
       b.classList.toggle('hidden', !open && !this.next(v));
@@ -417,11 +421,7 @@ export class FarmUi {
       f = state.farm;
     if (!state.farming || !f) return;
     this.refreshStage(f.farm.s.level);
-    for (const [id, b] of this.tools) {
-      b.classList.toggle('selected', state.tool === id);
-      b.classList.toggle('poor', this.opens(id) && f.farm.s.money < farmToolCost(id));
-    }
-    this.tools.get('field')!.disabled = f.farm.s.fields.length >= FARM_FIELDS_MAX;
+    this.toolbar.refresh();
     this.h.renderer.invalidate();
   }
   setView(v: FarmView): void {
