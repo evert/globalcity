@@ -740,6 +740,31 @@ a {
   max-width: min(620px, calc(100vw - 32px));
   background: #0e121c; /* (opaque: as its labels' column, which stays put as the sites scroll under it) */
 }
+/* who is online (onlinemayors.ts): swatch, mayor, world */
+#onlineMayors {
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(680px, calc(100vh - 80px));
+  display: flex;
+  flex-direction: column;
+}
+#onlineMayors.hidden {
+  display: none;
+}
+#onlineMayors .lb-head,
+#onlineMayors .lb-row {
+  grid-template-columns: 14px minmax(0, 1fr) 80px;
+  gap: 8px;
+}
+#onlineMayors .lb-rows {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-bottom: 2px; /* (my row's outline) */
+}
+#onlineMayors .lb-row .where {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 /* the Venus stats' cities (venusstats.ts): swatch, city, landers, requests */
 #venusStats {
   width: min(440px, calc(100vw - 32px));

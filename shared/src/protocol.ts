@@ -333,6 +333,15 @@ export interface MonumentEntry {
   at: number; // ms epoch when it was retired
 }
 
+/** A mayor playing now, and the world they are looking at. */
+export interface OnlineMayor {
+  id: string;
+  name: string;
+  cityName: string; // '' without a city
+  color: string;
+  world: WorldId;
+}
+
 /** Where an online player is looking / pointing. */
 export interface Presence {
   id: string;
@@ -449,6 +458,7 @@ export type ClientMsg =
   | { t: 'renameCity'; name: string }
   | { t: 'view'; x: number; y: number; zoom: number; cx?: number; cy?: number } // throttled by the client (~4/s)
   | { t: 'leaderboard' } // ask for the current top list
+  | { t: 'onlineMayors' } // who is playing now (answered with an 'onlineMayors' message)
   /** ask for the world stats (answered with a 'worldStats' message); `range`: its graphs over the last that many game
    *  years (absent: all of them) */
   | { t: 'worldStats'; range?: number }
@@ -626,6 +636,7 @@ export type ServerMsg =
   | { t: 'buildings'; list: CustomBuilding[] } // every custom-layer building (sent on welcome)
   | { t: 'building'; op: 'add' | 'remove'; b: CustomBuilding } // a custom-layer building appeared / went
   | { t: 'worldStats'; stats: WorldStats }
+  | { t: 'onlineMayors'; mayors: OnlineMayor[] }
   | {
       t: 'emissions';
       /** every city's CO2 a year added up, by month and source (megatonnes), oldest first, at most ~240 points */

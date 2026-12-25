@@ -1,8 +1,10 @@
 // The World panel's parts (ui.ts), shared with the Moon stats (moonstats.ts): its figure tiles, and a list row's
 // colour swatch and Visit button.
 
-import { copy } from '@globalcity/shared';
+import { copy, type WorldId } from '@globalcity/shared';
 import { el } from './dom.ts';
+import { uiIcon } from './uiicons.ts';
+import { WORLD_DEFS } from './worlddefs.ts';
 
 /** 1234 -> "1,234", 1234567 -> "1.23M", 1.2e9 -> "1.2B" (top-bar sized). */
 export function fmtCompact(n: number): string {
@@ -29,4 +31,11 @@ export function visitButton(title: string, run: () => void): HTMLButtonElement {
   const b = el('button', { class: 'btn visit', title }, copy.statsui.visitButton.visit);
   b.onclick = run;
   return b;
+}
+
+/** World `w`'s planet, for the top bar's world switch and menu, and who is online (onlinemayors.ts). */
+export function worldIcon(w: WorldId): HTMLCanvasElement {
+  const c = uiIcon(WORLD_DEFS[w].icon, 1);
+  c.classList.add('ws-ico');
+  return c;
 }
