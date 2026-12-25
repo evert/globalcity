@@ -950,7 +950,7 @@
   "marsBase.steel.news": "🔴 Your workshop melted the meteorite into {t} of steel, the first made on Mars! You unlocked the soil mine and the smelter.",
   "marsBase.steel.sNews": "🔴 {cityName} ({name}) made the first steel of its own on Mars, from a meteorite",
   "marsBase.steel.track": "Unlocks the freight station and track",
-  "marsBase.steel.unlock": "The first steel made on Mars",
+  "marsBase.steel.unlock": "Find a source of iron near your Mars base and melt it in the workshop",
   "marsBase.steel.unlocked": "Unlocked: built by the workshop",
   "marsBase.steps.fuel.name": "First fuel",
   "marsBase.steps.fuel.unlock": "Your fuel plant makes methane using power and water from an ice tent",

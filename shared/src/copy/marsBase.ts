@@ -207,7 +207,7 @@ export const marsBase = {
   // it is made of isn't said), what it unlocks, its news to the mayor and to everyone else
   steel: {
     name: 'Mars steel',
-    unlock: 'The first steel made on Mars',
+    unlock: 'Find a source of iron near your Mars base and melt it in the workshop',
     builds: 'Unlocks the soil mine and the smelter',
     track: 'Unlocks the freight station and track',
     unlocked: 'Unlocked: built by the workshop',

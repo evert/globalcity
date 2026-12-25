@@ -629,7 +629,8 @@ them; any base can make steel, one on poor ground less.
 
 - **The start is an iron meteorite** (the user, instead of a research tech). Each base has one: a dark, shiny rock 6 to 24
   tiles past a corner of its first plot, always on the same tile, on clear ground a rover can get to, never on a plot beside
-  the base or on another base's. Nothing says it is there; Query names it. A rover of the base's picks it up and sets it down
+  the base or on another base's. The milestone, listed once a base has the workshop, says to find a source of iron (the user,
+  Dec 25); nothing says where. Query names it. A rover of the base's picks it up and sets it down
   at the workshop (or anywhere on the base: the workshop takes it from there). The workshop, with power and its crew, melts
   it in 4 hours, before what is outlined: 1 t of steel, and the milestone `marssteel`, for good. That unlocks the soil mine and the
   smelter, and freight stations and track where the 16-people milestone hasn't yet.
