@@ -70,6 +70,7 @@ import {
   type ServerMsg,
   type InboxItem,
   type ToolId,
+  type OnlineMayor,
   type Presence,
   type SantaTree,
   type NewYearCity,
@@ -785,13 +786,28 @@ export class Net {
     for (const _ of this.socketsOf(id)) return true;
     return false;
   }
-  /** The mayors playing now. */
+  /** How many mayors play now. */
   onlineCount(): number {
-    const ids = new Set<string>();
-    for (const c of this.clients) if (c.player) ids.add(c.player.id);
+    return this.playing().size;
+  }
+  /** The mayors playing now, each with the world they look at: with several tabs open, the one that moved last (a tab
+   *  that hasn't said where it looks only just came to its world). */
+  private playing(): Map<string, { player: PlayerRecord; world: WorldId; at: number }> {
+    const out = new Map<string, { player: PlayerRecord; world: WorldId; at: number }>();
+    for (const { player, world, view } of this.clients) {
+      if (!player) continue;
+      const at = view?.at ?? Infinity,
+        had = out.get(player.id);
+      if (!had || at > had.at) out.set(player.id, { player, world: world ?? 'earth', at });
+    }
     // ALL_ONLINE (test servers, see index.ts): every mayor with a city counts as playing
-    if (process.env.ALL_ONLINE === '1') for (const p of this.players.players.values()) if (!p.monument && p.chunks.length > 0) ids.add(p.id);
-    return ids.size;
+    if (process.env.ALL_ONLINE === '1')
+      for (const p of this.players.players.values())
+        if (!p.monument && p.chunks.length > 0 && !out.has(p.id)) out.set(p.id, { player: p, world: 'earth', at: 0 });
+    return out;
+  }
+  private onlineMayors(): OnlineMayor[] {
+    return [...this.playing().values()].map(({ player: { id, name, cityName, color }, world }) => ({ id, name, cityName, color, world }));
   }
 
   /** Recompute the leaderboard and push it to every mayor (with their own rank) if the top list changed. */
@@ -1508,6 +1524,9 @@ export class Net {
       }
       case 'leaderboard':
         this.send(client, this.leaderboard.messageFor(p));
+        break;
+      case 'onlineMayors':
+        this.send(client, { t: 'onlineMayors', mayors: this.onlineMayors() });
         break;
       case 'worldStats':
         this.send(client, { t: 'worldStats', stats: this.worldStats.get(this.onlineCount(), msg.range) });
@@ -3059,6 +3078,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     }
     case 'leaderboard':
       return { t: 'leaderboard' };
+    case 'onlineMayors':
+      return { t: 'onlineMayors' };
     case 'worldStats':
       return { t: 'worldStats', ...range(m.range) };
     case 'emissions':

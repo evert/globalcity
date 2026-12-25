@@ -138,6 +138,9 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
     case 'venusSpot':
       ui.venus.setSpot(msg);
       break;
+    case 'onlineMayors':
+      ui.onlineMayors.show(msg.mayors);
+      break;
     case 'worldStats':
       ui.showWorldStats(msg.stats);
       break;

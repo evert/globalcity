@@ -46,6 +46,11 @@ export const worldPanel = {
     marsPopulation: (total: number, bases: number) => `Mars population: ${n(total)} in ${bases} ${bases === 1 ? 'base' : 'bases'}`,
     venusPopulation: 'Venus population: 0',
   },
+  onlineMayors: {
+    title: 'Mayors online',
+    mayor: 'Mayor',
+    location: 'Location',
+  },
   leaderboardRow: {
     flySCity: (city: string, name: string, cx: number, cy: number) => `Fly to ${city || `${name}'s city`} (plot ${cx},${cy})`,
     you: (name: string) => `${name} (you)`,

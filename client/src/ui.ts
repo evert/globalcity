@@ -175,7 +175,8 @@ import { moonToolName, paintArtIcon, paintMoonToolIcon } from './moontools.ts';
 import { artOf } from './custom.ts';
 import { paintLanderIcon } from './venuspaint.ts';
 import { venusProgress } from './venusmilestone.ts';
-import { fmtCompact, lbSwatch, visitButton, wsTile } from './statsui.ts';
+import { OnlineMayors } from './onlinemayors.ts';
+import { fmtCompact, lbSwatch, visitButton, worldIcon, wsTile } from './statsui.ts';
 import {
   TECHS,
   rocketArrives,
@@ -377,13 +378,6 @@ function tabLabel(label: string): (Node | string)[] {
 }
 
 /** A science amount: the number with the unit of science, a microscope ("1,234 🔬"). */
-/** World `w`'s planet, for the top bar's world switch and menu. */
-function worldIcon(w: WorldId): HTMLCanvasElement {
-  const c = uiIcon(WORLD_DEFS[w].icon, 1);
-  c.classList.add('ws-ico');
-  return c;
-}
-
 function sciAmount(v: number): HTMLSpanElement {
   return el('span', { class: 'sci', title: copy.common.sciAmount.science }, `${Math.round(v).toLocaleString('en-US')} 🔬`);
 }
@@ -448,6 +442,8 @@ export class UI {
   private dateStat!: HTMLElement;
   private timePanel!: HTMLElement;
   private online!: HTMLElement;
+  private onlineStat!: HTMLElement;
+  onlineMayors!: OnlineMayors;
   private worldPop!: HTMLElement;
   private lbWorld!: HTMLElement;
   private nameBtn!: HTMLButtonElement;
@@ -736,6 +732,7 @@ export class UI {
     this.buildMilestones();
     this.buildResearch();
     this.buildTime();
+    this.buildOnline();
     this.buildEnergy();
     this.buildEmissions();
     this.buildCityHistory();
@@ -981,7 +978,12 @@ export class UI {
         el('span', { class: 'ico' }, '📅'),
         this.date,
       )),
-      el('div', { class: 'stat', title: copy.topbar.topBar.playersOnline }, el('span', { class: 'ico online-dot' }, '●'), this.online),
+      (this.onlineStat = el(
+        'div',
+        { class: 'stat clickable', id: 'onlineStat', title: copy.topbar.topBar.playersOnline, role: 'button', tabindex: '0' },
+        el('span', { class: 'ico online-dot' }, '●'),
+        this.online,
+      )),
       (this.worldPopStat = el(
         'div',
         {
@@ -3502,6 +3504,20 @@ export class UI {
       }
     };
   }
+  // ---------- who is online (the count in the top bar) ----------
+  private buildOnline(): void {
+    this.onlineMayors = new OnlineMayors(this.state, this.panels, () => this.net.send({ t: 'onlineMayors' }));
+    this.root.append(this.onlineMayors.root);
+    const open = () => this.onlineMayors.toggle();
+    this.onlineStat.onclick = open;
+    this.onlineStat.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        open();
+      }
+    };
+  }
+
   toggleTime(): void {
     if (this.panels.isOpen(this.timePanel)) {
       this.panels.close(this.timePanel);
