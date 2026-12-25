@@ -344,6 +344,7 @@ async function boot(): Promise<void> {
     root: ui.root,
     icons: ui.icons,
     measure: () => ui.measureOverlay(),
+    toast: (msg) => void ui.toast(msg, 'info'),
     leaveSky: () => {
       journey.letGo();
       scenic.stop();

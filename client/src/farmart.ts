@@ -428,19 +428,6 @@ export class FarmLayer {
     return moving;
   }
 
-  /** A cow, side on, `css` px square. */
-  cowIcon(css: number): HTMLCanvasElement {
-    const c = document.createElement('canvas');
-    c.width = c.height = 12;
-    c.className = 'farm-crop';
-    c.style.width = c.style.height = `${css}px`;
-    const paint = (): void => {
-      const img = this.map.image('cows', paint);
-      if (img) c.getContext('2d')!.drawImage(img, 2 * 12, 3 * 12, 12, 12, 0, 0, 12, 12);
-    };
-    paint();
-    return c;
-  }
   /** Crop `id`'s icon: a tile of it ripe, `css` px square. */
   icon(id: CropId | 'rest', css: number): HTMLCanvasElement {
     const c = document.createElement('canvas'),

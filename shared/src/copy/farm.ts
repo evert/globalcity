@@ -23,6 +23,7 @@ export const farm = {
     view: (name: string) => `${name} view`,
     harvest: 'First harvest',
     sold: (cost: number) => `$${cost >= 1e6 ? `${cost / 1e6}M` : `${n(cost / 1000)}k`} sold`,
+    needs: (what: string, needs: string) => `${what}: ${needs}`,
     lock: (needs: string) => `🔒 ${needs}`,
   },
   // the first visit: a city or a farm
@@ -76,7 +77,7 @@ export const farm = {
     count: (now: string, room: string) => `${now} of ${room} cows`,
     fed: 'Fed',
     milk: 'Milk',
-    clover: 'Clover stored',
+    clover: 'Clover',
     day: (t: string) => `${t} t/day`,
     tonnes: (t: string) => `${t} t`,
     buy: (k: number, cost: string) => `Buy ${k}, ${cost}`,

@@ -6153,6 +6153,9 @@ body.on-venus #toasts {
   font-size: 12px;
   padding: 3px 8px;
 }
+#farmViews .ov-btn.locked {
+  opacity: 0.45;
+}
 #farmViews .ov-btn.active {
   background: var(--accent, #5f8bff);
   color: #fff;

@@ -19,6 +19,7 @@ import {
   LOT_W,
   TOOLS,
   copy,
+  farmThingName,
   isFarmThing,
   stageNeeds,
   type FarmField,
@@ -96,6 +97,7 @@ export interface FarmUiHost {
   root: HTMLElement;
   icons: ToolIcons;
   measure(): void;
+  toast(msg: string): void;
   /** to and from the farm: the globe and what follows the camera let go */
   leaveSky(): void;
   /** to my city's map */
@@ -133,13 +135,12 @@ export class FarmUi {
   constructor(private readonly h: FarmUiHost) {
     const { state, renderer, root } = h;
     this.toolbar.id = 'farmToolbar';
-    TOOL_IDS.forEach((id, k) => {
+    TOOL_IDS.forEach((id) => {
       const icon = elc('canvas', 'icon');
       this.paintIcon(icon, id);
       const b = elc('button', 'tool', icon, elc('span', 'label', NAMES[id]!), elc('span', 'cost'));
       b.type = 'button';
       b.dataset.tool = id;
-      b.title = `${NAMES[id]} (${KEYS[k].toUpperCase()})`;
       b.setAttribute('aria-label', NAMES[id]!);
       b.onclick = () => this.take(id);
       this.tools.set(id, b);
@@ -375,8 +376,14 @@ export class FarmUi {
     const s = this.h.state.farm?.farm.ahead;
     return s ? C.steps.lock(stageNeeds(s)) : '';
   }
+  /** (a phone has no room for it on the button) */
+  private sayLock(t: FarmThing): void {
+    const s = this.h.state.farm?.farm.ahead;
+    if (s) this.h.toast(C.steps.needs(farmThingName(t), stageNeeds(s)));
+  }
   private take(id: ToolId): void {
     if (this.opens(id)) this.h.state.setTool(id);
+    else if (this.next(id as FarmThing)) this.sayLock(id as FarmThing);
   }
   /** the stage the tools and views were last put out for */
   private level = -1;
@@ -390,12 +397,14 @@ export class FarmUi {
       b.classList.toggle('hidden', !open && !this.next(id as FarmThing));
       b.classList.toggle('locked', !open);
       b.setAttribute('aria-disabled', String(!open));
+      b.title = open ? `${NAMES[id]} (${KEYS[TOOL_IDS.indexOf(id)].toUpperCase()})` : `${NAMES[id]}: ${this.lock}`;
       b.querySelector('.cost')!.textContent = !open ? this.lock : cost ? money(cost) : '';
     }
     for (const [v, b] of this.viewBtns) {
       const open = this.opens(v);
       b.classList.toggle('hidden', !open && !this.next(v));
-      b.disabled = !open;
+      b.classList.toggle('locked', !open);
+      b.setAttribute('aria-disabled', String(!open));
       b.textContent = open ? C.views[v] : C.steps.lock(C.views[v]);
       b.title = open ? '' : this.lock;
     }
@@ -414,6 +423,7 @@ export class FarmUi {
     this.h.renderer.invalidate();
   }
   setView(v: FarmView): void {
+    if (!this.opens(v) && v !== 'farm') return this.next(v) ? this.sayLock(v) : undefined;
     if (v !== this.view) this.h.actions.farm({ op: 'view', view: v });
     this.view = v;
     this.heatOf = null;
@@ -715,7 +725,7 @@ export class FarmUi {
 
   private cowView(): (string | Node)[] {
     const W = C.cows,
-      { actions, renderer } = this.h,
+      { actions } = this.h,
       [a] = ANIMALS,
       herd = (): FarmHerd => this.now().farm.s.herds[0],
       room = this.now().farm.stalls(0);
@@ -741,7 +751,7 @@ export class FarmUi {
     };
     return [
       C.bar.cows,
-      elc('div', 'fm-herd', renderer.farmLayer.cowIcon(36), elc('span', '', W.count(String(n), String(room)))),
+      elc('div', 'fm-herd', uiIcon('cow', 2), elc('span', '', W.count(String(n), String(room)))),
       meters,
       row(W.milk, made),
       row(W.clover, stored),
@@ -804,7 +814,7 @@ export class FarmUi {
           price.textContent = M.perTonne(money(p));
           sparkline(line, [...farm.s.herds[0].prices, p]);
         },
-        el: elc('div', 'fm-crop', renderer.farmLayer.cowIcon(32), elc('div', 'fm-name', elc('b', '', C.cows.milk), price), line),
+        el: elc('div', 'fm-crop', uiIcon('cow', 2), elc('div', 'fm-name', elc('b', '', C.cows.milk), price), line),
       };
     };
     if (this.now().farm.s.herds[0].n) rows.unshift(milk());
