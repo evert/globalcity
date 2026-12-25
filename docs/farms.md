@@ -23,7 +23,7 @@ and is played in the same client with other tools.
 - **Fields.** A box of land, up to six years of crops in turn. Soil water, nutrients, pests and health go tile by tile.
 - **Tractors.** They sow, harvest and bring the crop to the barn or a silo, eight tiles a load. They look for the cheapest
   way: paved road, track, open ground, crop. Crossing a growing crop hurts that tile, except where they work.
-- **Money** is the farm's own, apart from the mayor's.
+- **Money** is the farm's own, apart from the mayor's. No upkeep before a new farm's first spring (`free`).
 - **Buyout.** A city next door offers at least what the plot would cost it (`claimCost`). If the farmer accepts, the city
   has the plot and the farmer the money. Up to eight offers at a time, one a city.
 - **Camera.** 32 tiles beyond the lots at most (`FENCE_TILES`), steps 1, 2, 4. No globe, minimap or other world.

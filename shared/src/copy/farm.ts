@@ -41,6 +41,7 @@ export const farm = {
     water: 'Water',
     food: 'Nutrients',
     cut: 'Harvest now',
+    sownIn: (month: string) => `Sown in ${month}`,
     log: 'Past years',
     perHa: (t: string) => `${t} t/ha`,
     seed: (cost: string) => `${cost}/ha`,

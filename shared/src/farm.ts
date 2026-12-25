@@ -127,6 +127,8 @@ export interface FarmState {
   years: { year: number; made: number }[];
   opened: number;
   invested: number;
+  /** no upkeep before this day: its first spring (a farm begun when there is little left to sow) */
+  free?: number;
 }
 /** What is kept for each tile. Only an owned lot's means anything. */
 export class FarmTiles {
@@ -191,6 +193,12 @@ export class FarmGround {
   }
 }
 
+/** From this day of the farm's year on its fields are sown, and until this one a new farmer has time for every crop. */
+const SPRING = 61,
+  SPRING_LATE = 120;
+/** Days from day `d` of the farm's year until a new farmer can sow whatever they like. */
+export const springIn = (d: number): number => (d >= SPRING && d < SPRING_LATE ? 0 : (SPRING - d + FARM_YEAR) % FARM_YEAR);
+
 /** A new farm's state: its first lot and its house, on the game's day `day`. */
 export function newFarm(
   ground: FarmGround,
@@ -229,6 +237,8 @@ export function newFarm(
     opened: money,
     invested: 0,
   };
+  const wait = springIn((day + (place.south ? FARM_YEAR / 2 : 0)) % FARM_YEAR);
+  if (wait) s.free = day + wait;
   return { s, t };
 }
 
@@ -580,7 +590,7 @@ export class Farm {
       }
       s.stock[k] *= 1 - c.rots;
     });
-    s.money -= (FARM_COST.keep + FARM_COST.tractorKeep * (s.tractors.length - 1)) / FARM_YEAR;
+    if (!s.free || s.day >= s.free) s.money -= (FARM_COST.keep + FARM_COST.tractorKeep * (s.tractors.length - 1)) / FARM_YEAR;
     if (s.money < 0) s.money += (s.money * FARM_INTEREST) / FARM_YEAR;
   }
 
@@ -633,7 +643,24 @@ export class Farm {
     if (step === 'rest' || f.cutTiles) return false;
     const crop = CROP[step],
       d = this.season();
-    return d > 60 && d <= crop.sowBy && s.week >= crop.sowTemp && s.money - crop.cost * FARM_HA > FARM_DEBT;
+    return d >= SPRING && d <= crop.sowBy && s.week >= crop.sowTemp && s.money - crop.cost * FARM_HA > FARM_DEBT;
+  }
+  /** The month (0 January) field f is next sown in, going by the place's normal weather; null: nothing in its plan. */
+  nextSown(f: FarmField): number | null {
+    let at = f.at,
+      done = f.cutTiles > 0;
+    for (let k = 1; k <= (f.plan.length + 1) * FARM_YEAR; k++) {
+      const d = (this.season() + k) % FARM_YEAR,
+        month = Math.floor(((this.s.day + k) % FARM_YEAR) / FARM_MONTH);
+      if (d === 0) {
+        at = (at + 1) % f.plan.length;
+        done = false;
+      }
+      const step = f.plan[at];
+      if (done || step === 'rest') continue;
+      if (d >= SPRING && d <= CROP[step].sowBy && this.place.temp[month] >= CROP[step].sowTemp) return month;
+    }
+    return null;
   }
   private wants(f: FarmField, i: number): '' | 'sow' | 'cut' {
     const t = this.t;

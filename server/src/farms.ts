@@ -49,6 +49,7 @@ import {
   paintField,
   parseChunkKey,
   putFarmBuilding,
+  springIn,
   takeFarmBuilding,
   type BuildPlayer,
   type BuildResult,
@@ -238,8 +239,7 @@ export class Farms {
     }
     // (sown from March on, from September in the south; by May a new farmer is late for some crops)
     const day = this.today(),
-      wait = (d: number): number => (d > 60 && d < 120 ? 0 : (61 - d + FARM_YEAR) % FARM_YEAR),
-      north = wait(day % FARM_YEAR) <= wait((day + FARM_YEAR / 2) % FARM_YEAR);
+      north = springIn(day % FARM_YEAR) <= springIn((day + FARM_YEAR / 2) % FARM_YEAR);
     for (const plots of north ? [this.goodPlots.north, this.goodPlots.south] : [this.goodPlots.south, this.goodPlots.north])
       for (let k = 0; k < FIND_TRIES && plots.length; k++) {
         const at = plots[Math.floor(this.rand() * plots.length)];

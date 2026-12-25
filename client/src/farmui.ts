@@ -51,6 +51,7 @@ const NAMES: Partial<Record<ToolId, string>> = {
   lot: C.tools.lot,
 };
 const KEYS = 'qbfxtrspl';
+const MONTH = new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' });
 const money = (n: number): string => `${n < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
 const tonnes = (n: number): string => (n > 0 && n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString('en-US'));
 /** Field `id` as A, B ... Z, AA. */
@@ -586,8 +587,13 @@ export class FarmUi {
     const add = button('btn', F.add, () => send([...q.plan, 'rest'], q.at), q.plan.length >= FARM_PLAN_MAX);
     const meters = elc('div', 'fm-meters');
     const cut = button('btn', F.cut, () => actions.farm({ op: 'cut', id }));
+    const sown = elc('p', 'small');
     this.live = () => {
-      const t = this.now().today.get(id);
+      const t = this.now().today.get(id),
+        f = this.now().farm.s.fields.find((o) => o.id === id),
+        month = f && !t?.sown ? this.now().farm.nextSown(f) : null;
+      sown.textContent = month === null ? '' : F.sownIn(MONTH.format(Date.UTC(2000, month, 15)));
+      sown.hidden = month === null;
       const row = (name: string, v: number, warn: boolean): HTMLElement => elc('div', 'fm-meter', elc('span', '', name), bar(v, warn));
       meters.replaceChildren(
         ...(t
@@ -606,6 +612,7 @@ export class FarmUi {
     return [
       F.name(fieldLetter(id)),
       elc('p', 'muted small', F.tiles(n, ha(n))),
+      sown,
       meters,
       elc('h3', '', F.plan),
       plan,
