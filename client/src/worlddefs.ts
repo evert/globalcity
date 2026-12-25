@@ -23,6 +23,10 @@ export type DockItem =
   | 'research'
   | 'budget'
   | 'market'
+  | 'farmBudget'
+  | 'farmMarket'
+  | 'cows'
+  | 'tractors'
   | 'base'
   | 'venus'
   | 'rover'
@@ -31,6 +35,9 @@ export type DockItem =
   | 'moonStats'
   | 'venusStats'
   | 'marsStats';
+
+/** The dock while I play my farm, in the order of the Earth's. */
+export const FARM_DOCK: readonly DockItem[] = ['myCity', 'farm', 'farmBudget', 'farmMarket', 'cows', 'tractors'];
 
 export interface WorldDef {
   id: WorldId;

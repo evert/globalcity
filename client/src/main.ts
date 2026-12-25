@@ -345,6 +345,9 @@ async function boot(): Promise<void> {
     icons: ui.icons,
     measure: () => ui.measureOverlay(),
     toast: (msg) => void ui.toast(msg, 'info'),
+    refresh: () => ui.refreshFarming(),
+    viewsOpen: () => ui.viewsOpen(),
+    keepViewsOpen: (open) => ui.keepViewsOpen(open),
     leaveSky: () => {
       journey.letGo();
       scenic.stop();
@@ -355,7 +358,8 @@ async function boot(): Promise<void> {
     goCity: () => goTo('earth', true, true),
     goWorld: () => renderer.showWorld(),
   });
-  ui.toFarm = () => farmUi.enter();
+  ui.farmUi = farmUi;
+  ui.refreshFarming();
 
   // ---- the address: where the view is, kept up to date as it settles ----
   let hashTimer: ReturnType<typeof setTimeout> | null = null;
