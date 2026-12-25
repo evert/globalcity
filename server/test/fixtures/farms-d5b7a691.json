@@ -1,0 +1,162 @@
+{
+  "farms": [
+    {
+      "id": "da53ab38-9323-41e8-9073-ae664c4da3f6",
+      "cx": 5,
+      "cy": 4,
+      "s": {
+        "seed": 1419368756,
+        "day": 720670,
+        "money": 609257.6648710099,
+        "lots": [5, 6, 9],
+        "fields": [
+          {
+            "id": 1,
+            "plan": ["potato", "wheat", "clover"],
+            "at": 1,
+            "got": 464.7000334335338,
+            "cutTiles": 53,
+            "log": [{ "year": 2001, "crop": "potato", "perHa": 27.79637045904284 }],
+            "cut": false
+          },
+          {
+            "id": 2,
+            "plan": ["clover", "rest"],
+            "at": 1,
+            "got": 0,
+            "cutTiles": 0,
+            "log": [{ "year": 2001, "crop": "clover", "perHa": 5.831673274452691 }],
+            "cut": false
+          },
+          {
+            "id": 3,
+            "plan": ["wheat"],
+            "at": 0,
+            "got": 0,
+            "cutTiles": 0,
+            "log": [{ "year": 2001, "crop": "wheat", "perHa": 4.0567762529560305 }],
+            "cut": false
+          }
+        ],
+        "buildings": [
+          { "kind": "home", "x": 28, "y": 8 },
+          { "kind": "silo", "x": 28, "y": 22 }
+        ],
+        "tractors": [
+          {
+            "at": 931,
+            "tile": 931,
+            "job": "cut",
+            "load": 3,
+            "on": 1,
+            "left": 2,
+            "way": [],
+            "trail": [
+              [37, 13, 0],
+              [38, 13, 1],
+              [38, 13, 1],
+              [36, 13, 1.6],
+              [36, 12, 1.9000000000000001],
+              [34, 12, 2.5],
+              [34, 11, 2.8],
+              [28, 11, 4.599999999999999],
+              [28, 11, 5],
+              [32, 11, 6.199999999999999],
+              [32, 9, 6.799999999999999],
+              [32, 8, 7.199999999999999],
+              [32, 8, 9],
+              [33, 8, 11],
+              [33, 8, 11],
+              [34, 8, 11.3],
+              [34, 13, 12.800000000000004],
+              [34, 14, 13.200000000000005],
+              [34, 14, 15],
+              [35, 14, 17]
+            ]
+          },
+          {
+            "at": 994,
+            "tile": 994,
+            "job": "cut",
+            "load": 4,
+            "on": 1,
+            "left": 3,
+            "way": [{ "i": 993, "t": 15.3 }],
+            "trail": [
+              [39, 12, 0],
+              [39, 13, 1],
+              [39, 13, 1],
+              [37, 13, 1.6],
+              [37, 12, 1.9000000000000001],
+              [35, 12, 2.5],
+              [35, 11, 2.8],
+              [29, 11, 4.599999999999999],
+              [29, 11, 5],
+              [29, 14, 5.8999999999999995],
+              [31, 14, 6.499999999999999],
+              [32, 14, 6.8999999999999995],
+              [32, 14, 9],
+              [33, 14, 11],
+              [33, 14, 11],
+              [33, 15, 13],
+              [33, 15, 13],
+              [32, 15, 15],
+              [32, 15, 15],
+              [33, 15, 15.3],
+              [34, 15, 15.700000000000001]
+            ]
+          }
+        ],
+        "temp": 25.9524920236511,
+        "drift": 1.284944919627017,
+        "week": 25.049825181778417,
+        "rain": 3.6604708968515065,
+        "snow": 0,
+        "warm": 1.350880437357417,
+        "damp": 1.2335617034113384,
+        "market": [0.18925843179495352, -0.320441512994721, -0.04660799088088162, -0.18314133796442306, 0.2896749210799408, -0.11850663022212224],
+        "prices": [
+          [
+            234, 252, 249, 245, 255, 239, 242, 239, 246, 223, 223, 235, 220, 255, 246, 254, 259, 265, 257, 261, 257, 267, 254, 257, 257, 263, 271, 246, 245,
+            276, 266, 271, 264, 253, 235, 242, 239, 250, 238, 242, 247, 241, 225, 244, 248, 268, 258, 270, 282, 311, 308, 286, 286, 312, 330, 336, 321, 307,
+            344, 325
+          ],
+          [
+            536, 636, 633, 544, 479, 475, 409, 345, 315, 266, 310, 358, 331, 366, 360, 334, 322, 318, 324, 314, 349, 422, 344, 346, 347, 379, 356, 384, 357,
+            347, 384, 385, 364, 366, 352, 339, 365, 415, 442, 475, 443, 433, 475, 521, 505, 506, 546, 567, 569, 577, 582, 522, 448, 411, 395, 404, 436, 449,
+            408, 409
+          ],
+          [
+            227, 247, 235, 233, 231, 243, 284, 290, 287, 259, 261, 240, 229, 244, 252, 240, 222, 212, 224, 227, 231, 195, 207, 207, 201, 205, 199, 195, 182,
+            177, 177, 177, 178, 180, 186, 218, 217, 221, 216, 223, 227, 228, 196, 193, 210, 190, 201, 175, 181, 173, 179, 197, 191, 173, 185, 168, 170, 185,
+            189, 190
+          ],
+          [
+            451, 470, 454, 404, 387, 385, 373, 365, 366, 383, 404, 396, 369, 347, 354, 349, 319, 322, 336, 371, 358, 359, 358, 364, 391, 489, 548, 529, 572,
+            568, 585, 558, 560, 551, 527, 531, 473, 458, 452, 484, 470, 485, 505, 547, 478, 465, 489, 569, 578, 587, 531, 584, 549, 499, 471, 466, 441, 393,
+            397, 434
+          ],
+          [
+            231, 291, 232, 197, 179, 180, 160, 227, 255, 271, 266, 263, 329, 336, 470, 451, 404, 358, 340, 316, 329, 324, 306, 280, 300, 240, 241, 198, 169,
+            209, 155, 142, 140, 103, 103, 120, 133, 137, 162, 128, 144, 156, 138, 158, 210, 274, 332, 296, 337, 344, 277, 310, 381, 381, 386, 327, 309, 259,
+            248, 304
+          ],
+          [
+            95, 93, 85, 81, 89, 89, 80, 81, 79, 77, 87, 81, 77, 82, 72, 71, 76, 69, 70, 74, 78, 81, 83, 87, 86, 89, 102, 91, 85, 84, 88, 86, 89, 86, 92, 91, 99,
+            99, 103, 105, 99, 90, 88, 84, 91, 93, 90, 90, 93, 96, 88, 87, 82, 77, 81, 85, 93, 97, 103, 100
+          ]
+        ],
+        "stock": [1060.2390484788125, 0, 0, 0, 0, 839.7609515211875],
+        "auto": [false, true, true, true, true, false],
+        "news": [],
+        "years": [{ "year": 2001, "made": 1039057 }],
+        "opened": 690057.4972321319,
+        "invested": 0,
+        "free": 720241
+      },
+      "tiles": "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",
+      "offers": []
+    }
+  ],
+  "purses": []
+}

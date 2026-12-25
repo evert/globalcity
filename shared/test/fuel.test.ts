@@ -29,7 +29,7 @@ describe('rocket fuel', () => {
   });
   it('is set for every mission that isn’t packed', () => {
     for (const k of MISSION_KINDS.filter((q) => !MISSIONS[q].earthOrbit && !MISSIONS[q].moonBase && q !== 'lander')) {
-      expect(launchFuelKg(k), k).toBeGreaterThan(1000);
+      expect(launchFuelKg(k), k).toBeGreaterThanOrEqual(k === 'asteroid' ? 1000 : 1001); // (its rocket a small one)
       expect(launchFuelKg(k), k).toBeLessThan(3000);
     }
     expect(launchFuelKg('ioprobe'), 'a moon’s as its planet’s').toBe(launchFuelKg('jupiterprobe'));

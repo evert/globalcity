@@ -7,7 +7,7 @@
 // solve here stays here, the rest (the leaderboards, stored programs, sandbox) is the server's as for everyone.
 import { YARD_RATES, type ClientMsg, type SandboxMap, type ServerMsg, type YardBest, type YardBoard, type YardInfo } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
-import { loadIdentity, saveIdentity, type Identity } from './identity.ts';
+import { SIGNED_OUT_MS, loadIdentity, saveIdentity, type Identity } from './identity.ts';
 import type { YardBoards } from './roverhost.ts';
 import { LocalYard } from './roverlocal.ts';
 import { mergeSolved, programsToSend, solvesToSend } from './roversync.ts';
@@ -131,6 +131,15 @@ export class YardLink extends Emitter<{ msg: ServerMsg; close: void }> implement
       try {
         m = JSON.parse(ev.data);
       } catch {
+        return;
+      }
+      if ((m as { t?: unknown } | null)?.t === 'signedOut') {
+        // (a new resume code on another device: over again, as net.ts does)
+        this.keep = false;
+        this.ws = null;
+        ws.close();
+        this.dropped();
+        setTimeout(() => location.reload(), SIGNED_OUT_MS);
         return;
       }
       if (m && typeof m === 'object' && typeof (m as { t?: unknown }).t === 'string') this.emit('msg', m as ServerMsg);

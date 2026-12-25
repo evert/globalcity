@@ -24,6 +24,16 @@ export const toolbar = {
       name: 'Ports',
     },
   },
+  // (Mars')
+  marsGroups: {
+    lines: 'Lines',
+    crew: 'Crew',
+    power: 'Power',
+    domes: 'Domes',
+    industry: 'Industry',
+    storage: 'Storage',
+    transport: 'Transport',
+  },
   touchVerb: {
     bulldoze: 'Bulldoze',
     build: 'Build',
@@ -43,7 +53,7 @@ export const toolbar = {
     ) => `needs ${name}${year === null ? '' : ` (${year})`}: ${pct}% researched, ${isResearched ? 'ready' : est}${unlocked ? ' (see 🔬 Research)' : ''}`,
   },
   layoutToolGroups: {
-    tool: (name: string, key: string, unlocked: boolean) => `${name} (${key})${unlocked ? '' : ', locked'}`,
+    tool: (name: string, key: string, unlocked: boolean) => `${name}${key && ` (${key})`}${unlocked ? '' : ', locked'}`,
     text: (defName: string, visible: string) => `${defName}: ${visible}`,
   },
   facilities: {

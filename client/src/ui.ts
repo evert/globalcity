@@ -107,7 +107,7 @@ import {
   chunkOf,
   lonLatToTile,
 } from '@globalcity/shared';
-import { DISASTERS, DISASTER_KINDS, Disaster, baseWorldOf, type WorldStats } from '@globalcity/shared';
+import { DISASTERS, DISASTER_KINDS, isDisaster, Disaster, asteroidHits, baseWorldOf, type WorldStats } from '@globalcity/shared';
 import {
   DISCOVERIES,
   ROVER_LAUNCH_MILESTONE,
@@ -132,7 +132,7 @@ import {
   fmtHe3,
   type He3Stats,
 } from '@globalcity/shared';
-import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
+import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, FARM_MONTH, FARM_YEAR, scienceAt } from '@globalcity/shared';
 import {
   CUSTOM_BUILDINGS,
   MARS_PEOPLE,
@@ -158,7 +158,8 @@ import { fireSpot, isFireNews } from './firespot.ts';
 import { VenusPanel, landedRows } from './venuspanel.ts';
 import { MarsPanel } from './marspanel.ts';
 import { PlotPicker } from './marsplots.ts';
-import { keepToolsOnScreen, toolGrip } from './toolgrip.ts';
+import { Toolbar, closeFlyout, type ToolGroup, type ToolLook } from './toolbar.ts';
+import { keepToolsOnScreen } from './toolgrip.ts';
 import { gameYard } from './roverhost.ts';
 import { RoverYardPanel } from './roveryard.ts';
 import { stormAlerts } from './stormalerts.ts';
@@ -207,11 +208,13 @@ import {
 import { CRIME_DRAG, CRIME_TAX_LOSS, crimeBite, crimeLandValueLoss, crimeWord } from '@globalcity/shared';
 import type { Actions } from './actions.ts';
 import { versioned, type Minimap, type SpriteSheet } from './assets.ts';
-import { iconDpr, ToolIcons } from './icons.ts';
+import { ToolIcons } from './icons.ts';
 import { uiIcon, type UiIcon } from './uiicons.ts';
 import { precipMmH } from './weather.ts';
 import { PushBell } from './pushbell.ts';
 import { lowGraphics, lowGraphicsSwitch, onLowGraphics } from './lowgfx.ts';
+import { ResumePart } from './resume.ts';
+import { soundSwitch } from './sound.ts';
 import { appKind } from './push.ts';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
@@ -261,7 +264,7 @@ const HISTORY_TAB_LABELS: Record<HistoryTab, string> = {
 };
 
 /** Toolbar groups: members share one button with a flyout once two or more of them are unlocked. */
-const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string }[] = [
+const TOOL_GROUPS: readonly ToolGroup[] = [
   { id: 'roads', name: copy.toolbar.toolGroups.roads.name, members: ['road', 'bikelane'], unit: copy.toolbar.toolGroups.roads.unit },
   { id: 'lines', name: copy.toolbar.toolGroups.lines.name, members: ['wire', 'buried'], unit: copy.toolbar.toolGroups.lines.unit },
   { id: 'fire', name: copy.toolbar.toolGroups.fire.name, members: ['fire', 'helibase'] },
@@ -273,19 +276,6 @@ const TOOL_GROUPS: { id: string; name: string; members: ToolId[]; unit?: string 
   },
   { id: 'ports', name: copy.toolbar.toolGroups.ports.name, members: ['seaport', 'terminal', 'airport', 'spaceport'] },
 ];
-interface ToolGroupUi {
-  def: (typeof TOOL_GROUPS)[number];
-  wrap: HTMLElement;
-  head: HTMLButtonElement;
-  icon: HTMLCanvasElement;
-  label: HTMLElement;
-  cost: HTMLElement;
-  flyout: HTMLElement;
-  grouped: boolean | null;
-  last: ToolId | null;
-  shown: ToolId | null;
-}
-
 /** Price for a toolbar label; power plants add the power they make. */
 const priceLabel = (id: ToolId): string =>
   `${fmtMoney(TOOLS[id].cost)}${PLANT_OUTPUT[id] ? ` · ⚡${WEATHER_PLANTS.has(id) ? '~' : ''}${fmtPower(PLANT_OUTPUT[id])}` : ''}`;
@@ -447,7 +437,7 @@ const isSeaport = (id: number): boolean => id >= PORTBASE && id <= LASTPORT;
 export class UI {
   readonly root: HTMLElement;
   /** every dialog: one way to open and close them (panels.ts) */
-  private readonly panels = new Panels();
+  readonly panels = new Panels();
   /** the 🔔: the mayor's own news, kept (inbox.ts) */
   inbox!: Inbox;
   private funds!: HTMLElement;
@@ -486,10 +476,8 @@ export class UI {
   private marketItem!: HTMLButtonElement;
   /** what needs the mayor now: the pill beside the 🔔 (alerts.ts) */
   private alerts!: AlertTray;
-  private toolButtons = new Map<ToolId, HTMLButtonElement>();
-  private toolGroups: ToolGroupUi[] = [];
-  private openGroup: ToolGroupUi | null = null;
-  private icons!: ToolIcons;
+  private toolbar!: Toolbar;
+  icons!: ToolIcons;
   private autoOverlay: OverlayMode | null = null; // map view opened by clicking a station
   private rciBars!: Record<'r' | 'c' | 'i', HTMLElement>;
   private rciBoost!: Record<'r' | 'c' | 'i', HTMLElement>;
@@ -511,6 +499,7 @@ export class UI {
   private monumentCity!: HTMLElement;
   /** the mayor dialog (behind the mayor name): rename the mayor and the city; abandon the city, or retire a big one as a monument, to start over */
   private mayorPanel!: HTMLElement;
+  resume!: ResumePart;
   private mayorName!: HTMLInputElement;
   private mayorCity!: HTMLInputElement;
   private mayorCityRow!: HTMLElement;
@@ -705,6 +694,7 @@ export class UI {
     this.root.dataset.home = this.state.here.def.home ?? 'none'; // (style.css: what shows only where a city can be)
     this.refreshViews();
     this.refreshWorldSwitch();
+    this.refreshPopulation();
     this.refreshDock();
     this.refreshAlerts();
     this.refreshClaimButtons();
@@ -763,10 +753,10 @@ export class UI {
     this.refreshAll();
     this.measureOverlay();
     window.addEventListener('resize', () => this.measureOverlay());
-    // (a toolbar comes and goes: hidden in space, and till there is a city or a base; so do the map's buttons, a base's
-    // supplies, the minimap and the dock, round the panels on the right)
+    // (the map's buttons, a base's supplies, the minimap and the dock come and go, round the panels on the right; so does a
+    // toolbar: toolbar.ts)
     const bars = new ResizeObserver(() => this.measureOverlay());
-    for (const e of this.root.querySelectorAll('#toolbar, #moonToolbar, #overlays, #moonHud, #miniwrap, #rci, #dock')) bars.observe(e);
+    for (const e of this.root.querySelectorAll('#overlays, #moonHud, #miniwrap, #rci, #dock')) bars.observe(e);
   }
 
   // ---------- construction ----------
@@ -789,7 +779,7 @@ export class UI {
       this.plots,
     );
     this.claimBtn = el('button', { class: 'btn primary hidden', id: 'claimBtn' }, copy.topbar.topBar.claimThisPlot);
-    this.claimBtn.onclick = () => this.claimCenter();
+    this.claimBtn.onclick = () => (this.startAs === 'farm' ? this.farmCenter() : this.claimCenter());
     this.findBtn = el('button', { class: 'btn hidden', id: 'findBtn', title: copy.topbar.topBar.findRandomFreePlotSomewhere }, copy.topbar.topBar.findFreePlot);
     this.findBtn.onclick = () => this.findRandom();
     // the dock (desktop; on phones the same go under ☰): each shows once it means something for this city
@@ -800,6 +790,7 @@ export class UI {
     };
     // (on the Moon: my base and the Moon's in place of my city and the world's)
     this.homeBtn = dockBtn('homeBtn', 'city', copy.topbar.topBar.myCity, copy.topbar.topBar.flyYourCity, () => goToWorld('earth', true));
+    this.farmBtn = dockBtn('farmBtn', 'farm', copy.farm.bar.myFarm, copy.farm.bar.myFarm, () => this.toFarm());
     this.myBaseBtn = dockBtn('myBaseBtn', 'base', copy.topbar.topBar.myBase, copy.topbar.topBar.flyYourMoonBase, () => goToWorld('moon', true));
     this.worldBtn = dockBtn('worldBtn', 'world', copy.topbar.topBar.worldStats, copy.topbar.topBar.worldStatsHelp, () => this.toggleWorld());
     this.moonStatsBtn = dockBtn('moonStatsBtn', 'moon', copy.topbar.topBar.moonStats, copy.topbar.topBar.moonStatsHelp, () => this.moon.stats.toggle());
@@ -836,6 +827,7 @@ export class UI {
       // (each world's in its own order: WORLD_DEFS dock, refreshDock)
       this.marsBtn,
       this.homeBtn,
+      this.farmBtn,
       this.myBaseBtn,
       this.landersBtn,
       this.msBtn,
@@ -897,6 +889,7 @@ export class UI {
       el('div', { class: 'menu-brand' }, copy.topbar.topBar.globalcity), // the top bar has no room for the name on phones
       (this.marsItem = item('rover', copy.marsRover.panel.dock, () => this.openRover())),
       (this.homeItem = item('city', copy.topbar.topBar.myCity, () => this.goHome())),
+      (this.farmItem = item('farm', copy.farm.bar.myFarm, () => this.toFarm())),
       (this.msItem = item('milestones', copy.topbar.topBar.milestones, () => this.toggleMilestones())),
       (this.researchItem = item('research', copy.topbar.topBar.research, () => this.toggleResearch())),
       (this.budgetItem = item('budget', copy.topbar.topBar.budget, () => this.toggleBudget())),
@@ -911,6 +904,7 @@ export class UI {
     ); // (each shown, and put in its world's order, by refreshDock)
     this.dockEls = {
       myCity: [this.homeBtn, this.homeItem],
+      farm: [this.farmBtn, this.farmItem],
       myBase: [this.myBaseBtn, this.homeItem],
       myLanders: [this.landersBtn, this.homeItem],
       milestones: [this.msBtn, this.msItem],
@@ -973,7 +967,7 @@ export class UI {
           role: 'button',
           tabindex: '0',
         },
-        el('span', { class: 'ico' }, '🌍'),
+        (this.worldPopIco = el('span', { class: 'ico' }, '🌍')),
         this.worldPop,
       )),
       this.plotsStat,
@@ -1019,7 +1013,7 @@ export class UI {
   measureOverlay(): void {
     const topbar = this.root.querySelector<HTMLElement>('#topbar');
     // (the one showing: the Moon has its own)
-    const tb = [...this.root.querySelectorAll<HTMLElement>('#toolbar, #moonToolbar')].map((e) => e.getBoundingClientRect()).find((b) => b.width > 0),
+    const tb = [...this.root.querySelectorAll<HTMLElement>('.toolbar')].map((e) => e.getBoundingClientRect()).find((b) => b.width > 0),
       hb = topbar?.getBoundingClientRect();
     // the toolbar sits along the left edge on desktop, along the bottom on phones
     const left = tb && tb.width > 0 && tb.top < window.innerHeight / 2 && tb.right < window.innerWidth / 2 ? tb.right : 0;
@@ -1053,121 +1047,18 @@ export class UI {
   }
 
   private buildToolbar(): void {
-    const bar = el('div', { id: 'toolbar' });
-    for (const id of TOOL_ORDER) {
-      const t = TOOLS[id];
-      const icon = el('canvas', { class: 'icon' });
-      this.icons.paint(icon, id, TOOL_ICON_PX, TOOL_ICON_OPTS);
-      const cost = t.cost ? priceLabel(id) : copy.toolbar.toolbar.free;
-      const btn = el(
-        'button',
-        {
-          class: 'tool',
-          'data-tool': id,
-          title: `${t.name} — ${cost} (${t.hotkey.toUpperCase()})${t.tradeoff ? `. ${t.tradeoff}` : ''}`,
-          'aria-label': t.name,
-        },
-        icon,
-        el('span', { class: 'key', text: t.hotkey.toUpperCase() }),
-        el('span', { class: 'label', text: t.name }),
-        el('span', { class: 'cost', text: t.cost ? priceLabel(id) : '' }),
-      );
-      btn.onclick = () => {
-        this.state.setTool(id);
-        this.closeToolGroup();
-      };
-      this.toolButtons.set(id, btn);
-      const def = TOOL_GROUPS.find((g) => g.members.includes(id));
-      if (!def) {
-        bar.append(btn);
-        continue;
-      }
-      const grp = this.toolGroups.find((x) => x.def === def) ?? this.buildToolGroup(def, bar);
-      grp.flyout.append(btn); // layoutToolGroups() moves it into the bar while the group is not needed
-    }
-    bar.addEventListener('scroll', () => this.closeToolGroup(), { passive: true });
-    document.addEventListener('pointerdown', (e) => {
-      const g = this.openGroup;
-      if (g && !g.flyout.contains(e.target as Node) && !g.head.contains(e.target as Node)) this.closeToolGroup();
+    this.toolbar = new Toolbar({
+      id: 'toolbar',
+      tools: TOOL_ORDER,
+      groups: TOOL_GROUPS,
+      look: (id) => this.toolLook(id),
+      paint: (icon, id) => this.icons.paint(icon, id, TOOL_ICON_PX, TOOL_ICON_OPTS),
+      tool: () => this.state.tool,
+      pick: (id) => this.state.setTool(id),
+      measure: () => this.measureOverlay(),
+      into: this.root,
     });
-    window.addEventListener('resize', () => this.closeToolGroup());
-    toolGrip(bar, () => this.measureOverlay());
-    this.root.append(bar);
-    this.layoutToolGroups();
-    this.watchIconDpr();
-  }
-
-  /** Redraw the toolbar icons when the pixel density changes (browser zoom, another monitor). */
-  private watchIconDpr(): void {
-    matchMedia(`(resolution: ${iconDpr()}dppx)`).addEventListener(
-      'change',
-      () => {
-        for (const [id, btn] of this.toolButtons) this.icons.paint(btn.querySelector('canvas')!, id, TOOL_ICON_PX, TOOL_ICON_OPTS);
-        for (const g of this.toolGroups) g.shown = null;
-        this.layoutToolGroups();
-        this.watchIconDpr();
-      },
-      { once: true },
-    );
-  }
-
-  private buildToolGroup(def: (typeof TOOL_GROUPS)[number], bar: HTMLElement): ToolGroupUi {
-    const icon = el('canvas', { class: 'icon' });
-    const label = el('span', { class: 'label', text: def.name });
-    const cost = el('span', { class: 'cost' });
-    const head = el(
-      'button',
-      { class: 'tool group-head', 'data-group': def.id, 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-label': def.name },
-      icon,
-      label,
-      cost,
-      el('span', { class: 'caret', text: '▸' }),
-    );
-    const flyout = el('div', { class: 'tool-flyout panel hidden', role: 'menu', 'aria-label': def.name });
-    const wrap = el('div', { class: 'tool-group', 'data-group': def.id }, head);
-    this.root.append(flyout); // outside the toolbar so it stacks above the minimap and RCI panel
-    const g: ToolGroupUi = { def, wrap, head, icon, label, cost, flyout, grouped: null, last: null, shown: null };
-    head.onclick = () => {
-      if (this.openGroup === g) return this.closeToolGroup();
-      // opening the group picks its tool you used last (or its first you can use), so a click on the map right away
-      // builds with it; the flyout is there to switch
-      const usable = g.def.members.filter((id) => !this.toolButtons.get(id)!.classList.contains('hidden') && this.toolUnlocked(id));
-      const pick = g.last && usable.includes(g.last) ? g.last : usable[0];
-      if (pick && this.state.tool !== pick) this.state.setTool(pick);
-      this.openToolGroup(g);
-    };
-    bar.append(wrap);
-    this.toolGroups.push(g);
-    return g;
-  }
-
-  private openToolGroup(g: ToolGroupUi): void {
-    this.closeToolGroup();
-    this.openGroup = g;
-    g.flyout.classList.remove('hidden');
-    g.head.setAttribute('aria-expanded', 'true');
-    const r = g.head.getBoundingClientRect(),
-      f = g.flyout.getBoundingClientRect();
-    const vw = window.innerWidth,
-      vh = window.innerHeight;
-    if (r.top < vh - 120 && !matchMedia('(max-width: 760px)').matches) {
-      // toolbar down the side: open to the right (moved over to the right half: to the left)
-      const left = r.right < vw / 2 ? r.right + 6 : r.left - f.width - 6;
-      g.flyout.style.left = `${Math.round(left)}px`;
-      g.flyout.style.top = `${Math.round(Math.max(8, Math.min(r.top, vh - f.height - 8)))}px`;
-    } else {
-      // toolbar along the bottom (phones): open upwards
-      g.flyout.style.left = `${Math.round(Math.max(8, Math.min(r.left, vw - f.width - 8)))}px`;
-      g.flyout.style.top = `${Math.round(Math.max(8, r.top - f.height - 6))}px`;
-    }
-  }
-
-  private closeToolGroup(): void {
-    const g = this.openGroup;
-    if (!g) return;
-    this.openGroup = null;
-    g.flyout.classList.add('hidden');
-    g.head.setAttribute('aria-expanded', 'false');
+    this.root.append(this.toolbar.root);
   }
 
   private toolUnlocked(id: ToolId): boolean {
@@ -1202,44 +1093,6 @@ export class UI {
         this.state.stats?.unlocked?.includes('university'),
       ),
     };
-  }
-
-  /** Group members share one button once two or more are on show (locked ones too: they wait in the flyout with
-   *  their lock); otherwise they sit in the bar as before. */
-  private layoutToolGroups(): void {
-    for (const g of this.toolGroups) {
-      const visible = g.def.members.filter((id) => !this.toolButtons.get(id)!.classList.contains('hidden'));
-      // (until the city's stats come, nothing counts as usable: the group shows its first member)
-      const usable = this.state.stats ? visible.filter((id) => this.toolUnlocked(id)) : [];
-      const unlocked = usable.length ? usable : visible;
-      const grouped = visible.length >= 2;
-      if (grouped !== g.grouped) {
-        g.grouped = grouped;
-        for (const id of g.def.members) {
-          const btn = this.toolButtons.get(id)!;
-          if (grouped) g.flyout.append(btn);
-          else g.wrap.before(btn);
-        }
-        g.wrap.classList.toggle('hidden', !grouped);
-        if (!grouped && this.openGroup === g) this.closeToolGroup();
-      }
-      if (!grouped) continue;
-      const tool = this.state.tool as ToolId;
-      if (g.def.members.includes(tool)) g.last = tool;
-      const cur = g.last && unlocked.includes(g.last) ? g.last : unlocked[0];
-      const active = g.def.members.includes(tool);
-      g.head.classList.toggle('selected', active);
-      g.label.textContent = active ? TOOLS[cur].name : g.def.name;
-      g.cost.textContent = active ? priceLabel(cur) : `${visible.length} ${g.def.unit ?? copy.toolbar.toolGroups.unit}`;
-      g.head.title = copy.toolbar.layoutToolGroups.text(
-        g.def.name,
-        visible.map((id) => copy.toolbar.layoutToolGroups.tool(TOOLS[id].name, TOOLS[id].hotkey.toUpperCase(), this.toolUnlocked(id))).join(', '),
-      );
-      if (g.shown !== cur) {
-        g.shown = cur;
-        this.icons.paint(g.icon, cur, TOOL_ICON_PX, TOOL_ICON_OPTS);
-      }
-    }
   }
 
   /** The facilities line: homes with a school and with a park nearby, while many go without (FACILITY_SHOW_WITHOUT). */
@@ -1336,6 +1189,8 @@ export class UI {
 
   private buildWelcome(): void {
     this.welcomeStatus = el('div', { class: 'wstatus' });
+    const codeBtn = el('button', { class: 'btn', type: 'button' }, copy.welcome.welcome.haveCode);
+    codeBtn.onclick = () => this.openResume();
     const locBtn = el('button', { class: 'btn primary' }, copy.welcome.welcome.useMyLocation);
     locBtn.onclick = () => this.useMyLocation();
     const pickBtn = el('button', { class: 'btn' }, copy.welcome.welcome.pickSpotOnMap);
@@ -1344,6 +1199,12 @@ export class UI {
     freeBtn.onclick = () => this.findRandom();
     const close = el('button', { class: 'btn ghost round close', title: copy.welcome.welcome.close }, '×');
     close.onclick = () => this.panels.close(this.welcome);
+    // a city or a farm: the same ways to a place for it
+    for (const as of ['city', 'farm'] as const) {
+      const b = el('button', { class: 'btn start-as', type: 'button' }, uiIcon(as, 2), copy.farm.start[as]);
+      b.onclick = () => this.setStartAs(as);
+      this.startBtns[as] = b;
+    }
     this.welcome = el(
       'div',
       { id: 'welcome', class: 'panel card hidden' },
@@ -1352,13 +1213,31 @@ export class UI {
       el('p', {
         text: copy.welcome.welcome.wholeEarthOneGiantSimcity,
       }),
-      el('div', { class: 'row' }, locBtn, pickBtn, freeBtn),
+      el('div', { class: 'row start-choice' }, this.startBtns.city, this.startBtns.farm),
+      el('div', { class: 'row' }, locBtn, pickBtn, freeBtn, codeBtn),
       this.welcomeStatus,
       el('p', { class: 'muted community' }, ...linked(copy.welcome.welcome.meetYourNeighbours, (t) => discordLink(t))),
     );
     // (it stacks: it comes and goes with the game's state, refreshWelcome; closing it is dismissing it)
     this.panels.register(this.welcome, { stacks: true, onClose: () => (this.welcomeDismissed = true) });
     this.root.append(this.welcome);
+    this.setStartAs('city');
+  }
+
+  private farmBtn!: HTMLButtonElement;
+  private farmItem!: HTMLButtonElement;
+  /** to my farm (farmui.ts, set in main.ts) */
+  toFarm: () => void = () => {};
+  /** what the place being picked is for */
+  private startAs: 'city' | 'farm' = 'city';
+  private readonly startBtns = {} as Record<'city' | 'farm', HTMLButtonElement>;
+  setStartAs(as: 'city' | 'farm'): void {
+    this.startAs = as;
+    for (const k of ['city', 'farm'] as const) {
+      this.startBtns[k].classList.toggle('on', k === as);
+      this.startBtns[k].setAttribute('aria-pressed', String(k === as));
+    }
+    this.refreshClaimButtons();
   }
 
   private buildAbout(): void {
@@ -1465,7 +1344,14 @@ export class UI {
       },
     });
     this.root.append(this.leaderboard);
-    const open = () => this.openWorld('stats');
+    // (the stats of the world on the screen)
+    const open = (): void => {
+      const w = this.state.here.world;
+      if (w === 'moon') this.moon.stats.toggle();
+      else if (w === 'mars') this.marsStats.toggle();
+      else if (w === 'venus') this.venusStats.toggle();
+      else this.openWorld('stats');
+    };
     this.worldPopStat.onclick = open;
     this.worldPopStat.onkeydown = (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -1477,6 +1363,7 @@ export class UI {
 
   // ---------- the World panel: stats, top cities, monuments ----------
   private worldPopStat!: HTMLElement;
+  private worldPopIco!: HTMLElement;
   private wsBody!: HTMLElement;
   /** the World stats graphs' range (GRAPH_RANGES) */
   private wsRange = GRAPH_RANGE;
@@ -1692,7 +1579,7 @@ export class UI {
         priority: 1, // (before the map's Escape, which picks the query tool)
         run: () => {
           if (this.closeTopMenu() || this.closeWorldMenu() || this.panels.closeTop()) return;
-          this.closeToolGroup();
+          closeFlyout();
           return false; // (and on to the map's: back to the query tool)
         },
       },
@@ -1720,10 +1607,17 @@ export class UI {
     });
     this.state.on('moon', () => {
       this.refreshWeatherShown();
+      this.refreshPopulation();
       this.refreshDock();
       this.refreshAlerts();
     });
     this.state.on('flares', () => this.refreshAlerts());
+    this.state.on('asteroid', () => {
+      this.refreshAlerts();
+      // (the last minutes by the second)
+      clearInterval(this.asteroidTick);
+      if (this.state.asteroid && !this.state.asteroid.end) this.asteroidTick = setInterval(() => this.refreshAlerts(), 1000);
+    });
     // a Moon base's supplies and a solar storm's countdown run down by the clock, not by messages
     setInterval(() => {
       if (this.state.myMoonBase || this.state.flares.length) this.refreshAlerts();
@@ -1738,11 +1632,23 @@ export class UI {
       this.refreshMilestones();
     });
     this.state.on('venus', () => this.refreshMilestones());
+    let had: boolean | undefined;
+    this.state.on('farm', () => {
+      const has = this.state.farm === undefined ? undefined : !!this.state.farm;
+      if (has === had) return; // (not with each day of it)
+      had = has;
+      if (has) this.setStartAs('city');
+      this.farmStartRow.classList.toggle('hidden', !!has);
+      this.refreshClaimButtons();
+      this.refreshWelcome();
+      this.refreshDock();
+    });
     this.state.on('moon', () => this.refreshWorldSwitch());
     this.state.on('me', () => this.refreshWorldSwitch());
     this.state.on('venus', () => this.refreshWorldSwitch());
     this.state.on('mars', () => {
       this.refreshWorldSwitch();
+      this.refreshPopulation();
       if (this.state.flares.length) this.refreshAlerts();
     });
     this.state.on('worlds', () => this.refreshWorldSwitch());
@@ -1772,7 +1678,7 @@ export class UI {
       this.refreshWelcome();
       this.miniDirty = true;
       this.scheduleMini();
-      this.refreshWorldPop();
+      this.refreshPopulation();
       this.refreshLeaderboard();
     });
     // The status label only shows while not connected ("Connecting…", "Reconnecting…"): online is the normal state.
@@ -1829,6 +1735,7 @@ export class UI {
       venus = open || this.state.venusCities.length > 0;
     const shown: Record<DockItem, boolean> = {
       myCity: city,
+      farm: !!this.state.farm,
       myBase: landed,
       myLanders: venus && this.myLanders().length > 0,
       milestones: city,
@@ -2114,14 +2021,34 @@ export class UI {
         base: (w) => ((this.state.here.world === 'mars') === (w === 'mars') ? this.moon.base.toggle() : goToWorld(w, true)),
       }),
     );
+    out.unshift(...this.asteroidAlert());
     this.alerts.set(out);
+  }
+
+  private asteroidTick: ReturnType<typeof setInterval> | undefined;
+  /** The asteroid on its way (asteroid.ts): when it hits, and how many rockets have hit it. */
+  private asteroidAlert(): Alert[] {
+    const a = this.state.asteroid,
+      left = a ? a.hitsAt - Date.now() - this.state.asteroidOffset : 0;
+    if (!a || a.end || left <= 0) return [];
+    // (minutes and more: without the seconds)
+    const when = fmtDuration(left < 5 * 60_000 ? left : Math.floor(left / 60_000) * 60_000);
+    return [
+      {
+        id: 'asteroid',
+        icon: '☄️',
+        text: copy.asteroid.alert(a.city, when, asteroidHits(a), a.need),
+        level: a.ownerId === this.state.me?.id ? 'bad' : 'warn',
+        act: { label: copy.asteroid.show, run: () => this.goToEarthTile(a.x, a.y, 1) },
+      },
+    ];
   }
 
   private refreshStats(): void {
     const s = this.state.stats;
     this.funds.textContent = fmtMoney(this.state.funds);
     this.funds.classList.toggle('bad', this.state.funds < 0);
-    this.pop.textContent = (s?.population ?? 0).toLocaleString('en-US');
+    this.refreshPopulation();
     const d = s?.demand ?? { r: 0, c: 0, i: 0 };
     const rail = s?.railDemand ?? 0;
     for (const k of ['r', 'c', 'i'] as const) {
@@ -2215,8 +2142,15 @@ export class UI {
     t.classList.toggle('hidden', imported <= 0 && exported <= 0);
   }
 
+  /** The date: a farm's own for a farmer, as it stands still while they are away. */
+  private dateNow(): string {
+    const { farm, farming, time } = this.state;
+    if (!farm || !farming) return fmtDate(time.year, time.month);
+    const { day } = farm.farm.s;
+    return fmtDate(Math.floor(day / FARM_YEAR), Math.floor((day % FARM_YEAR) / FARM_MONTH));
+  }
   private refreshTime(): void {
-    this.date.textContent = fmtDate(this.state.time.year, this.state.time.month);
+    this.date.textContent = this.dateNow();
     this.online.textContent = String(this.state.online);
   }
 
@@ -2229,159 +2163,126 @@ export class UI {
   }
 
   private refreshTools(): void {
-    const st = this.state.stats;
-    for (const [id, btn] of this.toolButtons) {
-      btn.classList.toggle('selected', this.state.tool === id);
-      btn.classList.toggle('poor', this.state.funds < TOOLS[id].cost);
-      if (id === 'observatory') {
-        // unlocked by the science milestone rather than by population; hidden until then
-        const unlocked = st?.unlocked?.includes(SCIENCE_MILESTONE.id) ?? false,
-          built = (st?.built?.observatory ?? 0) >= 1;
-        btn.classList.toggle('hidden', !unlocked);
-        btn.classList.toggle('built', built);
-        const cost = btn.querySelector('.cost');
-        if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
-        btn.title = built
-          ? copy.toolbar.tools.observatoryYourCityAlreadyHas
-          : copy.toolbar.tools.observatory(priceLabel(id), TOOLS[id].hotkey.toUpperCase(), SCIENCE_MILESTONE.benefits.join('. '));
-        continue;
-      }
-      if (id === 'moonrockmuseum') {
-        // unlocked by the Moon base milestone (lunar.ts); hidden until then
-        const unlocked = st?.unlocked?.includes(MOONBASE_MILESTONE.id) ?? false,
-          built = (st?.built?.moonrockmuseum ?? 0) >= 1;
-        btn.classList.toggle('hidden', !unlocked);
-        btn.classList.toggle('built', built);
-        const cost = btn.querySelector('.cost');
-        if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
-        btn.title = built
-          ? copy.toolbar.tools.moonRockMuseumBuilt
-          : copy.toolbar.tools.moonRockMuseumHelp(priceLabel(id), MOONBASE_MILESTONE.benefits.join('. '));
-        continue;
-      }
-      if (id === 'missioncontrol') {
-        // unlocked by the Mars base milestone (marsmilestone.ts); hidden until then
-        const unlocked = st?.unlocked?.includes(MARSBASE_MILESTONE.id) ?? false,
-          built = (st?.built?.missioncontrol ?? 0) >= 1;
-        btn.classList.toggle('hidden', !unlocked);
-        btn.classList.toggle('built', built);
-        const cost = btn.querySelector('.cost');
-        if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
-        btn.title = built
-          ? copy.toolbar.tools.missionControlBuilt
-          : copy.toolbar.tools.missionControlHelp(priceLabel(id), Math.round(MISSION_IND_TAX_BOOST * 100));
-        continue;
-      }
-      if (id === 'helibase' || id === 'groundstation' || id === 'depot') {
-        // the fourth Venus lander's (venus.ts), the solar watch probe's (sunwatch.ts), the Mars rover's drive's
-        // (depot.ts); hidden until then
-        const unlocked = st?.unlocked?.includes(id === 'depot' ? DEPOT_MILESTONE.id : id) ?? false;
-        btn.classList.toggle('hidden', !unlocked);
-        btn.title = `${TOOLS[id].name} — ${priceLabel(id)}.${TOOLS[id].tradeoff ? ` ${TOOLS[id].tradeoff}` : ''}`;
-        continue;
-      }
-      if (id === 'terminal') {
-        // unlocked by the city's first trade (terminal.ts); hidden until then
-        const built = (st?.built?.terminal ?? 0) >= 1;
-        btn.classList.toggle('hidden', !(st?.unlocked?.includes(TRADE_MILESTONE.id) ?? false));
-        btn.classList.toggle('built', built);
-        const cost = btn.querySelector('.cost');
-        if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
-        btn.title = `${TOOLS[id].name} — ${priceLabel(id)}. ${TOOLS[id].tradeoff}`;
-        continue;
-      }
-      const found = discoveryFor(id);
-      if (found) {
-        // unlocked by a discovery (discover.ts): hidden until then, like the discovery itself. One that also needs
-        // research and a population (the spaceport) shows once researched and its population is the next step. (One
-        // built before its discovery brought it is grandfathered: its tool is in the unlocked list.)
-        const u = discoveryUnlock(id)!;
-        const unlocked = (st?.unlocked?.includes(found.id) || st?.unlocked?.includes(id)) ?? false,
-          built = id === 'spaceport' && (st?.built?.spaceport ?? 0) >= 1;
-        const peak = st?.peakPop ?? 0,
-          reached = u.pop === undefined || peak >= u.pop,
-          next = nextMilestone(peak, this.state.science?.pool ?? Infinity);
-        const isNext = !reached && (!next || next.pop > u.pop!);
-        // the spaceport, its population reached but the Moon not found yet: shown locked, saying how to find it
-        const toFind = !unlocked && id === 'spaceport' && u.pop !== undefined && reached;
-        btn.classList.toggle('hidden', !(unlocked || toFind) || !this.researched(id) || !(reached || isNext));
-        btn.classList.toggle('locked', !reached || toFind);
-        btn.classList.toggle('built', built);
-        const cost = btn.querySelector('.cost');
-        if (cost)
-          cost.textContent = toFind
-            ? copy.toolbar.tools.findMoon
-            : !reached
-              ? copy.toolbar.tools.pop(fmtCompact(u.pop!))
-              : built
-                ? copy.toolbar.tools.built
-                : priceLabel(id);
-        btn.title = toFind
-          ? copy.toolbar.tools.unlocksWhenYourCityDiscovers(TOOLS[id].name)
+    this.toolbar.refresh();
+  }
+  /** Tool `id` in the Earth's toolbar, as it is for my city now. */
+  private toolLook(id: ToolId): ToolLook {
+    const st = this.state.stats,
+      t = TOOLS[id],
+      T = copy.toolbar.tools;
+    const has = (what: string): boolean => st?.unlocked?.includes(what) ?? false;
+    const built = ((st?.built as Partial<Record<ToolId, number>> | undefined)?.[id] ?? 0) >= 1;
+    const price = priceLabel(id),
+      key = t.hotkey.toUpperCase(),
+      keyed = key ? ` (${key})` : '',
+      about = t.tradeoff ? `. ${t.tradeoff}` : '';
+    const base: ToolLook = {
+      name: t.name,
+      title: `${t.name} — ${t.cost ? price : copy.toolbar.toolbar.free}${keyed}${about}`,
+      key,
+      cost: t.cost ? price : '',
+      price,
+      poor: this.state.funds < t.cost,
+      // (until the city's stats come, nothing counts as usable: a group shows its first member)
+      usable: !!st && this.toolUnlocked(id),
+    };
+    // one a city, hidden until something other than its population brings it
+    const one = (open: boolean, title: string, after = title): ToolLook => ({
+      ...base,
+      hidden: !open,
+      built,
+      cost: built ? T.built : price,
+      title: built ? after : title,
+    });
+    switch (id) {
+      case 'observatory': // the science milestone
+        return one(has(SCIENCE_MILESTONE.id), T.observatory(price, key, SCIENCE_MILESTONE.benefits.join('. ')), T.observatoryYourCityAlreadyHas);
+      case 'moonrockmuseum': // the Moon base milestone (lunar.ts)
+        return one(has(MOONBASE_MILESTONE.id), T.moonRockMuseumHelp(price, MOONBASE_MILESTONE.benefits.join('. ')), T.moonRockMuseumBuilt);
+      case 'missioncontrol': // the Mars base milestone (marsmilestone.ts)
+        return one(has(MARSBASE_MILESTONE.id), T.missionControlHelp(price, Math.round(MISSION_IND_TAX_BOOST * 100)), T.missionControlBuilt);
+      case 'asteroidstone': // its rocket helped push an asteroid away (asteroid.ts)
+        return one(has(id), `${t.name} — ${price}.`);
+      case 'terminal': // the city's first trade (terminal.ts)
+        return one(has(TRADE_MILESTONE.id), `${t.name} — ${price}. ${t.tradeoff}`);
+      case 'grandcentral': // a rail link to another mayor's city
+        return one(has(id), T.grandCentralHelp(price, key, GRAND_CENTRAL.benefits.slice(0, 2).join('. ')), T.grandCentralBuilt);
+      case 'helibase': // the fourth Venus lander's (venus.ts)
+      case 'groundstation': // the solar watch probe's (sunwatch.ts)
+      case 'depot': // the Mars rover's drive's (depot.ts)
+        return { ...base, hidden: !has(id === 'depot' ? DEPOT_MILESTONE.id : id), title: `${t.name} — ${price}.${t.tradeoff ? ` ${t.tradeoff}` : ''}` };
+    }
+    const found = discoveryFor(id);
+    if (found) {
+      // unlocked by a discovery (discover.ts): hidden until then, like the discovery itself. One that also needs
+      // research and a population (the spaceport) shows once researched and its population is the next step. (One
+      // built before its discovery brought it is grandfathered: its tool is in the unlocked list.)
+      const u = discoveryUnlock(id)!;
+      const unlocked = has(found.id) || has(id),
+        there = id === 'spaceport' && built;
+      const peak = st?.peakPop ?? 0,
+        reached = u.pop === undefined || peak >= u.pop,
+        next = nextMilestone(peak, this.state.science?.pool ?? Infinity);
+      const isNext = !reached && (!next || next.pop > u.pop!);
+      // the spaceport, its population reached but the Moon not found yet: shown locked, saying how to find it
+      const toFind = !unlocked && id === 'spaceport' && u.pop !== undefined && reached;
+      return {
+        ...base,
+        hidden: !(unlocked || toFind) || !this.researched(id) || !(reached || isNext),
+        locked: !reached || toFind,
+        built: there,
+        cost: toFind ? T.findMoon : !reached ? T.pop(fmtCompact(u.pop!)) : there ? T.built : price,
+        title: toFind
+          ? T.unlocksWhenYourCityDiscovers(t.name)
           : !reached
-            ? copy.toolbar.tools.unlocksAtPeople(TOOLS[id].name, u.pop!, TOOLS[id].tradeoff)
-            : built
-              ? copy.toolbar.tools.spaceportYourCityAlreadyHas
-              : `${TOOLS[id].name} — ${priceLabel(id)} (${TOOLS[id].hotkey.toUpperCase()}). ${TOOLS[id].tradeoff}`;
-        continue;
-      }
-      if (id === 'grandcentral') {
-        // unlocked by a rail link to another mayor's city rather than by population; hidden until then
-        const unlocked = st?.unlocked?.includes(id) ?? false,
-          built = (st?.built?.grandcentral ?? 0) >= 1;
-        btn.classList.toggle('hidden', !unlocked);
-        btn.classList.toggle('built', built);
-        const cost = btn.querySelector('.cost');
-        if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
-        btn.title = built
-          ? copy.toolbar.tools.grandCentralBuilt
-          : copy.toolbar.tools.grandCentralHelp(priceLabel(id), TOOLS[id].hotkey.toUpperCase(), GRAND_CENTRAL.benefits.slice(0, 2).join('. '));
-        continue;
-      }
-      if (!isMilestoneTool(id)) {
-        // a plain tool that needs research (wind, solar): shown locked only while it is being researched and the
-        // city has a university to help; otherwise hidden until the world has it. (A space age one, the fusion
-        // plant: hidden until then, and until the city has its milestone, the helium 3 one.)
-        if (techFor(id)) {
-          const ready = this.researched(id),
-            locked = toolHidden(id, st?.unlocked ?? []);
-          btn.classList.toggle('hidden', locked || (!ready && (!this.researchingNow(id) || isSpaceTech(techFor(id)!))));
-          btn.classList.toggle('locked', !ready);
-          const cost = btn.querySelector('.cost');
-          if (cost) cost.textContent = ready ? priceLabel(id) : this.researchLock(id).label;
-          btn.title = ready
-            ? `${TOOLS[id].name} — ${priceLabel(id)}${TOOLS[id].hotkey ? ` (${TOOLS[id].hotkey.toUpperCase()})` : ''}${TOOLS[id].tradeoff ? `. ${TOOLS[id].tradeoff}` : ''}`
-            : `${TOOLS[id].name}: ${this.researchLock(id).text}.`;
-        }
-        continue;
-      }
-      // Milestone buildings: show what is unlocked plus only the next one, so the toolbar never fills with
-      // locked choices. A per-city limit (city hall) shows as "Built" once reached. A seasonal building (the
-      // Christmas tree) is no milestone: it only appears in its season, locked until the city is big enough.
-      const m = MILESTONE_BUILDINGS[id];
-      const unlocked = st?.unlocked?.includes(id) ?? false;
-      const atMax = unlocked && m.max !== undefined && (st?.built?.[id] ?? 0) >= m.max;
-      const pool = this.state.science?.pool ?? Infinity;
-      const shown =
-        !milestoneSecret(id, pool) &&
-        (isSeasonal(id) ? (st?.inSeason?.includes(id) ?? false) : unlocked || nextMilestone(st?.peakPop ?? 0, pool)?.building === id);
-      const waiting = techFor(id) && !this.researched(id) ? this.researchLock(id) : null;
+            ? T.unlocksAtPeople(t.name, u.pop!, t.tradeoff)
+            : there
+              ? T.spaceportYourCityAlreadyHas
+              : `${t.name} — ${price} (${key}). ${t.tradeoff}`,
+      };
+    }
+    if (!isMilestoneTool(id)) {
+      const tech = techFor(id);
+      if (!tech) return base;
+      // a plain tool that needs research (wind, solar): shown locked only while it is being researched and the
+      // city has a university to help; otherwise hidden until the world has it. (A space age one, the fusion
+      // plant: hidden until then, and until the city has its milestone, the helium 3 one.)
+      const ready = this.researched(id),
+        lock = ready ? null : this.researchLock(id);
+      return {
+        ...base,
+        hidden: toolHidden(id, st?.unlocked ?? []) || (!ready && (!this.researchingNow(id) || isSpaceTech(tech))),
+        locked: !ready,
+        cost: lock ? lock.label : price,
+        title: lock ? `${t.name}: ${lock.text}.` : `${t.name} — ${price}${keyed}${about}`,
+      };
+    }
+    // Milestone buildings: show what is unlocked plus only the next one, so the toolbar never fills with
+    // locked choices. A per-city limit (city hall) shows as "Built" once reached. A seasonal building (the
+    // Christmas tree) is no milestone: it only appears in its season, locked until the city is big enough.
+    const m = MILESTONE_BUILDINGS[id];
+    const unlocked = has(id);
+    const atMax = unlocked && m.max !== undefined && (st?.built?.[id] ?? 0) >= m.max;
+    const pool = this.state.science?.pool ?? Infinity;
+    const shown =
+      !milestoneSecret(id, pool) &&
+      (isSeasonal(id) ? (st?.inSeason?.includes(id) ?? false) : unlocked || nextMilestone(st?.peakPop ?? 0, pool)?.building === id);
+    const waiting = techFor(id) && !this.researched(id) ? this.researchLock(id) : null;
+    return {
+      ...base,
       // a locked one shows only if each of its locks is one being worked on: the next milestone, the research now
-      btn.classList.toggle('hidden', !shown || (!!waiting && !this.researchingNow(id)));
-      btn.classList.toggle('locked', !unlocked || !!waiting);
-      btn.classList.toggle('built', atMax);
-      const cost = btn.querySelector('.cost');
-      if (cost)
-        cost.textContent = !unlocked ? copy.toolbar.tools.pop(fmtCompact(m.pop)) : waiting ? waiting.label : atMax ? copy.toolbar.tools.built : priceLabel(id);
-      btn.title = !unlocked
-        ? copy.toolbar.tools.unlocksAtPeopleAnd(m.name, m.pop, waiting?.text, m.benefits.join('. '))
+      hidden: !shown || (!!waiting && !this.researchingNow(id)),
+      locked: !unlocked || !!waiting,
+      built: atMax,
+      cost: !unlocked ? T.pop(fmtCompact(m.pop)) : waiting ? waiting.label : atMax ? T.built : price,
+      title: !unlocked
+        ? T.unlocksAtPeopleAnd(m.name, m.pop, waiting?.text, m.benefits.join('. '))
         : waiting
           ? `${m.name}: ${waiting.text}.`
           : atMax
-            ? copy.toolbar.tools.yourCityAlreadyHasOne(m.name)
-            : `${m.name} — ${priceLabel(id)}${TOOLS[id].hotkey ? ` (${TOOLS[id].hotkey.toUpperCase()})` : ''}. ${TOOLS[id].tradeoff ?? `${m.benefits.join('. ')}.`}`;
-    }
-    this.layoutToolGroups();
+            ? T.yourCityAlreadyHasOne(m.name)
+            : `${m.name} — ${price}${keyed}. ${t.tradeoff ?? `${m.benefits.join('. ')}.`}`,
+    };
   }
 
   // ---------- lifeline ----------
@@ -2451,15 +2352,17 @@ export class UI {
       el('option', { value: 'here' }, 'The city in the middle of the screen'),
       el('option', { value: 'random' }, 'A random city'),
     );
-    const kinds = Array.from({ length: DISASTER_KINDS }, (_, kind) => {
-      const d = DISASTERS[kind as Disaster];
-      const b = el('button', { class: 'btn td-kind', type: 'button' }, el('span', { class: 'td-emoji', text: d.emoji }), el('span', { text: d.name }));
-      b.onclick = () => {
-        const msg = where.value === 'here' ? { t: 'testDisaster' as const, kind, ...this.renderer.centerChunk() } : { t: 'testDisaster' as const, kind };
-        if (!this.net.send(msg)) this.toast('Not connected — try again in a moment.', 'error');
-      };
-      return b;
-    });
+    const kinds = Array.from({ length: DISASTER_KINDS }, (_, kind) => kind)
+      .filter(isDisaster)
+      .map((kind) => {
+        const d = DISASTERS[kind as Disaster];
+        const b = el('button', { class: 'btn td-kind', type: 'button' }, el('span', { class: 'td-emoji', text: d.emoji }), el('span', { text: d.name }));
+        b.onclick = () => {
+          const msg = where.value === 'here' ? { t: 'testDisaster' as const, kind, ...this.renderer.centerChunk() } : { t: 'testDisaster' as const, kind };
+          if (!this.net.send(msg)) this.toast('Not connected — try again in a moment.', 'error');
+        };
+        return b;
+      });
     const panel = el(
       'div',
       { id: 'testDisasters', class: 'panel card hidden' },
@@ -2547,6 +2450,7 @@ export class UI {
     this.panels.register(this.monumentPanel);
     this.root.append(this.monumentPanel);
   }
+  private readonly farmStartRow = el('div', { class: 'row' });
   private buildMayor(): void {
     const close = el('button', { class: 'btn ghost round close', title: copy.mayorPanel.mayor.close, type: 'button' }, '×');
     close.onclick = () => this.panels.close(this.mayorPanel);
@@ -2568,6 +2472,13 @@ export class UI {
       this.saveMayor();
     };
 
+    const startFarm = el('button', { class: 'btn start-farm', type: 'button' }, uiIcon('farm', 1), copy.farm.bar.start);
+    startFarm.onclick = () => {
+      this.panels.close(this.mayorPanel);
+      this.setStartAs('farm');
+      this.toast(copy.farm.start.pick, 'info');
+    };
+    this.farmStartRow.append(startFarm);
     this.mayorStartText = el('p');
     this.mayorAbandonBtn = el('button', { class: 'btn danger', type: 'button' }, copy.mayorPanel.mayor.abandonMyCity);
     this.mayorAbandonBtn.onclick = () => this.showAbandonConfirm(true);
@@ -2602,16 +2513,25 @@ export class UI {
       this.mayorConfirm,
     );
 
+    this.resume = new ResumePart(this.net, {
+      leaving: (farm) =>
+        this.state.hasCity ? this.state.cityName || copy.mayorPanel.mayorStart.yourCity : farm ? copy.farm.label(this.state.me?.name ?? '') : null,
+      open: () => this.openResume(),
+      toast: (msg, kind) => void this.toast(msg, kind),
+    });
     this.mayorPanel = el(
       'div',
       { id: 'mayorPanel', class: 'panel card hidden' },
       close,
       el('h2', { text: copy.mayorPanel.mayor.mayor }),
       form,
+      this.farmStartRow,
       this.mayorStart,
+      this.resume.root,
+      soundSwitch(),
       lowGraphicsSwitch(),
     );
-    this.panels.register(this.mayorPanel);
+    this.panels.register(this.mayorPanel, { onClose: () => this.resume.reset() });
     this.root.append(this.mayorPanel);
   }
 
@@ -2628,6 +2548,14 @@ export class UI {
     const field = focus === 'city' && this.state.cityName ? this.mayorCity : this.mayorName;
     this.panels.open(this.mayorPanel, focus === 'abandon' ? this.mayorConfirmBtn : field);
     if (focus !== 'abandon') field.select();
+  }
+
+  /** The mayor dialog, at the place for a code from another device. */
+  private openResume(): void {
+    if (this.panels.isOpen(this.mayorPanel)) this.panels.close(this.mayorPanel);
+    this.toggleMayor('mayor');
+    this.resume.input.focus();
+    this.resume.root.scrollIntoView({ block: 'nearest' });
   }
 
   private saveMayor(): void {
@@ -3033,8 +2961,7 @@ export class UI {
     this.roverYard = new RoverYardPanel(gameYard(this.state, this.actions), this.panels);
     // (the Mars panel's program tried in the yard's sandbox first)
     this.mars.onSandbox = (text) => this.roverYard.openSandbox(text);
-    const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons);
-    toolGrip(bar.root, () => this.measureOverlay());
+    const bar = new MoonToolbar(this.state, this.actions, this.renderer, this.icons, this.root, () => this.measureOverlay());
     const mods = (this.modulePanel = new ModulePanel(this.state, this.actions, this.panels, toast));
     const base = new BasePanel(this.state, this.actions, this.panels, (m) => {
       if (this.state.baseHere) this.actions.flyToTile(m.x + 1, m.y + 1, Math.max(this.renderer.cam.zoom, 2));
@@ -3089,11 +3016,14 @@ export class UI {
     });
     hud.onEnergy = () => this.baseEnergy?.toggle();
     hud.render();
-    this.dateStat.after(...hud.stats);
+    // (its crew, in place of my population: style.css)
+    const [crew, ...rest] = hud.stats;
+    this.dateStat.before(crew);
+    this.dateStat.after(...rest);
     this.root.append(
       this.launchPanel.root,
       this.roverYard.root,
-      bar.root,
+      ...bar.roots,
       base.root,
       mods.root,
       hud.box,
@@ -3553,7 +3483,7 @@ export class UI {
       el(
         'div',
         { class: 'tm-clock' },
-        el('div', { class: 'tm-now', text: fmtDate(this.state.time.year, this.state.time.month) }),
+        el('div', { class: 'tm-now', text: this.dateNow() }),
         el('p', {}, copy.topbar.time.gameTimeRunsFast(dayS, mins(monthMin), mins(yearMin), yearsPerDay, START_YEAR)),
       ),
       el('h3', { text: copy.topbar.time.onRealClock }),
@@ -4095,6 +4025,15 @@ export class UI {
           : copy.welcome.claimButtons.claimChunk(cx, cy);
       }
     }
+    // (a farm: on any plot nobody has; the server says no to those with too little land)
+    if (this.startAs === 'farm') {
+      const { cx, cy } = this.renderer.centerChunk();
+      showClaim = tileMode && !!this.state.me && !this.state.farm && this.state.here.world === 'earth' && !this.state.here.claimAt(cx, cy);
+      showFind = false;
+      this.claimBtn.textContent = copy.farm.start.here;
+      this.claimBtn.disabled = false;
+      this.claimBtn.title = '';
+    }
     // no city yet: a way to one is always there (zoomed out and on the globe too), Claim here or Find one elsewhere
     if (owned === 0 && this.state.me && !showClaim) showFind = true;
     this.claimBtn.classList.toggle('hidden', !showClaim);
@@ -4131,18 +4070,22 @@ export class UI {
     }
     if (!this.state.me || !this.state.stats) return; // wait for the server to say what I have
     this.sawNoPlots = true;
-    const show = (!welcomed || owned === 0) && !this.welcomeDismissed && this.welcomeMode !== 'pick';
+    const show = (!welcomed || owned === 0) && this.state.farm === null && !this.welcomeDismissed && this.welcomeMode !== 'pick';
     this.welcome.classList.toggle('hidden', !show);
   }
 
   // ---------- behaviours ----------
+  private farmCenter(): void {
+    const { x, y } = this.renderer.cam;
+    if (!this.actions.farm({ op: 'found', x: Math.floor(x), y: Math.floor(y) })) this.toast(copy.welcome.claimCenter.notConnectedCannotClaimRight, 'error');
+  }
   private claimCenter(): void {
     const { cx, cy } = this.renderer.centerChunk();
     if (!this.actions.claim(cx, cy)) this.toast(copy.welcome.claimCenter.notConnectedCannotClaimRight, 'error');
   }
 
   private findRandom(): void {
-    if (this.actions.findRandom()) this.setWelcomeStatus(copy.welcome.findRandom.lookingForFreePlotSomewhere);
+    if (this.actions.findRandom(this.startAs === 'farm')) this.setWelcomeStatus(copy.welcome.findRandom.lookingForFreePlotSomewhere);
     else this.toast(copy.welcome.findRandom.notConnectedTryAgainIn, 'error');
   }
 
@@ -4163,7 +4106,7 @@ export class UI {
         if (claim) {
           this.setWelcomeStatus(copy.welcome.useMyLocation.plotAtYourLocationBelongs(claim.ownerName), true);
         } else {
-          this.setWelcomeStatus(copy.welcome.useMyLocation.foundYou);
+          this.setWelcomeStatus(this.startAs === 'farm' ? copy.farm.start.foundYou : copy.welcome.useMyLocation.foundYou);
           this.welcomeDismissed = true;
           setTimeout(() => this.hide(this.welcome), 1500);
         }
@@ -4186,7 +4129,7 @@ export class UI {
     this.welcomeMode = 'pick';
     this.hide(this.welcome);
     if (this.renderer.isTileMode()) this.renderer.showWorld();
-    this.toast(copy.welcome.pickOnMap.doubleClickAnywhereOnWorld, 'info');
+    this.toast(this.startAs === 'farm' ? copy.farm.start.zoomIn : copy.welcome.pickOnMap.doubleClickAnywhereOnWorld, 'info');
   }
 
   private setWelcomeStatus(text: string, bad = false): void {
@@ -4206,7 +4149,7 @@ export class UI {
     this.actions.flyToChunk(cx, cy, 1, 900);
     this.welcomeDismissed = true;
     this.hide(this.welcome);
-    this.toast(copy.welcome.freeSpot.foundFreePlotPressClaim, 'success');
+    this.toast(this.startAs === 'farm' ? copy.farm.start.found : copy.welcome.freeSpot.foundFreePlotPressClaim, 'success');
   }
 
   // ---------- leaderboard ----------
@@ -4224,11 +4167,26 @@ export class UI {
     else this.openLeaderboard();
   }
 
-  private refreshWorldPop(): void {
-    const { total, cities } = this.state.here.population();
+  /** The top bar's two populations, mine and everyone's: of the world on the screen. */
+  private refreshPopulation(): void {
+    const w = this.state.here.world,
+      { mine, total, places } = this.state.populationHere(),
+      c = copy.worldPanel.worldPop;
+    this.pop.textContent = mine.toLocaleString('en-US');
     this.worldPop.textContent = fmtCompact(total);
-    this.worldPop.parentElement!.title = copy.worldPanel.worldPop.worldPopulation(total, cities);
+    this.worldPopStat.title =
+      w === 'moon'
+        ? c.moonPopulation(total, places)
+        : w === 'mars'
+          ? c.marsPopulation(total, places)
+          : w === 'venus'
+            ? c.venusPopulation
+            : c.worldPopulation(total, places);
+    if (w === this.popWorld) return;
+    this.popWorld = w;
+    this.worldPopIco.replaceChildren(w === 'earth' ? '🌍' : worldIcon(w));
   }
+  private popWorld: WorldId = 'earth';
 
   private refreshLeaderboard(): void {
     if (!this.isLeaderboardOpen()) return;
@@ -4479,9 +4437,10 @@ export class UI {
       return;
     }
     const t = TOOLS[this.state.tool],
-      moon = this.state.here.def.home === 'base';
+      moon = this.state.here.def.home === 'base',
+      cost = this.state.farming && this.state.farm ? this.state.farm.price(t.id, [tile]) : t.cost;
     // (nothing costs money on the Moon)
-    this.touchWhat.textContent = moon ? moonToolName(t.id, baseWorldOf(this.state.here.world)) : `${t.name}${t.cost ? ` · ${fmtMoney(t.cost)}` : ''}`;
+    this.touchWhat.textContent = moon ? moonToolName(t.id, baseWorldOf(this.state.here.world)) : `${t.name}${cost ? ` · ${fmtMoney(cost)}` : ''}`;
     this.touchBuild.textContent = touchVerb(t.id, moon);
     this.touchBuild.disabled = false;
     this.touchBar.classList.remove('hidden');
@@ -4602,7 +4561,7 @@ export class UI {
     q.replaceChildren(
       el('div', { class: 'qname', text: info.name }),
       el('div', { class: 'qrow', text: copy.query.query.tile(info.x, info.y, info.tile) }),
-      ...(here.grid
+      ...(here.grid && !info.farmer && info.name !== CUSTOM_BUILDINGS.crater.name && info.name !== CUSTOM_BUILDINGS.asteroidstone.name
         ? [el('div', { class: `qrow ${info.powered ? 'good' : 'bad'}`, text: info.powered ? copy.query.query.powered : copy.query.query.unpowered })]
         : []),
       el('div', { class: 'qrow', text: this.ownerLine(info) }),
@@ -4641,10 +4600,11 @@ export class UI {
       ...this.spaceportRow(info),
       ...(info.elev !== undefined ? [el('div', { class: 'qrow', text: here.elevation(info.elev) })] : []),
       ...this.plantRow(info),
-      ...[...this.weatherRows(info.x, info.y), ...here.surface(info.x, info.y, info.elev, info.rough)].map((r) =>
+      ...[...(info.farmer ? [] : this.weatherRows(info.x, info.y)), ...here.surface(info.x, info.y, info.elev, info.rough)].map((r) =>
         el('div', { class: `qrow${r.muted ? ' muted' : ''}`, text: r.text, ...(r.title ? { title: r.title } : {}) }),
       ),
       ...this.turbineRow(info.x, info.y, id, !!info.power),
+      ...this.farmOfferRows(info),
     );
     if (info.owner) (q.firstElementChild as HTMLElement).style.color = info.owner.color;
     if (id >= CITYHALLBASE && id <= LASTCITYHALL && info.owner && info.owner.id === this.state.me?.id) {
@@ -4730,7 +4690,46 @@ export class UI {
     return [row];
   }
   /** Whose land a queried tile is. */
+  /** Another's farm: my city's offer for it (the server says no where the city doesn't border it). */
+  private farmOfferRows(info: QueryInfo): HTMLElement[] {
+    const { state, actions } = this,
+      cx = Math.floor(info.x / CHUNK),
+      cy = Math.floor(info.y / CHUNK),
+      c = state.here.claimAt(cx, cy),
+      O = copy.farm.offer;
+    if (!c?.farm || state.here.ownsFarm(cx, cy) || !state.hasCity || !state.here.isAdjacentToMine(cx, cy)) return [];
+    const had = state.farmOffers.find((o) => o.cx === cx && o.cy === cy);
+    const row = el('div', { class: 'qrow qactions farm-offer' });
+    const form = (): void => {
+      const least = claimCost(state.cityPlots),
+        amount = el('input', { type: 'number', min: String(least), step: '1000', value: String(had?.price ?? least), 'aria-label': O.amount });
+      const send = el('button', { class: 'btn primary', type: 'submit' }, O.send),
+        f = el('form', { class: 'farm-offer' }, el('label', {}, el('span', { class: 'muted small', text: O.amount }), amount), send);
+      f.onsubmit = (e) => {
+        e.preventDefault();
+        actions.farm({ op: 'offer', cx, cy, price: Number(amount.value) });
+        this.hideQuery();
+      };
+      row.replaceChildren(f);
+      if (this.queryTimer) clearTimeout(this.queryTimer); // (it stays while it is filled in)
+      this.queryTimer = null;
+      amount.focus();
+      amount.select();
+    };
+    const make = el('button', { class: 'btn', type: 'button' }, O.make);
+    make.onclick = form;
+    if (had) {
+      const take = el('button', { class: 'btn', type: 'button' }, O.withdraw);
+      take.onclick = () => {
+        actions.farm({ op: 'withdraw', cx, cy });
+        this.hideQuery();
+      };
+      row.append(el('span', { text: O.yours(fmtMoney(had.price)) }), take);
+    } else row.append(make);
+    return [row];
+  }
   private ownerLine(info: QueryInfo): string {
+    if (info.farmer) return copy.farm.label(info.farmer);
     const { here } = this.state,
       c = here.claimAt(Math.floor(info.x / CHUNK), Math.floor(info.y / CHUNK));
     const who = c ? { name: c.ownerName, cityName: c.cityName } : info.owner;

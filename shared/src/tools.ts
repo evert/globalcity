@@ -48,12 +48,15 @@ import {
 } from './weatherpower.ts';
 import type { LineId } from './workshop.ts';
 import { VENUS_LANDERS } from './venus.ts';
+import { IMPACT } from './asteroid.ts';
 import { FUSION_BURN_KG_DAY, FUSION_MILESTONE, HELIUM3_MILESTONE } from './helium3.ts';
 
 export type ToolId =
   | 'query'
   | 'bulldozer'
   | 'road'
+  | 'track'
+  | FarmToolId
   | 'rail'
   | 'wire'
   | 'pipe'
@@ -87,6 +90,7 @@ export type ToolId =
   | 'missioncontrol'
   | 'helibase'
   | 'groundstation'
+  | 'asteroidstone'
   | 'roveryard'
   | 'depot'
   | 'terminal'
@@ -122,12 +126,17 @@ export type ToolId =
   | 'moon_soilmine'
   | 'moon_smelter';
 
+/** A farmer's own tools: what they do is asked of the server as a farm's order (farmmsg.ts FarmOp), not as a build. */
+export const FARM_TOOL_IDS = ['field', 'pasture', 'unfield', 'lot', 'silo', 'cowbarn', 'pump'] as const;
+export type FarmToolId = (typeof FARM_TOOL_IDS)[number];
+export const isFarmTool = (id: ToolId): id is FarmToolId => (FARM_TOOL_IDS as readonly string[]).includes(id);
+
 export interface ToolDef {
   id: ToolId;
   name: string;
   cost: number;
   /** footprint side in tiles; 1 for single-tile tools */
-  size: 1 | 3 | 4 | 5 | 6 | 8 | 9;
+  size: 1 | 2 | 3 | 4 | 5 | 6 | 8 | 9;
   /** non-square footprints (custom-building layer): width and height in tiles; default size x size */
   w?: number;
   h?: number;
@@ -167,6 +176,15 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     icon: T.ROADS,
     tradeoff: copy.buildings.tools.road.tradeoff(gameYearAmount(UPKEEP_ROAD)),
   },
+  // a farm's dirt track (farm.ts): no city has it (applyBuildRules)
+  track: { id: 'track', name: copy.farm.tools.track, cost: 2, size: 1, hotkey: '', icon: T.DIRT },
+  field: { id: 'field', name: copy.farm.tools.field, cost: 0, size: 1, hotkey: '', icon: T.DIRT },
+  pasture: { id: 'pasture', name: copy.farm.tools.pasture, cost: 0, size: 1, hotkey: '', icon: T.DIRT },
+  unfield: { id: 'unfield', name: copy.farm.tools.unfield, cost: 0, size: 1, hotkey: '', icon: T.DIRT },
+  lot: { id: 'lot', name: copy.farm.tools.lot, cost: 0, size: 1, hotkey: '', icon: T.DIRT },
+  silo: { id: 'silo', name: copy.farm.tools.silo, cost: 60_000, size: 2, custom: 'farmsilo', hotkey: '', icon: T.DIRT },
+  cowbarn: { id: 'cowbarn', name: copy.farm.tools.cowbarn, cost: 70_000, size: 2, w: 3, h: 2, custom: 'farmcowbarn', hotkey: '', icon: T.DIRT },
+  pump: { id: 'pump', name: copy.farm.tools.pump, cost: 45_000, size: 1, custom: 'farmpump', hotkey: '', icon: T.DIRT },
   // Paints bike lanes on a road, or lays a road with them (the road's cost on top): green, orange in most of Europe,
   // blue in Japan (bikelanes.ts)
   bikelane: {
@@ -335,6 +353,18 @@ export const TOOLS: Record<ToolId, ToolDef> = {
     hotkey: '',
     icon: T.CUSTOMCENTRE,
   },
+  // a city's whose rocket hit an asteroid that then missed the Earth (asteroid.ts): hidden until then
+  asteroidstone: {
+    id: 'asteroidstone',
+    name: copy.buildings.tools.asteroidstone.name,
+    cost: 5_000, // (the museum's $20,000 for 4×4, by its footprint)
+    size: 3,
+    w: 2,
+    h: 2,
+    custom: 'asteroidstone',
+    hotkey: '',
+    icon: T.CUSTOMCENTRE,
+  },
   // practice for the city's Mars rover (roveryard.ts): researched with Mars rovers, and a secret until 10 minutes after
   // the city's first rover lifted off (discover.ts ROVER_LAUNCH_MILESTONE)
   roveryard: {
@@ -452,6 +482,7 @@ export const TOOL_ORDER: ToolId[] = [
   'depot',
   'police',
   'christmastree',
+  'asteroidstone',
   'coal',
   'nuclear',
   'windfarm',
@@ -928,6 +959,11 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
     frameMs: 150,
     biomeArt: 'ground',
   },
+  // a farm's (farm.ts): put down by the farm's rules, by no tool (art: art/prototype/farm)
+  farmhouse: { name: copy.farm.buildings.home, w: 4, h: 3, image: '/assets/farm/yard_red.png', noPower: true, biomeArt: true },
+  farmsilo: { name: copy.farm.buildings.silo, w: 2, h: 2, image: '/assets/farm/silo.png', noPower: true, biomeArt: true },
+  farmcowbarn: { name: copy.farm.buildings.cowbarn, w: 3, h: 2, image: '/assets/farm/cowbarn.png', noPower: true, biomeArt: true },
+  farmpump: { name: copy.farm.buildings.pump, w: 1, h: 1, image: '/assets/farm/pump.png', frames: 4, frameMs: 200, noPower: true, biomeArt: true },
   tidal: { name: copy.buildings.customBuildings.tidal.name, w: 4, h: 3, image: '/assets/buildings/tidal.png', nightFrames: 1, biomeArt: 'ground' },
   fusion: {
     name: copy.buildings.customBuildings.fusion.name,
@@ -987,6 +1023,25 @@ export const CUSTOM_BUILDINGS: Record<string, CustomDef> = {
     biomeArt: true,
   },
   // the rover test yard (art/prototype/mars/roveryard.py): its panel is client/src/roveryard.ts
+  // (art/prototype/terrain/asteroidstone.py)
+  asteroidstone: {
+    name: copy.buildings.customBuildings.asteroidstone.name,
+    w: 2,
+    h: 2,
+    image: '/assets/buildings/asteroidstone.png',
+    nightFrames: 1,
+    noPower: true,
+    biomeArt: true,
+  },
+  // an asteroid's (asteroid.ts IMPACT; art/prototype/terrain/crater.py): no tool builds one, and none clears it
+  crater: {
+    name: copy.buildings.customBuildings.crater.name,
+    w: IMPACT.crater,
+    h: IMPACT.crater,
+    image: '/assets/buildings/crater.png',
+    noPower: true,
+    biomeArt: 'ground',
+  },
   roveryard: {
     name: copy.buildings.customBuildings.roveryard.name,
     w: 5,

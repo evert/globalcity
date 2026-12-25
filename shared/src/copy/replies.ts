@@ -20,6 +20,7 @@ export const replies = {
   },
   message: {
     invalidName: 'Invalid name',
+    resumeTooFast: 'Too many tries. Wait a few seconds.',
     youNow: (name: string) => `You are now ${name}`,
     repayYourCurrentLifelineFirst: 'Repay your current lifeline first',
     youAlreadyOwe: (owed: number, lifelineMaxDebt: number) => `You already owe $${n(owed)}: the limit is $${n(lifelineMaxDebt)}`,
@@ -83,6 +84,7 @@ export const replies = {
     venusprobe: 'Your probe is on its way to Venus.',
     venus: 'Your ship is on its way to Venus.',
     sunprobe: 'Your solar watch probe is on its way.',
+    asteroid: 'Your rocket is on its way to the asteroid.',
     researchProbe: (body: string) => `Your probe is on its way to ${body}.`,
   },
 };

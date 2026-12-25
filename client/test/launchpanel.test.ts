@@ -17,6 +17,7 @@ import {
   type FlightInfo,
   type MissionKind,
   type SpaceProgram,
+  tripOf,
 } from '@globalcity/shared';
 import { launchedFlight } from '../src/moonui.ts';
 
@@ -47,14 +48,14 @@ describe('a locked mission in the Launch panel', () => {
     expect(missionLock('mars', program([]))).toEqual({ text: '🔒 Probe', why: 'First fly the probe' });
   });
 
-  it('what flies to a planet, and the solar watch probe, has no row until the server tells of it', () => {
+  it('what flies to a planet, the solar watch probe and the asteroid, has no row until the server tells of it', () => {
     const p = program(['probe']);
-    const others = MISSION_KINDS.filter((k) => !isPlanetKind(k) && k !== 'sunprobe');
+    const others = MISSION_KINDS.filter((k) => !isPlanetKind(k) && k !== 'sunprobe' && k !== 'asteroid');
     const cant = Object.fromEntries(others.map((k) => [k, null])) as SpaceProgram['cant'];
     expect(missionsShown(null), 'not told yet').toEqual(others);
     expect(missionsShown({ ...p, cant })).toEqual(others);
     expect(missionsShown({ ...p, cant: { ...cant, venusprobe: null } }), 'only those told of').toEqual(
-      MISSION_KINDS.filter((k) => (!isPlanetKind(k) && k !== 'sunprobe') || k === 'venusprobe'),
+      MISSION_KINDS.filter((k) => (!isPlanetKind(k) && k !== 'sunprobe' && k !== 'asteroid') || k === 'venusprobe'),
     );
     expect(missionsShown({ ...p, cant: { ...cant, sunprobe: null } }), 'the Sun found').toContain('sunprobe');
     expect(missionsShown({ ...p, cant: { ...cant, ioprobe: null } }), 'Io found').toEqual([...others, 'ioprobe']);
@@ -125,7 +126,8 @@ describe('the Custom missions tab', () => {
 
 describe('the rocket just launched', () => {
   it('is my new flight on its way out, and no one else’s', () => {
-    const f = (id: string, ownerId: string, home?: true): FlightInfo => ({ id, ownerId, kind: 'lander', ...(home ? { home } : {}) }) as FlightInfo;
+    const f = (id: string, ownerId: string, home?: true): FlightInfo =>
+      ({ id, ownerId, kind: 'lander', ...(home ? { from: { on: 'moon' }, to: { on: 'earth' } } : tripOf('lander')) }) as FlightInfo;
     const before = new Set(['old']);
     expect(launchedFlight([f('old', 'me'), f('theirs', 'you'), f('crew', 'me', true)], 'me', before)).toBeUndefined();
     expect(launchedFlight([f('old', 'me'), f('theirs', 'you'), f('new', 'me')], 'me', before)?.id).toBe('new');

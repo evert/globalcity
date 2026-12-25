@@ -13,22 +13,24 @@ import {
   nextChutes,
   type FlightInfo,
   type SplashInfo,
+  tripOf,
 } from '../src/index.ts';
 
 const T = Date.UTC(2026, 11, 15);
 const SPOT = { x: 7819, y: 2514 };
-const base = { ownerId: 'a', cityName: 'A', mayor: 'A', color: '#fff', crew: 2, splash: SPOT };
+const base = { ownerId: 'a', cityName: 'A', mayor: 'A', color: '#fff', crew: 2 };
 /** crew from orbit, and a lander flying home from the Moon, at `speed` times the real pace */
 const crewed = (speed = 10): FlightInfo => {
   const arriveAt = T + MISSIONS.crewed.flightMs / speed,
     leaveAt = arriveAt + MISSIONS.crewed.stayMs! / speed;
-  return { ...base, id: 'c', kind: 'crewed', launchAt: T, arriveAt, leaveAt, endAt: leaveAt + MISSIONS.crewed.homeMs / speed };
+  return { ...base, id: 'c', kind: 'crewed', ...tripOf('crewed', null, SPOT), launchAt: T, arriveAt, leaveAt, endAt: leaveAt + MISSIONS.crewed.homeMs / speed };
 };
 const homeward = (speed = 10): FlightInfo => ({
   ...base,
   id: 'h',
   kind: 'lander',
-  home: true,
+  from: { on: 'moon' },
+  to: { on: 'earth', at: SPOT },
   launchAt: T,
   arriveAt: T + HOME_MS / speed,
   leaveAt: null,
@@ -50,9 +52,9 @@ describe('a capsule under its parachutes', () => {
   });
 
   it('is only for what comes down at a known spot at sea', () => {
-    expect(capsuleDown({ ...crewed(), splash: undefined })).toBeNull();
-    expect(capsuleDown({ ...homeward(), home: false })).toBeNull(); // (a lander on its way out)
-    expect(capsuleDown({ ...crewed(), kind: 'weather', leaveAt: null, endAt: null })).toBeNull();
+    expect(capsuleDown({ ...crewed(), ...tripOf('crewed') })).toBeNull();
+    expect(capsuleDown({ ...homeward(), ...tripOf('lander', SPOT) })).toBeNull(); // (a lander on its way out)
+    expect(capsuleDown({ ...crewed(), kind: 'weather', ...tripOf('weather', SPOT), leaveAt: null, endAt: null })).toBeNull();
   });
 
   it('shows from its parachutes opening, and floats from the splashdown on with no gap and no double', () => {

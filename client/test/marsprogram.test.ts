@@ -18,6 +18,7 @@ import {
   type MyMarsRover,
   type RoverLogEntry,
   type RoverStep,
+  tripOf,
 } from '@globalcity/shared';
 import {
   DRAWN_BEHIND_MS,
@@ -247,6 +248,7 @@ describe('my rover clicked in the space view', () => {
     color: '#fff',
     crew: 0,
     kind: 'marsrover',
+    ...tripOf('marsrover'),
     launchAt: T0 - 1000,
     arriveAt: T0,
     leaveAt: null,

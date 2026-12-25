@@ -1,6 +1,6 @@
 // What a Query click finds over the tiles (hits.ts), and the card of a mission's craft it opens (flightcard.ts).
 import { describe, expect, it } from 'vitest';
-import { copy, LIFTOFF_MS, type FlightInfo, type MarsRoverInfo } from '@globalcity/shared';
+import { copy, LIFTOFF_MS, type FlightInfo, type MarsRoverInfo, tripOf } from '@globalcity/shared';
 import { HIT_MIN_PX, HIT_PAD_PX, Hits } from '../src/hits.ts';
 import { flightCard, roverCard } from '../src/flightcard.ts';
 
@@ -41,6 +41,7 @@ const flight = (o: Partial<FlightInfo>): FlightInfo =>
   ({
     id: 'f',
     kind: 'crewed',
+    ...tripOf('crewed'),
     ownerId: 'p',
     cityName: 'Springfield',
     mayor: 'Ann',
@@ -55,7 +56,7 @@ const flight = (o: Partial<FlightInfo>): FlightInfo =>
 
 describe('a craft’s card', () => {
   it('says whose rocket is climbing off its pad, with its crew and mayor', () => {
-    const c = flightCard(flight({ pad: { x: 100, y: 100 } }), T + LIFTOFF_MS / 2)!;
+    const c = flightCard(flight(tripOf('crewed', { x: 100, y: 100 })), T + LIFTOFF_MS / 2)!;
     expect(c.title).toContain('Springfield');
     expect(c.color).toBe('#f00');
     const rows = c.rows.map((r) => r.text);
@@ -64,7 +65,7 @@ describe('a craft’s card', () => {
     expect(c.rows.at(-1)).toEqual({ text: copy.space.card.doubleClickFollowIt, muted: true });
   });
   it('has none for a craft out in space', () => {
-    expect(flightCard(flight({ pad: { x: 100, y: 100 } }), T + LIFTOFF_MS + 60_000)).toBeNull();
+    expect(flightCard(flight(tripOf('crewed', { x: 100, y: 100 })), T + LIFTOFF_MS + 60_000)).toBeNull();
   });
 });
 

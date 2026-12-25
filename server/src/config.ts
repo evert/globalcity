@@ -2,6 +2,7 @@
 // variable, else the game's own value, so production and the dev servers behave as they always did:
 //
 //   SEASON_MONTH           1..12: pretend it is this month for seasonal buildings; default the real month (UTC)
+//   NEW_YEAR_SKEW_MS       the New Year's fireworks (newyear.ts) go by a clock this far ahead (default 0)
 //   ABANDON_DAY_MS         length of an abandonment "day" in ms (default 86400000)
 //   CITY_FREEZE_MS         a city freezes once its mayor has been away this long (default CITY_FREEZE_MS)
 //   RADIATION_MEAN_MS      a radiation tile fades after this long on average (default RADIATION_MEAN_MS)
@@ -19,6 +20,7 @@
 //   SHOP_SPEED             workshops on Mars build this many times faster (default 1; for test servers)
 //   AIR_SPEED              air plants on Mars make this many times the air (default 1; for test servers)
 //   LANDER_MINUTE_MS       a minute of a Venus lander's run takes this long (default LANDER_MINUTE_MS: 750 ms)
+//   ASTEROID_WARN_MS       an asteroid is found this long before it hits (default ASTEROID_WARN_MS: 2 days)
 //   BARE_CRASH_ODDS        the chance a lander with no pad to land on crashes (lunar.ts BARE_CRASH_ODDS: 0.25)
 //   COUNTDOWN_MS           how long a rocket counts down on its pad before ignition (PAD_COUNTDOWN_MS); 0 in the tests
 //   NEW_MAYOR_LIMIT        on unless "0": new mayors (a hello without a valid key) are rate limited, per address and in all
@@ -28,6 +30,7 @@ import {
   MISSION_SPEED,
   FLIGHT_LEAST_MS,
   PAD_COUNTDOWN_MS,
+  ASTEROID_WARN_MS,
   BARE_CRASH_ODDS,
   LANDER_MINUTE_MS,
   RADIATION_MEAN_MS,
@@ -42,6 +45,8 @@ import {
 export interface Config {
   /** 1..12, or null for the real month */
   seasonMonth: number | null;
+  /** New Year goes by a clock this far ahead (ms) */
+  newYearSkewMs: number;
   abandonDayMs: number;
   cityFreezeMs: number;
   /** a radiation tile fades after this long on average (RADIATION_MEAN_MS) */
@@ -65,6 +70,7 @@ export interface Config {
   countdownMs: number;
   landerMinuteMs: number;
   bareCrashOdds: number;
+  asteroidWarnMs: number;
   /** launches other than the landers fail now and then (missions.ts failChance); off for tests */
   launchFails: boolean;
   /** tonnes of steel each rocket takes (LAUNCH_STEEL); null: by its size (launchplaces.ts) */
@@ -94,6 +100,7 @@ const envZeroOk = (name: string, dflt: number): number => {
 export function configFromEnv(): Config {
   return {
     seasonMonth: envMonth(),
+    newYearSkewMs: envNum('NEW_YEAR_SKEW_MS', 0),
     abandonDayMs: envNum('ABANDON_DAY_MS', 86_400_000),
     cityFreezeMs: envNum('CITY_FREEZE_MS', CITY_FREEZE_MS),
     radiationMeanMs: envNum('RADIATION_MEAN_MS', RADIATION_MEAN_MS),
@@ -111,6 +118,7 @@ export function configFromEnv(): Config {
     countdownMs: envZeroOk('COUNTDOWN_MS', PAD_COUNTDOWN_MS),
     landerMinuteMs: envNum('LANDER_MINUTE_MS', LANDER_MINUTE_MS),
     bareCrashOdds: envNum('BARE_CRASH_ODDS', BARE_CRASH_ODDS),
+    asteroidWarnMs: envNum('ASTEROID_WARN_MS', ASTEROID_WARN_MS),
     launchFails: process.env.LAUNCH_FAILS !== '0',
     launchSteel: process.env.LAUNCH_STEEL ? envZeroOk('LAUNCH_STEEL', 0) : null,
     launchFuel: process.env.LAUNCH_FUEL !== '0',

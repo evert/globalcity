@@ -73,6 +73,9 @@ export interface NightImage {
   glow: HTMLCanvasElement;
 }
 
+/** Buildings without lights: no night picture to ask for. */
+const UNLIT: ReadonlySet<string> = new Set(['/assets/farm/silo.png']);
+
 export class NightLights {
   /** the lights sheet, once loaded */
   private sheet: HTMLImageElement | null = null;
@@ -255,6 +258,10 @@ export class NightLights {
   forCustom(image: string, frames = 1): NightImage[] | null {
     const got = this.customs.get(image);
     if (got !== undefined) return got === 'loading' ? null : got;
+    if (UNLIT.has(image)) {
+      this.customs.set(image, null);
+      return null;
+    }
     this.customs.set(image, 'loading');
     loadImage(versioned(image.replace(/\.png$/, '-night.png')))
       .then((img) => {

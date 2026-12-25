@@ -4,7 +4,7 @@
 // from the camera meeting it. Each is lit by the sun from where it is. Drawn back to front, so nearer ones cover the
 // ones behind. Modes: a game world (the map's own colours, the night side shaded as on the flat map, city lights and
 // clouds), a world with its own map (lit by the sun), the sun (glowing, darker to its edge), and a dot (too small
-// for its map). Saturn's rings are worked out in the same pass, in front of and behind the planet.
+// for its map), and an asteroid (rockmap.ts: no ball, but a shape wrapped round one, that a ray is marched to). Saturn's rings are worked out in the same pass, in front of and behind the planet.
 import { LOW_NIGHT, LOW_NIGHT_EDGE, lowGraphics } from './lowgfx.ts';
 
 const VERT = `#version 300 es
@@ -20,7 +20,7 @@ const FRAG = `#version 300 es
 precision highp float;
 uniform vec2 uRes;       // device px
 uniform float uF;        // focal length, device px
-uniform int uMode;       // 0 its own map, 1 a game world, 2 the sun, 3 a dot
+uniform int uMode;       // 0 its own map, 1 a game world, 2 the sun, 3 a dot, 4 an asteroid
 uniform int uDisc;       // 1: seen straight on (far), 0: a ray from the camera (near)
 uniform vec2 uCentre;    // disc: the centre on screen, device px (y down)
 uniform float uRadius;   // disc: the radius on screen, device px
@@ -76,6 +76,87 @@ float ringTau(float r) {
   return 0.0;
 }
 
+// An asteroid: how far its ground is from its middle that way, and which way it faces (rockmap.ts), at detail lod
+vec4 rockAt(vec3 q, float lod) {
+  return textureLod(uDay, uvOf(normalize(q)), lod);
+}
+// Its stone from dark to light (art/prototype/terrain/crater.py ROCKS)
+vec3 stone(float v) {
+  vec3 c[5] = vec3[5](vec3(90.0, 82.0, 76.0), vec3(127.0, 116.0, 106.0), vec3(163.0, 150.0, 136.0), vec3(191.0, 180.0, 166.0), vec3(220.0, 210.0, 196.0));
+  float f = clamp(v, 0.0, 0.999) * 4.0;
+  int i = int(f);
+  return mix(c[i], c[min(i + 1, 4)], f - float(i)) / 255.0;
+}
+float bayer4(ivec2 c) {
+  int x = c.x & 3, y = c.y & 3;
+  int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+  return (float(m[y * 4 + x]) + 0.5) / 16.0;
+}
+// Where the ray o + t d (its own axes, d unit) meets it, and its colour there, lit by the sun
+vec4 rock(vec3 o, vec3 d) {
+  float b = dot(o, d), k = b * b - dot(o, o) + 1.0;
+  if (k < 0.0) return vec4(0.0);
+  float s = sqrt(k), t = max(0.0, -b - s), end = -b + s;
+  // (a pixel of the screen in its map's pixels: small on the screen, its map's smaller sizes)
+  float wide = float(textureSize(uDay, 0).x);
+  float px = uDisc == 1 ? 1.0 / uRadius : max(t, 0.02) / uF;
+  float lod = clamp(log2(px * wide / (2.0 * PI)), 0.0, 8.0);
+  int steps = uLow > 0.5 ? 40 : 72;
+  float near = max(px * 0.4, uLow > 0.5 ? 0.004 : 0.0006), pace = uLow > 0.5 ? 0.7 : 0.5, was = t;
+  bool hit = false;
+  for (int i = 0; i < steps; i++) {
+    vec3 q = o + t * d;
+    float gap = length(q) - rockAt(q, lod).a;
+    if (gap < near) { hit = true; break; }
+    was = t;
+    // (along its edge, where the ground runs beside the ray: no slower than this, or it never gets there)
+    t += max(gap * (gap > 0.12 ? 0.85 : pace), 0.005 + 0.0004 * float(i));
+    if (t > end) return vec4(0.0);
+  }
+  if (!hit) return vec4(0.0);
+  for (int i = 0; i < (uLow > 0.5 ? 1 : 4); i++) {
+    float m = 0.5 * (was + t);
+    vec3 q = o + m * d;
+    if (length(q) < rockAt(q, lod).a) t = m; else was = m;
+  }
+  vec3 q = o + t * d;
+  vec4 h = rockAt(q, lod);
+  float tone = length(h.rgb);
+  vec3 n = h.rgb / max(tone, 1e-4);
+  float v = (tone - 0.36) / 0.58;
+  // (its stone in the map's own pixels, a few shades dithered as its small picture; too small for that, plain)
+  vec2 cells = vec2(768.0, 384.0);
+  float fine = px * cells.x / (2.0 * PI);
+  vec2 cell = floor(uvOf(normalize(q)) * cells);
+  vec4 there = textureLod(uDay, (cell + 0.5) / cells, max(0.0, log2(wide / cells.x)));
+  float f = clamp((length(there.rgb) - 0.36) / 0.58, 0.0, 0.999) * 4.0;
+  float dith = (floor(f) + step(bayer4(ivec2(cell)), clamp((fract(f) - 0.5) / 0.6 + 0.5, 0.0, 1.0))) / 4.0;
+  float smoothly = smoothstep(0.35, 0.8, fine);
+  vec3 col = stone(mix(dith, v, smoothly));
+  n = normalize(mix(normalize(there.rgb), n, max(smoothly, 0.35)));
+  float l = dot(n, uSun);
+  float lit = smoothstep(-0.04, 0.12, l) * (0.12 + 0.88 * max(l, 0.0));
+  // its own hills between it and the sun
+  if (uLow < 0.5 && l > -0.04) {
+    float away = 0.012, clear = 1.0;
+    vec3 from = q + normalize(q) * 0.006;
+    for (int i = 0; i < 18; i++) {
+      vec3 w = from + uSun * away;
+      float r = length(w);
+      if (r > 1.0) break;
+      float gap = r - rockAt(w, lod + 1.0).a;
+      clear = min(clear, 0.5 + gap / away * 9.0);
+      if (clear <= 0.0) break;
+      away += max(gap * 0.8, 0.014);
+    }
+    lit *= clamp(clear, 0.0, 1.0);
+  }
+  // (a few px across, all of it shows: else only a splinter of it would)
+  if (uDisc == 1) lit = max(lit, 0.6 * smoothstep(16.0, 5.0, uRadius));
+  // (a little light on its night side, as the Moon's has, so that its outline shows)
+  return vec4(col * (lit + vec3(0.075, 0.085, 0.12)), 1.0);
+}
+
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   if (uMode == 3) {
@@ -96,6 +177,10 @@ void main() {
   }
   // into the body's axes, squashed to a unit ball
   vec3 ob = uRot * o, db = uRot * d;
+  if (uMode == 4) {
+    outColor = rock(ob, db) * uAlpha;
+    return;
+  }
   vec3 os = vec3(ob.x, ob.y * uFlat, ob.z), ds = vec3(db.x, db.y * uFlat, db.z);
   float a = dot(ds, ds), b = dot(os, ds), c = dot(os, os) - 1.0;
   float disc = b * b - a * c;
@@ -267,7 +352,7 @@ export interface BodyTextures {
 const BLUE_AIR = [0.35, 0.6, 1.0];
 /** One body to draw, as the view has placed it (globe.ts). */
 export interface DrawBody {
-  mode: 0 | 1 | 2 | 3;
+  mode: 0 | 1 | 2 | 3 | 4;
   /** the rectangle it covers, CSS px */
   box: [number, number, number, number];
   /** seen straight on: its centre and radius on screen (CSS px) and its screen axes (view space, columns) */
@@ -368,6 +453,13 @@ export class SpaceGL {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
     if (mipmap) gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  /** A texture of numbers (half floats), each of its sizes given (rockmap.ts). */
+  numbers(levels: readonly { w: number; h: number; px: Float32Array }[]): WebGLTexture {
+    const gl = this.gl,
+      t = this.texture(gl.LINEAR_MIPMAP_LINEAR);
+    levels.forEach((l, i) => gl.texImage2D(gl.TEXTURE_2D, i, gl.RGBA16F, l.w, l.h, 0, gl.RGBA, gl.FLOAT, l.px));
+    return t;
   }
   /** Make a texture `w` x `h`, its pixels to come a part at a time (uploadPart; no mipmaps). */
   allocate(t: WebGLTexture, w: number, h: number): void {

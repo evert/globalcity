@@ -136,6 +136,17 @@ describe('disasters', () => {
     await strike(Disaster.Storm, 'storm', 6);
   });
 
+  it('a monster walks', { timeout: 60_000 }, async () => {
+    const spots = (): number =>
+      new Set(
+        seen(A)
+          .filter((d) => d.kind === Disaster.Monster)
+          .map((d) => `${d.x},${d.y}`),
+      ).size;
+    await strike(Disaster.Monster, 'monster', 30, () => spots() >= 3);
+    expect(spots(), 'spots the monster walked through').toBeGreaterThanOrEqual(3);
+  });
+
   it("leaves the neighbour's plot alone, but tells its mayor", () => {
     expect(B.chunk(sb.cx, sb.cy), "disasters in A's city changed B's plot").toEqual(bBefore);
     const news = B.toasts.filter((t) => t.kind === 'info' && /earthquake|tornado|blizzard|flood|storm|wildfire/i.test(`${t.kind}: ${t.msg}`));

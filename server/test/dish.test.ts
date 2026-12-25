@@ -18,6 +18,7 @@ import {
   tileToLonLat,
   PWRBIT,
   type Manifest,
+  homeward,
 } from '@globalcity/shared';
 import { MoonBases } from '../src/moonbases.ts';
 import { SpaceFlights } from '../src/spaceflights.ts';
@@ -135,7 +136,7 @@ describe('the radio dish tracks the landers', () => {
     expect(tracked.build('dish', T(17, 10)).ok).toBe(true);
     expect(tracked.mb.sendHome(tracked.p, 2, undefined, DAY_T)).toBeNull();
     const [h] = tracked.landers();
-    expect(h.home).toBe(true);
+    expect(homeward(h)).toBe(true);
     expect(h.trip).toBe(TRACKED_TRIP);
     expect(h.arriveAt - h.launchAt).toBe(time(HOME_MS, TRACKED_TRIP));
 
@@ -154,8 +155,8 @@ describe('the radio dish tracks the landers', () => {
     const again = new MoonBases(s.file, { world: s.world, players: s.players }, s.moon, () => 0.5);
     again.hooks = { changed: () => {}, changedFor: () => {}, toast: () => {}, science: () => {} };
     expect(again.sendHome(s.p, 1, undefined, DAY_T)).toBeNull();
-    const f = again.flights.list().find((g) => g.home)!;
-    expect(f.land).toEqual({ x: x + 1, y: y + 1 });
+    const f = again.flights.list().find(homeward)!;
+    expect(f.from).toEqual({ on: 'moon', at: { x: x + 1, y: y + 1 } });
     expect(landerUp(f)).toMatchObject({ x: x + 1, y: y + 1, from: DAY_T });
   });
 

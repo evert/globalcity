@@ -13,6 +13,8 @@
 //                      dose); false: none but those fired by hand (admin.sh flare)
 //   sinkholes          true: sinkholes strike by themselves, among the other disasters (disasters.ts); false: only by hand
 //                      (the test servers' dialog and dev hook)
+//   monsters           true: a monster strikes by itself, far more rarely than the other disasters (disasters.ts); false:
+//                      only by hand (admin.sh monster)
 import fs from 'node:fs';
 import path from 'node:path';
 import { log, warn } from './util.ts';
@@ -22,8 +24,9 @@ export interface Settings {
   venusLanders: boolean;
   solarFlares: boolean;
   sinkholes: boolean;
+  monsters: boolean;
 }
-const DEFAULTS: Settings = { releaseIdleCities: true, venusLanders: false, solarFlares: false, sinkholes: false };
+const DEFAULTS: Settings = { releaseIdleCities: true, venusLanders: false, solarFlares: false, sinkholes: false, monsters: false };
 
 /** The live settings: read them where they are used. */
 export const settings: Settings = { ...DEFAULTS };

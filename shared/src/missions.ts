@@ -26,6 +26,7 @@ import { MARS_BASE } from './baseworld.ts';
 import { MARSBASE_MILESTONE, type MissionMilestone } from './marsmilestone.ts';
 import { hasTech, techById, techUnlocks, type TechDef } from './science.ts';
 import { BODIES, BODY, bodyAt, type BodyId } from './solar.ts';
+import { homeward, type FlightPlace, type Spot, type Trip } from './places.ts';
 
 /** A leg of a flight: a burn and what the craft is in after it (the cockpit's lamps, cockpitfeed.ts). */
 export type LegId = 'climb' | 'climbPolar' | 'gto' | 'geo' | 'tli' | 'loi' | 'descent';
@@ -45,6 +46,7 @@ export type MissionKind =
   | 'venusprobe'
   | 'venus'
   | 'sunprobe'
+  | 'asteroid'
   | 'crewed'
   | 'lander'
   | ResearchProbe;
@@ -386,6 +388,29 @@ export const MISSIONS: Record<MissionKind, MissionDef> = {
     altKm: 0,
     stormLoss: 0,
   },
+  // (at an asteroid on its way to the Earth: asteroid.ts; told of only while there is one. `flightMs` is that of
+  // one sent as it is found; each flies half the time left till it hits: asteroid.ts asteroidTrip)
+  asteroid: {
+    kind: 'asteroid',
+    name: copy.missions.missions.asteroid.name,
+    emoji: '☄️',
+    where: copy.missions.missions.asteroid.where,
+    does: copy.missions.missions.asteroid.does,
+    needs: 'probe',
+    tech: null,
+    science: 100_000,
+    price: 1_500_000,
+    legs: ['climb'],
+    flightMs: 10 * DAY,
+    stayMs: null,
+    homeMs: 0,
+    crew: 0,
+    satellite: false,
+    repeatable: true,
+    earthOrbit: false,
+    altKm: 0,
+    stormLoss: 0,
+  },
   crewed: {
     kind: 'crewed',
     name: copy.missions.missions.crewed.name,
@@ -521,7 +546,7 @@ export function missionLock(
  *  haven't found: launches.ts knows); before it has told, none to a
  *  planet. */
 export const missionsShown = (space: SpaceProgram | null): MissionKind[] =>
-  MISSION_KINDS.filter((k) => (space ? k in space.cant : !isPlanetKind(k) && k !== 'sunprobe'));
+  MISSION_KINDS.filter((k) => (space ? k in space.cant : !isPlanetKind(k) && k !== 'sunprobe' && k !== 'asteroid'));
 /** What technology `t` unlocks, for the Research panel of a mayor with this program; null when that is a mission to a
  *  planet they aren't told of (missionsShown). */
 export function techUnlocksFor(t: TechDef, space: SpaceProgram | null): string | null {
@@ -594,7 +619,7 @@ export const STORM_LOSS_WATCHED = 0.5;
  *
  * The probe, the satellites and crew: `arriveAt` in orbit (or at Mars or Venus), `leaveAt` the end of its stay (re-entry, or
  * the burn for home), `endAt` splashdown. A Moon base lander (`kind` 'lander'): `arriveAt` touchdown on the Moon,
- * or flying home (`home`) splashdown at sea, its way lunar.ts's (missionFlight); `leaveAt` and `endAt` null.
+ * or flying home (places.ts homeward) splashdown at sea, its way lunar.ts's (missionFlight); `leaveAt` and `endAt` null.
  * A ship with Venus landers stays too, till it has none left (its landers: ServerMsg 'venus').
  */
 export interface FlightInfo {
@@ -614,20 +639,20 @@ export interface FlightInfo {
   endAt: number | null;
   /** crew aboard */
   crew: number;
-  /** its city's spaceport (tile), and for crew where they splash down (splash.ts); absent when not known */
-  pad?: { x: number; y: number };
-  splash?: { x: number; y: number };
+  /** where it goes (places.ts): from its city's spaceport, its base, an orbit; to an orbit, a base, the sea (splash.ts);
+   *  and for crew in orbit where they come down after their stay. The only thing that says which way it goes */
+  from: FlightPlace;
+  to: FlightPlace;
+  back?: FlightPlace;
   /** the communications satellite's place in the geostationary ring (longitude, degrees; geoSlot), picked at launch */
   slot?: number;
+  /** the asteroid it was sent to (asteroid.ts) */
+  rock?: number;
   // ---- a Moon base lander's ----
-  /** flying home from its base, to splash down at sea at arriveAt (lunar.ts flightHomeAt) */
-  home?: boolean;
   /** its base's launch number, 1 for the first (absent: a rescue's, that counts for no base) */
   n?: number;
   /** another city's (ownerId's), on its way to a base whose crew was stranded when it left: `cx`, `cy` are that base's */
   rescue?: boolean;
-  /** (a rescue) flown from its city's own base, not from the Earth: where it lifted off (its top-left tile) */
-  hop?: { x: number; y: number };
   /** flying home: the goods aboard (absent: none) */
   goods?: GoodsStock;
   /** it has no pad to land on: it comes down on the bare ground beside its base, and may crash (BARE_CRASH_ODDS) */
@@ -635,21 +660,12 @@ export interface FlightInfo {
   /** its base's plot on the Moon; null till the first lander reaches the Moon and its mayor picks one */
   cx?: number | null;
   cy?: number | null;
-  /** where on the Moon it comes down (the lander's top-left tile, 2x2): the middle of its pad, or with none (`bare`)
-   *  the free ground it would be put on now; absent till its base has a plot. Flying home: where it lifted off from
-   *  (absent when not known: it left before that was kept) */
-  land?: { x: number; y: number };
   // ---- a ship's with Venus landers, there ----
   /** the landers it has left, and the one on its way down or at work (venusdrop.ts) */
   venus?: { left: number; drop?: VenusDropInfo };
   /** a Mars rover's, sent Land here: the tile it comes down on, when the landing the Mars map shows starts (Land here
    *  reaches it; the space view shows it go down before that, marsentry.ts) and when it is down (server ms) */
   marsLand?: { x: number; y: number; at: number; down: number };
-  /** a crew's, flying home from its Mars base, to splash down at endAt (marshome.ts): where it lifted off from at
-   *  launchAt (the lander's top-left tile) */
-  marsUp?: { x: number; y: number };
-  /** the flight out that one's is the reverse of (marshome.ts homeOut; never sent): its times and the sky's add up to this */
-  mirror?: number;
   // ---- one of those on its way down, as a flight of its own (venusdrop.ts withDrops; never sent) ----
   drop?: VenusDropInfo;
 }
@@ -669,10 +685,21 @@ export function geoSlot(lon: number, taken: readonly number[]): number {
   return wrap(lon); // (the ring full: over its city after all)
 }
 
+/** Where a mission of `kind` launched from spaceport `pad` goes: into orbit there; crew back down at `splash`. (A Moon lander: to the Moon.) */
+export function tripOf(kind: MissionKind, pad?: Spot | null, splash?: Spot | null): Trip {
+  const m = MISSIONS[kind];
+  return {
+    from: { on: 'earth', ...(pad ? { at: pad } : {}) },
+    to: kind === 'lander' ? { on: 'moon' } : { round: kind === 'sunprobe' ? 'sun' : isPlanetKind(kind) ? planetOf(kind) : 'earth' },
+    ...(m.crew > 0 && m.stayMs !== null ? { back: { on: 'earth', ...(splash ? { at: splash } : {}) } } : {}),
+  };
+}
+
 /** Where a flight is at `now`: on its way, there (a satellite at work, a probe beeping, crew in orbit), on the way
  *  home, or over. (A Moon base lander's way is lunar.ts's: missionFlight.) */
 export type FlightStage = 'up' | 'there' | 'home' | 'over';
 export function flightStage(f: FlightInfo, now: number): FlightStage {
+  if (homeward(f)) return now < f.arriveAt ? 'home' : 'over';
   if (now < f.arriveAt) return 'up';
   if (f.leaveAt === null || now < f.leaveAt) return 'there';
   if (f.endAt !== null && now < f.endAt) return 'home';

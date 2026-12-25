@@ -22,6 +22,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import {
+  FARM_PLAN_MAX,
+  FARM_VIEWS,
+  isCropId,
+  isAnimalId,
+  isFarmPlaced,
+  isFarmStep,
+  type FarmView,
   cleanManifest,
   MARS_BASE,
   levelById,
@@ -53,7 +60,7 @@ import {
   clamp,
   Disaster,
   DISASTERS,
-  DISASTER_KINDS,
+  isDisaster,
   hazardBit,
   type ClaimInfo,
   type ClientMsg,
@@ -65,6 +72,7 @@ import {
   type ToolId,
   type Presence,
   type SantaTree,
+  type NewYearCity,
   inSantaSeason,
   SANTA_MIN_TREES,
   LIFELINE_AMOUNT,
@@ -122,6 +130,7 @@ import { WorldStatsCounter } from './worldstats.ts';
 import type { ChunkIndex } from './world.ts';
 import type { Game } from './game.ts';
 import type { WorldMap } from './worldmap.ts';
+import { NewYear } from './newyear.ts';
 import {
   type Players,
   NAMES_LOCKED_MSG,
@@ -146,17 +155,20 @@ import {
   Admin,
   type Announcement,
   type GrantResult,
+  type MonsterResult,
   type ResetCityResult,
   type ScienceResult,
   type SinkholeResult,
   type AdminBuildResult,
   type TellResult,
   type Who,
+  type AsteroidResult,
 } from './admin.ts';
 import type { Notify } from './notify.ts';
 import { addToInbox, trimInbox } from './inbox.ts';
 import type { Weather } from './weather.ts';
 import { config, updateConfig } from './config.ts';
+import type { FarmHooks } from './farms.ts';
 import { TokenBucket } from './ratelimit.ts';
 import { SkinSheets } from './skins.ts';
 import { countSent } from './sentbytes.ts';
@@ -223,6 +235,11 @@ export function scrappedText(choices: readonly ScrapInto[], into: ScrapInto = 't
 }
 const isYardMsg = (m: ClientMsg): m is YardMsg => (YARD_MSGS as readonly string[]).includes(m.t);
 
+/** a farmer lays out fields as fast as they can drag, no faster */
+const FARM_RATE = { burst: 20, perSec: 5 };
+/** resume codes asked for, renewed or tried (each looks through every mayor, or saves) */
+const RESUME_RATE = { burst: 6, perSec: 0.2 };
+
 interface Client {
   ws: WebSocket;
   /** the browser's User-Agent header from the WebSocket handshake (kept with the mayor, players.noteUserAgent) */
@@ -233,6 +250,12 @@ interface Client {
   queries: TokenBucket;
   queryWaiting: Map<string, ClientMsg>;
   queryTimer: NodeJS.Timeout | null;
+  /** what it does on its farm, and offers for one (FARM_RATE) */
+  farmActs: TokenBucket;
+  /** its resume codes asked for and tried (RESUME_RATE) */
+  resumeTries: TokenBucket;
+  /** what its farm's map shows (its farmDay's `view`) */
+  farmView: FarmView;
   /** questions about Venus (VENUS_BURST) */
   venusAsks: TokenBucket;
   /** rover test yard solutions (YARD_RATES) */
@@ -287,6 +310,9 @@ function newClient(ws: WebSocket, userAgent: string, addr = ''): Client {
     queries: new TokenBucket(QUERY_BURST, QUERY_PER_SEC),
     queryWaiting: new Map(),
     queryTimer: null,
+    farmActs: new TokenBucket(FARM_RATE.burst, FARM_RATE.perSec),
+    resumeTries: new TokenBucket(RESUME_RATE.burst, RESUME_RATE.perSec),
+    farmView: 'farm',
     venusAsks: new TokenBucket(VENUS_BURST, VENUS_PER_SEC),
     yardTries: new TokenBucket(YARD_RATES.solve.burst, YARD_RATES.solve.perSec),
     boardAsks: new TokenBucket(YARD_RATES.board.burst, YARD_RATES.board.perSec),
@@ -348,6 +374,8 @@ export interface NetOptions {
 
 /** The news of a research breakthrough: one text everywhere (the toast, a mayor who was away, the inbox), and the
  *  push notification is the same in two parts (breakthroughTitle, breakthroughNews). */
+/** The New Year's news names this many cities, the biggest; the rest it counts. */
+const NEW_YEAR_NAMES = 6;
 function breakthroughText(tech: TechDef): string {
   return `${breakthroughTitle(tech)}! ${breakthroughNews(tech)}`;
 }
@@ -430,7 +458,9 @@ export class Net {
       },
       (tool, x, y) => this.adminBuild(tool, x, y),
       (world, by) => this.game.strengthenStorm(world, by),
+      (who, ms, need) => this.adminAsteroid(who, ms, need),
       (who) => this.adminSinkhole(who),
+      (who) => this.adminMonster(who),
     );
     this.notify = opts.notify ?? null;
     this.weather = opts.weather ?? null;
@@ -513,6 +543,9 @@ export class Net {
     this.admin.announcement = null;
     this.airportsJson = '[]';
     this.santaJson = '[]';
+    this.newYear = new NewYear(Date.now());
+    this.newYearJson = '[]';
+    this.newYearCities = [];
     this.shippingVersion = -1;
     this.scienceTicks = 0;
     for (const c of [...this.clients, ...this.yardPages]) {
@@ -548,6 +581,18 @@ export class Net {
     return matches.length === 1 ? matches[0] : `expected exactly one player, found ${matches.length}`;
   }
 
+  /** Admin: an asteroid on its way to a city, there in `ms`, stopped by `need` rockets (none given: the usual). */
+  private adminAsteroid(who: Who, ms?: number, need?: number): AsteroidResult {
+    const p = this.adminPlayer(who);
+    if (typeof p === 'string') return { ok: false, error: p };
+    if (p.monument || !p.chunks.length) return { ok: false, error: `${p.name} has no city` };
+    const { asteroids } = this.game;
+    if (asteroids.coming(Date.now())) return { ok: false, error: `one is on its way to ${asteroids.now!.city} already` };
+    if (!asteroids.find(p, Date.now(), ms, need)) return { ok: false, error: `nothing is built in ${p.cityName}` };
+    const a = asteroids.now!;
+    return { ok: true, city: a.city, x: a.x, y: a.y, hitsAt: new Date(a.hitsAt).toISOString(), need: a.need };
+  }
+
   /** Admin cash grant (from the admin API): one player by id prefix (6+ chars) or exact mayor name. */
   private adminGrant(who: { id?: string; name?: string }, amount: number): GrantResult {
     const p = this.adminPlayer(who);
@@ -579,12 +624,23 @@ export class Net {
 
   /** Admin: a sinkhole in one city now, whose mayor is online. */
   private adminSinkhole(who: Who): SinkholeResult {
+    return this.adminStrike(who, Disaster.Sinkhole, 'no dense homes or shops there');
+  }
+
+  /** Admin: a monster loose in one city now, whose mayor is online. */
+  private adminMonster(who: Who): MonsterResult {
+    return this.adminStrike(who, Disaster.Monster, 'nothing there for it to walk over');
+  }
+
+  /** Admin: disaster `kind` in one city now, whose mayor is online; `none`: the answer when nothing there can be hit. */
+  private adminStrike(who: Who, kind: Disaster, none: string): SinkholeResult | MonsterResult {
     const p = this.adminPlayer(who);
     if (typeof p === 'string') return { ok: false, error: p };
     if (p.monument) return { ok: false, error: 'that is a monument' };
     if (!this.isOnline(p.id)) return { ok: false, error: `${p.name} is offline` };
     const ds = this.sim.disasters;
-    if (!ds.start(p, Disaster.Sinkhole, Date.now())) return { ok: false, error: 'no dense homes or shops there' };
+    if (kind === Disaster.Monster && ds.active().some((d) => d.kind === kind && d.ownerId === p.id)) return { ok: false, error: 'there is one there already' };
+    if (!ds.start(p, kind, Date.now())) return { ok: false, error: none };
     const at = ds.active().at(-1)!;
     this.toWatchers('earth', { t: 'disasters', list: ds.active() });
     for (const t of ds.takeToasts()) this.deliverToast(t);
@@ -648,7 +704,7 @@ export class Net {
       this.toast(client, 'Disasters can only be started on a test server', 'error');
       return;
     }
-    if (kind < 0 || kind >= DISASTER_KINDS) return;
+    if (!isDisaster(kind)) return;
     let target: PlayerRecord | undefined;
     if (cx !== undefined && cy !== undefined) {
       target = this.players.ownerOf(cx, cy);
@@ -660,8 +716,7 @@ export class Net {
     const name = DISASTERS[kind as Disaster].name;
     let ok = false;
     // a meltdown: a nuclear plant of the city fails (in a random city: one with a plant)
-    const strike = (c: PlayerRecord): boolean =>
-      kind === Disaster.Meltdown ? this.sim.disasters.meltdownIn(c) : this.sim.disasters.start(c, kind as Disaster, Date.now());
+    const strike = (c: PlayerRecord): boolean => this.strike(c, kind as Disaster);
     if (target) ok = strike(target);
     else {
       // a random city, preferring those where this disaster happens on Earth (any city if none can get it); a
@@ -1170,6 +1225,12 @@ export class Net {
       }
       return true;
     }
+    if (m.t === 'devFarm') {
+      // {t:'devFarm', money, days, level?}: money for my farm, its stages up to `level`, and its last days over again (tools/src/farms.ts)
+      if (client.player && isNum(m.money) && isInt(m.days) && m.days >= 0 && m.days <= 20 * 360)
+        this.game.farms.dev(client.player.id, m.money, m.days, isInt(m.level) ? m.level : 0);
+      return true;
+    }
     if (m.t === 'devSetFunds') {
       // {t:'devSetFunds', amount}: set this player's funds (lifeline tests)
       const p = client.player;
@@ -1240,11 +1301,20 @@ export class Net {
         this.sim.devTraffic(m.x, m.y, m.amount);
       return true;
     }
+    if (m.t === 'devAsteroid') {
+      // {t:'devAsteroid', minutes?, need?}: an asteroid on its way to this player's city, there in `minutes` (default: the
+      // server's ASTEROID_WARN_MS), stopped by `need` rockets; answered {t:'devAsteroid', ok, asteroid}
+      const ms = isNum(m.minutes) && m.minutes > 0 ? m.minutes * 60_000 : undefined;
+      const need = isInt(m.need) && m.need > 0 ? m.need : undefined;
+      const ok = this.game.asteroids.find(client.player, Date.now(), ms, need);
+      this.sendRaw(client, { t: 'devAsteroid', ok, asteroid: this.game.asteroids.now });
+      return true;
+    }
     if (m.t === 'devDisaster') {
       // start a disaster of kind m.kind in the sender's city now, wherever it is (no hazard check, no hourly limit)
       const p = client.player;
-      if (p && isInt(m.kind) && m.kind >= 0 && m.kind < DISASTER_KINDS) {
-        const ok = m.kind === Disaster.Meltdown ? this.sim.disasters.meltdownIn(p) : this.sim.disasters.start(p, m.kind as Disaster, Date.now());
+      if (p && isInt(m.kind) && isDisaster(m.kind)) {
+        const ok = this.strike(p, m.kind as Disaster);
         if (ok) this.toWatchers('earth', { t: 'disasters', list: this.sim.disasters.active() });
         for (const t of this.sim.disasters.takeToasts()) this.deliverToast(t);
         this.toast(client, `devDisaster ${DISASTERS[m.kind as Disaster].name}: ${ok ? 'started' : 'nothing to hit'}`, 'info');
@@ -1316,6 +1386,9 @@ export class Net {
       case 'ping':
         this.send(client, { t: 'pong' });
         return;
+      case 'resume':
+        this.onResume(client, msg.code);
+        return;
       case 'sub':
         this.onSub(client, map, msg.chunks);
         return;
@@ -1357,10 +1430,18 @@ export class Net {
       case 'findFree':
       case 'findRandom': {
         if (map !== this.earth) return;
-        const spot = msg.t === 'findFree' ? this.players.findFree(msg.cx, msg.cy) : this.players.findRandom((cx, cy) => this.sim.shipping.touchesOcean(cx, cy));
+        const spot =
+          msg.t === 'findFree'
+            ? this.players.findFree(msg.cx, msg.cy)
+            : msg.farm
+              ? this.game.farms.findRandom()
+              : this.players.findRandom((cx, cy) => this.sim.shipping.touchesOcean(cx, cy));
         this.send(client, spot ? { t: 'freeSpot', cx: spot.cx, cy: spot.cy } : { t: 'freeSpot', cx: null, cy: null });
         return;
       }
+      case 'farm':
+        if (map === this.earth) this.onFarm(client, p, msg);
+        return;
       case 'testDisaster':
         if (map === this.earth) this.onTestDisaster(client, p, msg.kind, msg.cx, msg.cy);
         return;
@@ -1447,6 +1528,9 @@ export class Net {
         if (seen.length > had && this.moonBases) this.moonBaseChangedFor(p.id);
         break;
       }
+      case 'resumeCode':
+        this.onResumeCode(client, p, msg.fresh === true);
+        break;
       case 'rename': {
         const name = sanitizeName(msg.name);
         if (!name) {
@@ -1458,6 +1542,7 @@ export class Net {
           break;
         }
         this.toWatchers('earth', { t: 'claims', claims: this.players.claimInfosOf(p) });
+        this.game.farms.renamed(p.id);
         this.toast(client, copy.replies.message.youNow(name), 'success');
         break;
       }
@@ -1662,11 +1747,40 @@ export class Net {
     this.sendMap(client, map);
     if (map.id !== 'moon' && this.moonBases) this.send(client, this.moonBasesMsg());
     this.send(client, this.flaresMsg());
+    if (this.game.asteroids.now || this.game.asteroids.leaving.length) this.send(client, this.asteroidMsg());
     if (this.admin.version) this.send(client, { t: 'version', version: this.admin.version });
     if (p) this.welcomeMayor(client, p, map);
     const ann = this.admin.active();
     if (ann) this.sendAnnouncement(client, ann);
     if (p) log(`${p.name} (${p.id.slice(0, 8)}) connected, on the ${map.id}; online=${this.onlineCount()}`);
+  }
+
+  /** A resume code typed or scanned: whose it is. The page takes it from there (it says hello as them). */
+  private onResume(client: Client, code: string): void {
+    if (client.resumeTries.take() > 0) return this.toast(client, copy.replies.message.resumeTooFast, 'error');
+    const p = this.players.byResumeCode(code);
+    this.send(client, {
+      t: 'resumed',
+      player: p && { id: p.id, token: p.token, name: p.name, cityName: p.cityName },
+      ...(client.player && this.game.farms.mine(client.player.id) ? { farm: true } : {}),
+    });
+    if (p) log(`${p.name} (${p.id.slice(0, 8)}) resumed with their code`);
+  }
+
+  /** A mayor asks for their resume code, or a new one: then every other device of theirs is signed out. */
+  private onResumeCode(client: Client, p: PlayerRecord, fresh: boolean): void {
+    if (client.resumeTries.take() > 0) return this.toast(client, copy.replies.message.resumeTooFast, 'error');
+    if (!fresh) return this.send(client, { t: 'resumeCode', code: this.players.resumeCodeOf(p) });
+    this.players.renewSecrets(p);
+    this.earth.persist.flush(); // (a crash before the next save would leave them with a key no longer known)
+    this.send(client, { t: 'resumeCode', code: this.players.resumeCodeOf(p), token: p.token });
+    for (const c of [...this.yardSocketsOf(p.id)]) {
+      if (c === client) continue;
+      this.send(c, { t: 'signedOut' });
+      c.ws.close(4001, 'signed out');
+      c.player = null; // (nothing it still sends is theirs)
+    }
+    log(`${p.name} (${p.id.slice(0, 8)}) made a new resume code`);
   }
 
   /** The rover levels' own page (/rover) says hello: its mayor, or a new one as for a first visit to the game (no
@@ -1765,9 +1879,15 @@ export class Net {
       if (crews.length) this.send(client, { t: 'crews', legs: crews, now: Date.now(), all: true });
       this.send(client, this.airportsMsg());
       this.send(client, this.santaMsg());
+      if (this.newYearCities.length) this.send(client, this.newYearMsg());
       this.send(client, this.shippingMsg());
       this.send(client, this.shipmentsMsg());
       if (this.game.passengers?.lines.length) this.send(client, this.passengersMsg());
+      if (client.player) {
+        this.sendMyFarm(client);
+        const offers = this.game.farms.offersOf(client.player.id);
+        if (offers.length) this.send(client, { t: 'farmOffers', list: offers });
+      }
     }
     this.send(client, { t: 'buildings', list: map.world.buildings.list() });
     if (map.id === 'mars' && this.mars) {
@@ -1969,7 +2089,7 @@ export class Net {
   }
   /** Whose plots are whose on a world: the cities', the Moon bases'. */
   private claimsOn({ id }: WorldMap): ClaimInfo[] {
-    return id === 'earth' ? this.players.allClaims() : id === 'moon' ? (this.moonBases?.claims() ?? []) : [];
+    return id === 'earth' ? [...this.players.allClaims(), ...this.game.farms.claims()] : id === 'moon' ? (this.moonBases?.claims() ?? []) : [];
   }
 
   private onSub(client: Client, { world }: WorldMap, chunks: [number, number][]): void {
@@ -1984,7 +2104,60 @@ export class Net {
         cy = Math.floor(ci / world.CX);
       if (client.ws.readyState === WebSocket.OPEN) client.ws.send(encodeChunk(cx, cy, world.chunkView(cx, cy), world.chunkTerrain(cx, cy)));
     }
+    const { subs } = client;
     client.subs = next;
+    if (world !== this.earth.world) return;
+    const farms = this.game.farms.shows((cx, cy) => next.has(world.ci(cx, cy)) && !subs.has(world.ci(cx, cy)));
+    if (farms.length) this.send(client, { t: 'farmShow', list: farms });
+  }
+
+  // ---- farms (farms.ts) ----
+  private onFarm(client: Client, p: PlayerRecord, msg: Extract<ClientMsg, { t: 'farm' }>): void {
+    if (msg.op === 'view') {
+      client.farmView = msg.view;
+      this.sendFarmDay(client);
+      return;
+    }
+    if (client.farmActs.take() > 0) return this.toast(client, copy.replies.build.buildingTooFast, 'info');
+    const r = this.game.farms.act(p, msg);
+    if (!r.ok) this.toast(client, r.msg, 'error');
+    this.scheduleFlush();
+  }
+  private sendFarmDay(client: Client): void {
+    const day = client.player && client.world === 'earth' ? this.game.farms.day(client.player.id, client.farmView) : null;
+    if (day) this.send(client, { t: 'farmDay', day });
+  }
+  private sendMyFarm(client: Client): void {
+    this.send(client, { t: 'myFarm', farm: this.game.farms.mine(client.player!.id), name: client.player!.name });
+    this.sendFarmDay(client);
+  }
+  farmHooks(): FarmHooks {
+    return {
+      toast: (t) => this.deliverToast(t),
+      claimed: (claim) => this.toWatchers('earth', { t: 'claim', claim }),
+      unclaimed: (cx, cy) => this.toWatchers('earth', { t: 'unclaim', cx, cy }),
+      bought: (p, cx, cy) => {
+        this.toWatchers('earth', { t: 'claim', claim: this.players.claimInfo(cx, cy, p) });
+        for (const c of this.socketsOf(p.id)) this.sendStatsIfChanged(c);
+      },
+      mine: (id) => {
+        for (const c of this.socketsOf(id)) this.sendMyFarm(c);
+      },
+      day: (id) => {
+        for (const c of this.socketsOf(id)) this.sendFarmDay(c);
+      },
+      show: (list) => {
+        const { world } = this.earth;
+        for (const c of this.clients) {
+          if (c.world !== 'earth') continue;
+          const seen = list.filter((f) => c.subs.has(world.ci(f.cx, f.cy)));
+          if (seen.length) this.send(c, { t: 'farmShow', list: seen });
+        }
+      },
+      offers: (id) => {
+        for (const c of this.socketsOf(id)) this.send(c, { t: 'farmOffers', list: this.game.farms.offersOf(id) });
+      },
+    };
   }
 
   /** What is at (x, y) on a world (the info panel). */
@@ -1992,6 +2165,9 @@ export class Net {
     if (!inWorld(x, y, map.world.W, map.world.H)) return;
     const info = queryTile(map === this.earth ? this.buildCtx : { world: map.world, players: null, base: baseWorldOf(map.id) }, x, y);
     const ground = map.ground && venusGroundAt(map.ground.map, x, y);
+    const c = chunkOf(x, y),
+      farm = map === this.earth ? this.game.farms.at(c.cx, c.cy) : undefined;
+    if (farm) info.farmer = this.players.players.get(farm.id)?.name;
     this.send(client, { t: 'query', info: { ...info, ...(ground ? { elev: ground.metres, rough: ground.rough } : { elev: map.elevation.at(x, y) }) } });
   }
 
@@ -2074,6 +2250,31 @@ export class Net {
         }
       : null;
     return { t: 'myMoonBase', base, cantLaunch, cantRescue, space, now: Date.now() };
+  }
+  private asteroidMsg(): ServerMsg {
+    const { now: asteroid, leaving } = this.game.asteroids;
+    return { t: 'asteroid', asteroid, ...(leaving.length ? { leaving: [...leaving] } : {}), now: Date.now() };
+  }
+  /** One was found, a rocket hit it, or it is over: everyone hears, and their Launch panels (it comes and goes there). */
+  asteroidChanged(): void {
+    this.toAll(this.asteroidMsg());
+    for (const id of new Set([...this.clients].flatMap((c) => (c.player ? [c.player.id] : [])))) this.moonBaseChangedFor(id);
+  }
+  /** It comes down on (x, y): seen at once. */
+  impact(x: number, y: number, now: number): boolean {
+    const ok = this.sim.disasters.impact(x, y, now);
+    if (ok) this.disastersNow();
+    return ok;
+  }
+  /** The disasters on the go and their news, now rather than with the next tick. */
+  private disastersNow(): void {
+    this.toWatchers('earth', { t: 'disasters', list: this.sim.disasters.active() });
+    for (const t of this.sim.disasters.takeToasts()) this.deliverToast(t);
+  }
+  /** Disaster `kind` strikes city p now, by hand (devDisaster, the test dialog). */
+  private strike(p: PlayerRecord, kind: Disaster): boolean {
+    if (kind === Disaster.Asteroid) return this.game.asteroids.find(p, Date.now());
+    return kind === Disaster.Meltdown ? this.sim.disasters.meltdownIn(p) : this.sim.disasters.start(p, kind, Date.now());
   }
   private flaresMsg(): ServerMsg {
     return { t: 'flares', list: this.game.flares.list(), now: Date.now() };
@@ -2453,7 +2654,14 @@ export class Net {
     }
     client.buildTokens -= 1;
 
-    const r = moon ? moon.build(p, tool, x, y) : applyBuild(this.buildCtx, p, tool, x, y, opts);
+    // (my own farm's land, by the farm's rules; anyone else's is nobody's here)
+    const c = chunkOf(x, y),
+      { farms } = this.game;
+    const r = moon
+      ? moon.build(p, tool, x, y)
+      : farms.at(c.cx, c.cy)?.id === p.id
+        ? farms.build(p, tool, x, y)
+        : applyBuild(this.buildCtx, p, tool, x, y, opts);
     if (!r.ok) {
       this.toast(client, r.msg, r.kind);
       if (seq !== undefined) this.refuseBuild(client, seq);
@@ -2538,9 +2746,8 @@ export class Net {
   private airportsMsg(): ServerMsg {
     return { t: 'airports', airports: this.sim.airports, now: Date.now() };
   }
-  /** Santa's stops (the tops of the Christmas trees) in December once there are enough of them, else none */
   /** Santa's stops: one Christmas tree per city (its northernmost, then westernmost; a tree on unclaimed land counts
-   *  as a city of its own), in his season (December 20-31 anywhere on Earth; a test server's SEASON_MONTH=12: all
+   *  as a city of its own), in his season (December 20-26 anywhere on Earth; a test server's SEASON_MONTH=12: all
    *  December), once SANTA_MIN_TREES cities have one. */
   private santaTrees(): SantaTree[] {
     if (config.seasonMonth !== null ? config.seasonMonth !== 12 : !inSantaSeason(Date.now())) return [];
@@ -2555,6 +2762,35 @@ export class Net {
       if (!byCity.has(city)) byCity.set(city, { x: b.x + 1, y: b.y });
     }
     return byCity.size >= SANTA_MIN_TREES ? [...byCity.values()] : [];
+  }
+  /** New Year's fireworks (newyear.ts): the celebrating cities, to those watching the Earth when they change; and as
+   *  midnight strikes, who celebrates, to everyone (a click goes to the player's own city, or the biggest). */
+  private newYear = new NewYear(Date.now() + config.newYearSkewMs);
+  private newYearJson = '[]';
+  private newYearCities: NewYearCity[] = [];
+  private newYearMsg(): ServerMsg {
+    return { t: 'newYear', cities: this.newYearCities, now: Date.now() };
+  }
+  private newYearStep(): void {
+    const skew = config.newYearSkewMs,
+      now = Date.now() + skew;
+    const list = this.newYear.celebrations(this.players, now);
+    // (the pages go by the real clock)
+    this.newYearCities = list.map(({ city }) => ({ ...city, at: city.at - skew }));
+    const json = JSON.stringify(this.newYearCities);
+    if (json !== this.newYearJson) {
+      this.newYearJson = json;
+      this.toWatchers('earth', this.newYearMsg());
+    }
+    for (const cities of this.newYear.struck(list, now)) {
+      const named = cities.slice(0, NEW_YEAR_NAMES).map((c) => c.name);
+      const msg = copy.cityEvents.newYear.happyNewYearIn(named, cities.length - named.length);
+      log(`New Year: ${cities.map((c) => c.name).join(', ')}`);
+      for (const c of this.greeted()) {
+        const { x, y } = (cities.find((q) => q.city.id === c.player?.id) ?? cities[0]).city;
+        this.toast(c, msg, 'success', { world: 'earth', x, y }, true);
+      }
+    }
   }
   private santaJson = '[]';
   private santaMsg(): ServerMsg {
@@ -2656,6 +2892,7 @@ export class Net {
       this.santaJson = sj;
       this.toWatchers('earth', sm);
     }
+    this.newYearStep();
     if (this.sim.shipping.version !== this.shippingVersion) {
       this.shippingVersion = this.sim.shipping.version;
       this.toWatchers('earth', this.shippingMsg());
@@ -2706,6 +2943,56 @@ function goodsOf(m: Record<string, unknown>): GoodsStock {
   return out;
 }
 
+/** What a farmer asks for, or a city of one (shared farmmsg.ts). */
+function farmOp(m: Record<string, unknown>): ClientMsg | null {
+  const box = isInt(m.x0) && isInt(m.y0) && isInt(m.x1) && isInt(m.y1) ? { x0: m.x0, y0: m.y0, x1: m.x1, y1: m.y1 } : null,
+    at = isInt(m.x) && isInt(m.y) ? { x: m.x, y: m.y } : null,
+    plot = isInt(m.cx) && isInt(m.cy) ? { cx: m.cx, cy: m.cy } : null,
+    t = 'farm';
+  switch (m.op) {
+    case 'found':
+      return at && { t, op: 'found', ...at };
+    case 'field':
+      return box && (m.into === undefined || isInt(m.into))
+        ? { t, op: 'field', ...box, ...(isInt(m.into) ? { into: m.into } : {}), ...(m.pasture === true ? { pasture: true } : {}) }
+        : null;
+    case 'unfield':
+      return box && { t, op: 'unfield', ...box };
+    case 'plan':
+      return isInt(m.id) && isInt(m.at) && Array.isArray(m.plan) && m.plan.length > 0 && m.plan.length <= FARM_PLAN_MAX && m.plan.every(isFarmStep)
+        ? { t, op: 'plan', id: m.id, plan: [...m.plan], at: m.at }
+        : null;
+    case 'cut':
+      return isInt(m.id) ? { t, op: 'cut', id: m.id } : null;
+    case 'lot':
+      return isInt(m.lot) ? { t, op: 'lot', lot: m.lot } : null;
+    case 'place':
+      return at && isFarmPlaced(m.kind) ? { t, op: 'place', kind: m.kind, ...at } : null;
+    case 'tractor':
+      return { t, op: 'tractor' };
+    case 'herd':
+      return isAnimalId(m.animal) && isInt(m.n) && m.n !== 0 ? { t, op: 'herd', animal: m.animal, n: m.n } : null;
+    case 'leave':
+      return { t, op: 'leave' };
+    case 'sell':
+      return isCropId(m.crop) && isNum(m.tonnes) && m.tonnes > 0 ? { t, op: 'sell', crop: m.crop, tonnes: m.tonnes } : null;
+    case 'auto':
+      return isCropId(m.crop) && typeof m.on === 'boolean' ? { t, op: 'auto', crop: m.crop, on: m.on } : null;
+    case 'view': {
+      const view = FARM_VIEWS.find((v) => v === m.view);
+      return view ? { t, op: 'view', view } : null;
+    }
+    case 'offer':
+      return plot && isNum(m.price) && m.price > 0 ? { t, op: 'offer', ...plot, price: m.price } : null;
+    case 'withdraw':
+      return plot && { t, op: 'withdraw', ...plot };
+    case 'answer':
+      return typeof m.from === 'string' && isNum(m.price) && typeof m.yes === 'boolean' ? { t, op: 'answer', from: m.from, price: m.price, yes: m.yes } : null;
+    default:
+      return null;
+  }
+}
+
 function parseClientMsg(raw: unknown): ClientMsg | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const m = raw as Record<string, unknown>;
@@ -2735,7 +3022,7 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     case 'findFree':
       return isNum(m.cx) && isNum(m.cy) ? { t: 'findFree', cx: m.cx, cy: m.cy } : null;
     case 'findRandom':
-      return { t: 'findRandom' };
+      return m.farm === true ? { t: 'findRandom', farm: true } : { t: 'findRandom' };
     case 'query':
       return isInt(m.x) && isInt(m.y) ? { t: 'query', x: m.x, y: m.y } : null;
     case 'fund':
@@ -2753,6 +3040,10 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
             ...(isNum(m.max) && m.max >= 0 ? { max: m.max } : {}),
           }
         : null;
+    case 'resumeCode':
+      return m.fresh === true ? { t: 'resumeCode', fresh: true } : { t: 'resumeCode' };
+    case 'resume':
+      return typeof m.code === 'string' && m.code.length <= 200 ? { t: 'resume', code: m.code } : null;
     case 'rename':
       return typeof m.name === 'string' ? { t: 'rename', name: m.name } : null;
     case 'renameCity':
@@ -2921,6 +3212,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return isNum(m.time) ? { t: 'inboxSeen', time: m.time } : null;
     case 'watch':
       return isWorldId(m.world) ? { t: 'watch', world: m.world } : null;
+    case 'farm':
+      return farmOp(m);
     case 'ping':
       return { t: 'ping' };
     default:
@@ -2941,5 +3234,6 @@ const LAUNCH_NEWS: Partial<Record<MissionKind, string>> = {
   venusprobe: copy.replies.launchNews.venusprobe,
   venus: copy.replies.launchNews.venus,
   sunprobe: copy.replies.launchNews.sunprobe,
+  asteroid: copy.replies.launchNews.asteroid,
 };
 const launchNews = (k: MissionKind): string => LAUNCH_NEWS[k] ?? (isPlanetKind(k) ? copy.replies.launchNews.researchProbe(bodyInText(planetOf(k))) : '');

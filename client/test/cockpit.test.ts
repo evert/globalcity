@@ -55,6 +55,7 @@ function inside() {
   const said: boolean[] = [];
   // oxlint-disable-next-line typescript/no-explicit-any
   const g: any = Object.assign(Object.create(GlobeView.prototype), {
+    toRock: new Map(),
     ...{ inside: true, shown: true, focus: { kind: 'flight', key: 'f' }, zoomOut: 0, dist: 1000, distTo: null, fly: null, ground: null, held: null },
     ...{ camNow: null, sys: new Map(), range: null, canvas: new El(), marks: new El(), sky: new El(), card: new El() },
     cockpit: { isShown: true, hide() {}, show() {}, draw() {} },

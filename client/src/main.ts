@@ -29,6 +29,7 @@ import { loadSpriteSheet, proceduralMinimap } from './assets.ts';
 import { TileSkins } from './skins.ts';
 import { baseCentre, fmtDuration, watchesSun } from './moonui.ts';
 import { Updater } from './updater.ts';
+import { FarmUi } from './farmui.ts';
 import { Input, PAINT_TOOLS, ZONE_TOOLS } from './input.ts';
 import { TileMap } from './map.ts';
 import { Net } from './net.ts';
@@ -61,6 +62,18 @@ let devFlare: Record<string, unknown> | null = (() => {
   return ask;
 })();
 
+/** Dev only (?asteroid=minutes, with &need=rockets): one on its way to my city, there in so long (a DEV_HOOKS server). */
+let devAsteroid: Record<string, unknown> | null = (() => {
+  if (!import.meta.env.DEV) return null;
+  const q = new URLSearchParams(location.search),
+    minutes = Number(q.get('asteroid')),
+    need = Number(q.get('need'));
+  if (!(minutes > 0)) return null;
+  for (const k of ['asteroid', 'need']) q.delete(k);
+  history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`);
+  return { t: 'devAsteroid', minutes, ...(need > 0 ? { need } : {}) };
+})();
+
 /** Dev only (?demoLanders): a few made-up landers along the way to the Moon in space, to see how they look without
  *  launching any (one just launched, in its parking orbit, on its way out, nearing the Moon, round it), and crews on
  *  their way home (in the burn out of the Moon's orbit, coasting, nearing the Earth). */
@@ -87,7 +100,7 @@ const DEMO_LANDERS: FlightInfo[] =
           n: 1,
           crew: home ? 3 : 0,
           bare: false,
-          home: !!home,
+          ...(home ? { from: { on: 'moon' as const }, to: { on: 'earth' as const } } : { from: { on: 'earth' as const }, to: { on: 'moon' as const } }),
           launchAt,
           arriveAt: launchAt + (home ? HOME_MS : FLIGHT_MS),
           leaveAt: null,
@@ -184,6 +197,7 @@ async function boot(): Promise<void> {
   let spaceHintAt = -Infinity;
   /** Is space beyond this world closed to us (no observatory yet)? `tell`: we tried to go there (say why). */
   const spaceLocked = (tell: boolean): boolean => {
+    if (state.farming) return true; // (a farmer sees their land and what lies round it)
     if (state.spaceOpen) return false;
     if (tell && performance.now() - spaceHintAt > 4000) {
       spaceHintAt = performance.now();
@@ -239,6 +253,7 @@ async function boot(): Promise<void> {
         cargo: renderer.tradeLayer.shipsAt(),
       }),
       flares: () => ({ list: state.flares, offset: state.flaresOffset }),
+      asteroid: () => ({ a: state.asteroid, leaving: state.asteroidsLeaving, offset: state.asteroidOffset }),
       sunWatch: () => watchesSun(state),
       followed: (key) => journey.followed(key),
       // (my lander in Mars orbit: its panel, on Mars' map)
@@ -321,6 +336,28 @@ async function boot(): Promise<void> {
     return !!f;
   };
 
+  // ---- my farm: the same map, kept to its land (farmui.ts) ----
+  const farmUi = new FarmUi({
+    state,
+    renderer,
+    actions,
+    panels: ui.panels,
+    root: ui.root,
+    icons: ui.icons,
+    measure: () => ui.measureOverlay(),
+    toast: (msg) => void ui.toast(msg, 'info'),
+    leaveSky: () => {
+      journey.letGo();
+      scenic.stop();
+      if (globe.isShown) globe.hide();
+      globeShown(false);
+      ui.clearOverlay();
+    },
+    goCity: () => goTo('earth', true, true),
+    goWorld: () => renderer.showWorld(),
+  });
+  ui.toFarm = () => farmUi.enter();
+
   // ---- the address: where the view is, kept up to date as it settles ----
   let hashTimer: ReturnType<typeof setTimeout> | null = null;
   const writeHash = (): void => {
@@ -338,6 +375,7 @@ async function boot(): Promise<void> {
   };
   /** Show a view from the address. */
   const showHashView = (v: HashView): void => {
+    if (state.farming) return;
     if (v.kind === 'flat' && state.canLookAt()) return showFlat({ x: v.x, y: v.y, zoom: v.z });
     if (!globe.supported) return;
     if (v.kind === 'body' && v.id !== state.here.world && !isWorldId(v.id) && !spaceLocked(false)) globe.showBody(v.id);
@@ -361,6 +399,7 @@ async function boot(): Promise<void> {
   /** going back (popstate): the arrival there pushes no new address */
   let noPushFor: WorldId | null = null;
   const travel = (t: Trip): void => {
+    if (state.farming) return;
     trip = t;
     net.watch(t.world);
   };
@@ -373,6 +412,7 @@ async function boot(): Promise<void> {
   /** Go to world `w` (a link, Back): in space, flying there; the page moves there as the camera arrives. `home`, `at`
    *  (the world switch, a place in the news): straight there, to that place. */
   const goTo = (w: WorldId, push: boolean, home = false, at?: WorldSpot): void => {
+    if (state.farming) return;
     journey.letGo();
     if (!push) noPushFor = w;
     if (home || at) {
@@ -553,7 +593,7 @@ async function boot(): Promise<void> {
   addShortcuts({ code: 'KeyS', shift: true, alt: true, run: () => scenic.toggle() });
   // an Alt+drag on the map: a popup over the box, showing those tiles alone (boxwindow.ts)
   const bare = readBare(location.search);
-  if (!bare) BoxWindow.attach(renderer, () => state.canLookAt() && !globe.isShown && !scenic.active);
+  if (!bare) BoxWindow.attach(renderer, () => state.canLookAt() && !state.farming && !globe.isShown && !scenic.active);
 
   // ---- flights: their dots on the globe move, and the rocket on the launching city's spaceport lifts off ----
   // the clouds on the globe come with a weather satellite at work (the flat map's weather is everyone's)
@@ -604,6 +644,13 @@ async function boot(): Promise<void> {
     renderer.setFlares(state.flares, state.flaresOffset);
     globe.invalidate();
   });
+  state.on('stats', () => {
+    if (devAsteroid && state.hasCity && net.send(devAsteroid as unknown as Parameters<typeof net.send>[0])) devAsteroid = null;
+  });
+  state.on('asteroid', () => {
+    renderer.setAsteroid(state.asteroid, state.asteroidOffset);
+    globe.invalidate();
+  });
   state.on('mars', () => {
     ui.setFlatLocked(!state.canLookAt());
     if (!state.homeUnheard) whenHeard?.();
@@ -638,6 +685,10 @@ async function boot(): Promise<void> {
     onHome: () => ui.goHome(),
     onInteract: () => ui.hideQuery(),
     onPickTile: (x, y) => {
+      if (farmUi.click(x, y)) {
+        ui.hideQuery();
+        return true;
+      }
       if (state.here.world === 'mars') {
         if (!ui.plotPicker.pick(x, y) && !ui.mars.pick(x, y)) return false;
         ui.hideQuery();
@@ -733,6 +784,8 @@ async function boot(): Promise<void> {
   }
   const firstLook = (): void => {
     whenHeard = null;
+    looked = true;
+    if (state.farming) return;
     if (linked) showHashView(linked);
     else if (state.here.world === 'venus' && state.canLookAt() && state.myVenus?.ship) chooseView('flat'); // (its map, where my landers go down)
     else if (globe.supported && state.canLookAt() && !state.here.myChunks().length && !renderer.isTileMode()) {
@@ -760,6 +813,7 @@ async function boot(): Promise<void> {
     });
   } else if (state.homeUnheard) whenHeard = firstLook;
   else firstLook();
+  ui.resume.fromLink();
   // for debugging in the console
   (window as unknown as { gc: unknown }).gc = { state, map, net, renderer, actions, ui, globe, input, journey };
   scheduleHash();

@@ -13,7 +13,7 @@ import { SMELTER, works, type SteelWork, type Works } from './marssteel.ts';
 import { LOMASK, PIPEHRAILV, PIPEVRAILH, RAILHPOWERV, RAILVPOWERH, isRail } from './tiles.ts';
 import { lineLength } from './trade.ts';
 import { trackLines, type RailNet } from './trackline.ts';
-import { makeRound, roundAt, roundsDone, type Leg, type Round, type TrainNow } from './trainround.ts';
+import { makeRound, roundAt, roundsDone, type Leg, type TrainRound, type TrainNow } from './trainround.ts';
 
 /** The most track a base may have, and stations of its own (those at its domes: one a gate). */
 export const TRACK_MAX = 200,
@@ -149,9 +149,9 @@ function longer(t: readonly number[], half: number): number[] {
 interface FreightLeg extends Leg<FreightStop> {
   back: boolean;
 }
-const roundsOf = new WeakMap<FreightLine, Round<FreightStop>>();
+const roundsOf = new WeakMap<FreightLine, TrainRound<FreightStop>>();
 /** The line's round: out along its stops, then straight back from the last. */
-function roundOf(l: FreightLine): Round<FreightStop> {
+function roundOf(l: FreightLine): TrainRound<FreightStop> {
   let r = roundsOf.get(l);
   if (r) return r;
   const n = l.stops.length - 1,

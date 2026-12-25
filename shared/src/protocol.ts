@@ -1,5 +1,6 @@
 import type { ActiveDisaster } from './disasters.ts';
 import type { HeliLeg } from './fireheli.ts';
+import type { AsteroidInfo } from './asteroid.ts';
 import type { FlareInfo } from './flares.ts';
 import type { CrewLeg } from './depot.ts';
 import type { WorldId } from './worlds.ts';
@@ -7,6 +8,7 @@ import type { ToolId } from './tools.ts';
 import type { ScienceInfo } from './science.ts';
 import type { AirportInfo } from './flights.ts';
 import type { SantaTree } from './santa.ts';
+import type { NewYearCity } from './newyear.ts';
 import type { PortInfo, SeaRoute } from './ships.ts';
 import type { CustomBuilding } from './tools.ts';
 import type { FuelCellMode, Manifest, MoonBaseInfo, MyMoonBase, ScrapInto, StoreHolds, TankHolds } from './lunar.ts';
@@ -23,6 +25,7 @@ import type { MarsCityInfo, MarsRoverInfo, MarsShield, MarsSite, MarsWreck, MyMa
 import type { RoverProgram, SandboxMap } from './roversandbox.ts';
 import type { MarsMapDelta, MyMarsDelta } from './marsdelta.ts';
 import type { MarsBaseInfo, MyMarsBase } from './marsbase.ts';
+import type { FarmDay, FarmOp, FarmShow, MyFarm } from './farmmsg.ts';
 import { CHUNK } from './constants.ts';
 
 export interface PlayerPublic {
@@ -49,6 +52,8 @@ export interface ClaimInfo {
   yardLevel?: number;
   /** how high the containers stand at its container terminal, 0 to 4 (terminal.ts stacksOf; absent: 0) */
   stacks?: number;
+  /** a farm's plot (farm.ts), not a city's: its owner's name, an ownerId of its own (`farm:` and the farmer's id) */
+  farm?: true;
 }
 
 /** The whole planet at a glance (the world stats dialog). Counted over every claimed plot, refreshed every 30 s. */
@@ -348,6 +353,8 @@ export interface QueryInfo {
   name: string; // human readable e.g. "Residential zone (24 pop)"
   powered: boolean;
   owner?: PlayerPublic;
+  /** a farm's land: the farmer's name */
+  farmer?: string;
   /** people in this zone on the top bar's scale (residents for homes, jobs for shops and industry) */
   zonePop?: number;
   /** which kind of zone zonePop belongs to (absent from old servers) */
@@ -431,8 +438,14 @@ export type ClientMsg =
   | { t: 'query'; x: number; y: number }
   | { t: 'fund'; x: number; y: number; funding: number } // set the research funding of my university covering (x, y)
   | { t: 'findFree'; cx: number; cy: number } // nearest chunk to (cx,cy) a new city can be founded on
-  | { t: 'findRandom' } // a random chunk a new city can be founded on (half land, 45°S-45°N, on the coast if possible)
+  // a random chunk a new city can be founded on (half land, 45°S-45°N, on the coast if possible), or good farmland (`farm`)
+  | { t: 'findRandom'; farm?: true }
   | { t: 'rename'; name: string }
+  /** my resume code (resume.ts), made if I have none; fresh: a new one, and my other devices are signed out. Answered
+   *  with 'resumeCode' */
+  | { t: 'resumeCode'; fresh?: true }
+  /** whose code is this? Answered with 'resumed': the page says hello as them from then on */
+  | { t: 'resume'; code: string }
   | { t: 'renameCity'; name: string }
   | { t: 'view'; x: number; y: number; zoom: number; cx?: number; cy?: number } // throttled by the client (~4/s)
   | { t: 'leaderboard' } // ask for the current top list
@@ -544,6 +557,8 @@ export type ClientMsg =
   /** watch another world on this connection (answered with 'watching'): my map messages are of that world from then on.
    *  Not the Earth for a page without a mayor: it says hello again, as a new one */
   | { t: 'watch'; world: WorldId }
+  /** my farm (farm.ts), and a city's offers for one */
+  | ({ t: 'farm' } & FarmOp)
   | { t: 'ping' };
 
 // ---------- server -> client (JSON) ----------
@@ -574,6 +589,15 @@ export type ServerMsg =
    *  (chunks and tiles don't say which) is of this world, its buildings first. Another world than asked for: it can't be
    *  watched, and nothing changed */
   | { t: 'watching'; world: { w: number; h: number; chunk: number; id?: WorldId }; claims: ClaimInfo[] }
+  /** my farm, whole (after hello, and when more than a day changed); null: none. `offers`: cities' for it. `name`: mine,
+   *  as starting a farm can change it (farms.ts) */
+  | { t: 'myFarm'; farm: MyFarm | null; name?: string }
+  /** a day went by on my farm */
+  | { t: 'farmDay'; day: FarmDay }
+  /** farms in the plots I watch, as they look now beside their tiles */
+  | { t: 'farmShow'; list: FarmShow[] }
+  /** my city's offers for farms */
+  | { t: 'farmOffers'; list: { cx: number; cy: number; price: number }[] }
   | { t: 'settings'; releaseIdleCities: boolean } // an admin changed a setting the client shows (server/src/settings.ts)
   | { t: 'tiles'; u: number[] } // flat triples: x, y, value
   /** answer to a 'build' with a seq: ok = applied, sent after the 'tiles' that carry its changes; not ok = refused or dropped */
@@ -591,7 +615,8 @@ export type ServerMsg =
   | { t: 'toast'; msg: string; kind: 'info' | 'error' | 'success'; place?: Place; at?: { x: number; y: number }; big?: boolean; open?: ToastOpen }
   | { t: 'leaderboard'; entries: LeaderboardEntry[]; me?: { rank: number; population: number }; monuments?: MonumentEntry[] } // top cities (and monuments, absent from old servers); also pushed periodically
   | { t: 'presence'; players: Presence[] } // every PRESENCE_INTERVAL_MS, online players except the receiver
-  | { t: 'santa'; trees: SantaTree[]; now: number } // Christmas trees Santa visits: empty outside December or below SANTA_MIN_TREES; `now` = server clock ms
+  | { t: 'santa'; trees: SantaTree[]; now: number } // Christmas trees Santa visits: empty outside his season (inSantaSeason) or below SANTA_MIN_TREES; `now` = server clock ms
+  | { t: 'newYear'; cities: NewYearCity[]; now: number } // cities with New Year's fireworks now or within NEW_YEAR_AHEAD_MS (sent when they change); `now` = server clock ms
   | { t: 'airports'; airports: AirportInfo[]; now: number } // powered airports (sent on welcome and when the set changes); `now` = server clock ms, for flight sync
   | { t: 'unclaim'; cx: number; cy: number } // a chunk was released (abandoned); what was built there stays for the next claimant
   | { t: 'version'; version: string } // current client build on the server (on welcome and whenever a new build lands)
@@ -643,6 +668,8 @@ export type ServerMsg =
       cities?: { id: string; cityName: string; mayor: string; population: number }[];
     }
   | { t: 'disasters'; list: ActiveDisaster[] } // natural disasters on the go (on welcome, and whenever they change)
+  /** the asteroid on its way, or just over, and those that went by on their way out (asteroid.ts): on hello, and when they change */
+  | { t: 'asteroid'; asteroid: AsteroidInfo | null; leaving?: AsteroidInfo[]; now: number }
   | { t: 'flares'; list: FlareInfo[]; now: number } // solar flares that have flashed and still show (flares.ts): on hello, and when one flashes or is over
   /** the repair depots' crews' legs as they start (`all`: every one's, on starting to watch; depot.ts); `now` the server clock */
   | { t: 'crews'; legs: CrewLeg[]; now: number; all?: boolean }
@@ -698,6 +725,13 @@ export type ServerMsg =
   | { t: 'venusRecord'; record: VenusRecord }
   /** my inbox, oldest first, on welcome: `seen` what I have read up to (server clock ms, 0: nothing), `now` the server clock */
   | { t: 'inbox'; items: InboxItem[]; seen: number; now: number }
+  /** my resume code; token: with a new one, the key this device goes on with */
+  | { t: 'resumeCode'; code: string; token?: string }
+  /** whose the code sent is (null: nobody's); farm: I have a farm to leave behind (a page on another world hasn't
+   *  heard of it) */
+  | { t: 'resumed'; player: { id: string; token: string; name: string; cityName: string } | null; farm?: true }
+  /** another device made a new resume code: this one's key no longer opens the mayor (the socket closes) */
+  | { t: 'signedOut' }
   | { t: 'inboxItem'; item: InboxItem } // a new item for my inbox (its toast comes too)
   | { t: 'inboxSeen'; seen: number } // I read my inbox up to `seen` (on another of my sockets, too)
   | { t: 'pong' };

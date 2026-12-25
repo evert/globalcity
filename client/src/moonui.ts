@@ -8,6 +8,8 @@ import {
   MOON_BASE,
   type FlareWorld,
   stormHeard,
+  PAD_COUNTDOWN_MS,
+  asteroidTrip,
   climbEnd,
   arrivesAt,
   awaitingSite,
@@ -85,7 +87,6 @@ import {
   checkFirstLander,
   manifestTonnes,
   missionFlight,
-  moduleTool,
   moduleOfKind,
   moduleKind,
   canisterKind,
@@ -136,8 +137,6 @@ import {
   isRoomId,
   lineOfTool,
   roomOfTool,
-  roomTool,
-  ROOM_IDS,
   DOME_STOCKS,
   DOMES_MAX,
   STATIONS_MAX,
@@ -148,11 +147,13 @@ import {
   roomsKw,
   roomFits,
   type DomeInfo,
+  homeward,
 } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { roomImage } from './marsdome.ts';
 import { afterPress } from './afterpress.ts';
 import { cargoThumb } from './marsbaseart.ts';
+import { Toolbar, type ToolLook } from './toolbar.ts';
 import { craftPic, planet, rocketPic, SPIN_MS, spinPlanets } from './launchart.ts';
 import { artOf } from './custom.ts';
 import type { AppState } from './state.ts';
@@ -163,7 +164,7 @@ import type { Panels } from './panels.ts';
 import { PushBell } from './pushbell.ts';
 import type { PushPlayer } from './push.ts';
 import type { ToolIcons } from './icons.ts';
-import { ICON_GROUND, hasMoonToolIcon, moonToolName, paintArtIcon, paintMoonToolIcon } from './moontools.ts';
+import { ICON_GROUND, MARS_GROUPS, MARS_TOOLS, MOON_TOOLS, hasMoonToolIcon, moonToolName, paintArtIcon, paintMoonToolIcon } from './moontools.ts';
 import { goToWorld } from './address.ts';
 import { venusAsks } from './venuspanel.ts';
 import {
@@ -370,7 +371,7 @@ const flightBar = (pct: number): HTMLElement[] =>
 const LAUNCH_HEARD_MS = 10_000;
 /** My flight that wasn't there `before`, on its way out (not a crew's way home, which starts by itself); none: undefined. */
 export const launchedFlight = (flights: readonly FlightInfo[], me: string | undefined, before: ReadonlySet<string>): FlightInfo | undefined =>
-  flights.find((f) => !!me && f.ownerId === me && !f.home && !before.has(f.id));
+  flights.find((f) => !!me && f.ownerId === me && !homeward(f) && !before.has(f.id));
 
 /** The spaceport's Launch panel (the dock's Missions, on every world's page): a destination (launchplaces.ts), what to
  *  send there (a mission, or a rocket to pack for my base, or for a stranded one), and one foot for every launch; and
@@ -534,6 +535,7 @@ export class LaunchPanel {
           this.timer = null;
         } else if (
           this.waiting !== this.rocketWait() ||
+          (this.state.asteroid && !this.state.asteroid.end) || // (its flight gets shorter)
           this.state.myMoonBase?.inFlight.length ||
           this.state.myMoonBase?.homeward.length ||
           this.myFlights().length ||
@@ -1211,22 +1213,28 @@ export class LaunchPanel {
     const k = place.flies(0),
       mine = this.underWay(k);
     if (this.finished(k) || (mine && MISSIONS[k].satellite) || (k === 'marsrover' && this.roverMark())) return [];
+    // (to the asteroid: shorter the closer it is, by the clock, whatever the missions' pace; the server says the last)
+    const rock = k === 'asteroid' ? this.state.asteroid : null,
+      trip = rock && asteroidTrip(rock, Date.now() + this.state.asteroidOffset + PAD_COUNTDOWN_MS);
     return this.launchFoot({
       place,
       kind: k,
-      why: this.state.space ? (this.state.space.cant[k] ?? null) : copy.moonPanel.launchPanel.askingMissionControl,
-      ms: flightMsAt(k, this.now()),
+      why: this.state.space
+        ? (this.state.space.cant[k] ?? (rock && trip === null ? copy.asteroid.cant.late : null))
+        : copy.moonPanel.launchPanel.askingMissionControl,
+      // (without the seconds but for the last minutes)
+      ms: trip ? (trip < 5 * 60_000 ? trip : Math.round(trip / 60_000) * 60_000) * MISSION_SPEED : rock ? null : flightMsAt(k, this.now()),
       launch: () => k !== 'lander' && this.actions.launchMission(k),
     });
   }
   /** Every launch's foot: its payload (`load`, `clear`: empty it), what stops it, its rocket, price, steel and hydrogen, the way
-   *  there (`ms`, at the real pace) and the odds, and Launch. `bare`: the chance it crashes for want of a free pad, which
+   *  there (`ms`, at the real pace; null: none, too late) and the odds, and Launch. `bare`: the chance it crashes for want of a free pad, which
    *  Launch asks about first (0: none); `starter`: a starter load, which has no odds to tell. */
   private launchFoot(f: {
     place: LaunchPlace;
     kind: MissionKind;
     why: string | null;
-    ms: number;
+    ms: number | null;
     load?: Pack;
     clear?: () => void;
     bare?: number;
@@ -1273,7 +1281,7 @@ export class LaunchPanel {
     if (stop) out.push(el('p', { class: 'mb-why', text: `⚠ ${stop}` }));
     if (f.bare) out.push(padRisk(f.bare));
     const facts = [
-      B.flight(fmtDuration(f.ms / MISSION_SPEED)),
+      ...(f.ms === null ? [] : [B.flight(fmtDuration(f.ms / MISSION_SPEED))]),
       ...(placeMayFail(f.place) && !f.starter ? [B.fails(Math.round((this.state.space?.failChance ?? 0) * 100))] : []),
     ];
     const to = `${f.place.id} ${this.rescueId ?? ''}`,
@@ -1326,18 +1334,22 @@ export class LaunchPanel {
     if (stage === 'up') {
       head = toMars
         ? copy.moonPanel.flightCard.onWayMars
-        : f.kind === 'sunprobe' && now >= climbEnd(f)
-          ? copy.moonPanel.flightCard.onWaySun
-          : isPlanetKind(f.kind)
-            ? copy.moonPanel.flightCard.onWayVenus
-            : copy.moonPanel.flightCard.climbingOrbit;
+        : f.kind === 'asteroid' && now >= climbEnd(f)
+          ? copy.asteroid.flight.onWay
+          : f.kind === 'sunprobe' && now >= climbEnd(f)
+            ? copy.moonPanel.flightCard.onWaySun
+            : isPlanetKind(f.kind)
+              ? copy.moonPanel.flightCard.onWayVenus
+              : copy.moonPanel.flightCard.climbingOrbit;
       line = toMars
         ? copy.moonPanel.flightCard.reachesMarsIn(fmtDuration(f.arriveAt - now))
         : f.kind === 'venus' || f.kind === 'venusprobe'
           ? copy.moonPanel.flightCard.reachesVenusIn(fmtDuration(f.arriveAt - now))
-          : f.kind === 'sunprobe'
-            ? copy.moonPanel.flightCard.reachesPlaceIn(fmtDuration(f.arriveAt - now))
-            : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
+          : f.kind === 'asteroid'
+            ? copy.asteroid.flight.hitsIn(fmtDuration(f.arriveAt - now))
+            : f.kind === 'sunprobe'
+              ? copy.moonPanel.flightCard.reachesPlaceIn(fmtDuration(f.arriveAt - now))
+              : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
     } else if (stage === 'there' && m.satellite) {
       // (at work for good: no bar)
       from = to = f.arriveAt;
@@ -1385,8 +1397,8 @@ export class LaunchPanel {
       head = f.kind === 'probe' ? copy.moonPanel.flightCard.inOrbitBeeping : copy.moonPanel.flightCard.inOrbitOnly;
       line = f.kind === 'probe' ? copy.moonPanel.flightCard.burnsUpIn(fmtDuration(to - now)) : copy.moonPanel.flightCard.leavesForHomeIn(fmtDuration(to - now));
     } else {
-      from = f.leaveAt ?? f.arriveAt;
-      to = f.endAt ?? from;
+      from = f.leaveAt ?? f.launchAt;
+      to = f.endAt ?? f.arriveAt;
       head = copy.moonPanel.flightCard.comingHome;
       line = copy.moonPanel.flightCard.splashdownIn(fmtDuration(to - now));
     }
@@ -1416,8 +1428,8 @@ export class LaunchPanel {
     const now = this.now();
     const f = missionFlight(m, now);
     const pct = Math.max(0, Math.min(100, ((now - m.launchAt) / Math.max(1, m.arriveAt - m.launchAt)) * 100));
-    const waiting = !m.home && awaitingSite(m, now);
-    if (m.home)
+    const waiting = !homeward(m) && awaitingSite(m, now);
+    if (homeward(m))
       return el(
         'div',
         { class: 'mb-flight home' },
@@ -3301,25 +3313,34 @@ const toolTitle = (id: ToolId, W: BaseWorld): string => {
   return id === 'wire' ? copy.moonPanel.moonToolbar.connectsModulesThatDontTouch(CABLE.name, TOOLS.wire.hotkey.toUpperCase()) : toolName(id, W);
 };
 
-/** On the Moon, for an Earth mayor: a toolbar with what has landed, and the top bar's Land here. (Going to the
- *  base and its panel are the dock's: My base, Base.) */
+/** At my base, for an Earth mayor: the Moon's toolbar with what has landed, Mars' with what its workshop makes too, and
+ *  the top bar's Land here. (Going to the base and its panel are the dock's: My base, Base.) */
 export class MoonToolbar {
-  readonly root: HTMLElement;
+  private readonly bars: Record<BaseWorld['id'], Toolbar>;
   readonly landBtn: HTMLButtonElement;
   /** opens the base's panel (H, once landed) */
   openBase: () => void = () => {};
-  private readonly buttons = new Map<ToolId, HTMLButtonElement>();
-  /** each tool's icon, and the world they were painted for (Mars's modules: Mars's art) */
-  private readonly toolIcons = new Map<ToolId, HTMLCanvasElement>();
-  private paintedFor = '';
 
   constructor(
     private readonly state: AppState,
     private readonly actions: Actions,
     private readonly renderer: Renderer,
     private readonly iconSheet: ToolIcons,
+    into: HTMLElement,
+    measure: () => void,
   ) {
-    this.root = el('div', { id: 'moonToolbar', class: 'hidden' });
+    const all = { tool: () => state.tool, pick: (id: ToolId) => state.setTool(id), into, measure };
+    this.bars = {
+      moon: new Toolbar({ ...all, id: 'moonToolbar', tools: MOON_TOOLS, look: (id) => this.moonLook(id), paint: (c, id) => this.paint(c, id, 'moon') }),
+      mars: new Toolbar({
+        ...all,
+        id: 'marsToolbar',
+        tools: MARS_TOOLS,
+        groups: MARS_GROUPS,
+        look: (id) => this.marsLook(id),
+        paint: (c, id) => this.paint(c, id, 'mars'),
+      }),
+    };
     this.landBtn = el(
       'button',
       { class: 'btn primary hidden', type: 'button', title: copy.moonPanel.moonToolbar.landOnPlotInMiddle },
@@ -3329,35 +3350,6 @@ export class MoonToolbar {
       const { cx, cy } = this.renderer.centerChunk();
       this.actions.landOnMoon(cx, cy);
     };
-    // (supply canisters aren't placed: the base fills them with landed supplies its stores can't hold)
-    for (const id of [
-      'query',
-      'bulldozer',
-      'wire',
-      'rail',
-      'pipe',
-      ...ROOM_IDS.map(roomTool),
-      ...MODULE_IDS.filter((m) => m !== 'canister').map(moduleTool),
-      ...MARS_BASE.modules.filter((m) => m !== 'canister' && !MODULE_IDS.includes(m)).map(moduleTool),
-      'mars_pad',
-      'mars_lander',
-    ] as ToolId[]) {
-      const icon = el('canvas', { class: 'icon' });
-      this.toolIcons.set(id, icon); // (painted, and named, for the world shown: refresh)
-      const make = shopToolId(id);
-      const btn = el(
-        'button',
-        { class: 'tool', 'data-tool': id },
-        icon,
-        el('span', { class: 'label' }),
-        el('span', { class: 'cost', text: id === 'bulldozer' ? copy.moonPanel.moonToolbar.returnsCargo : '' }),
-        // (how many: on a phone, where the toolbar is only its icons)
-        ...(make ? [el('span', { class: 'mb-count', 'aria-hidden': 'true' })] : []),
-      );
-      btn.onclick = () => this.state.setTool(id);
-      this.buttons.set(id, btn);
-      this.root.append(btn);
-    }
     state.on('moon', () => this.refresh());
     state.on('mars', () => this.refresh());
     state.on('tool', () => this.refresh());
@@ -3367,11 +3359,13 @@ export class MoonToolbar {
     // (before the map's own H, the whole world)
     addShortcuts({ key: 'h', priority: 1, run: () => this.landed() && this.openBase() });
   }
+  get roots(): HTMLElement[] {
+    return [this.bars.moon.root, this.bars.mars.root];
+  }
 
   /** Tool `id`'s icon for `world`: the Moon's own icons, on regolith (the query tool's is the Earth's); Mars's modules
    *  in Mars's art. */
-  private paint(id: ToolId, world: string): void {
-    const icon = this.toolIcons.get(id)!;
+  private paint(icon: HTMLCanvasElement, id: ToolId, world: BaseWorld['id']): void {
     const kind = TOOLS[id].custom ?? '';
     const art = artOf(kind, world);
     const mod = moduleOfKind(kind);
@@ -3388,10 +3382,6 @@ export class MoonToolbar {
   /** My base stands on the plot it landed on, and its world is on the screen. */
   landed(): boolean {
     return (this.state.baseHere?.cx ?? null) !== null;
-  }
-  /** The tools show on my base (on Mars before crew: blueprints, Dec 21). */
-  private shown(): boolean {
-    return this.landed();
   }
   /** On Mars before crew: a module's tool places blueprints, one for each crate of it (on the ground or in a rover's
    *  arm) not yet backing one; Pick up takes a blueprint away. Null: building as on the Moon. */
@@ -3434,71 +3424,74 @@ export class MoonToolbar {
     };
   }
 
+  /** What the looks go by, worked out once a refresh. */
+  private now: { base: MyMoonBase; plans: Map<ModuleId, number> | null; shop: ReturnType<MoonToolbar['shop']>; inDome: boolean } | null = null;
+  private have(mod: ModuleId): number {
+    const { base, plans } = this.now!;
+    return plans ? Math.max(0, plans.get(mod) ?? 0) : (base.stock[mod] ?? 0);
+  }
+
   refresh(): void {
-    this.root.classList.toggle('hidden', !this.shown());
-    const painted = this.state.here.world === 'mars' ? 'mars' : 'moon';
-    if (painted !== this.paintedFor) {
-      this.paintedFor = painted;
-      const W = baseWorldOf(painted);
-      for (const [id, btn] of this.buttons) {
-        this.paint(id, painted);
-        btn.title = toolTitle(id, W);
-        btn.querySelector('.label')!.textContent = toolName(id, W);
-        btn.setAttribute('aria-label', toolName(id, W));
-      }
-    }
+    const here = this.state.here.world === 'mars' ? 'mars' : 'moon';
+    for (const w of ['moon', 'mars'] as const) this.bars[w].show(w === here && this.landed());
     this.refreshLand();
     const b = this.state.baseHere;
     if (!b) return;
+    const plans = this.blueprints(),
+      shop = this.shop(),
+      at = here === 'mars' ? this.state.domeOpen : null;
+    this.now = { base: b, plans, shop, inDome: !!at && !!this.state.myBase?.domes?.some((d) => d.x === at.x && d.y === at.y) };
     // the last of a module placed: back to looking (its tool would only show where it can't go)
-    const plans = this.blueprints();
-    const have = (mod: ModuleId): number => (plans ? Math.max(0, plans.get(mod) ?? 0) : (b.stock[mod] ?? 0));
     const sel = moduleOfKind(TOOLS[this.state.tool]?.custom ?? '');
-    const shop = this.shop();
     const other = shopToolId(this.state.tool);
     if (
-      (sel && !have(sel) && !shop?.can(sel)) ||
+      (sel && !this.have(sel) && !shop?.can(sel)) ||
       (other && !isModuleId(other) && other !== 'cable' && !shop?.can(other)) ||
       (this.state.tool === 'wire' && (plans || !(b.stock.cable ?? 0)) && !shop?.can('cable'))
     ) {
       this.state.setTool('query'); // (refreshes again)
       return;
     }
-    const world = this.state.here.world === 'mars' ? MARS_BASE : null;
-    const at = this.state.domeOpen,
-      inDome = !!world && !!at && !!this.state.myBase?.domes?.some((d) => d.x === at.x && d.y === at.y);
-    for (const [id, btn] of this.buttons) {
-      btn.classList.toggle('selected', this.state.tool === id);
-      // (a dome open: only what goes inside it)
-      if (inDome && !inDomeTool(id)) {
-        btn.classList.add('hidden');
-        continue;
-      }
-      if (id === 'bulldozer') btn.querySelector('.cost')!.textContent = plans || shop ? '' : copy.moonPanel.moonToolbar.returnsCargo;
-      const mod = moduleOfKind(TOOLS[id].custom ?? '');
-      const make = shopToolId(id);
-      if (!make) continue;
-      // (blueprints: no power lines, no landers)
-      const n = plans && (!mod || mod === 'lander') ? 0 : ((mod ? have(mod) : make === 'cable' ? b.stock.cable : 0) ?? 0);
-      // (each world's own lander and pad tools)
-      const other = mod && (mod === 'lander' || mod === 'pad') && id.startsWith('mars_') !== !!world;
-      const makes = n <= 0 && !!shop?.can(make);
-      btn.classList.toggle('hidden', (n <= 0 && !makes) || !!other);
-      if (world) {
-        const T = copy.moonPanel.moonToolbar,
-          being = shop?.count(make) ?? 0;
-        const cost = btn.querySelector('.cost')!;
-        const what = makes ? shopCost(make, world, shop!.left) : [el('span', { text: mod ? T.inStock(n) : T.tilesLeft(n) })];
-        if (makes && isLineId(make)) what[0].textContent = T.aTile(what[0].textContent!);
-        cost.replaceChildren(...what, ...(being ? [el('span', { class: 'mb-being', text: T.building(being) })] : []));
-        btn.querySelector('.mb-count')!.textContent = makes ? '' : String(n);
-        btn.setAttribute('aria-label', `${toolName(id, world)}: ${[...cost.children].map((q) => q.textContent).join(', ')}`);
-        continue;
-      }
-      btn.querySelector('.cost')!.textContent = mod ? copy.moonPanel.moonToolbar.landed(n) : copy.moonPanel.moonToolbar.tilesLeft(n);
-      btn.querySelector('.mb-count')!.textContent = String(n);
-      btn.setAttribute('aria-label', copy.moonPanel.moonToolbar.landedTilesLeft(mod ? cargoName(mod) : CABLE.name, mod, n));
-    }
+    if (this.landed()) this.bars[here].refresh();
+  }
+  private moonLook(id: ToolId): ToolLook {
+    const T = copy.moonPanel.moonToolbar,
+      look = { name: toolName(id, MOON_BASE), title: toolTitle(id, MOON_BASE) };
+    if (id === 'query' || id === 'bulldozer') return { ...look, cost: id === 'bulldozer' ? T.returnsCargo : '' };
+    const mod = moduleOfKind(TOOLS[id].custom ?? ''),
+      n = mod ? this.have(mod) : (this.now!.base.stock.cable ?? 0);
+    return {
+      ...look,
+      label: T.landedTilesLeft(mod ? cargoName(mod) : CABLE.name, mod, n),
+      cost: mod ? T.landed(n) : T.tilesLeft(n),
+      count: n,
+      hidden: n <= 0,
+    };
+  }
+  private marsLook(id: ToolId): ToolLook {
+    const T = copy.moonPanel.moonToolbar,
+      { base, plans, shop, inDome } = this.now!,
+      look = { name: toolName(id, MARS_BASE), title: toolTitle(id, MARS_BASE) };
+    // (a dome open: only what goes inside it)
+    if (inDome && !inDomeTool(id)) return { ...look, hidden: true };
+    const make = shopToolId(id);
+    if (!make) return { ...look, cost: id === 'bulldozer' && !plans && !shop ? T.returnsCargo : '' };
+    const mod = moduleOfKind(TOOLS[id].custom ?? '');
+    // (blueprints: no power lines, no landers)
+    const n = plans && (!mod || mod === 'lander') ? 0 : ((mod ? this.have(mod) : make === 'cable' ? base.stock.cable : 0) ?? 0);
+    const makes = n <= 0 && !!shop?.can(make);
+    if (n <= 0 && !makes) return { ...look, hidden: true };
+    const cost = makes ? shopCost(make, MARS_BASE, shop!.left) : [el('span', { text: mod ? T.inStock(n) : T.tilesLeft(n) })];
+    if (makes && isLineId(make)) cost[0].textContent = T.aTile(cost[0].textContent!);
+    const being = shop?.count(make) ?? 0;
+    if (being) cost.push(el('span', { class: 'mb-being', text: T.building(being) }));
+    return {
+      ...look,
+      label: `${look.name}: ${cost.map((q) => q.textContent).join(', ')}`,
+      cost,
+      count: makes ? undefined : n,
+      stock: mod && n > 0 ? n : undefined,
+    };
   }
 
   /** "Land here": while my first lander waits in lunar orbit, over a free plot; with the time of day there, since a

@@ -14,6 +14,7 @@ import {
   SUSTAINED_MILESTONE,
   copy,
   scienceNews,
+  treesComeDown,
   type FlareInfo,
   type FlareWorld,
   type WorldId,
@@ -30,13 +31,16 @@ import { GoodsMarket } from './market.ts';
 import { PassengerTrains } from './passengers.ts';
 import { MoonBases, type MoonBaseHooks } from './moonbases.ts';
 import { cityOf } from './basecore.ts';
+import { Farms } from './farms.ts';
 import { Launches } from './launches.ts';
 import { VenusMissions } from './venusmissions.ts';
 import { MarsRovers, readMarsPlaces } from './marsrovers.ts';
 import { SpaceFlights } from './spaceflights.ts';
 import type { StormResult } from './admin.ts';
+import { Asteroids } from './asteroids.ts';
 import { Flares, stormsFrom } from './flares.ts';
 import { moonReset } from './moonreset.ts';
+import { buildingToPark } from './topark.ts';
 import { missionNotice, type Notify } from './notify.ts';
 import type { Weather } from './weather.ts';
 import { config, resetConfig } from './config.ts';
@@ -79,10 +83,14 @@ export class Game {
   market: GoodsMarket | null = null;
   /** the passenger trains between Grand Centrals */
   passengers: PassengerTrains | null = null;
+  /** the farms (docs/farms.md) */
+  farms!: Farms;
   /** every flight, the landers' and the other missions' */
   flights: SpaceFlights | null = null;
   /** the Sun's active regions and their flares (docs/solar-storms.md) */
   readonly flares: Flares;
+  /** the asteroid on its way to a city, if any (docs/asteroid.md) */
+  readonly asteroids: Asteroids;
   private readonly places = new Places();
   private readonly simOptions: SimOptions;
   /** the parts of the save it booted from (the players, worlds built on): devReset refuses then */
@@ -105,6 +113,7 @@ export class Game {
     );
     this.history = new History(path.join(saveDir, 'history.db'));
     this.flares = new Flares(path.join(saveDir, 'flares.json'));
+    this.asteroids = new Asteroids(path.join(saveDir, 'asteroid.json'));
     this.simOptions = {
       randomFires: !devHooks,
       hazards: this.loadHazards(),
@@ -183,6 +192,31 @@ export class Game {
     launches.flares = () => this.flares.flashed(bases.now()); // (a storm at the Earth puts its satellites at risk)
     launches.hooks = { ...hooks, discover: (id, world) => net.discoverByMission(id, world), cityChanged: (p) => net.cityChanged(p) };
     launches.site = bases;
+    launches.asteroids = this.asteroids;
+    this.asteroids.hooks = {
+      changed: () => net.asteroidChanged(),
+      toast: (t) => net.deliverToast(t),
+      spot: (p) => this.sim.disasters.impactSpot(p),
+      impact: (x, y, now) => net.impact(x, y, now),
+      reward: (id) => {
+        const p = players.players.get(id);
+        if (!p || p.monument || p.asteroidHit) return false;
+        p.asteroidHit = true;
+        players.dirty = true;
+        net.cityChanged(p);
+        return true;
+      },
+      saveWorld: () => {
+        try {
+          this.earth.persist.flush();
+        } catch (e) {
+          warn('Save failed:', e); // (tried again with the next periodic save)
+        }
+      },
+      // (a city that can: its probe flown, played these last days)
+      ready: () =>
+        [...players.players.values()].filter((p) => p.chunks.length && !p.monument && launches.hasDone(p.id, 'probe') && !this.sim.isFrozen(p.id)).length,
+    };
     const venusMap = this.maps.get('venus');
     const venus =
       (this.venus =
@@ -245,7 +279,8 @@ export class Game {
       bases: () => net.marsBasesChanged(),
       map: () => net.marsRoversChanged(),
       flights: (id: string) => launches.marsCargoFlights(id),
-      flyHome: (id: string, crew: number, from: { x: number; y: number }, now: number, at: number) => launches.marsHome(id, crew, from, now, at),
+      flyHome: (id: string, crew: number, from: { x: number; y: number } | undefined, now: number, at: number) => launches.marsHome(id, crew, from, now, at),
+      homeward: (id: string) => launches.marsHomeward(id),
       landed: (fid: string) => launches.marsCargoLanded(fid, true),
       landing: (fid: string) => launches.marsCargoLanded(fid, false),
       science: (id: string, amount: number) => {
@@ -279,12 +314,16 @@ export class Game {
     market.changed = () => net.shipmentsChanged();
     const passengers = (this.passengers = new PassengerTrains(market, () => market.passengerStops()));
     passengers.changed = () => net.passengersChanged();
+    this.farms?.flush(); // (the ones before, read again)
+    const farms = (this.farms = new Farms(path.join(saveDir, 'farms.json'), this.earth.world, players));
+    farms.hooks = net.farmHooks();
     bases.spokenFor = (id, good) => market.spokenFor(id, good);
     sim.space = { taxBonus: (id) => (launches.working(id, 'comms') ? COMMS_INCOME_BONUS : 0), warned: (id) => launches.working(id, 'weather') };
     players.cityEnded = (p, m) => {
       market.cityEnded(p);
       bases.cityEnded(p, m);
       launches.cityEnded(p);
+      farms.cityEnded(p);
     };
   }
 
@@ -422,6 +461,7 @@ export class Game {
     try {
       this.net.afterTick(this.sim.tick());
       this.newIceMonth();
+      this.treesToParks();
     } catch (e) {
       warn(`tick #${this.sim.tickCount} failed:`, e);
     }
@@ -431,6 +471,11 @@ export class Game {
     this.launches?.tick();
     this.market?.tick();
     this.passengers?.tick();
+    try {
+      this.farms.tick();
+    } catch (e) {
+      warn('farms:', e);
+    }
     if (this.venus?.tick()) this.watchVenus();
     try {
       this.mars?.tick();
@@ -439,6 +484,7 @@ export class Game {
     }
     if (this.mars?.busy()) this.watchMars();
     if (this.flares.tick(Date.now(), settings.solarFlares)) this.flaresChanged();
+    this.asteroids.tick(Date.now());
   }
 
   /** A flare flashed or one is over: every page hears, and the mayors on the worlds its storms hit. */
@@ -489,6 +535,16 @@ export class Game {
     log(`Seasonal ice: month ${this.earth.world.iceMonth + 1}, ${chunks.size} chunk(s) froze or thawed (${(performance.now() - t).toFixed(0)} ms)`);
   }
 
+  /** After the holidays every Christmas tree on the Earth becomes a park (a test server's SEASON_MONTH=1: all January). */
+  private treesToParks(): void {
+    if (config.seasonMonth !== null ? config.seasonMonth !== 1 : !treesComeDown(Date.now())) return;
+    const { world } = this.earth;
+    const trees = world.buildings.list().filter((b) => b.kind === 'christmastree');
+    if (!trees.length) return;
+    for (const b of trees) buildingToPark(world, b.x, b.y);
+    log(`Christmas is over: ${trees.length} Christmas tree(s) became parks`);
+  }
+
   /** The zoomed-out maps catch up with what was built. */
   refreshMaps(): void {
     for (const m of this.maps.values()) m.mapTiles.refresh();
@@ -504,6 +560,7 @@ export class Game {
   flush(): void {
     this.mars?.flush();
     this.sim.depots.flush();
+    this.farms.flush();
     for (const m of this.maps.values())
       try {
         m.flush();
@@ -529,12 +586,14 @@ export class Game {
     this.net.reset();
     for (const m of this.maps.values()) m.persist.start();
     this.market?.reset();
+    this.farms.reset();
     this.moonBases?.reset();
     this.launches?.reset();
     this.venus?.reset();
     this.mars?.reset();
     this.flights?.reset();
     this.flares.reset();
+    this.asteroids.reset();
     this.startSpace(); // (with the new players)
     resetConfig();
     this.opts.weather.override = null;

@@ -90,7 +90,7 @@ export class Leaderboard {
 }
 
 /** Rounded centroid of a player's chunks. */
-function centroid(p: PlayerRecord): { cx: number; cy: number } {
+export function centroid(p: PlayerRecord): { cx: number; cy: number } {
   let sx = 0,
     sy = 0;
   for (const k of p.chunks) {

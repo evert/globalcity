@@ -80,6 +80,10 @@ import {
   copy,
   MOON_BASE,
   type LifeResult,
+  homeward,
+  hops,
+  splashOf,
+  type Trip,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import { madeStats, spend, rocketShort, useGoods, refreshMilestoneStats, type Players, type PlayerRecord } from './players.ts';
@@ -87,7 +91,7 @@ import type { Launches } from './launches.ts';
 import { atomicWrite } from './persist.ts';
 import { config } from './config.ts';
 import { Splashdowns } from './splash.ts';
-import { SpaceFlights, flightNews, type FlightRec } from './spaceflights.ts';
+import { SpaceFlights, flightNews, type FlightRec, type OldFlight } from './spaceflights.ts';
 import { log, warn } from './util.ts';
 import { BaseCore, cityOf, gridFloor, key, ventedText, NO_ROOM, type BaseHooks, type BaseSays, type CoreRec, type LanderRec, type Placed } from './basecore.ts';
 
@@ -191,7 +195,7 @@ export class MoonBases extends BaseCore<BaseRec> {
         };
       },
     });
-    const old: FlightRec[] = [];
+    const old: OldFlight[] = [];
     try {
       if (fs.existsSync(file)) for (const b of JSON.parse(fs.readFileSync(file, 'utf8')) as BaseRec[]) this.bases.set(b.id, this.norm(b, old));
     } catch (e) {
@@ -209,7 +213,7 @@ export class MoonBases extends BaseCore<BaseRec> {
     const homeHe3 = new Set(
       this.flights
         .all()
-        .filter((f) => f.home && f.goods?.he3)
+        .filter((f) => homeward(f) && f.goods?.he3)
         .map((f) => f.base),
     );
     for (const b of this.bases.values()) {
@@ -310,23 +314,21 @@ export class MoonBases extends BaseCore<BaseRec> {
     if (he3 > own) b.goods = addGood(b.goods, 'he3', own - he3);
     const flight = this.tripOf(b, HOME_MS, now);
     const splash = (pad && this.splashFor(pad, `${b.id}:${now}`, now + flight.ms)) ?? undefined;
-    this.flights.add({
-      id: crypto.randomUUID(),
-      kind: 'lander',
-      ownerId: b.ownerId,
-      base: b.id,
-      home: true,
-      launchAt: now,
-      arriveAt: now + flight.ms,
-      leaveAt: null,
-      endAt: null,
-      ...(flight.trip ? { trip: flight.trip } : {}),
-      n: l.n ?? 0,
-      crew,
-      ...(he3 > 0 ? { goods: { he3 }, ...(he3 > own ? { fromEarth: { he3: he3 - own } } : {}) } : {}),
-      ...(splash ? { splash } : {}),
-      ...(liftoff ? { liftoff } : {}),
-    });
+    this.flights.flyHome(
+      {
+        kind: 'lander',
+        ownerId: b.ownerId,
+        base: b.id,
+        launchAt: now,
+        arriveAt: now + flight.ms,
+        ...(flight.trip ? { trip: flight.trip } : {}),
+        n: l.n ?? 0,
+        crew,
+        ...(he3 > 0 ? { goods: { he3 }, ...(he3 > own ? { fromEarth: { he3: he3 - own } } : {}) } : {}),
+      },
+      { on: 'moon', ...(liftoff ? { at: liftoff } : {}) },
+      splash,
+    );
   }
 
   /** Workers over what a module takes now (the ice mine went back to 3, Dec 14) are freed, to be put to work again. */
@@ -403,7 +405,7 @@ export class MoonBases extends BaseCore<BaseRec> {
 
   /** A base as saved by an older server, brought up to date: landed missions dropped, no crew; its landers in flight
    *  (out and home), kept with it before the one store of flights, into `flights` for the store. */
-  private norm(b: BaseRec, flights: FlightRec[] = []): BaseRec {
+  private norm(b: BaseRec, flights: OldFlight[] = []): BaseRec {
     const missions = b.missions ?? [];
     const landed = missions.filter((m) => m.landed).length;
     b.launches ??= missions.length;
@@ -458,11 +460,11 @@ export class MoonBases extends BaseCore<BaseRec> {
 
   /** Base `b`'s landers on their way to it, in the order they flew. */
   protected out(b: BaseRec): FlightRec[] {
-    return this.flights.all().filter((f) => f.base === b.id && f.kind === 'lander' && !f.home);
+    return this.flights.all().filter((f) => f.base === b.id && f.kind === 'lander' && !homeward(f));
   }
   /** Base `b`'s landers flying home from it. */
   private homeward(b: BaseRec): FlightRec[] {
-    return this.flights.all().filter((f) => f.base === b.id && f.kind === 'lander' && !!f.home);
+    return this.flights.all().filter((f) => f.base === b.id && f.kind === 'lander' && homeward(f));
   }
 
   /** Is plot (cx, cy) on the Moon free for a new base? */
@@ -615,12 +617,14 @@ export class MoonBases extends BaseCore<BaseRec> {
     const bare = b.cx !== null && !pad;
     const spaceport = this.padOf(p) ?? undefined;
     const flightId = crypto.randomUUID();
+    const trip: Trip = { from: { on: 'earth', ...(spaceport ? { at: spaceport } : {}) }, to: { on: 'moon' } };
     this.flights.launch(
       {
         id: flightId,
         kind: 'lander',
         ownerId: p.id,
         base: b.id,
+        ...trip,
         launchAt: ignite,
         arriveAt: ignite + flight.ms,
         leaveAt: null,
@@ -631,7 +635,6 @@ export class MoonBases extends BaseCore<BaseRec> {
         ...(crew ? { crew } : {}),
         ...(pad ? { landPad: pad } : {}),
         ...(bare ? { bare } : {}),
-        ...(spaceport ? { pad: spaceport } : {}),
       },
       now,
     );
@@ -642,7 +645,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       except: p.id,
       kind: 'info',
       msg: copy.moonEvents.launch.launchesLanderBuildBaseOn(cityOf(p.cityName, p.name), n),
-      ...flightNews({ id: flightId, pad: spaceport }),
+      ...flightNews({ id: flightId, ...trip }),
     });
     this.hooks.changed();
     this.hooks.changedFor(p.id);
@@ -688,13 +691,17 @@ export class MoonBases extends BaseCore<BaseRec> {
     return b;
   }
   /** A rescue's landing at base `b`: on a free pad, or with none beside it, bare (and it may crash). */
-  private rescueTo(b: BaseRec, p: PlayerRecord): Pick<FlightRec, 'id' | 'kind' | 'ownerId' | 'base' | 'leaveAt' | 'endAt' | 'rescue' | 'landPad' | 'bare'> {
+  private rescueTo(
+    b: BaseRec,
+    p: PlayerRecord,
+  ): Pick<FlightRec, 'id' | 'kind' | 'ownerId' | 'base' | 'to' | 'leaveAt' | 'endAt' | 'rescue' | 'landPad' | 'bare'> {
     const pad = this.freePads(b)[0];
     return {
       id: crypto.randomUUID(),
       kind: 'lander',
       ownerId: p.id,
       base: b.id,
+      to: { on: 'moon' },
       leaveAt: null,
       endAt: null,
       rescue: { cityName: p.cityName, mayor: p.name, color: p.color },
@@ -730,7 +737,13 @@ export class MoonBases extends BaseCore<BaseRec> {
     if (bad) return bad;
     this.pay(p, man, 0);
     const spaceport = this.padOf(p) ?? undefined;
-    const f: FlightRec = { ...this.rescueTo(b, p), launchAt: ignite, arriveAt, manifest: { ...man }, ...(spaceport ? { pad: spaceport } : {}) };
+    const f: FlightRec = {
+      ...this.rescueTo(b, p),
+      from: { on: 'earth', ...(spaceport ? { at: spaceport } : {}) },
+      launchAt: ignite,
+      arriveAt,
+      manifest: { ...man },
+    };
     this.flights.launch(f, now);
     log(`${p.name} (${p.cityName}) launched a rescue to ${b.cityName}'s Moon base`);
     this.rescueNews(b, p, f);
@@ -754,7 +767,7 @@ export class MoonBases extends BaseCore<BaseRec> {
     if (must > 0) return copy.moonEvents.scrapLander.crewLiveInIt(inLander);
     let f: FlightRec | undefined;
     this.liftOff(mine, l, at, (from) => {
-      f = { ...this.rescueTo(b, p), launchAt: now, arriveAt, hop: true, liftoff: from ?? { x: at.x, y: at.y } };
+      f = { ...this.rescueTo(b, p), from: { on: 'moon', at: from ?? { x: at.x, y: at.y } }, launchAt: now, arriveAt };
       this.flights.add(f);
     });
     this.fitHoused(mine, now);
@@ -845,12 +858,12 @@ export class MoonBases extends BaseCore<BaseRec> {
     const n = new Map<string, number>();
     const add = (id: string | null | undefined, k: number): void => void (id && k > 0 && n.set(id, (n.get(id) ?? 0) + k));
     for (const b of this.bases.values()) add(b.ownerId, b.launches - this.out(b).filter((f) => !f.rescue && !f.near).length);
-    for (const f of this.flights.all()) if (f.kind === 'lander' && f.rescue && !f.hop && f.near) add(f.ownerId, 1);
+    for (const f of this.flights.all()) if (f.kind === 'lander' && f.rescue && !hops(f) && f.near) add(f.ownerId, 1);
     return n;
   }
   /** Lander `f` is in lunar orbit: a base's first, with no plot yet, waits there for its mayor to pick one. */
   private nearMoon(f: FlightRec, _now: number): void {
-    if (f.ownerId && !f.hop) this.landerThere(f.ownerId);
+    if (f.ownerId && !hops(f)) this.landerThere(f.ownerId);
     const b = f.base ? this.bases.get(f.base) : undefined;
     if (!b || b.cx !== null) return;
     log(`Moon base ${b.cityName}: its lander is in lunar orbit, waiting for a plot`);
@@ -874,7 +887,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       this.flights.drop(f); // (its base is gone)
       return true;
     }
-    if (f.home) this.splashDown(b, f);
+    if (homeward(f)) this.splashDown(b, f);
     else if (b.cx === null) return false;
     else this.touchDown(b, f, now);
     return true;
@@ -974,7 +987,7 @@ export class MoonBases extends BaseCore<BaseRec> {
       he3 = fmtHe3(aboard);
       if (kept < aboard - 1e-9) lost = fmtHe3(aboard - kept);
     }
-    const at = h.splash;
+    const at = splashOf(h);
     if (at) this.splashes.add({ id: `${b.id}:${h.launchAt}`, ownerId: b.ownerId, cityName: b.cityName, color: b.color, x: at.x, y: at.y, at: h.arriveAt });
     if ((crew > 0 || he3) && b.ownerId) {
       this.hooks.toast({
@@ -1055,9 +1068,9 @@ export class MoonBases extends BaseCore<BaseRec> {
   }
 
   /** Where lander `f`, on its way out, comes down (its top-left tile): the middle of its pad, or with no pad the free
-   *  ground it would be put on now; flying home, where it lifted off from. */
+   *  ground it would be put on now; flying home, nowhere there. */
   private landSpot(b: BaseRec, f: FlightRec): { x: number; y: number } | null {
-    if (f.home) return f.liftoff ?? null;
+    if (homeward(f)) return null;
     if (b.cx === null) return null;
     if (!f.landPad) return f.bare ? (this.roomForLander(b)?.at ?? this.underLander(b)) : null;
     const [x, y] = f.landPad.split(',').map(Number);
@@ -1276,7 +1289,7 @@ export class MoonBases extends BaseCore<BaseRec> {
     this.crewLeave(b, b.crew);
     this.fitWorkers(b);
     b.emergency = null;
-    this.flights.dropWhere((f) => f.base === b.id && !f.home);
+    this.flights.dropWhere((f) => f.base === b.id && !homeward(f));
     this.changedNow(b, this.now());
     b.ownerId = monument ? monument.id : null;
     // (its landers flying home go on, the monument's now)

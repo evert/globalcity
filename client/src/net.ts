@@ -2,7 +2,7 @@
 import type { ClientMsg, ServerMsg, WorldId } from '@globalcity/shared';
 import { copy, decodeChunk, type ChunkFrame } from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
-import { loadIdentity, saveIdentity, type Identity } from './identity.ts';
+import { SIGNED_OUT_MS, loadIdentity, onSwitched, saveIdentity, switchIdentity, takeResumeHash, type Identity } from './identity.ts';
 import { perfEnd, perfNow } from './perf.ts';
 
 export { loadIdentity, saveIdentity, type Identity };
@@ -35,6 +35,7 @@ const MAP_MSGS: ReadonlySet<ServerMsg['t']> = new Set<ServerMsg['t']>([
   'fireHelis',
   'airports',
   'santa',
+  'newYear',
   'shipping',
 ]);
 /** What we send about a place on it, which doesn't say either. */
@@ -57,6 +58,8 @@ const PLACE_MSGS: ReadonlySet<ClientMsg['t']> = new Set<ClientMsg['t']>([
  */
 export class Net extends Emitter<NetEvents> {
   identity: Identity;
+  /** the resume code the page was opened with, till it is tried (resume.ts) */
+  resumeWith: string | null;
   connected = false;
   /** the world asked for, till the server has answered (null: none) */
   asked: WorldId | null = null;
@@ -83,6 +86,8 @@ export class Net extends Emitter<NetEvents> {
     super();
     this.sending = world;
     this.identity = loadIdentity();
+    this.resumeWith = takeResumeHash();
+    onSwitched(() => this.startOver());
     this.url = url ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
   }
 
@@ -135,6 +140,14 @@ export class Net extends Emitter<NetEvents> {
       if (msg.t === 'welcome' || msg.t === 'watching') {
         if (!this.arrived(msg)) return;
       } else if (this.sending !== this.world && MAP_MSGS.has(msg.t)) return;
+      if (msg.t === 'resumeCode' && msg.token) {
+        this.identity.token = msg.token;
+        switchIdentity(this.identity);
+      }
+      if (msg.t === 'signedOut') {
+        this.close();
+        setTimeout(() => this.startOver(), SIGNED_OUT_MS);
+      }
       this.emit('msg', msg);
     };
     ws.onclose = () => {
@@ -160,6 +173,19 @@ export class Net extends Emitter<NetEvents> {
     this.stopPing();
     this.ws?.close();
     this.ws = null;
+  }
+
+  /** This browser is `id`'s from now on: the page starts over as them. */
+  becomes(id: { id: string; token: string; name: string }): void {
+    this.close(); // (nothing more is kept of who we were)
+    switchIdentity({ id: id.id, token: id.token, name: id.name });
+    history.replaceState(null, '', location.pathname); // (at their city, not where we were looking)
+    location.reload();
+  }
+  /** Again from the start, as whoever this browser's mayor is now. */
+  private startOver(): void {
+    this.close();
+    location.reload();
   }
 
   private hello(world: WorldId): void {
