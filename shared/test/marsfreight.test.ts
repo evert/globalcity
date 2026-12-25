@@ -24,7 +24,6 @@ import {
   trackNet,
   CAR_KG,
   FOOD_FILL,
-  FREIGHT_CARS,
   FREIGHT_GAP,
   FREIGHT_SPEED,
   FREIGHT_STOP_MS,
@@ -49,6 +48,9 @@ import {
   type FreightStop,
   type RailNet,
 } from '../src/index.ts';
+
+/** An engine and a car of food. */
+const CARS = 2;
 
 /** Track drawn as '#': connected pieces by flood fill. */
 function net(rows: string[]): RailNet {
@@ -184,7 +186,7 @@ describe('a station', () => {
 describe('the train', () => {
   const cars = (l: ReturnType<typeof lines>[number], t: number) => {
     const at = freightAt(l, t)!;
-    const c = Array.from({ length: FREIGHT_CARS }, (_, i) => alongLine(at.pts, at.d - i * FREIGHT_GAP)!);
+    const c = Array.from({ length: CARS }, (_, i) => alongLine(at.pts, at.d - i * FREIGHT_GAP)!);
     // (in the same order whichever way it goes: the engine first)
     return at.back ? c.reverse() : c;
   };
@@ -202,7 +204,7 @@ describe('the train', () => {
         const now = cars(l, t),
           at = freightAt(l, t)!;
         // (standing: its cars all in the hall, 2.5 tiles to either side)
-        if (at.left > ((lineLength(at.pts) - FREIGHT_GAP * (FREIGHT_CARS - 1)) / FREIGHT_SPEED) * 1000 + 100)
+        if (at.left > ((lineLength(at.pts) - FREIGHT_GAP * (CARS - 1)) / FREIGHT_SPEED) * 1000 + 100)
           for (const p of now) expect(Math.hypot(p.x - at.from.x - 0.5, p.y - at.from.y - 0.5)).toBeLessThan(2.5 - 10 / 16);
         now.forEach((p, i) => {
           expect(p, `car ${i} at ${t}`).toBeTruthy();

@@ -203,6 +203,19 @@ export const marsBase = {
       adds: 'Unlocks a second plot for your Mars base',
     },
   },
+  // the first steel made on Mars: the workshop melts an iron meteorite a rover brought it. Its name, what earns it (what
+  // it is made of isn't said), what it unlocks, its news to the mayor and to everyone else
+  steel: {
+    name: 'Mars steel',
+    unlock: 'The first steel made on Mars',
+    builds: 'Unlocks the soil mine and the smelter',
+    track: 'Unlocks the freight station and track',
+    unlocked: 'Unlocked: built by the workshop',
+    news: (t: string) => `🔴 Your workshop melted the meteorite into ${t} of steel, the first made on Mars! You unlocked the soil mine and the smelter.`,
+    sNews: (cityName: string, name: string) => `🔴 ${cityName} (${name}) made the first steel of its own on Mars, from a meteorite`,
+  },
+  // the iron meteorite, as Query, a rover's arm and the workshop have it
+  meteorite: 'Iron meteorite',
   // the milestone of a dome that lives on what Mars makes
   sustained: {
     name: 'Self-sustaining dome',

@@ -69,6 +69,7 @@ export * from './marsfreight.ts';
 export * from './marsstation.ts';
 export * from './marspipe.ts';
 export * from './plots.ts';
+export * from './marssteel.ts';
 export * from './terminal.ts';
 export * from './passenger.ts';
 export * from './planetflight.ts';

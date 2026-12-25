@@ -8,6 +8,9 @@ import {
   CHUNK,
   COMMS_INCOME_BONUS,
   MARS_STEPS,
+  METEORITE,
+  GOODS,
+  STEEL_MILESTONE,
   SUSTAINED_MILESTONE,
   copy,
   scienceNews,
@@ -17,7 +20,7 @@ import {
 } from '@globalcity/shared';
 import { settings } from './settings.ts';
 import type { WorldMap } from './worldmap.ts';
-import { Players, grantMarsBase, grantMarsPeople, grantMarsSustained, grantMarsStep } from './players.ts';
+import { Players, grantMarsBase, grantMarsPeople, grantMarsSteel, grantMarsSustained, grantMarsStep } from './players.ts';
 import { marsRewards } from './depots.ts';
 import { Places } from './places.ts';
 import { Sim, type SimOptions } from './sim.ts';
@@ -253,6 +256,7 @@ export class Game {
       step: (id: string, k: number) => this.marsStep(id, k),
       people: (id: string, people: number, news: boolean) => this.marsPeople(id, people, news),
       sustained: (id: string) => this.marsSustained(id),
+      steel: (id: string) => this.marsSteel(id),
     });
     // (the rewards of what the cities' rovers had done: no news)
     for (const p of players.players.values()) if (mars.doneOf(p.id).length || p.marsDone) this.marsRewards(p.id, false);
@@ -347,6 +351,21 @@ export class Game {
       ...this.mars?.base.newsAt(p.id),
     });
     this.net.cityChanged(p);
+  }
+
+  /** The workshop of mayor id's Mars base made the first steel there: that milestone, with its news. */
+  private marsSteel(id: string): void {
+    const p = this.players.players.get(id);
+    if (!p || !grantMarsSteel(p)) return;
+    this.players.dirty = true;
+    log(`${p.name} (${p.cityName}) reached the ${STEEL_MILESTONE.id} milestone`);
+    const at = this.mars?.base.newsAt(p.id) ?? {},
+      S = copy.marsBase.steel;
+    this.net.deliverToast({ playerId: p.id, kind: 'success', big: true, msg: S.news(GOODS.steel.fmt(METEORITE.steel)), ...at });
+    this.net.deliverToast({ playerId: '*', except: p.id, kind: 'info', msg: S.sNews(cityOf(p.cityName, p.name), p.name), space: true, ...at });
+    // (what it unlocks, at once)
+    this.net.cityChanged(p);
+    this.net.moonBaseChangedFor(p.id);
   }
 
   /** Mayor id's city's Mars goals done, as Mars knows them: the repair depot's milestone, and what its crews do

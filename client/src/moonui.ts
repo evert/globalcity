@@ -121,6 +121,11 @@ import {
   marsModuleLock,
   onPad,
   onPlots,
+  METEORITE,
+  STEEL_WORKS,
+  ironAt,
+  isSteelWork,
+  worksHold,
   type MyMarsBase,
   cargoIdsOf,
   defOf,
@@ -204,6 +209,8 @@ import {
   workOutput,
   type ModuleRow,
   outlineNow,
+  fmtTonnes,
+  groundOf,
 } from './moonwork.ts';
 import { MARS_PIPE, MARS_TRACK } from './marsfreight.ts';
 import { baseSupply } from './baseenergy.ts';
@@ -227,6 +234,7 @@ export function fmtDuration(ms: number): string {
 const baseWorldHere = (state: AppState): BaseWorld => baseWorldOf(state.here.world);
 /** What a rocket to `world` carries is called: its names there (lunar.ts cargoName, goods.ts GOODS, CABLE), and the rover's. */
 export function cargoLabel(id: string, world?: BaseWorld): string {
+  if (id === 'meteorite') return copy.marsBase.meteorite;
   if (isModuleId(id)) return cargoName(id, world);
   if (id === 'rover') return copy.marsBase.items.rover;
   if (id === 'cable') return CABLE.name;
@@ -1822,7 +1830,7 @@ export class BasePanel {
                 : { icon: '', text: '', level: 'idle' };
     const draw = def.kw && m.state === 'running' ? kw(moduleKw(m.id, Math.max(1, m.workers), baseWorldHere(this.state)) + domeRoomsKw(this.state, m)) : '';
     // (what its workers make, for those that make something)
-    const made = m.state === 'running' && m.workers && def.workers > 1 ? workOutput(m.id, m.workers, life.modules, m.rich).total : '';
+    const made = m.state === 'running' && m.workers && def.workers > 1 ? workOutput(m.id, m.workers, life.modules, groundOf(m)).total : '';
     // (in a storm, its crew's doses)
     const doses = life.storm ? crewDose(m) : '';
     const name = el(
@@ -2540,7 +2548,7 @@ export class ModulePanel {
     ];
   }
 
-  /** A dome: its people and beds, and each supply: held, made and used a day, how long it lasts. An air plant's air; a
+  /** A soil mine or a smelter: its ground, what it holds, its train. A dome: its people and beds, and each supply: held, made and used a day, how long it lasts. An air plant's air; a
    *  freight station's line. */
   private dome(m: MoonModuleInfo): HTMLElement[] {
     const b = this.state.here.world === 'mars' ? this.state.myBase : null,
@@ -2566,12 +2574,26 @@ export class ModulePanel {
         line = b.freight?.find((l) => l.stops.some((s) => s.id === id));
       // (the base's own: the domes its train goes to; one at a dome: what is missing, or what comes)
       if (!stationSide(this.at?.kind ?? '')) {
-        const domes = new Set(line?.stops.slice(1).map((s) => s.dome)).size;
-        return [row(T.train, T.stops(domes), !domes)];
+        const domes = new Set(line?.stops.flatMap((s) => s.dome ?? [])).size,
+          [mines, smelters] = STEEL_WORKS.map((id) => line?.stops.filter((s) => s.works === id).length ?? 0);
+        return [row(T.train, T.stops(domes, mines, smelters), !line)];
       }
       const ends = line ? [id, line.stops[0].id].map((k) => b.life?.modules.find((q) => `${q.x},${q.y}` === k)) : [];
       const at = !line ? 'track' : ends.every((q) => q?.state === 'running') ? 'runs' : ends.every((q) => q?.on) ? 'dark' : 'off';
       return [row(T.train, T.trains[at], at !== 'runs')];
+    }
+    if (isSteelWork(m.id)) {
+      const w = b.works?.find((q) => q.x === m.x && q.y === m.y),
+        S = copy.moonPanel.works;
+      if (!w) return [];
+      const mid = MODULES.soilmine.w >> 1;
+      const held = (name: string, t: number, holds: number): HTMLElement[] => [row(name, S.holds(fmtTonnes(t), fmtTonnes(holds))), bar(t, holds)];
+      return [
+        ...(m.id === 'soilmine' ? [row(S.iron, `${ironAt(m.x + mid, m.y + mid).toFixed(1)}%`)] : []),
+        ...held(S.soil, w.soil, worksHold(m.id).soil),
+        ...(m.id === 'smelter' ? held(S.steel, w.steel, worksHold(m.id).steel) : []),
+        row(S.train, S.trains[w.train], w.train !== 'runs'),
+      ];
     }
     const d: DomeInfo | undefined = b.domeLife?.find((q) => q.x === m.x && q.y === m.y);
     if (!d) return [];
@@ -2619,6 +2641,29 @@ export class ModulePanel {
     };
     const all = b.life?.modules.filter((q) => q.id === 'workshop') ?? [],
       shops = { all: all.length, running: all.filter((q) => q.state === 'running').length * (this.state.myBase?.shopSpeed ?? 1) };
+    // (a meteorite melts before what is outlined)
+    const melting = b === this.state.myBase ? this.state.myBase.melting : undefined;
+    const melt =
+      melting === undefined
+        ? []
+        : [
+            el(
+              'div',
+              { class: 'mb-pack mb-queued' },
+              el(
+                'span',
+                { class: 'mb-goto' },
+                el('img', { class: 'mb-thumb', src: versioned('/assets/buildings/mars_meteorite.png'), alt: '' }),
+                el(
+                  'span',
+                  { class: 'mb-what' },
+                  el('span', { class: 'mb-name', text: copy.marsBase.meteorite }),
+                  el('span', { class: 'mb-bar' }, el('span', { class: 'mb-fill', style: `width:${(melting * 100).toFixed(1)}%` })),
+                ),
+              ),
+              el('span', { class: 'mb-t', text: shops.running ? T.left(fmtDuration(((1 - melting) * METEORITE.hours * 3_600_000) / shops.running)) : '' }),
+            ),
+          ];
     // (what each finds left by those before it)
     let left = shopLeft([], b.goods, W);
     const rows = shopRows(plans).map((tiles) => {
@@ -2655,7 +2700,13 @@ export class ModulePanel {
         x,
       );
     });
-    return [sect(T.materials), ...MATERIAL_IDS.map(material), sect(T.queue), ...(rows.length ? rows : [el('p', { class: 'muted', text: T.empty })])];
+    return [
+      sect(T.materials),
+      ...MATERIAL_IDS.map(material),
+      sect(T.queue),
+      ...melt,
+      ...(rows.length || melt.length ? rows : [el('p', { class: 'muted', text: T.empty })]),
+    ];
   }
 
   /** A supply canister: how the base's stock stands, that it empties first and then goes, and what taking it up
@@ -2793,7 +2844,7 @@ export class ModulePanel {
     plus.title = w >= most ? copy.moonPanel.workers.itsFull : '';
     minus.onclick = () => set(w - 1);
     plus.onclick = () => set(w + 1);
-    const made = workLine(m.id, w, life.modules, m.rich);
+    const made = workLine(m.id, w, life.modules, groundOf(m));
     return [
       sect(copy.moonPanel.workers.workers, copy.moonPanel.workers.run(w, most, min)),
       el(

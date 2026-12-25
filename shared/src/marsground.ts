@@ -63,6 +63,8 @@ const hash = (a: number, b: number, c: number): number => {
   h = Math.imul(h ^ (h >>> 15), 1_103_515_245);
   return ((h ^ (h >>> 16)) >>> 0) / 4_294_967_296;
 };
+/** ... for what else lies on Mars, the same for everyone (marssteel.ts). */
+export const tileHash = hash;
 
 /** How rough the ground is round a tile: the most its 3x3 differs in height (m). */
 export function relief(h: Heights, x: number, y: number): number {

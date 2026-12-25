@@ -31,7 +31,7 @@ import {
 } from '@globalcity/shared';
 import { FLAME, drawAloft, liftOf, onDevice, partsOf } from './landings.ts';
 import { domeBuild, domeStage, roomLayer } from './marsdome.ts';
-import { stationPicture } from './marsstation.ts';
+import { STATION_KINDS, stationPicture } from './marsstation.ts';
 import type { RoverView } from './rovers.ts';
 
 /** A lander's footprint (tiles a side): on its pad's middle, or on the bare ground. */
@@ -386,7 +386,9 @@ const landOfBase = (b: MarsBaseInfo): PlotAt[] => {
   return [[p.cx, p.cy], ...(b.plots ?? [])];
 };
 
-/** The landers in view: parked on the bases' pads, and coming down. Returns ms till one coming down needs drawing again
+/** The images key of a base's iron meteorite, 1 tile. */
+export const METEORITE_IMAGE = 'mars_meteorite';
+/** The meteorites on the ground, and the landers in view: parked on the bases' pads, and coming down. Returns ms till one coming down needs drawing again
  *  (Infinity: none). */
 export function drawMarsBases(
   g: CanvasRenderingContext2D,
@@ -405,6 +407,18 @@ export function drawMarsBases(
     const plots = landOfBase(b),
       x0 = plots[0][0] * CHUNK,
       dxw = near(x0, v) - x0;
+    // (its iron meteorite, out past the plots)
+    const rock = close && b.meteorite ? img(METEORITE_IMAGE) : null;
+    if (rock) {
+      const { x, y } = b.meteorite!,
+        mx = near(x, v);
+      if (inView(mx, y, 1, 1, v)) {
+        const px = Math.round(v.dx(mx)),
+          py = Math.round(v.dy(y));
+        g.imageSmoothingEnabled = false;
+        g.drawImage(rock, px, py, Math.round(v.dx(mx + 1)) - px, Math.round(v.dy(y + 1)) - py);
+      }
+    }
     // (its landers in the air are up and to the right of it)
     const air = b.leaving?.length ? CLIMB_PX / 16 : b.coming?.length ? 13 : 0;
     if (!plots.some(([cx, cy]) => inView(cx * CHUNK + dxw - 4, cy * CHUNK - 4 - air, CHUNK + 8 + air, CHUNK + 8 + air, v))) continue;
@@ -451,10 +465,10 @@ export function drawMarsBases(
       y0 = Math.round(v.dy(q.y));
     const w = Math.round(v.dx(x + d.w)) - x0,
       h = Math.round(v.dy(q.y + d.h)) - y0;
-    // (a room's picture stands out past its floor: marsdome.ts; a freight station's too: marsstation.ts)
-    const room = (isRoomId(q.id) || q.id === 'freight') && close ? img(q.image) : null;
+    // (a room's picture stands out past its floor: marsdome.ts; a freight station's, mine's or smelter's too: marsstation.ts)
+    const room = (isRoomId(q.id) || STATION_KINDS.has(`moon_${q.id}`)) && close ? img(q.image) : null;
     if (room) {
-      const l = isRoomId(q.id) ? roomLayer({ id: q.id, x: 0, y: 0 }) : stationPicture(q.side ? stationKind(q.side) : 'moon_freight', 0, 0),
+      const l = isRoomId(q.id) ? roomLayer({ id: q.id, x: 0, y: 0 }) : stationPicture(q.side ? stationKind(q.side) : `moon_${q.id}`, 0, 0),
         done = Math.round(room.naturalHeight * (q.done ?? 0));
       g.imageSmoothingEnabled = false;
       const at = (from: number, rows: number, a: number): void => {

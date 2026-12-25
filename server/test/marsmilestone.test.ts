@@ -8,13 +8,15 @@ import {
   MARS_STEPS,
   MISSION_IND_TAX_BOOST,
   SPECIAL_MILESTONES,
+  STEEL_MILESTONE,
   TOOLS,
   TAX_PARTS,
   indBuildingCenter,
+  marsModuleLock,
   type TaxBy,
 } from '@globalcity/shared';
 import { World } from '../src/world.ts';
-import { Players, grantMarsBase, grantMarsPeople, grantMarsStep, taxParts, unlockedOf } from '../src/players.ts';
+import { Players, grantMarsBase, grantMarsPeople, grantMarsSteel, grantMarsStep, taxParts, unlockedOf } from '../src/players.ts';
 import { Places } from '../src/places.ts';
 import { Sim } from '../src/sim.ts';
 import { applyBuild } from '../src/tools.ts';
@@ -76,6 +78,20 @@ describe('the Mars base milestone', () => {
     expect(unlockedOf(p), 'kept').toContain(first.id);
     players.release(p);
     expect(unlockedOf(p), 'gone with the city').not.toContain(first.id);
+  });
+
+  it('the first steel is one, once: it unlocks what makes more', () => {
+    const { p, players } = city();
+    for (const id of ['soilmine', 'smelter', 'freight', 'track']) expect(marsModuleLock(id, unlockedOf(p)), id).not.toBeNull();
+    expect(grantMarsSteel(p)).toBe(true);
+    expect(grantMarsSteel(p), 'once').toBe(false);
+    expect(unlockedOf(p)).toContain(STEEL_MILESTONE.id);
+    for (const id of ['soilmine', 'smelter', 'freight', 'track']) expect(marsModuleLock(id, unlockedOf(p)), id).toBeNull();
+    for (const id of ['dome7', 'airplant', 'pipe']) expect(marsModuleLock(id, unlockedOf(p)), id).not.toBeNull();
+    // (and track with the dome, for a city that has no steel)
+    expect(marsModuleLock('track', ['marspeople16'])).toBeNull();
+    players.release(p);
+    expect(unlockedOf(p), 'gone with the city').not.toContain(STEEL_MILESTONE.id);
   });
 
   it('unlocks Mars mission control: 6×4, one per city', () => {

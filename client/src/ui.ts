@@ -136,11 +136,12 @@ import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from 
 import {
   CUSTOM_BUILDINGS,
   MARS_PEOPLE,
+  STEEL_MILESTONE,
   SUSTAINED_MILESTONE,
   MARS_STEPS,
   moduleKind,
   type ModuleId,
-  type MarsPeopleStep,
+  type MarsModuleStep,
   MARSBASE_MILESTONE,
   MISSION_IND_TAX_BOOST,
   MOONBASE_MILESTONE,
@@ -2800,16 +2801,16 @@ export class UI {
       this.refreshOverlayMode();
     });
   }
-  /** Map views on this world: a city's where there can be a city, the ground's on Venus (style.css hides the menu's button
+  /** Map views on this world: a city's where there can be a city, the ground's on Venus and Mars (style.css hides the menu's button
    *  elsewhere; this keeps its buttons and V from showing there too). */
   private hasViews(): boolean {
     const { def } = this.state.here;
-    return def.home === 'city' || def.views === 'ground';
+    return def.home === 'city' || def.views !== 'city';
   }
   /** The next map view (V). */
   private cycleOverlay(): void {
     if (!this.hasViews()) return;
-    if (this.state.here.def.views === 'ground' && this.overlayToggle.classList.contains('hidden')) return;
+    if (this.state.here.def.views !== 'city' && this.overlayToggle.classList.contains('hidden')) return;
     const modes = viewsOf(this.state.here.def).filter((m) => m !== 'routes' || this.routesView);
     const i = modes.indexOf(this.renderer.overlay.mode);
     this.autoOverlay = null;
@@ -2837,7 +2838,7 @@ export class UI {
     // clouds there need my weather satellite); following a craft, neither
     const focus = this.globeOpen ? this.globeFocus : this.state.here.world;
     // (the ground's show at every zoom, and on its globe; a city's only where there can be one: not on the Moon)
-    const views = this.hasViews() && (tile || (def.views === 'ground' && !this.flatLocked && focus === this.state.here.world));
+    const views = this.hasViews() && (tile || (def.views !== 'city' && !this.flatLocked && focus === this.state.here.world));
     this.weatherBtn.classList.toggle(
       'hidden',
       tile || lowGraphics() || (!this.globeOpen && !def.weather) || (this.globeOpen && (focus !== 'earth' || !this.hasWeatherSat())),
@@ -3757,6 +3758,8 @@ export class UI {
         ...MARS_STEPS.map((m, i) => tag(this.marsStepRow(i), m.id)),
         tag(this.marsBaseRow(), MARSBASE_MILESTONE.id),
         ...MARS_PEOPLE.map((m) => tag(this.marsPeopleRow(m), m.id)),
+        // (once there can be a workshop to make it)
+        ...(has('marspeople8') || has(STEEL_MILESTONE.id) ? [tag(this.marsPeopleRow(STEEL_MILESTONE), STEEL_MILESTONE.id)] : []),
         ...(has('marspeople16') ? [tag(this.sustainedRow(), SUSTAINED_MILESTONE.id)] : []),
       );
     rows.unshift(...moon, ...mars, ...(venus ? [tag(venus, VENUS_MILESTONE.id)] : []));
@@ -3899,8 +3902,8 @@ export class UI {
       : [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })];
     return this.goalRow(marsModuleArt(mod), M.name, copy.marsRover.milestone.chip, done ? 'done' : 'locked', parts);
   }
-  /** A step of the Mars population ladder's row (marsmilestone.ts MARS_PEOPLE), shown by the module it unlocks (more land: by a home). */
-  private marsPeopleRow(m: MarsPeopleStep): HTMLDivElement {
+  /** A step of the Mars population ladder's row (marsmilestone.ts MARS_PEOPLE), or the first steel's (STEEL_MILESTONE), shown by the module it unlocks (more land: by a home). */
+  private marsPeopleRow(m: MarsModuleStep): HTMLDivElement {
     const done = this.state.stats?.unlocked?.includes(m.id) ?? false;
     return this.goalRow(marsModuleArt(m.module ?? 'habitat'), m.name, copy.marsRover.milestone.chip, done ? 'ready' : 'locked', [
       el('ul', { class: 'ms-benefits' }, ...m.benefits.map((x) => el('li', { text: x }))),
@@ -4628,6 +4631,9 @@ export class UI {
         : []),
       ...this.growthRows(info),
       ...this.landerRows(info.x, info.y),
+      ...(this.state.here.world === 'mars' && this.state.marsBases.some((b) => b.meteorite?.x === info.x && b.meteorite.y === info.y)
+        ? [el('div', { class: 'qrow', text: copy.marsBase.meteorite })]
+        : []),
       ...this.richPatchRows(info.x, info.y),
       ...this.fireStationRows(info),
       ...this.heliBaseRow(info),

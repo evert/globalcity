@@ -1,7 +1,7 @@
 // What is different about each world, in one place: its looks, what of a mayor's stands there, what its land is called.
 // The rest of the client asks the world on the screen (state.here.def) and never which world that is. (Its rules for
 // building are the server's; predict.ts and the Moon's toolbar in moonui.ts have their own.)
-import { lunarSurface, marsSurface, tileToLonLat, venusSurface, VENUS_ROUGH_MAX, type WorldId, copy } from '@globalcity/shared';
+import { ironAt, lunarSurface, marsSurface, tileToLonLat, venusSurface, VENUS_ROUGH_MAX, type WorldId, copy } from '@globalcity/shared';
 import { sunNow } from './night.ts';
 import type { UiIcon } from './uiicons.ts';
 
@@ -44,8 +44,8 @@ export interface WorldDef {
   craft: 'rocket' | 'lander' | null;
   /** real weather (weather.ts) */
   weather: boolean;
-  /** its map views (overlays.ts viewsOf): a city's, or the ground's, which show zoomed out too */
-  views: 'city' | 'ground';
+  /** its map views (overlays.ts viewsOf): a city's, or its ground's, which show zoomed out too: Venus', or the iron in Mars' */
+  views: 'city' | 'iron' | 'ground';
   /** its buildings are on a power grid of their city's: a tile's card says whether it has power */
   grid: boolean;
   /** whose land a tile is, and nobody's */
@@ -125,7 +125,7 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
     arrivals: null,
     craft: null,
     weather: false,
-    views: 'city',
+    views: 'iron',
     grid: false,
     owned: (who) => who,
     free: copy.worlddefs.worldDefs.mars.free,
@@ -144,6 +144,7 @@ export const WORLD_DEFS: Readonly<Record<WorldId, WorldDef>> = {
           title: copy.worlddefs.worldDefs.mars.surface.groundsTemperature.title.groundsTemperature,
         },
         { text: copy.worlddefs.worldDefs.mars.surface.localTime.localTime.localTime(hh, String(mm).padStart(2, '0')), muted: true },
+        { text: copy.worlddefs.worldDefs.mars.iron(ironAt(x, y).toFixed(1)), muted: true },
       ];
     },
     facing: () => 0,

@@ -1,7 +1,9 @@
 // Mars' freight stations (docs/mars-colony.md, "Trains"): a closed hall, five tiles long and two deep, the track through
 // its outer row and out of both its ends. Against a gate of a dome, turned to suit, it is that dome's station; anywhere
-// else it is the base's, its loading dock on its south side. Pure: where one goes, and the track in it.
+// else it is the base's, its loading dock on its south side. A soil mine and a smelter have such a hall of their own,
+// in their tiles (DOCKS). Pure: where one goes, and the track in it.
 import { DOMES, isDomeId } from './dome.ts';
+import type { SteelWork } from './marssteel.ts';
 import { STATION_SIDES, isStationKind, moduleOfKind, stationKind, type StationSide } from './lunar.ts';
 import { portTiles } from './marspipe.ts';
 
@@ -20,6 +22,32 @@ export function stationStop(side?: StationSide): { x: number; y: number } {
 }
 /** Does its track go east-west? */
 export const stationFlat = (side?: StationSide): boolean => side !== 'e' && side !== 'w';
+
+/** The hall over the track through a building: the track goes through all its tiles in row `at` from its top-left, west to east
+ *  (`flat`), or in that column, north to south; the hall covers it `from` .. `to`, and a train stops on tile `stop` along it. */
+export interface Hall {
+  flat: boolean;
+  at: number;
+  from: number;
+  to: number;
+  stop: number;
+}
+/** The loading docks of what makes steel, as their pictures have them (art/prototype/mars/iron.py: the terraces and the melt
+ *  hall. The lanes: flat false, at 3, from 1; the open plant: flat true, at 0). */
+export const DOCKS: Readonly<Record<SteelWork, Hall>> = {
+  soilmine: { flat: true, at: 4, from: 1, to: 4, stop: 2 },
+  smelter: { flat: false, at: 3, from: 0, to: 4, stop: 2 },
+};
+/** The hall of a placed building of `kind`: a freight station, or a dock (`works`: whose); null: it has none. */
+export function hallOf(kind: string): (Hall & { works?: SteelWork }) | null {
+  const id = moduleOfKind(kind);
+  if (id === 'soilmine' || id === 'smelter') return { ...DOCKS[id], works: id };
+  if (!isStationKind(kind)) return null;
+  const side = stationSide(kind),
+    flat = stationFlat(side),
+    s = stationStop(side);
+  return { flat, at: flat ? s.y : s.x, from: 0, to: LONG, stop: flat ? s.x : s.y };
+}
 
 /** The top-left tile of the station at gate `side` of the dome (size across) at (x, y). */
 export function gateStation(size: number, x: number, y: number, side: StationSide): { x: number; y: number } {
@@ -41,13 +69,12 @@ export function stationDome(buildings: At, b: Placed): { x: number; y: number } 
   return g.x === b.x && g.y === b.y ? { x: at.x, y: at.y } : null;
 }
 
-/** The track inside a station on tile (x, y): which way it goes; undefined: none there. */
+/** The track inside a station or a dock on tile (x, y): which way it goes; undefined: none there. */
 export function hallTrack(buildings: At, x: number, y: number): 'ew' | 'ns' | undefined {
   const b = buildings.at(x, y);
-  if (!b || !isStationKind(b.kind)) return undefined;
-  const side = stationSide(b.kind),
-    s = stationStop(side);
-  return stationFlat(side) ? (y === b.y + s.y ? 'ew' : undefined) : x === b.x + s.x ? 'ns' : undefined;
+  const h = b && hallOf(b.kind);
+  if (!h) return undefined;
+  return h.flat ? (y === b.y + h.at ? 'ew' : undefined) : x === b.x + h.at ? 'ns' : undefined;
 }
 
 /** Where a freight station goes for a pointer at tile (x, y): at the nearest gate of the dome under or beside it that has

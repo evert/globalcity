@@ -288,7 +288,7 @@ export function stepDose(dose: number[], rates: readonly number[], h: number): v
 
 /** Who works first when not everyone given work can (a habitat lost its power): the most needed first. Taking work away
  *  goes the other way (moonbases.ts fitWorkers). */
-export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'icemine', 'hydroponics', 'lab', 'he3mine', 'garage', 'workshop'];
+export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'icemine', 'hydroponics', 'lab', 'he3mine', 'garage', 'workshop', 'soilmine', 'smelter'];
 const staffRank = (id: ModuleId): number => {
   const k = STAFF_ORDER.indexOf(id);
   return k < 0 ? STAFF_ORDER.length : k;

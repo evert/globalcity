@@ -322,7 +322,14 @@ export const moonPanel = {
     filling: 'Filling with air',
     makes: (kg: string) => `${kg} kg a day`,
     train: 'Train',
-    stops: (domes: number) => (domes ? `${domes} ${domes === 1 ? 'dome' : 'domes'}` : 'No track to a dome’s station'),
+    stops: (domes: number, mines: number, smelters: number) =>
+      [
+        domes ? `${domes} ${domes === 1 ? 'dome' : 'domes'}` : '',
+        mines ? `${mines} ${mines === 1 ? 'soil mine' : 'soil mines'}` : '',
+        smelters ? `${smelters} ${smelters === 1 ? 'smelter' : 'smelters'}` : '',
+      ]
+        .filter(Boolean)
+        .join(', ') || 'No track to another station',
     pipe: 'Pipe',
     // an air plant's pipe: how many domes it goes to
     pipeTo: (domes: number) => (domes ? `${domes} ${domes === 1 ? 'dome' : 'domes'}` : 'No pipe to a dome'),
@@ -336,6 +343,15 @@ export const moonPanel = {
       off: 'A station is off',
       runs: 'Food',
     },
+  },
+  // a soil mine or a smelter on Mars: the iron in the mine's ground, what each holds, its train
+  works: {
+    iron: 'Iron in the ground',
+    soil: 'Soil',
+    steel: 'Steel',
+    holds: (t: string, holds: string) => `${t} / ${holds} t`,
+    train: 'Train',
+    trains: { track: 'No track to a base station', off: 'The base’s station is off', smelter: 'No smelter on the track', runs: 'Running' },
   },
   canister: {
     bases: (canisterNameName: string) => 'The base’s ' + canisterNameName,

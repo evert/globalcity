@@ -37,6 +37,9 @@ export const moonModules = {
     runsPlant: 'runs the plant',
     drivesRover: 'drives the rover',
     tonnesHour: (t: number) => `${t} t an hour`,
+    soilDay: (t: string) => `${t} t of soil a day`,
+    steelDay: (t: string) => `${t} t of steel a day`,
+    tonnesEach: (t: string) => `${t} t a day each`,
   },
   workLine: {
     nobodyWorksHere: 'Nobody works here',

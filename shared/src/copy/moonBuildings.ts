@@ -98,6 +98,15 @@ export const moonBuildings = {
       name: 'Freight station',
       blurb: 'Its train takes food to domes',
     },
+    // steel from Mars' ground: the mine's soil goes to the smelter by train
+    soilmine: {
+      name: 'Soil mine',
+      blurb: 'Digs soil with iron in it for a smelter',
+    },
+    smelter: {
+      name: 'Smelter',
+      blurb: 'Makes steel and oxygen from soil',
+    },
   },
   // inside a dome on Mars
   rooms: {

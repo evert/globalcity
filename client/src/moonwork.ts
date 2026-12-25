@@ -65,6 +65,11 @@ import {
   type MaterialId,
   defOf,
   MOON_BASE,
+  MODULES,
+  SMELTER,
+  SOIL_MINE,
+  ironShare,
+  isSteelWork,
 } from '@globalcity/shared';
 import { kw } from './dom.ts';
 
@@ -118,10 +123,16 @@ export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>, m
   }
 }
 
+/** Tonnes: "4.2", "30". */
+export const fmtTonnes = (t: number): string => String(+t.toFixed(1));
+/** What makes module `m`'s ground richer or poorer (workOutput). */
+export const groundOf = (m: Pick<MoonModuleInfo, 'id' | 'x' | 'y' | 'rich'>): boolean | number | undefined =>
+  m.id === 'soilmine' ? ironShare(m.x + (MODULES.soilmine.w >> 1), m.y + (MODULES.soilmine.h >> 1)) : m.rich;
+
 /** What `w` workers make in a module of `id`, all together and each (each: '' for a module one worker runs); `rich`:
- *  a mine on a rich patch (rover.ts), RICH_BONUS more. */
-export function workOutput(id: ModuleId, w: number, modules: readonly MoonModuleInfo[], rich = false): { total: string; each: string } {
-  const k = rich ? 1 + RICH_BONUS : 1;
+ *  a mine on a rich patch (rover.ts), RICH_BONUS more; a number: a soil mine's ground, of the average (marssteel.ts ironShare). */
+export function workOutput(id: ModuleId, w: number, modules: readonly MoonModuleInfo[], rich: boolean | number = false): { total: string; each: string } {
+  const k = typeof rich === 'number' ? rich : rich ? 1 + RICH_BONUS : 1;
   switch (id) {
     case 'icemine':
       return {
@@ -138,6 +149,12 @@ export function workOutput(id: ModuleId, w: number, modules: readonly MoonModule
       return { total: copy.moonModules.workOutput.runsPlant, each: '' };
     case 'workshop':
       return { total: copy.moonModules.workOutput.tonnesHour(SHOP_TONNES_H), each: '' };
+    case 'soilmine':
+    case 'smelter': {
+      const each = id === 'soilmine' ? (SOIL_MINE.day * k) / MODULES[id].workers : (SMELTER.day * SMELTER.yield) / MODULES[id].workers,
+        T = copy.moonModules.workOutput;
+      return { total: (id === 'soilmine' ? T.soilDay : T.steelDay)(fmtTonnes(each * w)), each: T.tonnesEach(fmtTonnes(each)) };
+    }
     case 'garage':
       return { total: copy.moonModules.workOutput.drivesRover, each: '' };
     default:
@@ -147,7 +164,7 @@ export function workOutput(id: ModuleId, w: number, modules: readonly MoonModule
 
 /** The line under the workers: "4 workers → 400 kg of water a day" (or, with too few to run it, what the fewest it
  *  runs with would make). `rich`: on a rich patch its base's rover found. */
-export function workLine(id: ModuleId, w: number, modules: readonly MoonModuleInfo[], rich = false): { text: string; sub: string } {
+export function workLine(id: ModuleId, w: number, modules: readonly MoonModuleInfo[], rich: boolean | number = false): { text: string; sub: string } {
   const min = Math.max(1, moduleMinWorkers(id));
   const out = workOutput(id, Math.max(min, w), modules, rich);
   if (w === 0) return { text: copy.moonModules.workLine.nobodyWorksHere, sub: out.total ? `${workers(min)} → ${out.total}` : '' };
@@ -230,6 +247,7 @@ export function moduleNow(
   // (disabled till it does something: lunar.ts)
   if (m.id === 'control') return { icon: '📡', text: copy.moonModules.moduleNow.idleItDoesNothingFor, level: 'idle' };
   if (m.state !== 'running') return null;
+  if (isSteelWork(m.id)) return { icon: '⛏', text: workOutput(m.id, m.workers, life.modules, groundOf(m)).total, level: 'ok' };
   const working = m.workers;
   const k = m.rich ? 1 + RICH_BONUS : 1;
   const tiny = 1e-6;

@@ -2,11 +2,13 @@
 // art/prototype/mars/maglev.py). A station's picture stands out up-right past its tiles; so it, the domes and the trains'
 // cars are drawn in an order: what is south or west of a thing stands in front of it. A car in a station is hidden: cut
 // off at the door by which it is seen going in (at the west or the south end), and at the other covered by the station.
-import { CUSTOM_BUILDINGS, STATION_SIDES, stationFlat, stationKind, stationSide, stationStop, type CustomBuilding } from '@globalcity/shared';
+import { CUSTOM_BUILDINGS, STATION_SIDES, hallOf, stationKind, type CustomBuilding } from '@globalcity/shared';
 
-/** The room the pictures leave round the tiles (train_station.py pictures). */
-const PAD = { left: 0.5, top: 1, right: 1.5, bottom: 0.5 };
-export const STATION_KINDS: ReadonlySet<string> = new Set(['moon_freight', ...STATION_SIDES.map(stationKind)]);
+/** The room the pictures leave round the tiles (train_station.py pictures; solid.py picture). */
+const PAD = { left: 0.5, top: 1, right: 1.5, bottom: 0.5 },
+  WORKS_PAD = { ...PAD, top: 1.5 };
+/** What has a hall trains stop in: the stations, and what makes steel. */
+export const STATION_KINDS: ReadonlySet<string> = new Set(['moon_freight', ...STATION_SIDES.map(stationKind), 'moon_soilmine', 'moon_smelter']);
 export interface Box {
   x: number;
   y: number;
@@ -15,8 +17,9 @@ export interface Box {
 }
 /** Where the picture of a station whose top-left tile is (x, y) goes, tiles. */
 export function stationPicture(kind: string, x: number, y: number): Box {
-  const { w, h } = CUSTOM_BUILDINGS[kind];
-  return { x: x - PAD.left, y: y - PAD.top, w: w + PAD.left + PAD.right, h: h + PAD.top + PAD.bottom };
+  const { w, h } = CUSTOM_BUILDINGS[kind],
+    p = hallOf(kind)?.works ? WORKS_PAD : PAD;
+  return { x: x - p.left, y: y - p.top, w: w + p.left + p.right, h: h + p.top + p.bottom };
 }
 
 /** Is `a` anywhere in front of `b`, as the pictures lean (up and to the right)? */
@@ -68,17 +71,18 @@ export const carBox = (c: CarAt): Box => {
 /** A car at a station: out of sight in it, half in at the door it is seen going in at, or at the other end; null: not in
  *  it at all. */
 export function carIn(c: CarAt, s: Pick<CustomBuilding, 'kind' | 'x' | 'y'>): 'hidden' | 'front' | 'back' | null {
-  const side = stationSide(s.kind),
-    stop = stationStop(side),
-    { w, h } = CUSTOM_BUILDINGS[s.kind];
-  if (stationFlat(side)) {
-    if (Math.abs(c.y - (s.y + stop.y + 0.5)) > 0.1 || Math.abs(c.vy) > 0.1) return null;
-    if (c.x + HALF <= s.x + DOOR || c.x - HALF >= s.x + w) return null;
-    return c.x - HALF < s.x + DOOR ? 'front' : c.x + HALF > s.x + w ? 'back' : 'hidden';
+  const h = hallOf(s.kind);
+  if (!h) return null;
+  if (h.flat) {
+    const [x0, x1] = [s.x + h.from, s.x + h.to];
+    if (Math.abs(c.y - (s.y + h.at + 0.5)) > 0.1 || Math.abs(c.vy) > 0.1) return null;
+    if (c.x + HALF <= x0 + DOOR || c.x - HALF >= x1) return null;
+    return c.x - HALF < x0 + DOOR ? 'front' : c.x + HALF > x1 ? 'back' : 'hidden';
   }
-  if (Math.abs(c.x - (s.x + stop.x + 0.5)) > 0.1 || Math.abs(c.vx) > 0.1) return null;
-  if (c.y - HALF >= s.y + h - DOOR || c.y + HALF <= s.y) return null;
-  return c.y + HALF > s.y + h - DOOR ? 'front' : c.y - HALF < s.y ? 'back' : 'hidden';
+  const [y0, y1] = [s.y + h.from, s.y + h.to];
+  if (Math.abs(c.x - (s.x + h.at + 0.5)) > 0.1 || Math.abs(c.vx) > 0.1) return null;
+  if (c.y - HALF >= y1 - DOOR || c.y + HALF <= y0) return null;
+  return c.y + HALF > y1 - DOOR ? 'front' : c.y - HALF < y0 ? 'back' : 'hidden';
 }
 /** What shows of a car half in at the front door of station `s`: rectangles (device px) to clip to, a step an art pixel, as
  *  the cut leans. `x`, `y`: its middle; `k`: device px to an art pixel; `to`: a tile's place. */
@@ -93,15 +97,16 @@ export function cutAtDoor(
     out: [number, number, number, number][] = [],
     r = Math.round;
   // (a unit up in the art is one px up and half a px right: trade.py render; a car stands 2 to 6 up, 3 px to either side)
-  if (stationFlat(stationSide(s.kind))) {
-    const door = to.dx(s.x + DOOR);
+  const h = hallOf(s.kind)!;
+  if (h.flat) {
+    const door = to.dx(s.x + h.from + DOOR);
     const row = (y0: number, y1: number, x1: number): void => void out.push([r(x - far), r(y0), r(x1) - r(x - far), r(y1) - r(y0)]);
     row(y - far, y - 3 * k, door + 3 * k);
     for (let z = 6; z > 2; z--) row(y + (3 - z) * k, y + (4 - z) * k, door + (z / 2) * k);
     row(y + k, y + far, door + k);
     return out;
   }
-  const door = to.dy(s.y + CUSTOM_BUILDINGS[s.kind].h - DOOR);
+  const door = to.dy(s.y + h.to - DOOR);
   const col = (x0: number, x1: number, y0: number): void => void out.push([r(x0), r(y0), r(x1) - r(x0), r(y + far) - r(y0)]);
   col(x - far, x - 2 * k, door - 2 * k);
   for (let z = 2; z < 6; z++) col(x + (z / 2 - 3) * k, x + ((z + 1) / 2 - 3) * k, door - z * k);

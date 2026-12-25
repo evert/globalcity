@@ -15,6 +15,11 @@ import {
   DOMES_MAX,
   MARS_BASE,
   MARS_PEOPLE,
+  METEORITE,
+  SMELTER,
+  SOIL_MINE,
+  STEEL_MILESTONE,
+  ironShare,
   ROOMS,
   ROVER_LANDING_MS,
   defOf,
@@ -36,7 +41,7 @@ import {
   type Manifest,
   type ModuleId,
 } from '@globalcity/shared';
-import { roomsToSpots, type MarsRec } from '../src/marsbase.ts';
+import { cleanSteel, roomsToSpots, type MarsRec } from '../src/marsbase.ts';
 import { config } from '../src/config.ts';
 import { MarsRovers } from '../src/marsrovers.ts';
 import type { PlayerRecord } from '../src/players.ts';
@@ -63,6 +68,7 @@ function setup({ crew = 16, habitats = 2, cargo = {} }: { crew?: number; habitat
     q.hooks.flight = () => (flying ? { arriveAt: 0, arrived: true } : null);
     q.hooks.landed = () => (flying = false);
     q.base.marsHooks.sustained = () => told.push('sustained');
+    q.base.marsHooks.steel = () => told.push('steel');
     return q;
   };
   let r = open();
@@ -100,13 +106,12 @@ function setup({ crew = 16, habitats = 2, cargo = {} }: { crew?: number; habitat
     }
   };
   const plot = plotOf(r.baseSite('a')!);
-  // (its ground clear, as if its machines had cleared it)
-  const { cleared } = r.base as unknown as { cleared: Set<number> };
-  for (let i = 0; i < CHUNK * CHUNK; i++) cleared.add(tileKey(plot.x + (i % CHUNK), plot.y + Math.floor(i / CHUNK)));
-  /** ... that of the plot `k` east of it too */
+  // (its ground clear, as if its machines had cleared it: that of the plot `k` east of it)
   const clear = (k: number) => {
+    const { cleared } = r.base as unknown as { cleared: Set<number> };
     for (let i = 0; i < CHUNK * CHUNK; i++) cleared.add(tileKey(plot.x + k * CHUNK + (i % CHUNK), plot.y + Math.floor(i / CHUNK)));
   };
+  clear(0);
   /** a click with a tool at (x, y) on the plot */
   const click = (tool: string, x: number, y: number) => r.base.build(p, tool as never, plot.x + x, plot.y + y, t);
   /** ... that places module `id` with its top-left there */
@@ -666,5 +671,170 @@ describe('a second plot', () => {
     expect(w.dome()!.stocks.air.kg).toBeGreaterThan(500);
     w.reopen();
     expect(w.dome()).toMatchObject({ piped: { pipe: true, air: true, water: true }, train: 'runs' });
+  });
+});
+
+describe('steel made on Mars', () => {
+  type W = ReturnType<typeof setup>;
+  const rock = (w: W) => w.base.infos()[0].meteorite;
+  /** a rover of the base's beside tile (x, y), facing it from the west, does `op` */
+  const arm = (w: W, op: 'GRAB' | 'DROP', x: number, y: number) => {
+    const m = w.rec().machines.find((q) => !q.lost)!;
+    Object.assign(m.m.pose, { x: x - 1, y, dir: 1 });
+    expect(w.base.uplink(w.p, m.id, op, w.now())).toBeNull();
+    w.run(1);
+    return m;
+  };
+  /** the meteorite brought to the workshop */
+  const bring = (w: W) => {
+    const at = rock(w)!;
+    expect(arm(w, 'GRAB', at.x, at.y).carry).toBe('meteorite');
+    expect(rock(w)).toBeUndefined();
+    const shop = w.mods('workshop')[0];
+    expect(arm(w, 'DROP', shop.x, shop.y).carry).toBeUndefined();
+  };
+  /** a mine, a smelter and the base's station on one line, all on its power, with their crews */
+  const plant = (w: W, track = true) => {
+    w.goods(60, 5);
+    w.staff(2);
+    expect(w.put('soilmine', 10, 20)).toEqual({ ok: true, cost: 0 });
+    expect(w.put('smelter', 20, 25)).toEqual({ ok: true, cost: 0 });
+    expect(w.put('freight', 26, 34)).toEqual({ ok: true, cost: 0 });
+    for (let y = 1; y <= 19; y++) w.click('wire', 9, y);
+    for (let x = 10; x <= 19; x++) w.click('wire', x, 19);
+    for (let y = 20; y <= 32; y++) w.click('wire', 19, y);
+    for (let x = 20; x <= 27; x++) w.click('wire', x, 32);
+    w.click('wire', 27, 33);
+    // (the mine's dock along its south row, the smelter's down its east column)
+    if (track) {
+      for (let x = 15; x <= 23; x++) w.click('rail', x, 24);
+      for (let y = 29; y <= 34; y++) w.click('rail', 23, y);
+      for (let x = 24; x <= 25; x++) w.click('rail', x, 34);
+    }
+    w.run(24);
+    for (const id of ['soilmine', 'smelter', 'freight'] as const) expect(w.built(id), id).toHaveLength(1);
+    w.staff(0);
+    for (const id of ['soilmine', 'smelter'] as const) {
+      const m = w.mods(id)[0];
+      expect(w.base.setSwitch(w.p, m.x, m.y, undefined, true, 2, undefined, w.now())).toBeNull();
+    }
+  };
+  const has = (w: W, id: string) => w.base.mine(w.p, w.now())!.works!.find((q) => q.id === id)!;
+
+  it('starts with a meteorite a rover brings to the workshop: a milestone, that unlocks the mine, the smelter and track', () => {
+    const w = setup({ crew: 8 });
+    expect(rock(w)).toBeDefined();
+    for (const id of ['soilmine', 'smelter'] as const) expect(w.put(id, 10, 30)).toMatchObject({ ok: false, msg: STEEL_MILESTONE.unlock });
+    const had = w.rec().goods?.steel ?? 0;
+    bring(w);
+    expect(w.told).toEqual([]);
+    w.run(METEORITE.hours + 1);
+    expect(w.told, 'no one at the workshop').toEqual([]);
+    w.staff(2);
+    w.run(1);
+    expect(w.base.mine(w.p, w.now())!.melting).toBeGreaterThan(0);
+    w.reopen();
+    w.run(METEORITE.hours);
+    expect(w.told).toEqual(['steel']);
+    expect(w.rec().goods?.steel).toBeCloseTo(had + METEORITE.steel);
+    expect(w.base.mine(w.p, w.now())!.melting).toBeUndefined();
+    w.goods(40, 5);
+    w.clear(0);
+    for (const [id, x] of [
+      ['soilmine', 10],
+      ['smelter', 20],
+      ['freight', 1],
+    ] as const)
+      expect(w.put(id, x, 50), id).toEqual({ ok: true, cost: 0 });
+    expect(w.click('rail', 30, 40).ok).toBe(true);
+    expect(w.click('pipe', 32, 40).ok, 'pipe is the dome’s').toBe(false);
+    // (once)
+    w.run(12);
+    expect(w.told).toEqual(['steel']);
+    expect(rock(w)).toBeUndefined();
+  });
+
+  it('has the meteorite put down on open ground, and not lost with the rover that held it', () => {
+    const w = setup({ crew: 8 });
+    const at = rock(w)!;
+    arm(w, 'GRAB', at.x, at.y);
+    arm(w, 'DROP', at.x + 3, at.y);
+    expect(rock(w)).toEqual({ x: at.x + 3, y: at.y });
+    const m = arm(w, 'GRAB', at.x + 3, at.y);
+    w.reopen();
+    expect(w.rec().meteorite).toEqual({ at: 'rover' });
+    const mach = w.rec().machines.find((q) => q.id === m.id)!;
+    (w.base as unknown as { wreck(b: MarsRec, r: typeof mach, t: number): void }).wreck(w.rec(), mach, w.now());
+    const now = rock(w)!;
+    expect(Math.max(Math.abs(now.x - at.x), Math.abs(now.y - at.y))).toBeLessThanOrEqual(8);
+    // (a save of before, or one gone wrong: it is where it was)
+    delete w.rec().meteorite;
+    w.run(1);
+    expect(rock(w)).toEqual(at);
+    w.rec().meteorite = { at: 'rover' };
+    cleanSteel(w.rec());
+    expect(w.rec().meteorite).toBeUndefined();
+  });
+
+  it('is dug, smelted and brought by train to the stores: the ground decides how much', () => {
+    const w = setup();
+    bring(w);
+    w.staff(2);
+    w.run(METEORITE.hours + 1);
+    plant(w);
+    w.goods(0, 0);
+    const from = has(w, 'smelter').steel + (w.rec().goods?.steel ?? 0);
+    w.run(48);
+    const made = has(w, 'smelter').steel + (w.rec().goods?.steel ?? 0) - from;
+    const mine = w.mods('soilmine')[0],
+      iron = ironShare(mine.x + 2, mine.y + 2);
+    expect(has(w, 'soilmine').train).toBe('runs');
+    expect(w.rec().goods?.steel, 'in the stores').toBeGreaterThan(3);
+    expect(made).toBeGreaterThan(2 * SMELTER.day * SMELTER.yield * Math.min(1, iron) * 0.9);
+    expect(made).toBeLessThanOrEqual(2 * SMELTER.day * SMELTER.yield + 1e-6);
+    // (away for a while: the same as with someone looking on; and a restart keeps what they hold)
+    w.run(1);
+    const was = w.base.mine(w.p, w.now())!.works;
+    w.reopen();
+    expect(w.base.mine(w.p, w.now())!.works).toEqual(was);
+  });
+
+  it('waits where it is without track, in heaps that end; the smelter taken up gives back its steel', () => {
+    const w = setup();
+    bring(w);
+    w.staff(2);
+    w.run(METEORITE.hours + 1);
+    plant(w, false);
+    w.run(24 * 3);
+    expect(has(w, 'soilmine')).toMatchObject({ soil: SOIL_MINE.holds, train: 'track' });
+    expect(w.mods('soilmine')[0].state).toBe('idle');
+    expect(has(w, 'smelter')).toMatchObject({ soil: 0, steel: 0 });
+    const s = w.mods('smelter')[0];
+    w.rec().works![`${s.x},${s.y}`] = { soil: 5, steel: 4 };
+    w.goods(1e4, 0);
+    expect(w.base.build(w.p, 'bulldozer', s.x + 1, s.y + 1, w.now()).ok, 'no room for its steel').toBe(false);
+    w.goods(0, 0);
+    expect(w.base.build(w.p, 'bulldozer', s.x + 1, s.y + 1, w.now()).ok).toBe(true);
+    expect(w.rec().goods?.steel).toBeGreaterThanOrEqual(4);
+    expect(Object.keys(w.rec().works!)).toHaveLength(1);
+  });
+
+  it('comes over the seam of a base’s plots too', () => {
+    const w = setup();
+    bring(w);
+    w.staff(2);
+    w.run(METEORITE.hours + 1);
+    w.rec().people = 40;
+    w.clear(1);
+    expect(w.base.claimPlot(w.p, w.rec().cx! + 1, w.rec().cy!)).toBeNull();
+    w.goods(60, 5);
+    expect(w.put('soilmine', CHUNK - 8, 20).ok).toBe(true);
+    expect(w.put('smelter', CHUNK + 2, 25).ok).toBe(true);
+    expect(w.put('freight', CHUNK + 8, 34).ok).toBe(true);
+    for (let x = CHUNK - 3; x <= CHUNK + 5; x++) w.click('rail', x, 24);
+    for (let y = 29; y <= 34; y++) w.click('rail', CHUNK + 5, y);
+    for (let x = CHUNK + 6; x <= CHUNK + 7; x++) w.click('rail', x, 34);
+    w.run(24);
+    expect(w.base.infos()[0].freight).toMatchObject([{ stops: [{}, { works: 'smelter' }, { works: 'soilmine' }] }]);
   });
 });

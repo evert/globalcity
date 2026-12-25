@@ -72,6 +72,8 @@ describe('a train and its stations', () => {
     expect(order([{ box: carBox(ew(10)), over: 1 }, { box: hall }])).toEqual([1, 0]);
   });
   it('has its lights ahead and behind whichever way it goes', () => {
-    expect([carRows(0, false), carRows(0, true), carRows(1, false), carRows(1, true)].map((r) => r.lights)).toEqual([0, 1, 2, 3]);
+    expect([carRows(['food'], 0, false), carRows(['food'], 0, true), carRows(['food'], 1, false), carRows(['food'], 1, true)].map((r) => r.lights)).toEqual([
+      0, 1, 2, 3,
+    ]);
   });
 });

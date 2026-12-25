@@ -23,12 +23,12 @@ const ALPHA = 190;
  *  world in view. */
 const TOP_PX = 7;
 
-const stepOf = (from: readonly number[], v: number): number => {
+export const stepOf = (from: readonly number[], v: number): number => {
   let k = 0;
   while (k < from.length && v >= from[k]) k++;
   return k;
 };
-const rgb = (c: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as [number, number, number];
+export const rgb = (c: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as [number, number, number];
 
 /** Venus' ground, loaded when its map first opens; `get` is null until it is here. */
 export class VenusGroundLoader {

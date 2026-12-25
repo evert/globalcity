@@ -11,12 +11,13 @@ import type { Kit, Op } from './rovervm.ts';
 import { MARS_W, marsPlotKey, offMap, wrapX } from './marsground.ts';
 import { CHUNK } from './constants.ts';
 import { CLEAN_OPS, roverKit } from './marsrover.ts';
-import { defOf, type StationSide, type Manifest, type MoonBaseInfo, type MyMoonBase } from './lunar.ts';
+import { defOf, type StationSide, type Manifest, type ModuleId, type MoonBaseInfo, type MyMoonBase } from './lunar.ts';
 import { MARS_BASE } from './baseworld.ts';
 import { ROOMS, isRoomId, type DomeId, type DomeRoom } from './dome.ts';
 import type { DomeInfo } from './domebase.ts';
 import type { FreightLine } from './marsfreight.ts';
 import { stationSize } from './marsstation.ts';
+import type { MeteoriteId, SteelWork } from './marssteel.ts';
 import { isLineId, type ShopItem } from './workshop.ts';
 
 // --- bounds (the server runs for months; a dozen cities) ---------------------------------------------------------------
@@ -145,6 +146,22 @@ export interface MarsBaseInfo extends MoonBaseInfo {
   domes?: DomeSeen[];
   /** its freight trains' lines (marsfreight.ts freightAt says where each is) */
   freight?: FreightLine[];
+  /** the iron meteorite it can have (marssteel.ts), while it lies on the ground */
+  meteorite?: { x: number; y: number };
+}
+/** What a base rover's arm holds: a module, packed, or the meteorite. */
+export type ArmLoad = ModuleId | MeteoriteId;
+/** A soil mine or smelter of my base, for its panel. */
+export interface WorksInfo {
+  id: SteelWork;
+  /** its top-left tile */
+  x: number;
+  y: number;
+  /** what it holds, tonnes */
+  soil: number;
+  steel: number;
+  /** its trains: no track to a base station; that one stands still (off or no power); (a mine) no smelter on the line; they come */
+  train: 'track' | 'off' | 'smelter' | 'runs';
 }
 export interface DomeSeen {
   x: number;
@@ -177,6 +194,10 @@ export interface MyMarsBase extends Omit<MyMoonBase, keyof MarsBaseInfo>, MarsBa
   domeLife?: DomeInfo[];
   /** its air plants (their top-left tile): their air, kg, and what each holds; made a day now; the domes a pipe takes it to */
   air?: { x: number; y: number; kg: number; holds: number; made: number; domes: number }[];
+  /** its soil mines and smelters */
+  works?: WorksInfo[];
+  /** the meteorite in its workshop: how much of the melting is done, 0..1 */
+  melting?: number;
   /** the clean-up (SMASH, FILL) open: the first cargo is down */
   clean: boolean;
   /** plots it may claim now */
@@ -208,6 +229,6 @@ export interface MachineSummary {
   wear: number;
   lost: boolean;
   running: boolean;
-  /** the module its arm holds, packed */
-  carry?: string;
+  /** what its arm holds */
+  carry?: ArmLoad;
 }

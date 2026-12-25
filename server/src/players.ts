@@ -73,6 +73,7 @@ import {
   MARSBASE_MILESTONE,
   MARS_STEPS,
   marsPeopleSteps,
+  STEEL_MILESTONE,
   SUSTAINED_MILESTONE,
   marsStepIds,
   MISSION_IND_TAX_BOOST,
@@ -132,6 +133,8 @@ export interface PlayerRecord {
   marsPeople?: number;
   /** a dome of its Mars base has sustained itself (marsmilestone.ts SUSTAINED_MILESTONE), for good */
   marsSustained?: boolean;
+  /** its Mars base's workshop made the first steel there (marsmilestone.ts STEEL_MILESTONE), for good */
+  marsSteel?: boolean;
   /** its Moon base has mined helium 3 (helium3.ts: the helium 3 milestone, which unlocks the fusion plant), for good:
    *  whatever becomes of the base, its stock or its plants */
   helium3?: boolean;
@@ -470,6 +473,7 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...marsStepIds(p.marsSteps ?? 0, p.marsBase),
       ...(p.marsBase ? [MARSBASE_MILESTONE.id] : []),
       ...marsPeopleSteps(p.marsPeople ?? 0).map((s) => s.id),
+      ...(p.marsSteel ? [STEEL_MILESTONE.id] : []),
       ...(p.marsSustained ? [SUSTAINED_MILESTONE.id] : []),
       ...(p.helium3 ? [HELIUM3_MILESTONE.id] : []),
       ...(p.traded ? [TRADE_MILESTONE.id] : []),
@@ -564,6 +568,14 @@ export function grantMarsPeople(p: PlayerRecord, people: number): MarsPeopleStep
 export function grantMarsSustained(p: PlayerRecord): boolean {
   if (p.monument || p.marsSustained) return false;
   p.marsSustained = true;
+  refreshMilestoneStats(p);
+  return true;
+}
+
+/** The workshop of p's Mars base made the first steel there: that milestone, for good. Whether it is new. */
+export function grantMarsSteel(p: PlayerRecord): boolean {
+  if (p.monument || p.marsSteel) return false;
+  p.marsSteel = true;
   refreshMilestoneStats(p);
   return true;
 }
@@ -909,6 +921,7 @@ export class Players {
     delete p.marsSteps;
     delete p.marsPeople;
     delete p.marsSustained;
+    delete p.marsSteel;
     delete p.helium3;
     delete p.traded;
     delete p.fuelled;
@@ -976,6 +989,7 @@ export class Players {
     delete p.marsSteps;
     delete p.marsPeople;
     delete p.marsSustained;
+    delete p.marsSteel;
     const out: { cx: number; cy: number }[] = [];
     for (const key of p.chunks) {
       if (this.claims.get(key) === p.id) this.claims.delete(key);

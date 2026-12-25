@@ -2,8 +2,6 @@
 // art/prototype/mars/maglev.py, pipe.py). Where a car goes among the stations and domes: marsstation.ts.
 import {
   DIRT,
-  FREIGHT_CARGO,
-  FREIGHT_CARS,
   FREIGHT_GAP,
   HRAIL,
   LHRAIL,
@@ -23,6 +21,8 @@ import {
   alongLine,
   freightAt,
   isPlainPipe,
+  cargoOf,
+  type FreightCargo,
   type FreightLine,
 } from '@globalcity/shared';
 import type { CarAt } from './marsstation.ts';
@@ -36,13 +36,13 @@ export const MARS_TRAIN = 'marstrain',
   MARS_PIPE = 'marspipe';
 export const CAR = 32;
 /** The goods with a car in the train's sheet, in its order. */
-const CARS_DRAWN = ['food', 'steel'];
-/** Car `i` of a train, its engine 0, in the sheet of its pictures and in that of its lights (null: it has none), its
+const CARS_DRAWN: readonly FreightCargo[] = ['food', 'soil', 'steel'];
+/** Car `i` of a train with cars for `cargo`, its engine 0, in the sheet of its pictures and in that of its lights (null: it has none), its
  *  engine pushing or not. */
-export function carRows(i: number, back: boolean): { pic: number; lights: number | null } {
+export function carRows(cargo: readonly FreightCargo[], i: number, back: boolean): { pic: number; lights: number | null } {
   if (i === 0) return { pic: 0, lights: back ? 1 : 0 };
-  const n = CARS_DRAWN.indexOf(FREIGHT_CARGO[i - 1]),
-    last = i === FREIGHT_CARS - 1;
+  const n = CARS_DRAWN.indexOf(cargo[i - 1]),
+    last = i === cargo.length;
   return { pic: 1 + 2 * n + (last ? 1 : 0), lights: last ? 2 + 2 * n + (back ? 1 : 0) : null };
 }
 
@@ -100,10 +100,12 @@ export function freightCars(
   return lines.flatMap((l) => {
     const at = freightAt(l, stopped?.has(l.stops[0].id) ? 0 : now);
     if (!at) return [];
-    const cars = carsOf(at.pts, at.d, FREIGHT_CARS, FREIGHT_GAP, toPx, () => undefined).map((c): CarNow => {
+    const cargo = cargoOf(l),
+      n = 1 + cargo.length;
+    const cars = carsOf(at.pts, at.d, n, FREIGHT_GAP, toPx, () => undefined).map((c): CarNow => {
       const p = alongLine(at.pts, at.d - c.i * FREIGHT_GAP)!,
         s = at.back ? -1 : 1;
-      const rows = carRows(at.back ? FREIGHT_CARS - 1 - c.i : c.i, at.back);
+      const rows = carRows(cargo, at.back ? n - 1 - c.i : c.i, at.back);
       return { x: p.x, y: p.y, vx: c.vx, vy: c.vy, px: c.x, py: c.y, frame: dirFrame(s * c.vx, s * c.vy), ...rows };
     });
     return cars.length ? [cars] : [];

@@ -158,6 +158,11 @@ export const overlays = {
       legend: (from: number | null, to: number | null) =>
         (from === null ? `Below ${to} km` : to === null ? `Over ${from} km` : from < 0 ? `${from} to ${to} km` : `${from}–${to} km`).replace('-', '−'),
     },
+    // Mars' only one: the iron in its ground, percent
+    iron: {
+      name: 'Iron',
+      legend: (from: number | null, to: number | null) => (from === null ? `Under ${to}%` : to === null ? `Over ${from}%` : `${from}–${to}%`),
+    },
     heat: {
       name: 'Heat',
       legend: (from: number | null, to: number | null) => (from === null ? `Under ${to} °C` : to === null ? `Over ${from} °C` : `${from}–${to} °C`),

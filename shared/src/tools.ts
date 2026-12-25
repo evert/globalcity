@@ -5,7 +5,7 @@ import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
 import { DEPOT_MILESTONE } from './depot.ts';
 import { ROOMS, isRoomId, type DomeId, type RoomId } from './dome.ts';
 import { MARS_BASE } from './baseworld.ts';
-import { MARSBASE_MILESTONE, MARS_PEOPLE, MARS_STEPS, SUSTAINED_MILESTONE } from './marsmilestone.ts';
+import { MARSBASE_MILESTONE, MARS_PEOPLE, MARS_STEPS, STEEL_MILESTONE, SUSTAINED_MILESTONE } from './marsmilestone.ts';
 import { STACK_FRAMES, TERMINAL_H, TERMINAL_KINDS, TERMINAL_W, TRADE_MILESTONE, terminalRailRow } from './terminal.ts';
 import {
   CRATE_HOLDS,
@@ -118,7 +118,9 @@ export type ToolId =
   | 'moon_workshop'
   | `moon_${DomeId}`
   | 'moon_airplant'
-  | 'moon_freight';
+  | 'moon_freight'
+  | 'moon_soilmine'
+  | 'moon_smelter';
 
 export interface ToolDef {
   id: ToolId;
@@ -764,6 +766,7 @@ export const SPECIAL_MILESTONES: readonly string[] = [
   ...MARS_STEPS.map((s) => s.id),
   MARSBASE_MILESTONE.id,
   ...MARS_PEOPLE.map((s) => s.id),
+  STEEL_MILESTONE.id,
   SUSTAINED_MILESTONE.id,
   HELIUM3_MILESTONE.id,
   FUSION_MILESTONE.id,
@@ -1045,10 +1048,12 @@ function moduleBuildings(): Record<string, CustomDef> {
     dome11: 1,
     airplant: 1,
     freight: 1,
+    soilmine: 1,
+    smelter: 1,
   };
   // moving while they run: frames in the -work strip (art/prototype/moon/moonbase.py WORK_FRAMES; the
   // workshop's: art/prototype/mars/modules/new.py SHOP_FRAMES)
-  const work: Partial<Record<ModuleId, number>> = { he3mine: 8, workshop: 64, airplant: 4 };
+  const work: Partial<Record<ModuleId, number>> = { he3mine: 8, workshop: 64, airplant: 4, soilmine: 4, smelter: 4 };
   const out: Record<string, CustomDef> = {};
   for (const m of Object.values(MODULES))
     out[`moon_${m.id}`] = {

@@ -6,7 +6,7 @@ import { copy } from './copy/index.ts';
 import { planetKm } from './missions.ts';
 import { LEVELS, firmware } from './roveryard.ts';
 import { ACTS, type Dir, type Kit, type Op, type Why } from './rovervm.ts';
-import type { ModuleId } from './lunar.ts';
+import type { ArmLoad } from './marsbase.ts';
 import { marsPlotKey, type GoalProgress, type MarsGoal, type MarsGoalKind } from './marsground.ts';
 import { hasPlot, type PlotAt } from './plots.ts';
 
@@ -108,7 +108,7 @@ export interface RoverLogEntry {
   /** how long it took (ms): FWD's 1.2 seconds */
   ms: number;
   /** a base rover's GRAB or DROP: what it picked up or set down (marsbase.ts) */
-  item?: ModuleId;
+  item?: ArmLoad;
 }
 
 /** What a mayor is told of their own rover (ServerMsg 'marsRover'), as the Earth sees it now. */
@@ -152,7 +152,7 @@ export interface MyMarsRover {
    *  done, progress), and it comes down on any clear tile (marsground dropWhy), no base site of its own */
   resume?: boolean;
   /** one of the city's base rovers (marsbase.ts), not its survey rover: which, its number and what its arm holds */
-  machine?: { id: string; n: number; carry?: ModuleId };
+  machine?: { id: string; n: number; carry?: ArmLoad };
   /** its survey done, it joined the city's base (marsbase.ts): one of the base's machines now */
   joined?: boolean;
 }
@@ -193,7 +193,7 @@ export interface MarsRoverInfo {
   shield?: { x: number; y: number };
   /** a base rover (marsbase.ts): its id, and what its arm holds */
   mid?: string;
-  carry?: ModuleId;
+  carry?: ArmLoad;
 }
 /** A landing's heat shield where it fell, on everyone's map (kept as wrecks are): it hit the ground when (ms). */
 export interface MarsShield {

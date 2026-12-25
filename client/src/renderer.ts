@@ -76,6 +76,9 @@ import {
   DOMES,
   pipePorts,
   isRail,
+  HRAIL,
+  VRAIL,
+  hallOf,
   isRoomId,
   roomOfTool,
   MARS_CREW_LANDER_KIND,
@@ -121,6 +124,7 @@ import { LANDING_REACH_TILES, LandingLayer, drawLanderFar, drawLanding } from '.
 import { SplashLayer, drawCapsuleDown, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels, drawToSea } from './capsule.ts';
 import { OVERLAY_DIM, OverlayLayer } from './overlays.ts';
+import { ironImage, isIronMode } from './marsviews.ts';
 import { GROUND_STEPS, VenusViews, isGroundMode, venusGroundLoader, venusViews } from './venusviews.ts';
 import {
   CustomLayer,
@@ -1909,13 +1913,19 @@ export class Renderer extends Emitter<RendererEvents> {
         const def = CUSTOM_BUILDINGS[b.kind];
         const mod = at ? mods?.get(at) : undefined;
         if (onMars && STATION_KINDS.has(b.kind)) {
-          // (among the domes and trains)
+          // (among the domes and trains; at work with its frames, as below; what track its hall doesn't cover is the ground's)
+          const n = def?.workFrames ?? 0,
+            ms = def?.workFrameMs ?? 0;
+          const strip = at && n && ms && !stopped.has(at) ? this.customs.ready(workKey(b.kind)) : null;
+          if (strip) customAnimMs = Math.min(customAnimMs, ms - (Date.now() % ms) + 5);
+          if (hallOf(b.kind)?.works) this.drawDockTrack(g, b);
           stations.push({ b, i: standing.length });
           standing.push({
             box: b,
             draw: () => {
               const off = mod ? !['running', 'full', 'idle'].includes(mod.state) : stopped!.has(at as string);
-              if (img) this.drawStation(g, b, off ? this.dimmedImage(img) : img);
+              if (strip && !off) this.drawStation(g, b, strip, { n, i: (Math.floor(Date.now() / ms) + b.x * 7 + b.y * 13) % n });
+              else if (img) this.drawStation(g, b, off ? this.dimmedImage(img) : img);
               if (mod) this.drawModuleState(g, mod, null, x0, y0, x1, y1, life!);
             },
           });
@@ -2196,7 +2206,8 @@ export class Renderer extends Emitter<RendererEvents> {
       if (isGroundMode(this.overlay.mode)) {
         this.drawGroundView(g, 0, 0, W, H);
         this.drawVenusSurface(g, r); // (over the view, so that both are read at once)
-      } else
+      } else if (isIronMode(this.overlay.mode)) this.drawIronView(g, 0, 0, W, H);
+      else
         this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
           const oc = this.overlay.canvasFor(cx, cy);
           if (oc) g.drawImage(oc, x0, y0, x1 - x0, y1 - y0);
@@ -2494,6 +2505,12 @@ export class Renderer extends Emitter<RendererEvents> {
     }
   }
 
+  /** The iron in Mars' ground (marsviews.ts) over the screen rectangle (rx0, ry0)-(rx1, ry1) (device pixels). */
+  private drawIronView(g: CanvasRenderingContext2D, rx0: number, ry0: number, rx1: number, ry1: number): void {
+    const img = ironImage();
+    this.drawWorldImage(g, img, img.width, img.height, rx0, ry0, rx1, ry1);
+  }
+
   /** Chunks under a rectangle of the screen (device pixels). */
   private chunkRectOf(x0: number, y0: number, x1: number, y1: number): ChunkRect {
     const s = this.tilePx() * this.dpr;
@@ -2565,7 +2582,12 @@ export class Renderer extends Emitter<RendererEvents> {
       g.globalCompositeOperation = 'source-over';
     }
     g.imageSmoothingEnabled = false;
-    // Venus' map views show out here too (a city's only over its tiles)
+    // Venus' and Mars' map views show out here too (a city's only over its tiles)
+    if (isIronMode(this.overlay.mode)) {
+      g.fillStyle = DIM;
+      g.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+      this.drawIronView(g, rx0, ry0, rx1, ry1);
+    }
     if (isGroundMode(this.overlay.mode)) {
       g.fillStyle = DIM;
       g.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
@@ -3143,12 +3165,31 @@ export class Renderer extends Emitter<RendererEvents> {
       g.drawImage(img, x, y, this.dx(b.x + l.x + l.w) - x, this.dy(b.y + l.y + l.h) - y);
     }
   }
-  /** A Mars freight station's picture, `im`: it stands out past its tiles. */
-  private drawStation(g: CanvasRenderingContext2D, b: Pick<CustomBuilding, 'kind' | 'x' | 'y'>, im: CanvasImageSource): void {
+  /** The track through the tiles of what makes steel. */
+  private drawDockTrack(g: CanvasRenderingContext2D, b: CustomBuilding & Box): void {
+    const img = this.isTileMode() ? this.customs.ready(MARS_TRACK) : null,
+      h = hallOf(b.kind);
+    const f = h && trackFrame(h.flat ? HRAIL : VRAIL);
+    if (!img || !h || !f) return;
+    for (let i = 0; i < (h.flat ? b.w : b.h); i++) {
+      const x = b.x + (h.flat ? i : h.at),
+        y = b.y + (h.flat ? h.at : i),
+        px = this.dx(x),
+        py = this.dy(y);
+      g.drawImage(img, f.x * TILE_PX, f.y * TILE_PX, TILE_PX, TILE_PX, px, py, this.dx(x + 1) - px, this.dy(y + 1) - py);
+    }
+  }
+  /** A Mars freight station's picture, `im`, or that of what makes steel (frame `f.i` of `f.n` side by side): it stands out
+   *  past its tiles. */
+  private drawStation(g: CanvasRenderingContext2D, b: Pick<CustomBuilding, 'kind' | 'x' | 'y'>, im: CanvasImageSource, f?: { n: number; i: number }): void {
     const p = stationPicture(b.kind, b.x, b.y),
       x = this.dx(p.x),
       y = this.dy(p.y);
-    g.drawImage(im, x, y, this.dx(p.x + p.w) - x, this.dy(p.y + p.h) - y);
+    const w = this.dx(p.x + p.w) - x,
+      h = this.dy(p.y + p.h) - y;
+    if (!f) return void g.drawImage(im, x, y, w, h);
+    const { width, height } = im as HTMLImageElement;
+    g.drawImage(im, (f.i * width) / f.n, 0, width / f.n, height, x, y, w, h);
   }
   /** The freight cars in sight as last drawn, for their lights: `cut`, what shows of one half in a station (device px);
    *  `behind`, the stations drawn over it. */
