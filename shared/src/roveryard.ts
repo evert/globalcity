@@ -92,7 +92,7 @@ export interface Level {
   y0: number;
   tests: YardTest[];
   /** a base level (a base rover's arm, the clean-up): practice for the Mars base, its own track after the rest, played
-   *  with the first levels' instructions and its own; unlocks nothing; only for mayors in the game (Dec 20) */
+   *  with the first levels' instructions, its own and those the mayor has unlocked; unlocks nothing; only for mayors in the game (Dec 20) */
   base?: true;
 }
 
@@ -330,10 +330,15 @@ const indexOf = (id: number): number => LEVELS.findIndex((l) => l.id === id);
 export const BASE_LEVELS: readonly Level[] = LEVELS.filter((l) => l.base);
 const BASE_WITH = 3;
 /** What the levels up to `id` add (in the list's order): the kit a level is played with. None for a level not there.
- *  A base level's: the first levels', and the base levels' up to it. */
-export function kitOf(id: number): Kit {
+ *  A base level's: the first levels', the base levels' up to it, and what the levels in `solved` unlocked (Dec 25, the
+ *  user: If, Jump and While there too, for a better score). */
+export function kitOf(id: number, solved: Iterable<number> = []): Kit {
   const l = levelById(id);
-  if (l?.base) return kitFrom([...LEVELS.filter((q) => !q.base).slice(0, BASE_WITH), ...BASE_LEVELS.slice(0, BASE_LEVELS.indexOf(l) + 1)]);
+  if (l?.base) {
+    const ids = new Set(solved),
+      rest = LEVELS.filter((q) => !q.base);
+    return kitFrom([...rest.filter((q, i) => i < BASE_WITH || ids.has(q.id)), ...BASE_LEVELS.slice(0, BASE_LEVELS.indexOf(l) + 1)]);
+  }
   return kitFrom(LEVELS.slice(0, indexOf(id) + 1));
 }
 function kitFrom(ls: readonly Level[]): Kit {
@@ -351,8 +356,8 @@ export const firmware = (solved: Iterable<number>): Kit => {
   return kitFrom(LEVELS.filter((l) => ids.has(l.id) && !l.base));
 };
 /** The registers a level's programs read, its own first. */
-export const readable = (id: number): Reg[] => {
-  const kit = kitOf(id);
+export const readable = (id: number, solved: Iterable<number> = []): Reg[] => {
+  const kit = kitOf(id, solved);
   return [...MINE, ...SENSORS.filter((r) => kit.regs.has(r))];
 };
 /** The yard's overview in two groups: basic, the levels played with only what every rover has (`base`, marsrover.ts
@@ -593,7 +598,7 @@ export interface YardInfo {
 export function checkSolution(id: number, text: string, solved: (id: number) => boolean, building = false): Score | null {
   const l = levelById(id);
   if (!l || !levelOpen(id, solved, building)) return null;
-  const { program, error } = parse(text, kitOf(id));
+  const { program, error } = parse(text, kitOf(id, LEVELS.map((q) => q.id).filter(solved)));
   if (error >= 0 || !program.length || !fits(l, program)) return null;
   const s = judge(l, program);
   return s.pass.every(Boolean) ? s : null;
@@ -622,7 +627,7 @@ export function solveInto(
 ): { solved: Record<number, YardBest>; score: Score; program: string } | null {
   const score = checkSolution(id, text, (k) => Object.hasOwn(solved, k), building);
   if (!score) return null;
-  const program = programText(parse(text, kitOf(id)).program);
+  const program = programText(parse(text, kitOf(id, Object.keys(solved).map(Number))).program);
   return { solved: { ...solved, [id]: better(solved[id], score, program, now) }, score, program };
 }
 

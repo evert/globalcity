@@ -36,6 +36,7 @@ import {
   levelOpen,
   BASE_LEVELS,
   readable,
+  solveInto,
   runTest,
   tileAt,
   topLevel,
@@ -774,6 +775,24 @@ describe('rover test yard', () => {
     expect(topLevel({ 23: { size: 1, cycles: 1, power: 1, program: 'GRAB' } })).toBe(0);
     expect(kitOf(21).ops.has('GRAB')).toBe(true);
     expect(kitOf(21).ops.has('WHILE')).toBe(false);
+  });
+
+  it('lets a base level use what its mayor has unlocked, and no other level', () => {
+    const text = 'WHILE L = 0; FWD; CABLE; LOOK; END',
+      done =
+        (...ids: number[]) =>
+        (id: number) =>
+          ids.includes(id);
+    expect(parse(text, kitOf(22)).error).toBeGreaterThanOrEqual(0);
+    expect(parse(text, kitOf(22, [4, 6])).error).toBe(-1);
+    expect(readable(22, [6])).toContain('L');
+    // (B2 with a While: refused till its level is solved)
+    const loop = 'SET a 6; WHILE a > 0; FWD; CABLE; DEC a; END';
+    expect(checkSolution(22, loop, done(21), true)).toBeNull();
+    expect(checkSolution(22, loop, done(21, 4, 5), true)).not.toBeNull();
+    const best = { size: 1, cycles: 1, power: 1, program: '' };
+    expect(solveInto({ 21: best, 4: best, 5: best }, 22, loop, 1, true)?.program).toContain('WHILE');
+    expect(kitOf(12, [4, 6])).toEqual(kitOf(12));
   });
 
   it("splits the overview into what every rover has and the rest, from the levels' kits", () => {

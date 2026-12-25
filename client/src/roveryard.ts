@@ -458,13 +458,13 @@ export class RoverYardPanel {
   private get tests(): YardTest[] {
     return this.sandbox && this.sbTest ? [this.sbTest] : this.level.tests;
   }
-  /** what a program may use: the level's kit, or in the sandbox the city's Mars rover's */
+  /** what a program may use: the level's kit (a base level's with what I have unlocked), or in the sandbox the city's Mars rover's */
   private get kit(): Kit {
-    return this.sandbox ? roverKit(this.solvedIds) : kitOf(this.level.id);
+    return this.sandbox ? roverKit(this.solvedIds) : kitOf(this.level.id, this.solvedIds);
   }
   /** the registers shown and offered: the program's, then the read-only ones the kit has */
   private get readRegs(): Reg[] {
-    if (!this.sandbox) return readable(this.level.id);
+    if (!this.sandbox) return readable(this.level.id, this.solvedIds);
     const k = this.kit;
     return [...MINE, ...SENSORS.filter((r) => k.regs.has(r))];
   }
