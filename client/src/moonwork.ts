@@ -37,6 +37,7 @@ import {
   splitKeeps,
   RICH_BONUS,
   SHOP_TONNES_H,
+  shopAhead,
   shopLeft,
   shopMade,
   shopRows,
@@ -62,6 +63,13 @@ import {
   type MoonModuleInfo,
   copy,
   type MaterialId,
+  defOf,
+  MOON_BASE,
+  MODULES,
+  SMELTER,
+  SOIL_MINE,
+  ironShare,
+  isSteelWork,
 } from '@globalcity/shared';
 import { kw } from './dom.ts';
 
@@ -97,7 +105,11 @@ export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>, m
     case 'dark':
       return { icon: '⚠', text: copy.moonModules.moduleStatus.noPower, level: 'bad' };
     case 'dry':
-      return { icon: '⚠', text: copy.moonModules.moduleStatus.notEnoughWater, level: 'bad' };
+      return {
+        icon: '⚠',
+        text: m.id === 'airplant' ? copy.moonModules.moduleStatus.noSpareOxygen : copy.moonModules.moduleStatus.notEnoughWater,
+        level: 'bad',
+      };
     case 'storm':
       return { icon: '☀', text: copy.moonModules.moduleStatus.sheltering, level: 'idle' };
     case 'full':
@@ -111,10 +123,16 @@ export function moduleStatus(m: MoonModuleInfo, life: Pick<MoonLife, 'sunUp'>, m
   }
 }
 
+/** Tonnes: "4.2", "30". */
+export const fmtTonnes = (t: number): string => String(+t.toFixed(1));
+/** What makes module `m`'s ground richer or poorer (workOutput). */
+export const groundOf = (m: Pick<MoonModuleInfo, 'id' | 'x' | 'y' | 'rich'>): boolean | number | undefined =>
+  m.id === 'soilmine' ? ironShare(m.x + (MODULES.soilmine.w >> 1), m.y + (MODULES.soilmine.h >> 1)) : m.rich;
+
 /** What `w` workers make in a module of `id`, all together and each (each: '' for a module one worker runs); `rich`:
- *  a mine on a rich patch (rover.ts), RICH_BONUS more. */
-export function workOutput(id: ModuleId, w: number, modules: readonly MoonModuleInfo[], rich = false): { total: string; each: string } {
-  const k = rich ? 1 + RICH_BONUS : 1;
+ *  a mine on a rich patch (rover.ts), RICH_BONUS more; a number: a soil mine's ground, of the average (marssteel.ts ironShare). */
+export function workOutput(id: ModuleId, w: number, modules: readonly MoonModuleInfo[], rich: boolean | number = false): { total: string; each: string } {
+  const k = typeof rich === 'number' ? rich : rich ? 1 + RICH_BONUS : 1;
   switch (id) {
     case 'icemine':
       return {
@@ -131,6 +149,12 @@ export function workOutput(id: ModuleId, w: number, modules: readonly MoonModule
       return { total: copy.moonModules.workOutput.runsPlant, each: '' };
     case 'workshop':
       return { total: copy.moonModules.workOutput.tonnesHour(SHOP_TONNES_H), each: '' };
+    case 'soilmine':
+    case 'smelter': {
+      const each = id === 'soilmine' ? (SOIL_MINE.day * k) / MODULES[id].workers : (SMELTER.day * SMELTER.yield) / MODULES[id].workers,
+        T = copy.moonModules.workOutput;
+      return { total: (id === 'soilmine' ? T.soilDay : T.steelDay)(fmtTonnes(each * w)), each: T.tonnesEach(fmtTonnes(each)) };
+    }
     case 'garage':
       return { total: copy.moonModules.workOutput.drivesRover, each: '' };
     default:
@@ -140,7 +164,7 @@ export function workOutput(id: ModuleId, w: number, modules: readonly MoonModule
 
 /** The line under the workers: "4 workers → 400 kg of water a day" (or, with too few to run it, what the fewest it
  *  runs with would make). `rich`: on a rich patch its base's rover found. */
-export function workLine(id: ModuleId, w: number, modules: readonly MoonModuleInfo[], rich = false): { text: string; sub: string } {
+export function workLine(id: ModuleId, w: number, modules: readonly MoonModuleInfo[], rich: boolean | number = false): { text: string; sub: string } {
   const min = Math.max(1, moduleMinWorkers(id));
   const out = workOutput(id, Math.max(min, w), modules, rich);
   if (w === 0) return { text: copy.moonModules.workLine.nobodyWorksHere, sub: out.total ? `${workers(min)} → ${out.total}` : '' };
@@ -205,11 +229,12 @@ const kgh = (v: number): string => `${v >= 100 ? n(Math.round(v)) : String(+v.to
 /** What a module that runs is doing now, in plain words with numbers, for the top of its dialog (fuelCellNow is the
  *  fuel cell plant's; tankStatus a tank's): what it makes or does, and when the base's stock of it still falls, or
  *  can't take more, why. Null for a module that isn't running (moduleStatus says why: no workers, no power, off) or
- *  that has nothing more to say. `rover`: a garage's rover, in a few words (roverStatus's short). */
+ *  that has nothing more to say. `rover`: a garage's rover, in a few words (roverStatus's short); `world`: the base's. */
 export function moduleNow(
   m: MoonModuleInfo,
   life: Pick<MoonLife, 'crew' | 'sunUp' | 'power' | 'stocks' | 'caps' | 'rates' | 'modules'>,
   rover?: string,
+  world: BaseWorld = MOON_BASE,
 ): { icon: string; text: string; level: StatusLevel } | null {
   if (m.id === 'solar') {
     if (!life.sunUp) return null;
@@ -222,12 +247,20 @@ export function moduleNow(
   // (disabled till it does something: lunar.ts)
   if (m.id === 'control') return { icon: '📡', text: copy.moonModules.moduleNow.idleItDoesNothingFor, level: 'idle' };
   if (m.state !== 'running') return null;
+  if (isSteelWork(m.id)) return { icon: '⛏', text: workOutput(m.id, m.workers, life.modules, groundOf(m)).total, level: 'ok' };
   const working = m.workers;
   const k = m.rich ? 1 + RICH_BONUS : 1;
   const tiny = 1e-6;
   const { stocks: st, caps, rates } = life;
   switch (m.id) {
     case 'icemine': {
+      // (Mars' tent, with no one in it: so much for each)
+      if (!defOf(m.id, world).workers) {
+        const text = copy.moonModules.workOutput.kgWaterDay(Math.round(world.iceKgDay * k));
+        return st.water >= caps.water - tiny
+          ? { icon: '💧', text: copy.moonModules.moduleNow.butBasesWaterStoresFull(text), level: 'warn' }
+          : { icon: '💧', text, level: 'ok' };
+      }
       const made = (working * ICE_KG_DAY * k) / 24;
       const text = copy.moonModules.moduleNow.diggingKgIce(working * ICE_KG_DAY * k, kgh(made));
       if (st.water >= caps.water - tiny) return { icon: '⛏', text: copy.moonModules.moduleNow.butBasesWaterStoresFull(text), level: 'warn' };
@@ -702,9 +735,12 @@ export interface OutlineNow {
   /** tonnes of it made, and all told */
   done: number;
   all: number;
-  /** the materials those before it in the queue leave */
+  /** the material it waits for, once what is there is in it; null: it can be finished */
+  waits: MaterialId | null;
+  /** the materials it still takes, and what those before it in the queue leave */
+  needs: Record<MaterialId, number>;
   left: Record<MaterialId, number>;
-  /** ms till it's done at this pace; null: not while something holds the queue up */
+  /** ms till it's done at this pace; null: not with what is there */
   ms: number | null;
 }
 /** `shops`: the base's workshops, and how many of them run. */
@@ -720,17 +756,27 @@ export function outlineNow(
   const tiles = rows[i] ?? [plan],
     each = shopTonnes(plan.id, world);
   const before = i < 0 ? [] : rows.slice(0, i).flat(),
-    todo = (q: MarsPlan): number => shopTonnes(q.id, world) - (q.done ?? 0);
-  const left = shopLeft(before, goods, world),
-    after = shopLeft([...before, ...tiles], goods, world);
-  const out = { tiles, place: i + 1, of: rows.length, done: tiles.reduce((t, q) => t + (q.done ?? 0), 0), all: each * tiles.length, left, ms: null };
+    ahead = shopAhead([...before, ...tiles], goods, world),
+    mine = ahead.slice(before.length),
+    needs = shopLeft(tiles, {}, world);
+  for (const k of MATERIAL_IDS) needs[k] = Math.abs(needs[k]);
+  const out = {
+    tiles,
+    place: i + 1,
+    of: rows.length,
+    done: tiles.reduce((t, q) => t + (q.done ?? 0), 0),
+    all: each * tiles.length,
+    waits: mine.find((a) => a.waits)?.waits ?? null,
+    needs,
+    left: shopLeft(before, goods, world),
+    ms: null,
+  };
   if (i < 0) return { ...out, state: 'rover' };
   if (tiles.every((q) => shopMade(q, world))) return { ...out, state: 'blocked' };
   if (!shops.all) return { ...out, state: 'noShop' };
   if (!shops.running) return { ...out, state: 'stopped' };
-  // (short for those before it too: they hold it up)
-  const short = MATERIAL_IDS.some((k) => after[k] < -1e-6);
-  const ms = short ? null : ([...before, ...tiles].reduce((t, q) => t + todo(q), 0) / (SHOP_TONNES_H * shops.running)) * 3_600_000;
-  if (tiles[0].done !== undefined) return { ...out, state: 'building', ms };
-  return { ...out, state: short ? 'short' : 'queued', ms };
+  // (one waiting before it is passed by)
+  if (!mine.some((a) => a.can > 0)) return { ...out, state: 'short' };
+  const ms = out.waits ? null : (ahead.reduce((t, a) => t + a.can, 0) / (SHOP_TONNES_H * shops.running)) * 3_600_000;
+  return { ...out, state: ahead.findIndex((a) => a.can > 0) >= before.length ? 'building' : 'queued', ms };
 }

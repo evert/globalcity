@@ -60,6 +60,8 @@ export const replies = {
     countdown: (seconds: number) => `🚀 Liftoff in ${seconds} s`,
     landerLiftedOffForEarth: (crew: number) => `🚀 A lander lifted off for the Earth${crew ? ` with ${crew} crew` : ''}.`,
     landerScrapped: '🔧 Lander scrapped. Its storage tank is in your cargo.',
+    // on Mars: what it became, as its button has it
+    landerScrappedInto: (what: string) => `🔧 Lander scrapped: ${what}`,
   },
   build: {
     buildingTooFast: 'Building too fast; some tiles were skipped',

@@ -1,6 +1,7 @@
 // The cities' Mars bases (docs/mars-colony.md, stage 3; docs/base-engine.md): the Moon's base engine (basecore.ts) on
 // Mars (baseworld.ts MARS_BASE). A base stands in the Mars world's tiles as a Moon base stands in the Moon's: its modules
-// are custom buildings, its power lines wire tiles, its plot the CHUNK x CHUNK plot its claimed site is in. Once a city's
+// are custom buildings, its power lines wire tiles, its first plot the CHUNK x CHUNK plot its claimed site is in, with more
+// claimed beside it as its people grow in number (claimPlot). Once a city's
 // rover survey is complete (marsrovers.ts; its Base Building rockets once the site is claimed: missions.ts), its cargo
 // rockets (launches.ts `marscargo`) wait in orbit till the mayor sends
 // Land, which reaches Mars a light time later, on a free landing pad (or, with none, on the bare ground). The drilled
@@ -26,6 +27,15 @@ import {
   LANDER_UP_MS,
   BASE_WRECKS_MAX,
   CHUNK,
+  eachTile,
+  hasPlot,
+  marsPlotsMax,
+  onPlots,
+  plotsBeside,
+  plotsOf,
+  type PlotAt,
+  MARS_H,
+  MARS_W,
   CLEARED_MAX,
   CLEARED_ALL_MAX,
   CONDBIT,
@@ -89,7 +99,12 @@ import {
   siteMid,
   SHOP_CABLE_MAX,
   isShopId,
+  shopBack,
+  addGood,
+  shopNeeds,
+  shopPlans,
   shopTake,
+  shopTonnes,
   size,
   steep,
   step,
@@ -125,15 +140,107 @@ import {
   type ToolId,
   type Why,
   forecastLife,
+  AIR_PLANT,
+  CREW_FOOD_KG_DAY,
+  CREW_O2_KG_DAY,
+  CREW_WATER_KG_DAY,
+  DOMES,
+  DOMES_MAX,
+  HABITAT_ROOM,
+  LIFE_STEP_MS,
+  LOMASK,
+  MATERIAL_IDS,
+  STATIONS_MAX,
+  TRACK_MAX,
+  addKept,
+  airMade,
+  cantRoom,
+  cleanDome,
+  domeBeds,
+  domeFed,
+  domeInfo,
+  domeJobs,
+  domePeople,
+  domeRoom,
+  domeWorkers,
+  domesStep,
+  fitPeople,
+  freightLines,
+  gateAt,
+  gateStation,
+  isStationKind,
+  stationDome,
+  stationKind,
+  stationSide,
+  stationStop,
+  type FreightStop,
+  type StationSide,
+  freightRounds,
+  haul,
+  homeOxygen,
+  isDomeId,
+  isLineId,
+  isModuleId,
+  isRail,
+  isRoomId,
+  isSustained,
+  kept,
+  newDome,
+  roomAt,
+  roomOfTool,
+  roomSpot,
+  roomsKw,
+  trackNet,
+  LINE_TOOL,
+  METEORITE,
+  STEEL_MILESTONE,
+  cleanWorks,
+  dig,
+  DOCKS,
+  haulSteel,
+  ironShare,
+  isSteelWork,
+  meteoriteSpot,
+  reachable,
+  smelt,
+  takeKept,
+  works,
+  worksWait,
+  isDirt,
+  type ArmLoad,
+  type SteelWork,
+  type Works,
+  type WorksInfo,
+  PIPE_MAX,
+  allKept,
+  fillDomes,
+  isPipe,
+  lineOfTool,
+  pipePieces,
+  pipedTo,
+  type BaseDome,
+  type DomeRoom,
+  type DomeInfo,
+  type PipePiece,
+  type FreightLine,
+  type Kept,
+  type LifeBase,
+  type LifeFlows,
+  type RoomId,
 } from '@globalcity/shared';
 import { atomicWrite } from './persist.ts';
+import { config } from './config.ts';
 import type { PlayerRecord } from './players.ts';
 import type { World } from './world.ts';
 import { log, warn } from './util.ts';
-import { BaseCore, gridFloor, key, type BaseHooks, type BaseSays, type CoreRec, type LanderRec, type OutLander, type Rect } from './basecore.ts';
+import { BaseCore, gridFloor, key, type BaseHooks, type BaseSays, type CoreRec, type LanderRec, type OutLander, type Rect, type Placed } from './basecore.ts';
 
+/** Days of its crew's water, oxygen and food a base keeps back from the domes: a day over what sends them home. */
+const DOME_SPARE_DAYS = MARS_BASE.evac!.days + 1;
 const MIN = 60_000,
   H = 3_600_000;
+/** A step of the base's life, hours. */
+const STEP_H = LIFE_STEP_MS / H;
 /** The machines' batteries go by steps this long. */
 export const BASE_STEP_MS = 10 * MIN;
 /** Pages hear of a landing this long before it starts (the tick is a few seconds). */
@@ -188,8 +295,8 @@ interface Mach {
   programs: { seen: number; text: string }[];
   /** tiles driven over: x, y, at */
   tracks: number[];
-  /** what its arm holds: a module, packed */
-  carry?: ModuleId;
+  /** what its arm holds: a module, packed, or the base's meteorite */
+  carry?: ArmLoad;
   /** on the ground since (it came off its lander) */
   landedAt: number;
 }
@@ -205,6 +312,9 @@ interface Cargo {
   pad?: string;
   land?: { x: number; y: number; at: number; arrives: number; down: number; pad?: string; bare?: true };
 }
+/** A base's iron meteorite (marssteel.ts): on the ground, in a rover's arm, in the workshop (`hours` of the melting done),
+ *  or steel by now. */
+type Meteorite = { at: 'ground'; x: number; y: number } | { at: 'rover' } | { at: 'shop'; hours: number } | { at: 'made' };
 /** A Mars base: the Moon's record (basecore.ts) and Mars's own. */
 export interface MarsRec extends CoreRec {
   site: SiteBox;
@@ -235,11 +345,26 @@ export interface MarsRec extends CoreRec {
   /** the starter loads (MARS_BASE.kits, by number) sent. None yet: a base saved
    *  before Dec 23 (oldLoads) */
   loads?: number[];
+  /** its domes (domebase.ts), by their module's key */
+  domes?: Record<string, BaseDome>;
+  /** one has lived on what Mars makes for SUSTAINED_SOLS: its city has that milestone */
+  sustained?: true;
+  /** its air plants' air, by their module's key */
+  airs?: Record<string, Kept>;
+  /** ... all of theirs together, as a save from before pipes (Dec 24) had it: shared out as it goes on (plantAir) */
+  air?: Kept;
+  /** what its soil mines and smelters hold, by their module's key */
+  works?: Record<string, Works>;
+  /** its iron meteorite; null: there is no place for one. None yet: a base saved before (tick) */
+  meteorite?: Meteorite | null;
+  /** of its stocks, what came from the Earth, kg: what Mars makes is used first (domelife.ts Kept) */
+  earth?: Partial<Record<'water' | 'oxygen' | 'food', number>>;
 }
 interface SaveFile {
-  /** 4 since a new storage tank holds nothing till its mayor picks (Dec 22; before, one with none picked held water);
+  /** 7 since a greenhouse is 2x2 and rooms have spots (Dec 24; before, 4x2, anywhere on the floor);
+   *  4 since a new storage tank holds nothing till its mayor picks (Dec 22; before, one with none picked held water);
    *  3 since supplies are goods, by the kg (Dec 22); 2: by the 1 t unit (OLD_MARS_SUPPLY_UNIT_KG) */
-  v: 2 | 3 | 4 | 5;
+  v: 2 | 3 | 4 | 5 | 6 | 7;
   bases: MarsRec[];
   /** the tiles cleared, and by whom (tile key, mayor id) */
   cleared: [number, string][];
@@ -253,6 +378,8 @@ export const sameLoad = (m: Manifest, load: Manifest): boolean =>
 /** Is wreck w on (x, y)? A machine's on its tile, a crashed lander's on its 3x3. */
 const wreckOn = (w: { x: number; y: number; lander?: true }, x: number, y: number): boolean =>
   w.lander ? wrapX(x - w.x) < 3 && y >= w.y && y < w.y + 3 : w.x === wrapX(x) && w.y === y;
+/** What a freight station was made of till Dec 24 (3x2). */
+const OLD_STATION_STEEL = 4;
 /** The click that puts a tool's footprint's top-left on (x, y) (tools.ts footprintOrigin, the other way). */
 const clickFor = (w: number, h: number, x: number, y: number): { x: number; y: number } => (w === 1 && h === 1 ? { x, y } : { x: x + 1, y: y + 1 });
 
@@ -287,6 +414,8 @@ export interface MarsBaseHooks {
   roverAt(x: number, y: number, not?: string): boolean;
   /** a lander came down on `at` at t: the survey rovers under it are crushed (marsrovers.ts) */
   crush(at: Rect, t: number): void;
+  /** whose plot (cx, cy) is (marsrovers.ts sites) */
+  plotOwner(cx: number, cy: number): { cityName: string } | undefined;
   /** the claimed sites changed: one is under its base's landing pad now (MarsSite zone) */
   sites(): void;
   /** a survey rover (any city's, at work or parked: not a wreck) on (x, y): it can drive off */
@@ -300,13 +429,17 @@ export interface MarsBaseHooks {
   /** mayor `id`'s base has `people` housed at once, a new step of the population ladder (marsmilestone.ts MARS_PEOPLE),
    *  or (`news` false) has what that step unlocks from before it was locked */
   people(id: string, people: number, news: boolean): void;
+  /** a dome of mayor `id`'s has sustained itself (domelife.ts isSustained): that milestone */
+  sustained(id: string): void;
+  /** mayor `id`'s workshop made the first steel on Mars (marssteel.ts): that milestone */
+  steel(id: string): void;
 }
 
 export class MarsBases extends BaseCore<MarsRec> {
   private readonly programs = new Map<string, Program>();
   private dirty = false;
   /** the save's version as written (SaveFile v): 3 while its tanks wait for a Mars world to say what they hold */
-  private saveV: 3 | 4 | 5 = 5;
+  private saveV: 3 | 4 | 5 | 6 | 7 = 7;
   private savedAt = 0;
   /** the tiles each base's machines charge on (by a powered grid), as of the base's life (`at`) */
   private readonly charging = new Map<string, { at: string; tiles: Set<number> }>();
@@ -331,12 +464,15 @@ export class MarsBases extends BaseCore<MarsRec> {
     science: () => {},
     roverAt: () => false,
     crush: () => {},
+    plotOwner: () => undefined,
     sites: () => {},
     movable: () => false,
     moveOff: () => {},
     milestone: () => {},
     step: () => {},
     people: () => {},
+    sustained: () => {},
+    steel: () => {},
   };
   /** every tile cleared, and by whom (key: tileKey): everyone's ground, clear now (the heights' `cleared`, read by
    *  groundAt) */
@@ -364,7 +500,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         const f = JSON.parse(fs.readFileSync(file, 'utf8')) as SaveFile | { bases?: { ownerId: string }[]; cleared?: [number, string][] };
         for (const [k, id] of f.cleared ?? []) this.clearedBy.set(k, id);
         for (const k of this.clearedBy.keys()) this.cleared.add(k);
-        if ('v' in f && (f.v === 2 || f.v === 3 || f.v === 4 || f.v === 5))
+        if ('v' in f && (f.v === 2 || f.v === 3 || f.v === 4 || f.v === 5 || f.v === 6 || f.v === 7))
           for (const b of f.bases) {
             if (oneRover(b)) log(`Mars base ${b.cityName}: its robots are rovers now`);
             if (f.v < 3 && suppliesInKg(b)) {
@@ -373,7 +509,15 @@ export class MarsBases extends BaseCore<MarsRec> {
             }
             this.bases.set(b.id, b);
             if (shopGone(b)) this.dirty = true;
-            if (f.v < 5 && !mars) this.saveV = f.v < 4 ? 3 : 4;
+            if (f.v < 7 && roomsToSpots(b)) {
+              log(`Mars base ${b.cityName}: its domes' rooms on their spots now`);
+              this.dirty = true;
+            }
+            cleanDomes(b);
+            cleanSteel(b);
+            // (materials went in all at once till v6)
+            if (f.v < 6 && mars && unspent(b)) this.dirty = true;
+            if (f.v < 6 && !mars) this.saveV = f.v === 5 ? 5 : f.v === 4 ? 4 : 3;
             else if (f.v < 5) {
               const n = f.v < 4 ? this.tanksHoldWater(b) : 0;
               if (n) log(`Mars base ${b.cityName}: ${n} storage tanks hold water`);
@@ -387,6 +531,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     } catch (e) {
       warn(`Could not load ${file}: ${(e as Error).message}`);
     }
+    this.growStations();
   }
 
   // ---- Mars in the base engine (basecore.ts) ----
@@ -412,7 +557,7 @@ export class MarsBases extends BaseCore<MarsRec> {
   protected readonly page = '/?world=mars';
   protected override readonly rules: BuildOpts = { moonBase: true, blocked: (x: number, y: number) => this.blockedAt(x, y) };
   /** (a power line goes under a machine: the one laying it stands there; a blueprint too: machines drive over it) */
-  private readonly cableRules: BuildOpts = { moonBase: true, blocked: (x: number, y: number) => this.blockedAt(x, y, false) };
+  private readonly cableRules: BuildOpts = { moonBase: true, track: true, blocked: (x: number, y: number) => this.blockedAt(x, y, false) };
   /** Its rockets on their way or in orbit, as the engine counts landers on their way. */
   protected out(b: MarsRec): OutLander[] {
     return Object.values(b.cargo).map((c) => ({
@@ -439,8 +584,9 @@ export class MarsBases extends BaseCore<MarsRec> {
   protected override iceLocked(): boolean {
     return false;
   }
-  protected override toolOf(id: ModuleId): ToolId {
-    return id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleTool(id);
+  /** (`k`: its blueprint, which says what gate a freight station goes at) */
+  protected override toolOf(id: ModuleId, k?: MarsPlan): ToolId {
+    return k?.side ? stationKind(k.side) : id === 'lander' ? 'mars_lander' : id === 'pad' ? 'mars_pad' : moduleTool(id);
   }
   /** Crew the tanks (and supply crates) hold the fuel to fly home. */
   protected override fuelFor(b: MarsRec, l?: LanderRec): number {
@@ -496,17 +642,18 @@ export class MarsBases extends BaseCore<MarsRec> {
 
   // ---- the ground ----
 
-  /** The crates on the base's plot, the nearest its middle first. */
+  /** The crates on the base's land, the nearest the middle of its first plot first. */
   private crates(b: MarsRec): { id: ModuleId; x: number; y: number }[] {
     const w = this.surface?.world;
     if (!w || b.cx === null || b.cy === null) return [];
     const mx = b.cx * CHUNK + CHUNK / 2,
-      my = b.cy * CHUNK + CHUNK / 2;
+      my = b.cy * CHUNK + CHUNK / 2,
+      plots = plotsOf(b);
     return w.buildings
       .list()
       .flatMap((q) => {
         const id = crateOfKind(q.kind);
-        return id && Math.floor(q.x / CHUNK) === b.cx && Math.floor(q.y / CHUNK) === b.cy ? [{ id, x: q.x, y: q.y }] : [];
+        return id && onPlots(plots, q.x, q.y) ? [{ id, x: q.x, y: q.y }] : [];
       })
       .sort((p, q) => Math.hypot(p.x - mx, p.y - my) - Math.hypot(q.x - mx, q.y - my));
   }
@@ -515,7 +662,7 @@ export class MarsBases extends BaseCore<MarsRec> {
   private blockedAt(x: number, y: number, machines = true): boolean {
     if (offMap(y)) return true;
     const h = this.heights;
-    if (h && groundAt(h, x, y) !== AHEAD.clear) return true;
+    if ((h && groundAt(h, x, y) !== AHEAD.clear) || this.meteoriteAt(x, y)) return true;
     for (const b of this.bases.values()) if (b.plans?.length && planAt(b.plans, x, y)) return true;
     return machines && this.machineAt(x, y);
   }
@@ -523,12 +670,13 @@ export class MarsBases extends BaseCore<MarsRec> {
   private groundBlocked(x: number, y: number): boolean {
     return offMap(y) || (!!this.heights && groundAt(this.heights, x, y) !== AHEAD.clear) || this.machineAt(x, y);
   }
-  /** A machine of any base (or a wreck), or any city's survey rover (marsrovers.ts), on (x, y), but `not`. */
+  /** A machine of any base (or a wreck, or its meteorite), or any city's survey rover (marsrovers.ts), on (x, y), but `not`. */
   machineAt(x: number, y: number, not?: string): boolean {
     for (const b of this.bases.values()) {
       for (const r of b.machines) if (!r.lost && r.id !== not && r.m.pose.x === wrapX(x) && r.m.pose.y === y) return true;
       for (const w of b.wrecks) if (wreckOn(w, x, y)) return true;
     }
+    if (this.meteoriteAt(x, y)) return true;
     return this.marsHooks.roverAt(wrapX(x), y, not);
   }
   /** A wreck of any base's on (x, y). */
@@ -559,13 +707,11 @@ export class MarsBases extends BaseCore<MarsRec> {
       lb.modules.forEach((m) => {
         if ((m.id === 'solar' && f.sunUp) || (m.id === 'battery' && stockOf(b.stocks, 'kwh') > 0)) live.add(m.grid!);
       });
-      for (let i = 0; i < CHUNK * CHUNK; i++) {
-        if (!g.conducts(i) || !live.has(g.root(i))) continue;
-        const x = g.x0 + (i % CHUNK),
-          y = g.y0 + Math.floor(i / CHUNK);
+      eachTile(g.land, (x, y, i) => {
+        if (!g.conducts(i) || !live.has(g.root(i))) return;
         tiles.add(tileKey(x, y));
         for (let d = 0; d < 4; d++) tiles.add(tileKey(x + DX[d], y + DY[d]));
-      }
+      });
     }
     this.charging.set(b.id, { at, tiles });
     return tiles;
@@ -583,7 +729,39 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (!b) return;
     b.site = { ...b.site, plot };
     [b.cx, b.cy] = plot;
+    if (b.meteorite?.at === 'ground') this.placeMeteorite(b);
+    this.offPlot(b);
     this.dirty = true;
+  }
+  /** Mayor id's base's plots after its first. */
+  morePlots(id: string): PlotAt[] {
+    return this.baseOf(id)?.plots ?? [];
+  }
+  /** How many plots base b may claim now (marsmilestone.ts MARS_PEOPLE). */
+  private plotsLeft(b: MarsRec): number {
+    return Math.max(0, marsPlotsMax(b.people ?? 0) - plotsOf(b).length);
+  }
+  /** Mayor p claims plot (cx, cy) for their base: one beside those it has, for good, its ground as it lies. Why not, or
+   *  null. */
+  claimPlot(p: PlayerRecord, cx: number, cy: number): string | null {
+    const C = copy.marsBase.plots.cant,
+      b = this.baseOf(p.id);
+    if (!b) return this.says.noBase;
+    const plots = plotsOf(b);
+    if (hasPlot(plots, cx, cy)) return null;
+    if (!plots.length || !this.plotsLeft(b)) return C.none;
+    if (!hasPlot(plotsBeside(plots, this.surface?.world.W ?? MARS_W, MARS_H), cx, cy)) return C.beside;
+    if (offMap(cy * CHUNK) && offMap(cy * CHUNK + CHUNK - 1)) return C.pole;
+    const owner = this.marsHooks.plotOwner(cx, cy) ?? this.baseAt(cx, cy);
+    if (owner) return C.taken(owner.cityName);
+    (b.plots ??= []).push([cx, cy]);
+    log(`${p.name} (${p.cityName}) claimed plot ${cx},${cy} for their Mars base`);
+    this.offPlot(b);
+    this.saveNow();
+    this.marsHooks.mine(p.id);
+    this.marsHooks.bases();
+    this.marsHooks.sites();
+    return null;
   }
   /** Mayor id's base for the Mars stats: its machines at work, its crew on Mars; null: none. */
   statOf(id: string): { machines: number; crew: number } | null {
@@ -650,6 +828,8 @@ export class MarsBases extends BaseCore<MarsRec> {
       };
       this.bases.set(b.id, b);
       log(`${p.name} (${p.cityName}) started a Mars base at ${site.x},${site.y}`);
+      this.placeMeteorite(b);
+      this.offPlot(b);
     }
     Object.assign(b, { cityName: p.cityName, mayor: p.name, color: p.color });
     b.launches++;
@@ -670,8 +850,13 @@ export class MarsBases extends BaseCore<MarsRec> {
   private crewOf(b: MarsRec): { here: number; coming: number } {
     return { here: b.crew, coming: Object.values(b.cargo).reduce((a, c) => a + (c.crew ?? 0), 0) };
   }
+  /** Those of them a flight home is kept for: all but the people living in its domes. */
+  private flyBack(b: MarsRec): number {
+    const { here, coming } = this.crewOf(b);
+    return Math.max(0, here - domePeople(Object.values(b.domes ?? {}))) + coming;
+  }
   /** Why p can't send a crew rocket with `n` aboard (and `cargo`) now, or null: the tanks
-   *  hold the fuel to fly everyone home (on Mars, on the way, aboard), and the habitats with power have room for them
+   *  hold the fuel to fly everyone home (on Mars but for the domes' people, on the way, aboard), and the habitats with power have room for them
    *  all. */
   cantCrew(p: PlayerRecord, n: number, now = this.now(), cargo: Manifest = {}): string | null {
     const C = copy.marsBase.cant;
@@ -714,7 +899,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (b.cx === null) return C.crewFuel;
     const { here, coming } = this.crewOf(b);
     const all = here + coming + n;
-    if (this.fuelFor(b) < all) return C.crewFuel;
+    if (this.fuelFor(b) < this.flyBack(b) + n) return C.crewFuel;
     const { lb } = this.flowsNow(b, now);
     // (the room as the habitats run with power, by day: a crew rocket flies for weeks)
     const room = lifeFlows({ ...lb, crew: Math.max(1, b.crew) }, b.stocks, 1).room;
@@ -766,13 +951,14 @@ export class MarsBases extends BaseCore<MarsRec> {
       this.dirty = true;
       log(`Mars base ${b.cityName}: ${news ? `${people} people housed` : `has what ${people} people unlock already`}`);
       this.marsHooks.people(id, people, news);
+      this.marsHooks.mine(id); // (a plot to claim)
     };
     if (b.crew >= next[0].people) {
       const most = marsPeopleSteps(this.flowsNow(b, now).f.housed).at(-1);
       if (most && most.people > had) return reach(most.people, true);
     }
     // (one that has a step's module, or has it on its way, from before it was locked, keeps it: that step is reached)
-    const old = next.filter((s) => this.hasModule(b, s.module) || b.machines.some((r) => !r.lost && r.carry === s.module)).at(-1);
+    const old = next.filter(({ module: m }) => m && (this.hasModule(b, m) || b.machines.some((r) => !r.lost && r.carry === m))).at(-1);
     if (old) reach(old.people, false);
   }
   /** Mayor id's survey rover, parked (its survey complete), joins their base at t as one of its rovers. Whether it did. */
@@ -1079,9 +1265,19 @@ export class MarsBases extends BaseCore<MarsRec> {
     const w = tool === 'bulldozer' && Number.isInteger(x) && Number.isInteger(y) ? b.wrecks.find((q) => wreckOn(q, x, y)) : undefined;
     if (w) return this.clearWreck(b, w);
     const mod = moduleOfKind(TOOLS[tool]?.custom ?? '');
-    const make = tool === 'wire' ? 'cable' : mod;
-    if (make && isShopId(make, MARS_BASE) && (b.crew > 0 || make !== 'cable') && this.hasShop(b) && !this.unplanned(b, make))
-      return this.outline(b, make, tool, x, y, now);
+    let side: StationSide | undefined;
+    if (mod === 'freight') {
+      // (at a dome's gate, turned to it: marsstation.ts)
+      const g = this.gateAt(b, x, y);
+      if (g && isPipe(this.surface?.world.get(g.port.x, g.port.y) ?? 0)) return { ok: false, msg: copy.marsBase.cant.gatePiped, kind: 'info' };
+      tool = g ? stationKind(g.side) : moduleTool(mod);
+      if (g) [x, y] = [g.x + 1, g.y + 1];
+      side = g?.side;
+    }
+    const make = lineOfTool(tool) ?? roomOfTool(tool) ?? mod;
+    if (make && isShopId(make, MARS_BASE) && (b.crew > 0 || !isLineId(make)) && this.hasShop(b) && !this.unplanned(b, make))
+      return this.outline(b, make, tool, x, y, now, side);
+    if (make && !isModuleId(make) && make !== 'cable') return { ok: false, msg: copy.marsBase.cant.noShop, kind: 'info' };
     if (b.crew > 0) {
       if (tool === 'wire') {
         // (over an outline of it: laid from the stock instead)
@@ -1124,7 +1320,7 @@ export class MarsBases extends BaseCore<MarsRec> {
   }
   /** Modules blueprinted, all it may have at once? */
   private plansFull(b: MarsRec): boolean {
-    return (b.plans ?? []).filter((q) => q.id !== 'cable').length >= PLANS_MAX;
+    return (b.plans ?? []).filter((q) => !isLineId(q.id)).length >= PLANS_MAX;
   }
   /** What a click of `tool` at (x, y) would do, nothing built. */
   private fits(b: MarsRec, tool: ToolId, x: number, y: number): BuildResult {
@@ -1136,17 +1332,29 @@ export class MarsBases extends BaseCore<MarsRec> {
   }
   /** What the cargo has of `id` to place by a click: with crew, all of it; before, the crates with no blueprint yet. */
   private unplanned(b: MarsRec, id: ShopId): number {
+    if (!isModuleId(id) && id !== 'cable') return 0; // (only ever made there)
     if (id === 'cable' || b.crew > 0) return b.stock[id] ?? 0;
     return Math.max(0, this.cratesOf(b, id) - (b.plans ?? []).filter((q) => q.id === id && !q.shop).length);
   }
   /** An outline of `id` clicked at (x, y), where a blueprint of it could go: for the workshop to build, after those
    *  before it. */
-  private outline(b: MarsRec, id: ShopId, tool: ToolId, x: number, y: number, now: number): BuildResult {
+  private outline(b: MarsRec, id: ShopId, tool: ToolId, x: number, y: number, now: number, side?: StationSide): BuildResult {
     if (!this.surface) return { ok: false, msg: this.says.noBase, kind: 'info' };
-    if (id === 'cable') {
-      if ((b.plans ?? []).filter((q) => q.id === 'cable').length >= SHOP_CABLE_MAX)
-        return { ok: false, msg: copy.marsBase.cant.cablePlans(SHOP_CABLE_MAX), kind: 'info' };
+    const no = (msg: string): BuildResult => ({ ok: false, msg, kind: 'info' });
+    const lock = marsModuleLock(id, [...marsPeopleSteps(b.people ?? 0).map((s) => s.id), ...(b.meteorite?.at === 'made' ? [STEEL_MILESTONE.id] : [])]);
+    if (lock) return no(lock.unlock);
+    if (isRoomId(id)) return this.outlineRoom(b, id, x, y, now);
+    if (isLineId(id)) {
+      const n = (b.plans ?? []).filter((q) => q.id === id).length;
+      const T = copy.marsBase.cant;
+      if (n >= SHOP_CABLE_MAX) return no({ cable: T.cablePlans, track: T.trackPlans, pipe: T.pipePlans }[id](SHOP_CABLE_MAX));
+      if (id === 'track' && n + this.tilesOf(b, isRail) >= TRACK_MAX) return no(T.track(TRACK_MAX));
+      if (id === 'pipe' && n + this.tilesOf(b, isPipe) >= PIPE_MAX) return no(T.pipe(PIPE_MAX));
     } else {
+      if (id === 'freight' && !side && this.ownStations(b).length + (b.plans ?? []).filter((q) => q.id === id && !q.side).length >= STATIONS_MAX)
+        return no(copy.marsBase.cant.stations(STATIONS_MAX));
+      if (isDomeId(id) && [...this.placed(b), ...(b.plans ?? [])].filter((q) => isDomeId(q.id)).length >= DOMES_MAX)
+        return no(copy.marsBase.cant.domes(DOMES_MAX));
       if (this.plansFull(b)) return { ok: false, msg: copy.marsBase.cant.plans(PLANS_MAX), kind: 'info' };
       if (this.def(id).unique && (this.hasModule(b, id) || b.plans?.some((q) => q.id === id)))
         return { ok: false, msg: copy.moonEvents.moonBases.baseOnlyGetsOne(this.def(id).name.toLowerCase()), kind: 'info' };
@@ -1154,31 +1362,614 @@ export class MarsBases extends BaseCore<MarsRec> {
     const r = this.fits(b, tool, x, y);
     if (!r.ok) return r;
     const o = footprintOrigin(TOOLS[tool], x, y);
-    b.plans = [...(b.plans ?? []), { id, x: wrapX(o.x0), y: o.y0, shop: true }];
+    return this.outlined(b, { id, x: wrapX(o.x0), y: o.y0, shop: true, ...(side ? { side } : {}) }, now);
+  }
+  private outlined(b: MarsRec, k: MarsPlan, now: number): BuildResult {
+    b.plans = [...(b.plans ?? []), k];
     this.fitHoused(b, now); // (the workshop at work draws power: a habitat may get less)
     this.planned(b);
     return { ok: true, cost: 0 };
   }
   /** (a rover standing there drives off first; one at work is waited for) */
   protected override raise(b: MarsRec, k: MarsPlan, now: number): boolean {
-    if (k.id === 'cable')
+    if (isLineId(k.id)) {
+      const line = LINE_TOOL[k.id];
       return this.onPlan(b, k, () => {
-        const r = applyBuildRules(this.surface!.world, this.builder(b), 'wire', k.x, k.y, this.cableRules);
+        const r = applyBuildRules(this.surface!.world, this.builder(b), line, k.x, k.y, this.cableRules);
         if (r.ok) this.fitHoused(b, now); // (grids joined: one short of power can take a habitat's)
         return r;
       }).ok;
+    }
+    if (isRoomId(k.id)) return this.raiseRoom(b, k, k.id);
     const d = planRect(k),
       id = k.id,
       c = clickFor(d.w, d.h, d.x, d.y);
     const on = (m: Machine): boolean => wrapX(m.pose.x - d.x) < d.w && m.pose.y >= d.y && m.pose.y < d.y + d.h;
     for (const o of this.bases.values()) if (o.machines.some((q) => !q.lost && q.running && on(q.m))) return false;
     this.moveOff(d, now);
-    return this.onPlan(b, k, () => this.setUp(b, null, id, this.toolOf(id), c.x, c.y, now, true)).ok;
+    return this.onPlan(b, k, () => {
+      const r = this.setUp(b, null, id, this.toolOf(id, k), c.x, c.y, now, true);
+      if (r.ok && isDomeId(id)) (b.domes ??= {})[key(d.x, d.y)] = newDome(id);
+      return r;
+    }).ok;
   }
-  /** What the workshop took for outline `k`, back in the stores. */
+  // ---- domes (shared domebase.ts) ----
+
+  /** The dome on (x, y), any tile of it. */
+  private domeAt(b: MarsRec, x: number, y: number): { k: string; x: number; y: number; d: BaseDome } | null {
+    const at = this.surface?.world.buildings.at(wrapX(x), y),
+      d = at && b.domes?.[key(at.x, at.y)];
+    return at && d ? { k: key(at.x, at.y), x: at.x, y: at.y, d } : null;
+  }
+  // ---- freight stations (shared marsstation.ts) ----
+
+  /** b's freight stations and docks: where their trains stop, and which dome each is at (one whose dome is gone: left out). */
+  private stationsOf(b: MarsRec): FreightStop[] {
+    const { buildings } = this.surface!.world;
+    return this.placed(b).flatMap((p): FreightStop[] => {
+      if (isSteelWork(p.id)) {
+        const { flat, at, stop } = DOCKS[p.id];
+        return [{ id: p.key, works: p.id, x: p.x + (flat ? stop : at), y: p.y + (flat ? at : stop) }];
+      }
+      const at = p.id === 'freight' && buildings.at(p.x, p.y);
+      if (!at) return [];
+      const side = stationSide(at.kind),
+        dome = stationDome(buildings, at),
+        s = stationStop(side);
+      if (side && !dome) return [];
+      return [{ id: p.key, ...(dome ? { dome: key(dome.x, dome.y) } : {}), x: p.x + s.x, y: p.y + s.y }];
+    });
+  }
+  /** ... those of the base's own, at no dome. */
+  private ownStations(b: MarsRec): Placed[] {
+    return this.placed(b).filter((p) => p.id === 'freight' && !stationSide(this.surface!.world.buildings.at(p.x, p.y)!.kind));
+  }
+  /** The gate of a dome of b's that a freight station clicked at (x, y) goes at; null: none, it is the base's own. */
+  private gateAt(b: MarsRec, x: number, y: number): ReturnType<typeof gateAt> {
+    const domes = Object.entries(b.domes ?? {}).map(([k, d]) => ({ id: d.id, x: Number(k.split(',')[0]), y: Number(k.split(',')[1]) }));
+    return gateAt(domes, x, y, (tx, ty) => isStationKind(this.surface?.world.buildings.at(tx, ty)?.kind ?? '') || planAt(b.plans, tx, ty)?.id === 'freight');
+  }
+  /** Freight stations from before they were halls (3x2 beside their track, till Dec 24): each is the base's new one over
+   *  the track it loaded at, or else on its own ground, where one fits; where none does, its steel is back in the stores.
+   *  The track under the new one comes back as steel too, the rest stays. Once: what it leaves is the new size. */
+  private growStations(): void {
+    const w = this.surface?.world;
+    if (!w) return;
+    const def = this.def('freight');
+    for (const old of w.buildings.resized()) {
+      if (moduleOfKind(old.kind) !== 'freight') continue;
+      const b = this.baseAt(Math.floor((old.x + 1) / CHUNK), Math.floor((old.y + 1) / CHUNK)),
+        k = key(old.x, old.y);
+      clearFootprint(w, { cx: old.x + 1, cy: old.y + 1, w: old.w, h: old.h }, () => DIRT);
+      if (!b) continue;
+      const row = old.y + old.h;
+      const spots = [-1, 0, -2, -3, 1].map((dx) => ({ x: old.x + dx, y: row })).concat([-1, 0, -2].map((dx) => ({ x: old.x + dx, y: old.y })));
+      // (its track may lie along it, but not turn off under it; no cable is built over)
+      const onTrack = ({ x, y }: { x: number; y: number }): number[] | null => {
+        const under: number[] = [];
+        for (let i = 0; i < def.w; i++) {
+          if ([y, y + 1].some((q) => planAt(b.plans, x + i, q) || w.get(x + i, q) & CONDBIT)) return null;
+          if (!isRail(w.get(x + i, y))) continue;
+          if (isRail(w.get(x + i, y - 1)) || isRail(w.get(x + i, y + 1)) || isPipe(w.get(x + i, y))) return null;
+          under.push(x + i);
+        }
+        return under;
+      };
+      const put = (s: { x: number; y: number }, dry: boolean): boolean => {
+        const under = onTrack(s);
+        if (!under) return false;
+        const was = under.map((x) => w.get(x, s.y));
+        for (const x of under) w.set(x, s.y, DIRT);
+        const ok = applyBuildRules(dry ? this.dry()! : w, this.builder(b), moduleTool('freight'), s.x + 1, s.y + 1, this.rules).ok;
+        if (dry || !ok) under.forEach((x, i) => w.set(x, s.y, was[i]));
+        else for (let n = under.length; n > 0; n--) b.goods = shopTake('track', b.goods, MARS_BASE, 1);
+        return ok;
+      };
+      const fit = spots.filter((s) => put(s, true));
+      const conducts = (x: number, y: number): boolean => !!(w.get(x, y) & CONDBIT) || !!w.buildings.at(x, y);
+      // (by power: one that touches a line or another module)
+      const live = (s: { x: number; y: number }): boolean => {
+        for (let i = -1; i <= def.w; i++)
+          for (let j = -1; j <= def.h; j++) {
+            if ((i < 0 || i === def.w) === (j < 0 || j === def.h)) continue;
+            if (conducts(s.x + i, s.y + j)) return true;
+          }
+        return false;
+      };
+      const at = fit.find((s) => s.y === row && live(s)) ?? fit.find((s) => s.y === row) ?? fit.find(live) ?? fit[0];
+      const sw = b.switches[k],
+        made = !!b.made?.includes(k);
+      delete b.switches[k];
+      b.made = b.made?.filter((q) => q !== k);
+      if (at) {
+        const lit = live(at);
+        put(at, false);
+        // (over its track, off the cable that came to the old one: that goes on to it over the old one's ground)
+        if (!lit && at.y === row) {
+          const way = [1, 2]
+            .flatMap((n) => Array.from({ length: def.w }, (_, i) => ({ n, x: at.x + i })))
+            .find(({ n, x }) => {
+              const ends = conducts(x - 1, row - n) || conducts(x + 1, row - n) || conducts(x, row - n - 1);
+              return ends && Array.from({ length: n }, (_, j) => row - 1 - j).every((y) => !w.get(x, y) && !planAt(b.plans, x, y));
+            });
+          for (let j = way?.n ?? 0; j > 0; j--) applyBuildRules(w, this.builder(b), 'wire', way!.x, row - j, this.cableRules);
+        }
+        if (sw) b.switches[key(at.x, at.y)] = sw;
+        if (made) (b.made ??= []).push(key(at.x, at.y));
+        log(`Mars base ${b.cityName}: its freight station at ${k} is a hall now, at ${key(at.x, at.y)}`);
+      } else {
+        b.goods = addGood(b.goods, 'steel', OLD_STATION_STEEL);
+        log(`Mars base ${b.cityName}: no room for a hall where its freight station at ${k} stood: ${OLD_STATION_STEEL} t of steel back`);
+      }
+      this.dirty = true;
+    }
+  }
+
+  /** The rooms outlined in the dome at (x, y), from its top-left. */
+  private roomPlans(b: MarsRec, at: { x: number; y: number; d: BaseDome }): { k: MarsPlan; room: DomeRoom }[] {
+    const { size: s } = DOMES[at.d.id];
+    return (b.plans ?? []).flatMap((k) =>
+      isRoomId(k.id) && k.x >= at.x && k.y >= at.y && k.x < at.x + s && k.y < at.y + s ? [{ k, room: { id: k.id, x: k.x - at.x, y: k.y - at.y } }] : [],
+    );
+  }
+  /** An outline of room `id` clicked at (x, y), on the floor of a dome. */
+  private outlineRoom(b: MarsRec, id: RoomId, x: number, y: number, now: number): BuildResult {
+    if (this.plansFull(b)) return { ok: false, msg: copy.marsBase.cant.plans(PLANS_MAX), kind: 'info' };
+    const at = this.domeAt(b, x, y),
+      spot = at && roomSpot(at.d.id, [...at.d.rooms, ...this.roomPlans(b, at).map((q) => q.room)], id, wrapX(x) - at.x, y - at.y);
+    if (!at || !spot) return { ok: false, msg: copy.marsBase.cant.roomSpot[at ? 'taken' : 'edge'], kind: 'info' };
+    return this.outlined(b, { id, x: at.x + spot.x, y: at.y + spot.y, shop: true }, now);
+  }
+  private raiseRoom(b: MarsRec, k: MarsPlan, id: RoomId): boolean {
+    const at = this.domeAt(b, k.x, k.y);
+    if (!at || cantRoom(at.d.id, at.d.rooms, id, k.x - at.x, k.y - at.y)) return false;
+    return this.onPlan(b, k, () => {
+      at.d.rooms.push({ id, x: k.x - at.x, y: k.y - at.y });
+      return { ok: true, cost: 0 };
+    }).ok;
+  }
+  /** Why what was made of `id` doesn't fit in the stores as steel and glass, or null. */
+  private noRoomBack(b: MarsRec, id: ShopId): string | null {
+    const over = MATERIAL_IDS.filter((m) => (MARS_BASE.recipes[id]?.[m] ?? 0) > this.storeRoom(b, m) + 1e-6);
+    return over.length ? copy.moonEvents.moonBases.noRoomFor(over) : null;
+  }
+  /** Pick up on a dome: the room clicked, or an empty dome itself, back into steel and glass. Why it can't be, or null:
+   *  gone (`dome`: that is the module's to do). */
+  private takeRoom(b: MarsRec, at: NonNullable<ReturnType<MarsBases['domeAt']>>, x: number, y: number, now: number): BuildResult | 'dome' {
+    const no = (msg: string): BuildResult => ({ ok: false, msg, kind: 'info' });
+    const { d } = at,
+      r = roomAt(d.rooms, wrapX(x) - at.x, y - at.y);
+    if (!r) {
+      if (d.rooms.length) return no(copy.marsBase.cant.domeInUse);
+      if (this.stationsOf(b).some((s) => s.dome === at.k)) return no(copy.marsBase.cant.domeStations);
+      const full = this.noRoomBack(b, d.id);
+      if (full) return no(full);
+      const atGate = (k: MarsPlan): boolean => {
+        const g = k.side && gateStation(DOMES[d.id].size, at.x, at.y, k.side);
+        return !!g && g.x === k.x && g.y === k.y;
+      };
+      for (const k of [...this.roomPlans(b, at).map((q) => q.k), ...(b.plans ?? []).filter(atGate)]) this.unplan(b, k, now);
+      return 'dome';
+    }
+    const rooms = d.rooms.filter((q) => q !== r),
+      out = d.people - domeBeds(rooms);
+    if (out > 0) {
+      // (its people need a bed: in the habitats, or the other domes)
+      const { lb, f } = this.flowsNow(b, now),
+        here = lb.keys.indexOf(at.k);
+      if (out > f.room - (f.running.includes(here) ? (lb.modules[here].beds ?? 0) : 0) - (b.crew - d.people))
+        return no(copy.moonEvents.cantClear.crewLiveHere(out));
+    }
+    const full = this.noRoomBack(b, r.id);
+    if (full) return no(full);
+    d.rooms = rooms;
+    if (out > 0) d.people -= out;
+    d.workers = Math.min(d.workers, d.people, domeJobs(rooms));
+    b.goods = shopTake(r.id, b.goods, MARS_BASE, 1);
+    this.settle(b);
+    this.fitHoused(b, now);
+    this.planned(b);
+    return { ok: true, cost: 0 };
+  }
+  protected override takeUp(b: MarsRec, x: number, y: number, now: number, keep = true, gone = false): BuildResult {
+    const at = this.domeAt(b, x, y),
+      w = this.surface!.world;
+    if (at && !gone) {
+      const r = this.takeRoom(b, at, x, y, now);
+      if (r !== 'dome') return r;
+    }
+    // (a smelter's steel goes to the stores: with no room there it stays. A heap of soil is left on the ground)
+    const on = w.buildings.at(x, y),
+      k = on && key(on.x, on.y),
+      steel = (k && b.works?.[k]?.steel) || 0;
+    if (!gone && steel > this.storeRoom(b, 'steel') + 1e-6) return { ok: false, msg: copy.moonEvents.moonBases.noRoomFor(['steel']), kind: 'info' };
+    // (track, pipe: their steel back; what they cross comes up with them)
+    const was = w.buildings.at(x, y) ? 0 : (w.get(x, y) ?? 0),
+      lines = [...(isRail(was) ? (['track'] as const) : []), ...(isPipe(was) ? (['pipe'] as const) : [])];
+    const r = super.takeUp(b, x, y, now, keep, gone);
+    if (!r.ok) return r;
+    if (at) delete b.domes![at.k];
+    if (k && b.works?.[k]) {
+      delete b.works[k];
+      if (steel && !gone) b.goods = addGood(b.goods, 'steel', steel);
+    }
+    if (lines.length) {
+      for (const id of lines) b.goods = shopTake(id, b.goods, MARS_BASE, 1);
+      this.settle(b);
+      this.planned(b);
+    }
+    return r;
+  }
+  protected override crewLeave(b: MarsRec, n: number): void {
+    super.crewLeave(b, n);
+    if (b.domes) fitPeople(Object.values(b.domes), b.crew);
+  }
+
+  // ---- their life support ----
+
+  /** The tiles of a line (`is`) on b's land. */
+  private tilesOf(b: MarsRec, is: (v: number) => boolean): number {
+    const w = this.surface?.world,
+      land = this.landOf(b);
+    let n = 0;
+    if (w && land) eachTile(land, (x, y) => is(w.get(x, y)) && n++);
+    return n;
+  }
+  /** Its freight lines (marsfreight.ts), worked out again when its track, stations or domes may have changed. */
+  private linesOf(b: MarsRec): FreightLine[] {
+    const w = this.surface?.world,
+      land = this.landOf(b);
+    if (!w || !land) return [];
+    const stations = this.stationsOf(b),
+      own = stations.filter((s) => !s.dome && !s.works).length;
+    if (!own || own === stations.length) return [];
+    const net = trackNet(w, land);
+    let track = '';
+    eachTile(land, (x, y) => {
+      if (net.track(x, y) !== undefined) track += `${tileKey(x, y)}:${w.get(x, y) & LOMASK} `;
+    });
+    const of = `${track}|${stations.map((s) => `${s.id}:${s.dome ?? s.works ?? ''}`).join(' ')}`,
+      was = this.lines.get(b.id);
+    if (was?.of === of) return was.lines;
+    const lines = freightLines(net, stations);
+    this.lines.set(b.id, { of, lines });
+    return lines;
+  }
+  private readonly lines = new Map<string, { of: string; lines: FreightLine[] }>();
+
+  /** Its pieces of pipe (marspipe.ts), worked out again when its pipes or what they end at may have changed. */
+  private pipesOf(b: MarsRec): PipePiece[] {
+    const w = this.surface?.world,
+      land = this.landOf(b);
+    if (!w || !land) return [];
+    let of = '';
+    eachTile(land, (x, y) => {
+      if (isPipe(w.get(x, y))) of += `${tileKey(x, y)}:${w.get(x, y) & LOMASK} `;
+    });
+    if (!of) return [];
+    of += this.placed(b)
+      .map((p) => `${p.id}${p.key}`)
+      .join(' ');
+    const was = this.pipes.get(b.id);
+    if (was?.of === of) return was.pieces;
+    const pieces = pipePieces(w, land);
+    this.pipes.set(b.id, { of, pieces });
+    return pieces;
+  }
+  private readonly pipes = new Map<string, { of: string; pieces: PipePiece[] }>();
+  /** Is the tank at key `k` one for water? */
+  private waterTank(b: MarsRec, k: string): boolean {
+    return b.switches[k]?.holds === 'water';
+  }
+  /** The air of each of its air plants (`plants`: their keys). */
+  private plantAir(b: MarsRec, plants: readonly string[]): Record<string, Kept> {
+    const old = b.air && { kg: b.air.kg / plants.length, earth: b.air.earth / plants.length };
+    return Object.fromEntries(plants.map((k) => [k, b.airs?.[k] ?? old ?? kept()]));
+  }
+  private plantKeys(b: MarsRec): string[] {
+    return this.placed(b)
+      .filter((p) => p.id === 'airplant')
+      .map((p) => p.key);
+  }
+  /** What the pipes carry into the domes now: the air of the plants on each piece, and the water the base's crew can
+   *  spare, up to what the domes hold. In place. */
+  private flowPipes(b: MarsRec): void {
+    const pieces = this.pipesOf(b).filter((p) => p.domes.length);
+    if (!pieces.length || !b.domes) return;
+    const domes = (keys: readonly string[]): BaseDome[] => keys.flatMap((k) => (b.domes![k] ? [b.domes![k]] : []));
+    for (const p of pieces) {
+      const plants = p.plants.filter((k) => b.airs?.[k]),
+        had = allKept(plants.map((k) => b.airs![k]));
+      if (had.kg <= 0) continue;
+      const left = fillDomes(had, 'air', domes(p.domes)),
+        part = left.kg / had.kg;
+      // (as much of each plant's: what is left of the Earth's stays by how much each had)
+      for (const k of plants) {
+        const a = b.airs![k];
+        b.airs![k] = kept(a.kg * part, had.earth > 0 ? (left.earth * a.earth) / had.earth : 0);
+      }
+    }
+    const wet = pieces.filter((p) => p.mines.length || p.tanks.some((k) => this.waterTank(b, k)));
+    if (!wet.length) return;
+    const was = this.spare(b, 'water');
+    this.spent(b, 'water', was, fillDomes(was, 'water', domes([...new Set(wet.flatMap((p) => p.domes))])));
+  }
+  /** What base b can do without of a supply: all in its stores but DOME_SPARE_DAYS of what those who live on them use,
+   *  and the oxygen of the flight home of all but the domes' people. What Mars made first. */
+  private spare(b: MarsRec, k: 'water' | 'oxygen' | 'food'): Kept {
+    const fed = b.crew - domeFed(Object.values(b.domes ?? {})),
+      day = k === 'water' ? CREW_WATER_KG_DAY : k === 'oxygen' ? CREW_O2_KG_DAY : CREW_FOOD_KG_DAY;
+    const keep = fed * day * DOME_SPARE_DAYS + (k === 'oxygen' ? homeOxygen(this.flyBack(b), MARS_BASE) : 0);
+    const all = b.stocks[k],
+      kg = Math.max(0, all - (this.aboard(b)[k] ?? 0) - keep);
+    return kept(kg, Math.max(0, kg - (all - Math.min(all, b.earth?.[k] ?? 0))));
+  }
+  /** `was` of a supply is `is` now: the base's stocks, and how much of them came from the Earth, follow. */
+  private spent(b: MarsRec, k: 'water' | 'oxygen' | 'food', was: Kept, is: Kept): void {
+    b.stocks[k] = Math.max(0, b.stocks[k] + is.kg - was.kg);
+    this.fromEarth(b, k, is.earth - was.earth);
+  }
+  private fromEarth(b: MarsRec, k: 'water' | 'oxygen' | 'food', kg: number): void {
+    const n = Math.min(b.stocks[k], Math.max(0, (b.earth?.[k] ?? 0) + kg));
+    if (n > 1e-6) (b.earth ??= {})[k] = n;
+    else if (b.earth) delete b.earth[k];
+  }
+  protected override unload(b: MarsRec, manifest: Manifest, now: number, into?: LanderRec): Manifest {
+    const rest = super.unload(b, manifest, now, into);
+    for (const k of ['water', 'oxygen', 'food'] as const) if (manifest[k]) this.fromEarth(b, k, manifest[k]);
+    return rest;
+  }
+  protected override lifeBase(b: MarsRec): LifeBase & { keys: string[] } {
+    const lb = super.lifeBase(b),
+      domes = Object.values(b.domes ?? {});
+    // (with nothing to do they draw no power; the workshop has the meteorite to melt)
+    if (this.toMelt(b)) for (const m of lb.modules) if (m.id === 'workshop') delete m.idle;
+    if (lb.modules.some((m) => isSteelWork(m.id))) {
+      const water = this.spare(b, 'water').kg;
+      lb.modules.forEach((m, i) => {
+        if (isSteelWork(m.id) && worksWait(m.id, this.worksAt(b, lb.keys[i]), water, STEP_H)) m.idle = true;
+      });
+    }
+    const plants = lb.modules.filter((m) => m.id === 'airplant');
+    if (!domes.length && !plants.length) return lb;
+    lb.modules.forEach((m, i) => {
+      const d = b.domes?.[lb.keys[i]];
+      if (d) Object.assign(m, { kw: roomsKw(d.rooms), beds: domeRoom(d), people: d.people });
+    });
+    // (full, or no oxygen to spare: they stand still)
+    if (plants.length) {
+      const dry = this.spare(b, 'oxygen').kg < 1;
+      lb.modules.forEach((m, i) => {
+        if (m.id === 'airplant' && (dry || this.airFull(b, lb.keys[i]))) m.idle = true;
+      });
+    }
+    return { ...lb, ...(domes.length ? { domed: Math.min(b.crew, domeFed(domes)), farmers: domeWorkers(domes) } : {}) };
+  }
+  protected override idleAs(b: MarsRec, id: ModuleId, k: string): 'unstaffed' | 'full' | 'dry' {
+    if (id !== 'airplant') return 'unstaffed';
+    return this.airFull(b, k) ? 'full' : 'dry';
+  }
+  private airFull(b: MarsRec, k: string): boolean {
+    return this.plantAir(b, this.plantKeys(b))[k].kg >= AIR_PLANT.holds - 1;
+  }
+  /** (step by step with a dome, an air plant, a soil mine or a smelter: what they do goes between the base's own steps) */
+  protected override live(b: MarsRec, now: number): void {
+    if (gridFloor(now) <= b.lifeAt) return this.liveOn(b, now);
+    if (!b.domes && !b.air && !b.airs && !b.works && !this.placed(b).some((p) => p.id === 'airplant' || isSteelWork(p.id))) return this.liveOn(b, now);
+    while (gridFloor(now) > b.lifeAt) {
+      const from = b.lifeAt;
+      this.liveOn(b, Math.min(now, from + LIFE_STEP_MS));
+      if (b.lifeAt <= from) break;
+      if (!b.emergency) this.liveDomes(b, from, b.lifeAt);
+    }
+  }
+  private liveOn(b: MarsRec, now: number): void {
+    super.live(b, now);
+    if (b.earth) for (const k of ['water', 'oxygen', 'food'] as const) if (b.earth[k]) this.fromEarth(b, k, 0);
+  }
+  /** Base b's air plants, pipes, soil mines, smelters, trains and domes from `from` to `to`, a life step. */
+  private liveDomes(b: MarsRec, from: number, to: number): void {
+    const hours = (to - from) / H;
+    const { lb, f } = this.flowsNow(b, to);
+    const runs = new Set(f.running.map((i) => lb.keys[i]));
+    const plants = lb.keys.filter((_, i) => lb.modules[i].id === 'airplant');
+    const airs = this.plantAir(b, plants);
+    delete b.air;
+    if (plants.length) b.airs = airs;
+    else delete b.airs;
+    const domes = Object.entries(b.domes ?? {});
+    // (once; with AIR_SPEED, again and again till that much is made: a plant holds no more than AIR_PLANT.holds)
+    const full = (AIR_PLANT.holds / AIR_PLANT.airDay) * 24;
+    for (let left = hours * config.airSpeed; left > 1e-9; left -= full) {
+      for (const k of plants) {
+        if (!runs.has(k)) continue;
+        const was = this.spare(b, 'oxygen'),
+          r = airMade(was, 1, Math.max(0, AIR_PLANT.holds - b.airs![k].kg), Math.min(left, full));
+        this.spent(b, 'oxygen', was, r.oxygen);
+        b.airs![k] = addKept(b.airs![k], r.air);
+      }
+      if (domes.length) this.flowPipes(b);
+    }
+    this.liveWorks(b, lb, f, hours);
+    for (const l of this.linesOf(b)) {
+      if (!runs.has(l.stops[0].id)) continue;
+      const rounds = freightRounds(l, from, to);
+      if (!rounds) continue;
+      this.haulSteel(b, l, rounds, lb.modules);
+      const // (a station with no power isn't unloaded at; a dome with two counts once)
+        served = [...new Set(l.stops.slice(1).flatMap((s) => (s.dome && b.domes![s.dome] && runs.has(s.id) ? [b.domes![s.dome]] : [])))];
+      if (!served.length) continue;
+      const was = { food: this.spare(b, 'food') };
+      const r = haul(was, served, rounds, this.storeRoom(b, 'food'));
+      r.domes.forEach((life, i) => (served[i].life = life));
+      this.spent(b, 'food', was.food, r.spare.food);
+    }
+    this.dirty = true;
+    if (!domes.length) return;
+    const all = domes.map(([, d]) => d),
+      living = domePeople(all),
+      room = lb.modules.reduce((n, m, i) => n + (m.id === 'habitat' && runs.has(lb.keys[i]) ? HABITAT_ROOM : 0), 0);
+    domesStep(
+      all,
+      domes.map(([k]) => runs.has(k)),
+      { crew: b.crew, free: f.idle + domeWorkers(all), habitats: room },
+      hours,
+    );
+    if (living !== domePeople(all)) this.fitHoused(b, to);
+    if (all.some((d) => isSustained(d.life))) this.sustain(b);
+  }
+  // ---- steel (shared marssteel.ts) ----
+
+  /** What the soil mine or smelter at key `k` holds. */
+  private worksAt(b: MarsRec, k: string): Works {
+    return b.works?.[k] ?? works();
+  }
+  /** Its soil mines dig and its smelters smelt for `hours`, as they run now (`f`). The oxygen goes into the tanks as far as they
+   *  have room, the rest into the air. */
+  private liveWorks(b: MarsRec, lb: LifeBase & { keys: string[] }, f: LifeFlows, hours: number): void {
+    const all: Record<string, Works> = {};
+    lb.modules.forEach((m, i) => {
+      if (!isSteelWork(m.id)) return;
+      const k = lb.keys[i],
+        w = this.worksAt(b, k),
+        staff = f.running.includes(i) ? f.workers[i] / this.def(m.id).workers : 0;
+      all[k] = w;
+      if (!staff) return;
+      if (m.id === 'soilmine') {
+        all[k] = dig(w, this.ironUnder(k, m.id), staff, hours);
+        return;
+      }
+      const was = this.spare(b, 'water'),
+        r = smelt(w, staff, hours, was.kg);
+      all[k] = r.works;
+      this.spent(b, 'water', was, takeKept(was, r.water).left);
+      b.stocks.oxygen += Math.min(r.oxygen, this.storeRoom(b, 'oxygen', lb.modules));
+    });
+    if (Object.keys(all).length) b.works = all;
+    else delete b.works;
+  }
+  /** How rich in iron the ground under the module at key `k` is, of the average (ironShare): at its middle. */
+  private ironUnder(k: string, id: SteelWork): number {
+    const [x, y] = k.split(',').map(Number),
+      { w, h } = this.def(id);
+    return ironShare(x + (w >> 1), y + (h >> 1));
+  }
+  /** `rounds` of line l's train between b's mines, its smelters and its stores. */
+  private haulSteel(b: MarsRec, l: FreightLine, rounds: number, modules: LifeBase['modules']): void {
+    const at = (id: SteelWork): string[] => l.stops.flatMap((s) => (s.works === id ? [s.id] : []));
+    const mines = at('soilmine'),
+      smelters = at('smelter');
+    if (!smelters.length) return;
+    const on = (keys: readonly string[]): Works[] => keys.map((k) => this.worksAt(b, k));
+    const r = haulSteel(on(mines), on(smelters), rounds, this.storeRoom(b, 'steel', modules));
+    [...mines, ...smelters].forEach((k, i) => ((b.works ??= {})[k] = [...r.mines, ...r.smelters][i]));
+    if (r.steel > 0) b.goods = addGood(b.goods, 'steel', r.steel);
+  }
+  /** Its soil mines and smelters, for its panel. */
+  private worksInfo(b: MarsRec, now: number): WorksInfo[] {
+    const placed = this.placed(b).filter((p) => isSteelWork(p.id));
+    if (!placed.length) return [];
+    const { lb, f } = this.flowsNow(b, now),
+      runs = new Set(f.running.map((i) => lb.keys[i])),
+      lines = this.linesOf(b);
+    return placed.map((p) => {
+      const line = lines.find((l) => l.stops.some((s) => s.id === p.key));
+      const train = !line ? 'track' : !runs.has(line.stops[0].id) ? 'off' : line.stops.some((s) => s.works === 'smelter') ? 'runs' : 'smelter';
+      return { id: p.id as SteelWork, x: p.x, y: p.y, ...this.worksAt(b, p.key), train };
+    });
+  }
+
+  // ---- its iron meteorite (shared marssteel.ts) ----
+
+  /** The base whose meteorite lies on (x, y). */
+  private meteoriteAt(x: number, y: number): MarsRec | null {
+    for (const b of this.bases.values()) if (b.meteorite?.at === 'ground' && b.meteorite.y === y && b.meteorite.x === wrapX(x)) return b;
+    return null;
+  }
+  /** Could b's meteorite lie on (x, y)? Clear, open ground, with nothing on it, in no other base's plot. */
+  private meteoriteFits(b: MarsRec, x: number, y: number): boolean {
+    const w = this.surface?.world;
+    if (offMap(y) || !w || w.buildings.at(wrapX(x), y) || !isDirt(w.get(wrapX(x), y)) || this.blockedAt(wrapX(x), y)) return false;
+    for (const o of this.bases.values()) if (o !== b && onPlots(landPlots(o), x, y)) return false;
+    return true;
+  }
+  /** b's meteorite where it was all along: out past a corner of its plot. */
+  private placeMeteorite(b: MarsRec): void {
+    if (!this.heights || !this.surface || b.cx === null || b.cy === null) return;
+    b.meteorite = null; // (its old tile is free again)
+    const at = meteoriteSpot(this.heights, { cx: b.cx, cy: b.cy }, homeOf(b.site), (x, y) => !onPlots(landPlots(b), x, y) && this.meteoriteFits(b, x, y));
+    if (at) b.meteorite = { at: 'ground', ...at };
+    else warn(`Mars base ${b.cityName}: no place for its meteorite`);
+    this.dirty = true;
+  }
+  /** Base b has a plot now: any other's meteorite lying in it lies elsewhere. */
+  private offPlot(b: MarsRec): void {
+    for (const o of this.bases.values())
+      if (o !== b && o.meteorite?.at === 'ground' && onPlots(landPlots(b), o.meteorite.x, o.meteorite.y)) this.placeMeteorite(o);
+  }
+  /** Has b's workshop the meteorite to melt: in it, or lying in the base? */
+  private toMelt(b: MarsRec): boolean {
+    const m = b.meteorite;
+    return m?.at === 'shop' || (m?.at === 'ground' && onPlots(plotsOf(b), m.x, m.y));
+  }
+  /** (the meteorite first, then what is outlined) */
+  protected override shopRan(b: MarsRec, hours: number): void {
+    if (this.toMelt(b)) {
+      const was = b.meteorite!,
+        had = was.at === 'shop' ? was.hours : 0,
+        h = Math.min(hours, METEORITE.hours - had);
+      hours -= h;
+      b.meteorite = { at: 'shop', hours: had + h };
+      if (was.at === 'ground') this.marsHooks.bases(); // (off the ground)
+      if (had + h >= METEORITE.hours - 1e-6) this.melted(b);
+    }
+    super.shopRan(b, hours);
+  }
+  /** b's workshop has melted its meteorite: the first steel made on Mars. */
+  private melted(b: MarsRec): void {
+    b.meteorite = { at: 'made' };
+    b.goods = addGood(b.goods, 'steel', METEORITE.steel);
+    const shop = this.placed(b).find((p) => p.id === 'workshop');
+    if (shop) this.stowCrates(b, shop); // (the stores full: a crate by the workshop)
+    log(`Mars base ${b.cityName}: its meteorite is ${METEORITE.steel} t of steel`);
+    this.marsHooks.bases(); // (its workshop melts no more)
+    if (b.ownerId) this.marsHooks.steel(b.ownerId);
+  }
+  /** Rover r's arm lets go of the meteorite onto (x, y): into its base's workshop there, or on the ground. Why not, or null. */
+  private dropMeteorite(b: MarsRec, r: Mach, x: number, y: number): Why | null {
+    const on = offMap(y) ? undefined : this.surface!.world.buildings.at(x, y);
+    if (on && moduleOfKind(on.kind) === 'workshop' && onPlots(plotsOf(b), x, y)) b.meteorite = { at: 'shop', hours: 0 };
+    else if (this.meteoriteFits(b, x, y)) b.meteorite = { at: 'ground', x, y };
+    else return 'blocked';
+    delete r.carry;
+    return this.acted(b);
+  }
+  /** Rover r is lost with the meteorite in its arm: it lies on the free ground nearest it, or back where it was found. */
+  private loseMeteorite(b: MarsRec, r: Mach): void {
+    delete r.carry;
+    const { x, y } = r.m.pose,
+      near = this.heights && reachable(this.heights, x, y, OFF_R);
+    for (let d = 1; near && d <= OFF_R; d++)
+      for (let j = -d; j <= d; j++)
+        for (let i = -d; i <= d; i++)
+          if (Math.max(Math.abs(i), Math.abs(j)) === d && near.has(x + i, y + j) && this.meteoriteFits(b, x + i, y + j)) {
+            b.meteorite = { at: 'ground', x: wrapX(x + i), y: y + j };
+            return;
+          }
+    this.placeMeteorite(b);
+  }
+  /** A dome of b's has lived on what Mars makes for SUSTAINED_SOLS: its city's milestone, once. */
+  private sustain(b: MarsRec): void {
+    if (b.sustained || !b.ownerId) return;
+    b.sustained = true;
+    log(`Mars base ${b.cityName}: a dome sustains itself`);
+    this.marsHooks.sustained(b.ownerId);
+  }
+
+  /** What the workshop put in outline `k`, back in the stores. */
   private giveBack(b: MarsRec, k: MarsPlan): void {
     if (k.done === undefined) return;
-    b.goods = shopTake(k.id, b.goods, MARS_BASE, 1);
+    b.goods = shopBack(k, b.goods, MARS_BASE);
     this.settle(b);
   }
   /** The crates of module `mod` the base has: packed on its plot, or in its rovers' arms. */
@@ -1190,7 +1981,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (!b.plans?.length) return;
     const left = new Map<ModuleId, number>();
     const keep = b.plans.filter((q) => {
-      if (q.shop || q.id === 'cable') return true;
+      if (q.shop || !isModuleId(q.id)) return true;
       const n = left.get(q.id) ?? this.cratesOf(b, q.id);
       left.set(q.id, n - 1);
       return n > 0;
@@ -1287,6 +2078,20 @@ export class MarsBases extends BaseCore<MarsRec> {
     return false;
   }
 
+  private readonly fastAt = new Map<MarsRec, number>();
+  /** SHOP_SPEED: what base `b`'s workshops make on top of the usual, since the last tick (not by the life's ten minutes:
+   *  a test sees it go up). */
+  private shopFast(b: MarsRec, now: number): void {
+    const ms = Math.min(60_000, now - (this.fastAt.get(b) ?? now));
+    this.fastAt.set(b, now);
+    if (ms <= 0 || !(shopPlans(b.plans).length || this.toMelt(b))) return;
+    const n = this.life(b, now)?.modules.filter((m) => m.id === 'workshop' && m.state === 'running').length ?? 0;
+    if (!n) return;
+    this.shopRan(b, (n * (config.shopSpeed - 1) * ms) / 3_600_000);
+    this.dirty = true;
+    this.marsHooks.mine(b.ownerId ?? '');
+  }
+
   tick(now = this.now()): void {
     let map = false;
     for (const b of this.bases.values()) {
@@ -1307,10 +2112,15 @@ export class MarsBases extends BaseCore<MarsRec> {
         }
       // (its site a landing pad: a base saved before, or its site drilled since)
       if (b.zone === undefined && this.zoneUp(b, now)) map = true;
+      if (b.meteorite === undefined) {
+        this.placeMeteorite(b);
+        this.marsHooks.bases();
+      }
       this.claimPads(b);
       // the base's life (basecore.ts): power, the ice mine and fuel plant, the crew; then the crew's way out
       const was = b.lifeAt;
       this.live(b, now);
+      if (config.shopSpeed > 1) this.shopFast(b, now);
       this.evac(b, now);
       this.checkMilestone(b, now);
       this.checkPeople(b, now);
@@ -1591,8 +2401,15 @@ export class MarsBases extends BaseCore<MarsRec> {
     if ((op === 'GRAB' || op === 'DROP' || op === 'CABLE') && !w) return 'act';
     if (op === 'GRAB') {
       if (r.carry) return 'full';
+      const whose = this.meteoriteAt(ax, ay);
+      if (whose) {
+        if (whose !== b) return 'nothing';
+        b.meteorite = { at: 'rover' };
+        r.carry = 'meteorite';
+        return this.acted(b);
+      }
       const at = offMap(ay) ? undefined : w!.buildings.at(ax, ay);
-      if (!at || !inBase(b.site, ax, ay)) return 'nothing';
+      if (!at || !onPlots(plotsOf(b), ax, ay)) return 'nothing';
       const crate = crateOfKind(at.kind);
       if (crate) {
         // (a crate: off the ground into its arm, out of the base's cargo)
@@ -1612,7 +2429,7 @@ export class MarsBases extends BaseCore<MarsRec> {
         this.scrap(b, l, { x: at.x, y: at.y }, t);
         return this.acted(b);
       }
-      if (id === 'lander') return 'nothing';
+      if (id === 'lander' || isDomeId(id)) return 'nothing';
       const done = this.takeUp(b, ax, ay, t, false);
       if (!done.ok) return 'blocked';
       r.carry = id;
@@ -1623,25 +2440,26 @@ export class MarsBases extends BaseCore<MarsRec> {
       // else the crate set down on the tile ahead, still packed)
       const held = r.carry;
       if (!held) return 'empty';
+      if (held === 'meteorite') return this.dropMeteorite(b, r, ax, ay);
       if (offMap(ay)) return 'blocked';
       const k = planAt(b.plans, ax, ay);
       if (k) {
         if (k.id !== held) return 'wrong';
         const d = planRect(k);
         const c = clickFor(d.w, d.h, d.x, d.y);
-        if (!this.onPlan(b, k, () => this.setUp(b, null, held, this.toolOf(held), c.x, c.y, t)).ok) return 'blocked';
+        if (!this.onPlan(b, k, () => this.setUp(b, null, held, this.toolOf(held, k), c.x, c.y, t)).ok) return 'blocked';
         this.giveBack(b, k);
         delete r.carry;
         return this.acted(b);
       }
-      if (!inBase(b.site, ax, ay)) return 'far';
+      if (!onPlots(plotsOf(b), ax, ay)) return 'far';
       if (!applyBuildRules(w!, this.builder(b), crateKind(held) as ToolId, ax, ay, this.rules).ok) return 'blocked';
       b.stock = addManifest(b.stock, { [held]: 1 });
       delete r.carry;
       return this.acted(b);
     }
     if (op === 'CABLE') {
-      if (!inBase(b.site, x, y)) return 'far';
+      if (!onPlots(plotsOf(b), x, y)) return 'far';
       if (w!.get(x, y) & CONDBIT) return 'laid';
       if ((b.stock.cable ?? 0) < 1) return 'noCable';
       const lay = (): BuildResult => applyBuildRules(w!, this.builder(b), 'wire', x, y, this.cableRules);
@@ -1775,7 +2593,8 @@ export class MarsBases extends BaseCore<MarsRec> {
     r.uplink = r.stop = null;
     this.entry(r, t, 'LOST', -1, 0, { why: crushed ? 'crushed' : 'lost' });
     this.addWreck(b, { x: r.m.pose.x, y: r.m.pose.y, dir: r.m.pose.dir, at: t });
-    if (r.carry) {
+    if (r.carry === 'meteorite') this.loseMeteorite(b, r);
+    else if (r.carry) {
       b.stock = addManifest(b.stock, { [r.carry]: 1 });
       this.stocked(b, r.carry, { x: r.m.pose.x, y: r.m.pose.y, w: 1, h: 1 });
       delete r.carry;
@@ -1827,6 +2646,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       color: b.color,
       cx: b.cx,
       cy: b.cy,
+      ...(b.plots?.length ? { plots: b.plots } : {}),
       launches: b.launches,
       complete: false,
       crew: b.crew,
@@ -1843,6 +2663,68 @@ export class MarsBases extends BaseCore<MarsRec> {
       ...(b.suppliedAt !== undefined ? { suppliedAt: b.suppliedAt } : {}),
       ...(b.cx === null ? {} : this.dustSeen(b)),
       ...this.stoppedSeen(b, now),
+      ...this.domesSeen(b),
+      ...(b.meteorite?.at === 'ground' ? { meteorite: { x: b.meteorite.x, y: b.meteorite.y } } : {}),
+      ...this.meltsSeen(b, now),
+    };
+  }
+  private meltsSeen(b: MarsRec, now: number): Pick<MarsBaseInfo, 'melts'> {
+    if (b.meteorite?.at !== 'shop') return {};
+    const still = new Set(this.stoppedSeen(b, now).stopped?.map(([x, y]) => key(x, y)));
+    const shop = this.placed(b).find((p) => p.id === 'workshop' && !still.has(p.key));
+    return shop ? { melts: { x: shop.x, y: shop.y } } : {};
+  }
+  private domesSeen(b: MarsRec): Pick<MarsBaseInfo, 'domes' | 'freight'> {
+    const domes = Object.entries(b.domes ?? {}),
+      freight = this.linesOf(b);
+    return {
+      ...(domes.length
+        ? {
+            domes: domes.map(([k, d]) => {
+              const [x, y] = k.split(',').map(Number);
+              return { x, y, id: d.id, rooms: d.rooms.map((r) => ({ ...r })) };
+            }),
+          }
+        : {}),
+      ...(freight.length ? { freight } : {}),
+    };
+  }
+  /** Its domes' life support and its air, for its panel. */
+  private domeLife(b: MarsRec, now: number): Pick<MyMarsBase, 'domeLife' | 'air'> {
+    const domes = Object.entries(b.domes ?? {}),
+      plants = this.plantKeys(b);
+    if (!domes.length && !plants.length) return {};
+    const { lb, f } = this.flowsNow(b, now),
+      runs = new Set(f.running.map((i) => lb.keys[i])),
+      pieces = this.pipesOf(b),
+      piped = pipedTo(pieces, (k) => this.waterTank(b, k)),
+      lines = this.linesOf(b),
+      airs = this.plantAir(b, plants);
+    const at = (k: string): { x: number; y: number } => ({ x: Number(k.split(',')[0]), y: Number(k.split(',')[1]) });
+    const stations = this.surface ? this.stationsOf(b) : [],
+      on = (s: string): boolean => lb.modules[lb.keys.indexOf(s)]?.on ?? false;
+    const train = (k: string): DomeInfo['train'] => {
+      if (!stations.some((s) => s.dome === k)) return 'none';
+      // (each of its stations a train comes to, with the one that train is from)
+      const to = lines.flatMap((l) => l.stops.flatMap((s) => (s.dome === k ? [[s.id, l.stops[0].id]] : [])));
+      if (!to.length) return 'track';
+      return to.some((q) => q.every((s) => runs.has(s))) ? 'runs' : to.some((q) => q.every(on)) ? 'dark' : 'off';
+    };
+    return {
+      ...(domes.length
+        ? { domeLife: domes.map(([k, d]) => domeInfo(d, at(k).x, at(k).y, piped.get(k) ?? { pipe: false, air: false, water: false }, train(k))) }
+        : {}),
+      ...(plants.length
+        ? {
+            air: plants.map((k) => ({
+              ...at(k),
+              kg: airs[k].kg,
+              holds: AIR_PLANT.holds,
+              made: runs.has(k) ? AIR_PLANT.airDay * config.airSpeed : 0,
+              domes: new Set(pieces.filter((p) => p.plants.includes(k)).flatMap((p) => p.domes)).size,
+            })),
+          }
+        : {}),
     };
   }
   /** Every base, for everyone's Mars map. */
@@ -1878,6 +2760,7 @@ export class MarsBases extends BaseCore<MarsRec> {
   mine(p: PlayerRecord, now = this.now()): MyMarsBase | null {
     const b = this.baseOf(p.id);
     if (!b) return null;
+    const steel = this.worksInfo(b, now);
     const flights = this.marsHooks.flights(p.id);
     const cargo: MyCargo[] = Object.entries(b.cargo).flatMap(([id, c]) => {
       const f = flights.find((q) => q.id === id);
@@ -1905,13 +2788,18 @@ export class MarsBases extends BaseCore<MarsRec> {
       tracking: false,
       life: this.life(b, now),
       clean: b.clean,
+      ...(this.plotsLeft(b) ? { plotsLeft: this.plotsLeft(b) } : {}),
       ...(this.nextBare(b) ? { nextBare: true as const } : {}),
       cargo,
       machines: b.machines.map((r) => this.summary(r)),
       home: b.ownerId ? this.marsHooks.homeward(b.ownerId) : [],
       crewComing: this.crewOf(b).coming,
       ...(b.plans?.length ? { plans: b.plans.map((q) => ({ ...q })) } : {}),
+      ...(config.shopSpeed !== 1 ? { shopSpeed: config.shopSpeed } : {}),
       delay: this.delay(b, now),
+      ...this.domeLife(b, now),
+      ...(steel.length ? { works: steel } : {}),
+      ...(b.meteorite?.at === 'shop' ? { melting: b.meteorite.hours / METEORITE.hours } : {}),
     };
   }
   private summary(r: Mach): MachineSummary {
@@ -2006,18 +2894,20 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.marsHooks.bases();
     this.marsHooks.map();
   }
-  /** Everything base b built on its plot gone: its modules, crates, landers, power lines. */
+  /** Everything base b built on its land gone: its modules, crates, landers, power lines, track and pipes. */
   private clearPlot(b: MarsRec): void {
-    const w = this.surface?.world;
-    if (!w || b.cx === null || b.cy === null) return;
-    const x0 = b.cx * CHUNK,
-      y0 = b.cy * CHUNK;
+    const w = this.surface?.world,
+      land = this.landOf(b);
+    if (!w || !land) return;
     for (const q of w.buildings.list()) {
       const at = w.buildings.at(q.x, q.y);
-      if (at && Math.floor(q.x / CHUNK) === b.cx && Math.floor(q.y / CHUNK) === b.cy && (moduleOfKind(q.kind) || crateOfKind(q.kind)))
+      if (at && land.at(q.x, q.y) >= 0 && (moduleOfKind(q.kind) || crateOfKind(q.kind)))
         clearFootprint(w, { cx: q.x + 1, cy: q.y + 1, w: at.w, h: at.h }, () => DIRT);
     }
-    for (let y = y0; y < y0 + CHUNK; y++) for (let x = x0; x < x0 + CHUNK; x++) if (w.get(x, y) & CONDBIT) w.set(x, y, DIRT);
+    eachTile(land, (x, y) => {
+      const v = w.get(x, y);
+      if (v & CONDBIT || isRail(v) || isPipe(v)) w.set(x, y, DIRT);
+    });
   }
   /** devBase: mayor id's base lives `ms` on at once (its times moved back). */
   devSkip(id: string, ms: number, now = this.now()): boolean {
@@ -2171,6 +3061,96 @@ export function suppliesInKg(b: MarsRec): boolean {
       old = true;
     }
   return old;
+}
+
+/** A base from when a dome's rooms stood anywhere on its floor and a greenhouse was 4x2 (Dec 24): each room, built or
+ *  outlined, on the free spot nearest it, a greenhouse as two of half its size. In place; true if it had any. */
+export function roomsToSpots(b: MarsRec): boolean {
+  let any = false;
+  for (const [k, d] of Object.entries(b.domes ?? {})) {
+    if (!isDomeId(d?.id) || !Array.isArray(d.rooms)) continue;
+    const [x, y] = k.split(',').map(Number),
+      { size } = DOMES[d.id],
+      on: DomeRoom[] = [];
+    const put = (r: DomeRoom): DomeRoom[] => {
+      any = true;
+      return (r.id === 'greenhouse' ? [0, 2] : [0]).flatMap((dx) => {
+        // (by the tile of the spot next to its corner: the rooms put so far may be on its own)
+        const free = DOMES[d.id].spots.filter((s) => !cantRoom(d.id, on, r.id, s.x, s.y)),
+          far = (s: { x: number; y: number }): number => Math.hypot(s.x - r.x - dx, s.y - r.y);
+        if (!free.length) return [];
+        const s = free.reduce((p, q) => (far(q) < far(p) ? q : p)),
+          room: DomeRoom = { id: r.id, x: s.x, y: s.y };
+        on.push(room);
+        return [room];
+      });
+    };
+    d.rooms = d.rooms.filter((r) => isRoomId(r?.id)).flatMap(put);
+    b.plans = b.plans?.flatMap((p) => {
+      if (!isRoomId(p.id) || p.x < x || p.y < y || p.x >= x + size || p.y >= y + size) return [p];
+      const rooms = put({ id: p.id, x: p.x - x, y: p.y - y });
+      return rooms.map((r) => ({ ...p, x: x + r.x, y: y + r.y, ...(p.done === undefined ? {} : { done: p.done / rooms.length }) }));
+    });
+  }
+  return any;
+}
+
+/** A saved base's domes, air and what of its stocks came from the Earth, whatever is in the save. In place. */
+export function cleanDomes(b: MarsRec): void {
+  if (b.domes) {
+    const all = Object.entries(b.domes).flatMap(([k, v]) => {
+      const d = cleanDome(v);
+      return d && /^\d+,\d+$/.test(k) ? [[k, d] as const] : [];
+    });
+    if (all.length) b.domes = Object.fromEntries(all);
+    else delete b.domes;
+    if (b.domes) fitPeople(Object.values(b.domes), b.crew);
+  }
+  const air = (a: Kept): Kept => kept(Math.max(0, Number(a?.kg) || 0), Math.max(0, Number(a?.earth) || 0));
+  if (b.air) b.air = air(b.air);
+  if (b.airs) b.airs = Object.fromEntries(Object.entries(b.airs).flatMap(([k, a]) => (/^\d+,\d+$/.test(k) ? [[k, air(a)]] : [])));
+}
+
+/** A base's plots, its claimed one before anything has landed too. */
+const landPlots = (b: MarsRec): PlotAt[] => {
+  const p = plotOf(b.site);
+  return [[p.cx, p.cy], ...(b.plots ?? [])];
+};
+/** A saved base's soil mines, smelters and meteorite, whatever is in the save; a meteorite no rover holds lies where it was
+ *  found again (none here: tick places it). In place. */
+export function cleanSteel(b: MarsRec): void {
+  if (b.works) {
+    const all = Object.entries(b.works).flatMap(([k, w]) => (/^\d+,\d+$/.test(k) ? [[k, cleanWorks('smelter', w)] as const] : []));
+    if (all.length) b.works = Object.fromEntries(all);
+    else delete b.works;
+  }
+  const m = b.meteorite,
+    held = b.machines.filter((r) => !r.lost && r.carry === 'meteorite');
+  const ok =
+    !m ||
+    (m.at === 'rover'
+      ? held.length > 0
+      : m.at === 'ground'
+        ? Number.isInteger(m.x) && Number.isInteger(m.y)
+        : m.at === 'shop'
+          ? m.hours >= 0
+          : m.at === 'made');
+  if (!ok) delete b.meteorite;
+  // (one rover has it at most)
+  held.forEach((r, i) => {
+    if (i || b.meteorite?.at !== 'rover') delete r.carry;
+  });
+}
+
+/** A base whose workshop took all an outline's materials as it started it (till Dec 24): what isn't in it yet, back in
+ *  its stores. In place; true if there was any. */
+export function unspent(b: MarsRec): boolean {
+  const started = shopPlans(b.plans).filter((k) => k.done !== undefined && k.done < shopTonnes(k.id, MARS_BASE));
+  for (const k of started) {
+    const needs = shopNeeds(k, MARS_BASE);
+    for (const id of MATERIAL_IDS) b.goods = addGood(b.goods, id, needs[id]);
+  }
+  return started.length > 0;
 }
 
 /** A base saved with a workshop's queue from before it built on the spot (Dec 22, never live): dropped, what was taken

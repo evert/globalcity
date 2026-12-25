@@ -95,7 +95,16 @@ import {
   isTrackId,
   TRACKBASE,
   type RoadSet,
+  PIPEBASE,
+  PIPEHPOWERV,
+  PIPEHRAILV,
+  PIPEVPOWERH,
+  PIPEVRAILH,
+  isPipe,
+  isPlainPipe,
 } from './tiles.ts';
+import { SIDES as PIPE_SIDES, pipeSides } from './marspipe.ts';
+import { hallTrack } from './marsstation.ts';
 import { CHUNK, HELIPORTS_MAX } from './constants.ts';
 import { discoveryFor, discoveryUnlock } from './discover.ts';
 import { crateOfKind, moduleOfKind, MOONBASE_MILESTONE } from './lunar.ts';
@@ -123,6 +132,7 @@ import {
   CUSTOM_BUILDINGS,
   BIG_PARKS,
   GRAND_CENTRAL,
+  roomOfTool,
   isFarmTool,
 } from './tools.ts';
 
@@ -195,6 +205,8 @@ export interface BuildOpts {
   moonBase?: boolean;
   /** (a base on Mars) ground nothing can go on: rock or sand no one has cleared */
   blocked?: (x: number, y: number) => boolean;
+  /** (a base on Mars) its freight track can be laid */
+  track?: boolean;
   /** a farm's land (farm.ts): only roads, tracks and taking them up, where `blocked` lets it (its fields don't) */
   farm?: boolean;
   fill?: boolean;
@@ -323,6 +335,18 @@ export const trafficLevel = (id: number): 0 | 1 | 2 => {
   return r < LTRFBASE ? 0 : r < HTRFBASE ? 1 : 2;
 };
 const isPlainRail = (id: number): boolean => id >= LHRAIL && id <= LVRAIL10;
+/** The crossing pipe makes with the straight power line or track `id`; undefined: none. */
+const PIPE_OVER = new Map<number, number>([
+  [LVPOWER, PIPEHPOWERV],
+  [LHPOWER, PIPEVPOWERH],
+  [LVRAIL, PIPEHRAILV],
+  [LHRAIL, PIPEVRAILH],
+]);
+/** A pipe's way, by the sides it goes on at: east-west, north-south, or neither (it turns, or parts). */
+const pipeAxis = (id: number): 'h' | 'v' | null => {
+  const m = id - PIPEBASE;
+  return m === 0 || m === 2 || m === 8 || m === 10 ? 'h' : m === 1 || m === 4 || m === 5 ? 'v' : null;
+};
 const isPlainWire = (id: number): boolean => id >= LHPOWER && id <= LVPOWER10;
 export const isParkTile = (id: number): boolean => (id >= WOODS2 && id <= WOODS2 + 3) || id === FOUNTAIN || (id >= PARKBASE && id <= LASTPARK);
 
@@ -393,6 +417,13 @@ export function fixSinkhole(world: BuildWorld, x: number, y: number): void {
     for (const dy of [-1, 1]) if (inWorld(x + dx, y + dy, world.W, world.H) && isSinkhole(world.get(x + dx, y + dy))) fixTile(world, x + dx, y + dy);
 }
 
+/** The sides of (x, y) at which the track of a Mars freight station comes out (marsstation.ts). */
+const hallMask = (world: BuildWorld, x: number, y: number): number =>
+  PIPE_SIDES.reduce((m, s) => {
+    const [tx, ty] = [x + s.dx, y + s.dy];
+    if (!inWorld(tx, ty, world.W, world.H) || !isCustomTile(world.get(tx, ty))) return m;
+    return hallTrack(world.buildings, tx, ty) === (s.dy ? 'ns' : 'ew') ? m | s.bit : m;
+  }, 0);
 /** The dirt track piece for (x, y): it joins track, paved roads, and the way out of the farm's yard (the second tile of its
  *  south side). */
 function trackPiece(world: BuildWorld, x: number, y: number): number {
@@ -414,7 +445,7 @@ export function fixTile(world: BuildWorld, x: number, y: number): void {
     let m = neighbourMask(world, x, y, railLike);
     if (m & 1 && !railJoined(world, x, y, x, y - 1)) m &= ~1;
     if (m & 4 && !railJoined(world, x, y, x, y + 1)) m &= ~4;
-    world.set(x, y, RAIL_TABLE[m] | flags);
+    world.set(x, y, RAIL_TABLE[m | hallMask(world, x, y)] | flags);
   } else if (isPlainWire(id)) world.set(x, y, WIRE_TABLE[neighbourMask(world, x, y, wireLike)] | flags);
   else if (isUnderwaterWireId(id)) {
     const uw = underwaterWire(neighbourMask(world, x, y, wireLike), id);
@@ -422,6 +453,9 @@ export function fixTile(world: BuildWorld, x: number, y: number): void {
   } else if (isBuriedId(id)) {
     const b = buriedPiece(world, x, y);
     if (b !== id) world.set(x, y, b | flags);
+  } else if (isPlainPipe(id)) {
+    const to = PIPEBASE + pipeSides(world, x, y);
+    if (to !== id) world.set(x, y, to | flags);
   } else if (isTrackId(id)) {
     const t = trackPiece(world, x, y);
     if (t !== id) world.set(x, y, t | flags);
@@ -566,6 +600,8 @@ export function applyBuildRules(
   const tool = TOOLS[toolId];
   if (!tool || toolId === 'query') return fail(copy.buildRules.applyBuildRules.unknownTool);
   if (!Number.isInteger(x) || !Number.isInteger(y) || !inWorld(x, y, world.W, world.H)) return fail(copy.buildRules.applyBuildRules.outsideWorld);
+  // (a room goes up inside a Mars dome, not on a map: marsbase.ts)
+  if (roomOfTool(toolId)) return fail(copy.buildRules.applyBuildRules.unknownTool);
   const { x0, y0 } = footprintOrigin(tool, x, y);
   // Every footprint tile must be in the world and in a chunk owned by this player.
   for (let dy = 0; dy < toolH(tool); dy++) {
@@ -584,17 +620,35 @@ export function applyBuildRules(
     if (opts.blocked && toolId !== 'bulldozer')
       for (let dy = 0; dy < toolH(tool); dy++)
         for (let dx = 0; dx < toolW(tool); dx++) if (opts.blocked(x0 + dx, y0 + dy)) return fail(copy.marsBase.cant.land.blocked, 'info');
-    if (mod || crateOfKind(tool.custom ?? '')) return placeCustom(world, p, tool.custom!, 0, x0, y0);
+    if (mod || crateOfKind(tool.custom ?? '')) {
+      const r = placeCustom(world, p, tool.custom!, 0, x0, y0);
+      if (r.ok) fixLines(world, x0, y0, toolW(tool), toolH(tool));
+      return r;
+    }
     const v = world.get(x, y);
     if (toolId === 'wire') {
-      // power cable: modules it touches share power (the base's grids: moonbases.ts)
+      // power cable: modules it touches share power (the base's grids: moonbases.ts); over straight track, as on the Earth
+      if (isPlainRail(v & LOMASK)) return layWire(world, p, x, y);
+      if (isPlainPipe(v & LOMASK)) return overPipe(world, x, y, 'wire');
       if (wireLike(v)) return already(copy.buildRules.applyBuildRules.theresAlreadyPowerLineHere);
       if (world.buildings.at(x, y) || !isDirt(v)) return fail(copy.buildRules.applyBuildRules.powerLinesGoOnOpen, 'info');
       world.set(x, y, LHPOWER | CONDBIT | BULLBIT);
       fixZone(world, x, y);
       return { ok: true, cost: 0 };
     }
+    // (Mars' freight track: marsfreight.ts)
+    if (toolId === 'rail' && opts.track) {
+      if (isPlainPipe(v & LOMASK)) return overPipe(world, x, y, 'rail');
+      if (world.buildings.at(x, y) || !(isDirt(v) || isWire(v) || isRail(v))) return fail(copy.buildRules.layRail.cantBuildRailHere, 'info');
+      return layRail(world, p, x, y);
+    }
+    if (toolId === 'pipe' && opts.track) return layPipe(world, x, y);
     if (toolId !== 'bulldozer') return fail(copy.buildRules.applyBuildRules.onlyBaseModulesAndPower, 'info');
+    if ((isRail(v) || isPipe(v)) && !world.buildings.at(x, y)) {
+      world.set(x, y, DIRT);
+      fixZone(world, x, y);
+      return { ok: true, cost: 0 };
+    }
     if (wireLike(v) && !world.buildings.at(x, y)) {
       world.set(x, y, DIRT);
       fixZone(world, x, y);
@@ -605,9 +659,10 @@ export function applyBuildRules(
     if (!b || !bm) return fail(copy.buildRules.applyBuildRules.nothingPickUpHere, 'info');
     if (bm === 'lander') return fail(copy.buildRules.applyBuildRules.landerCantBeMoved, 'info');
     clearFootprint(world, { cx: b.x + 1, cy: b.y + 1, w: b.w, h: b.h }, () => DIRT);
+    fixLines(world, b.x, b.y, b.w, b.h);
     return { ok: true, cost: 0 };
   }
-  if (mod) return fail(copy.buildRules.applyBuildRules.moonBaseModulesBuiltOn, 'info');
+  if (mod || toolId === 'pipe') return fail(copy.buildRules.applyBuildRules.moonBaseModulesBuiltOn, 'info');
   if (opts.farm) {
     const v = world.get(x, y);
     if (opts.blocked?.(x, y)) return fail(copy.farm.cant.notHere, 'info');
@@ -930,6 +985,34 @@ function layRail(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
   world.set(x, y, tile);
   fixZone(world, x, y);
   return { ok: true, cost };
+}
+
+/** Pipe on (x, y) of a Mars base: on open ground, or straight over a power line or track. */
+function layPipe(world: BuildWorld, x: number, y: number): BuildResult {
+  const v = world.get(x, y);
+  if (isPipe(v)) return already(copy.buildRules.layPipe.alreadyPipe);
+  if (world.buildings.at(x, y) || !(isDirt(v) || isWire(v) || isRail(v))) return fail(copy.buildRules.layPipe.cantLayHere, 'info');
+  const over = PIPE_OVER.get(v & LOMASK);
+  if (!isDirt(v) && over === undefined) return fail(copy.buildRules.layPipe.crossesStraight, 'info');
+  world.set(x, y, over === undefined ? PIPEBASE | BULLBIT : over | (v & ~LOMASK));
+  fixZone(world, x, y);
+  return { ok: true, cost: 0 };
+}
+/** A power line or track over the pipe on (x, y), straight at a right angle. */
+function overPipe(world: BuildWorld, x: number, y: number, what: 'wire' | 'rail'): BuildResult {
+  const way = pipeAxis(world.get(x, y) & LOMASK);
+  if (!way) return fail(copy.buildRules.layPipe.straightPipe, 'info');
+  world.set(x, y, what === 'wire' ? (way === 'h' ? PIPEHPOWERV : PIPEVPOWERH) | CONDBIT | BULLBIT : (way === 'h' ? PIPEHRAILV : PIPEVRAILH) | BULLBIT);
+  fixZone(world, x, y);
+  return { ok: true, cost: 0 };
+}
+/** The pipes and track round a building that was placed or went: they go into it, or no longer. */
+function fixLines(world: BuildWorld, x0: number, y0: number, w: number, h: number): void {
+  const fix = (x: number, y: number): void => {
+    if (inWorld(x, y, world.W, world.H) && (isPlainPipe(world.get(x, y) & LOMASK) || isPlainRail(world.get(x, y) & LOMASK))) fixTile(world, x, y);
+  };
+  for (let x = x0; x < x0 + w; x++) for (const y of [y0 - 1, y0 + h]) fix(x, y);
+  for (let y = y0; y < y0 + h; y++) for (const x of [x0 - 1, x0 + w]) fix(x, y);
 }
 
 function layWire(world: BuildWorld, p: BuildPlayer, x: number, y: number): BuildResult {

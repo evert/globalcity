@@ -27,6 +27,11 @@ export const moonBuildings = {
       name: 'Ice mine',
       blurb: 'Digs icy ground and bakes the water out of it',
     },
+    // (Mars' own, in the ice mine's place)
+    iceTent: {
+      name: 'Ice tent',
+      blurb: 'Makes water from icy ground',
+    },
     he3mine: {
       name: 'Helium 3 mine',
       blurb: 'Heats moon dust to free helium 3, the fuel for fusion plants',
@@ -77,6 +82,42 @@ export const moonBuildings = {
       name: 'Workshop',
       blurb: 'Makes modules from steel and glass',
     },
+    dome7: {
+      name: 'Dome',
+      blurb: 'A space for people to live and thrive',
+    },
+    dome11: {
+      name: 'Large dome',
+      blurb: (rooms: number) => `Room for ${rooms} buildings`,
+    },
+    airplant: {
+      name: 'Air plant',
+      blurb: 'Makes air for domes from oxygen',
+    },
+    freight: {
+      name: 'Freight station',
+      blurb: 'Its train takes food to domes',
+    },
+    // steel from Mars' ground: the mine's soil goes to the smelter by train
+    soilmine: {
+      name: 'Soil mine',
+      blurb: 'Digs soil with iron in it for a smelter',
+    },
+    smelter: {
+      name: 'Smelter',
+      blurb: 'Makes steel and oxygen from soil',
+    },
+  },
+  // inside a dome on Mars
+  rooms: {
+    quarters: {
+      name: 'Quarters',
+      blurb: (beds: number) => `${n(beds)} beds`,
+    },
+    greenhouse: {
+      name: 'Greenhouse',
+      blurb: (feeds: number) => `Food for ${n(feeds)} people`,
+    },
   },
   supplies: {
     water: {
@@ -94,6 +135,12 @@ export const moonBuildings = {
   },
   cable: {
     name: 'Power line',
+  },
+  track: {
+    name: 'Track',
+  },
+  pipe: {
+    name: 'Pipe',
   },
   moonbaseMilestone: {
     name: 'Moon base',

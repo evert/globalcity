@@ -137,7 +137,6 @@ export const moonPanel = {
     out: (resource: string, until: string) => `🚨 Out of ${resource}. Stranded crew need a lander within ${until}`,
     notLandedYet: 'Not landed yet',
     onStandby: 'On standby, no crew',
-    suppliesOk: '✅ Supplies OK for now',
     runs: (resource: string) => `${resource} runs`,
     outIn: (what: string, left: string, noSeat: number) => `⚠ ${what} out in ${left}${noSeat > 0 ? `, and ${noSeat} crew won’t have a seat home` : ''}`,
   },
@@ -239,7 +238,6 @@ export const moonPanel = {
     // (as the Earth's: in use / there to use, Dec 22, the user: "a consistent design for the power usage and demand")
     used: (load: string, supply: string) => `⚡ ${load} / ${supply} kW`,
     crewIdle: (idle: number) => `👷 ${idle} crew idle`,
-    crewCleaning: (idle: number) => `👷 ${idle} crew cleaning arrays`,
     splashdownAtSeaIn: (phase: string, arriveAt: string) => `${phase}: splashdown at sea in ${arriveAt}`,
     crewLanderEmptyLanderWith: (crew: number, he3: undefined | number, he3Text: string, arriveAt: string) =>
       `🌊 ${crew ? `${crew} crew` : he3 ? 'Lander' : 'Empty lander'}${he3 ? ` with ${he3Text} of helium 3` : ''} home in ${arriveAt}`,
@@ -293,11 +291,13 @@ export const moonPanel = {
     remove: (name: string) => `Remove ${name}`,
     show: (name: string) => `Show ${name}`,
     cable: (tiles: number) => `Power cable, ${tiles} ${tiles === 1 ? 'tile' : 'tiles'}`,
+    track: (tiles: number) => `Track, ${tiles} ${tiles === 1 ? 'tile' : 'tiles'}`,
+    pipe: (tiles: number) => `Pipe, ${tiles} ${tiles === 1 ? 'tile' : 'tiles'}`,
     // an outline's own panel (Query on it): where its building stands
     outline: {
       building: 'Being built',
       queued: (place: number, of: number) => `In the queue: ${place} of ${of}`,
-      short: 'Short of materials',
+      waits: (material: string) => `Waiting for ${material.toLowerCase()}`,
       stopped: 'The workshop isn’t running',
       noShop: 'No workshop on the base',
       blocked: 'Finished, but something stands on its spot',
@@ -308,6 +308,50 @@ export const moonPanel = {
       workshop: 'Workshop',
       remove: 'Remove',
     },
+  },
+  // a dome on Mars, its air plants, pipes and freight train
+  dome: {
+    people: 'People',
+    beds: (people: number, beds: number) => `${people} / ${beds} beds`,
+    workers: 'Greenhouse workers',
+    of: (have: number, all: number) => `${have} / ${all}`,
+    stock: { air: 'Air', water: 'Water', food: 'Food' },
+    holds: (kg: string, holds: string) => `${kg} / ${holds} kg`,
+    day: (made: string, used: string) => `+${made} −${used} kg a day`,
+    days: (d: string) => `${d} days left`,
+    filling: 'Filling with air',
+    makes: (kg: string) => `${kg} kg a day`,
+    train: 'Train',
+    stops: (domes: number, mines: number, smelters: number) =>
+      [
+        domes ? `${domes} ${domes === 1 ? 'dome' : 'domes'}` : '',
+        mines ? `${mines} ${mines === 1 ? 'soil mine' : 'soil mines'}` : '',
+        smelters ? `${smelters} ${smelters === 1 ? 'smelter' : 'smelters'}` : '',
+      ]
+        .filter(Boolean)
+        .join(', ') || 'No track to another station',
+    pipe: 'Pipe',
+    // an air plant's pipe: how many domes it goes to
+    pipeTo: (domes: number) => (domes ? `${domes} ${domes === 1 ? 'dome' : 'domes'}` : 'No pipe to a dome'),
+    // what the pipes at a dome's gates bring it
+    piped: { none: 'No pipe at a gate', empty: 'No air plant or water on it', air: 'Air, no water', water: 'Water, no air', both: 'Air and water' },
+    // the train that comes to a dome, or to a station at one: what is missing, or what it brings
+    trains: {
+      none: 'No station at a gate',
+      track: 'No track to a base station',
+      dark: 'No power at a station',
+      off: 'A station is off',
+      runs: 'Food',
+    },
+  },
+  // a soil mine or a smelter on Mars: the iron in the mine's ground, what each holds, its train
+  works: {
+    iron: 'Iron in the ground',
+    soil: 'Soil',
+    steel: 'Steel',
+    holds: (t: string, holds: string) => `${t} / ${holds} t`,
+    train: 'Train',
+    trains: { track: 'No track to a base station', off: 'The base’s station is off', smelter: 'No smelter on the track', runs: 'Running' },
   },
   canister: {
     bases: (canisterNameName: string) => 'The base’s ' + canisterNameName,

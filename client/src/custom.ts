@@ -1,6 +1,8 @@
 // Custom-building layer: buildings of any width x height drawn as one image over their footprint (the
 // world only holds generic fill tiles there). The server sends the full list on connect and every
 // add/remove after that. A predicted build (predict.ts) adds or hides one ahead of the server, until settled.
+import { DOME_IMAGES } from './marsdome.ts';
+import { MARS_PIPE, MARS_TRACK, MARS_TRAIN, MARS_TRAIN_LIGHTS } from './marsfreight.ts';
 import { CUSTOM_BUILDINGS, workImage, type CustomBuilding, type ModuleMakes } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { CREW_WALK, SOLAR_CLEANER } from './cleaner.ts';
@@ -9,11 +11,17 @@ import { LOADER_IMAGE } from './marsloader.ts';
 import { CREW_IMAGE } from './crews.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
 import { DEPOSIT_IMAGES, ICE_IMAGE, ROVER_IMAGE } from './rovers.ts';
-import { TOUCHDOWN_DUST } from './marsbaseart.ts';
+import { MELT_IMAGE, METEORITE_HELD, METEORITE_IMAGE, TOUCHDOWN_DUST } from './marsbaseart.ts';
 import { ROCKETS } from './rockets.ts';
 
 /** The images key of a custom building's frames while it works (CustomDef.workFrames). */
 export const workKey = (kind: string): string => `${kind}:work`;
+/** The ports on Mars of what takes pipe anywhere along its edge, by kind: a frame for each tile of it, north, east, south, west
+ *  (art/prototype/mars/freight.py ports_strip). */
+export const PORTS: Readonly<Record<string, string>> = { moon_airplant: 'mars_airplant-ports', moon_icemine: 'mars_icemine-ports' };
+/** Mars' ice tent (MARS_ART's icemine: art/prototype/mars/icetent.py). Its picture has the sun on its mirrors; `dark`, without
+ *  sun. At work each has its frames, <name>-work, by the sun with the mirrors' light, which falls on its ports too. */
+export const ICE_TENT = { kind: 'moon_icemine', dark: 'mars_icemine-dark', litPorts: 'mars_icemine-lit-ports', frames: 24, frameMs: 500 } as const;
 /** The Moon's solar arrays with dust on them, by their look (lunardust.ts dustLook: dusty, very dusty;
  *  art/prototype/moon/dust.py). */
 export const DUSTY_SOLAR = { 1: 'moon_solar-dusty', 2: 'moon_solar-verydusty' } as const;
@@ -101,6 +109,9 @@ export class CustomLayer {
       ...Object.values(MARS_ART),
       ...Object.values(MARS_DUSTY_SOLAR),
       TOUCHDOWN_DUST,
+      METEORITE_IMAGE,
+      METEORITE_HELD,
+      MELT_IMAGE,
       // (the missions' own rockets: rockets.ts)
       ...Object.values(ROCKETS).map((r) => r.image),
     ];
@@ -110,7 +121,23 @@ export class CustomLayer {
       img.src = versioned(`/assets/buildings/${name}.png`);
       this.images.set(name, img);
     }
+    // (Mars' domes, their trains, track and pipes)
+    for (const [name, dir] of [
+      ...DOME_IMAGES.map((n: string) => [n, 'buildings']),
+      ...[...Object.values(PORTS), ICE_TENT.litPorts, ICE_TENT.dark, `${ICE_TENT.dark}-work`, `${MARS_ART[ICE_TENT.kind]}-work`].map((n) => [n, 'buildings']),
+      [MARS_TRAIN, 'vehicles'],
+      [MARS_TRAIN_LIGHTS, 'vehicles'],
+      [MARS_TRACK, 'vehicles'],
+      [MARS_PIPE, 'vehicles'],
+    ]) {
+      const img = new Image();
+      img.onload = () => ((name === MARS_TRACK || name === MARS_PIPE) && this.onTrack(), this.onChange());
+      img.src = versioned(`/assets/${dir}/${name}.png`);
+      this.images.set(name, img);
+    }
   }
+  /** Mars' track or pipe is here: it is drawn in the tiles */
+  onTrack: () => void = () => {};
   set(list: CustomBuilding[]): void {
     this.byKey.clear();
     for (const b of list) if (CUSTOM_BUILDINGS[b.kind]) this.byKey.set(`${b.x},${b.y}`, b);

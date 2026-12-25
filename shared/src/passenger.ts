@@ -2,6 +2,7 @@
 // The server says which lines there are (server/src/passengers.ts); where a train is follows from its line and the
 // server's clock, the same for everyone (client/src/passengertrain.ts).
 import { lineLength } from './trade.ts';
+import { makeRound, roundAt, type TrainRound, type TrainNow } from './trainround.ts';
 
 export interface PassengerStop {
   cityName: string;
@@ -43,51 +44,25 @@ export function reversedLine(pts: readonly number[]): number[] {
   return out;
 }
 
-interface Run {
-  from: PassengerStop;
-  to: PassengerStop;
-  pts: number[];
-  /** where its head starts, and ends (tiles along pts) */
-  d0: number;
-  d1: number;
-  /** when it is off, and there (ms into the round; it stands PASSENGER_STOP_MS before it is off) */
-  off: number;
-  there: number;
-}
-const rounds = new WeakMap<PassengerLine, { runs: Run[]; ms: number }>();
+const rounds = new WeakMap<PassengerLine, TrainRound<PassengerStop>>();
 /** The line's round, there and back. */
-function roundOf(l: PassengerLine): { runs: Run[]; ms: number } {
+function roundOf(l: PassengerLine): TrainRound<PassengerStop> {
   let r = rounds.get(l);
   if (r) return r;
   const legs = l.track.map((t, i) => ({ from: l.stops[i], to: l.stops[i + 1], t }));
   const back = legs.map(({ from, to, t }) => ({ from: to, to: from, t: reversedLine(t) })).reverse();
-  let ms = 0;
-  const runs = [...legs, ...back].map(({ from, to, t }): Run => {
-    const { pts, from: d0 } = standingLine(t, from.x, to.x, LENGTH);
-    const d1 = lineLength(pts),
-      off = ms + PASSENGER_STOP_MS;
-    ms = off + ((d1 - d0) / PASSENGER_SPEED) * 1000;
-    return { from, to, pts, d0, d1, off, there: ms };
-  });
-  rounds.set(l, (r = { runs, ms }));
+  r = makeRound(
+    [...legs, ...back].map(({ from, to, t }) => {
+      const { pts, from: d0 } = standingLine(t, from.x, to.x, LENGTH);
+      return { from, to, pts, d0, d1: lineLength(pts) };
+    }),
+    PASSENGER_SPEED,
+    PASSENGER_STOP_MS,
+  );
+  rounds.set(l, r);
   return r;
 }
 
-export interface PassengerNow {
-  from: PassengerStop;
-  to: PassengerStop;
-  pts: number[];
-  /** how far along pts its first car is (tiles) */
-  d: number;
-  /** till it is there (ms) */
-  left: number;
-}
+export type PassengerNow = TrainNow<PassengerStop>;
 /** Where line `l`'s train is at `now` (the server's clock); null: a line of nothing. */
-export function passengerAt(l: PassengerLine, now: number): PassengerNow | null {
-  const { runs, ms } = roundOf(l);
-  if (!(ms > 0)) return null;
-  const t = ((now % ms) + ms) % ms;
-  const r = runs.find((q) => t < q.there) ?? runs[runs.length - 1];
-  const gone = Math.max(0, Math.min(1, (t - r.off) / (r.there - r.off || 1)));
-  return { from: r.from, to: r.to, pts: r.pts, d: r.d0 + gone * (r.d1 - r.d0), left: r.there - t };
-}
+export const passengerAt = (l: PassengerLine, now: number): PassengerNow | null => roundAt(roundOf(l), now);

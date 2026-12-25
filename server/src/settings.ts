@@ -11,7 +11,7 @@
 //                      finishes.
 //   solarFlares        true: the Sun's active regions fire flares by themselves (flares.ts: storms, auroras, the Moon's
 //                      dose); false: none but those fired by hand (admin.sh flare)
-//   sinkholes          true: sinkholes strike by themselves, among the other disasters (disasters.ts); false: only by hand
+//   sinkholes          true: now and then a random strike is a sinkhole (disasters.ts SINKHOLE_P); false: only by hand
 //                      (the test servers' dialog and dev hook)
 //   monsters           true: a monster strikes by itself, far more rarely than the other disasters (disasters.ts); false:
 //                      only by hand (admin.sh monster)

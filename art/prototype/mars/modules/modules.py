@@ -6,7 +6,6 @@ on Mars, parked, and a landing pad big enough for them.
   mars_control      3x3
   mars_lab          3x3
   mars_hydroponics  4x2
-  mars_icemine      5x5  its spoil berm, benches, haul ramp and tailings heap in rust
   mars_tank         2x2  a pressure vessel lying on its side on two saddles (the Moon's stands upright)
   mars_dish         3x3
   mars_garage       3x2
@@ -18,7 +17,7 @@ on Mars, parked, and a landing pad big enough for them.
                          tile (1, 1) of the pad
 
 Each has the Moon file's size, frames and anchor (but the lander and pad, which are bigger), and its night strip.
-Run: python3 art/prototype/mars/modules/modules.py
+Run: ~/.cache/gc-art-venv/bin/python art/prototype/mars/modules/modules.py
 """
 import math
 import os
@@ -27,7 +26,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _mars import *  # noqa: F401,F403,E402
-from _mars import mb, recoloured, tops, HERE  # noqa: E402
+from _mars import mb, tops, HERE  # noqa: E402
 import _civ  # noqa: E402
 
 sys.path.insert(0, os.path.join(ROOT, 'art', 'prototype', 'mars', 'rockets'))
@@ -76,27 +75,6 @@ def bags(im, length=3):
             u = (x + (y // 2) % 2 * 2) % length
             if u == length - 1: p[x, y] = down[c]
             elif y % 2 and c == DIRT: p[x, y] = SAND
-
-
-def icemine():
-    """The ice mine: what it digs and tips is rust (the pit's berm and benches, the tailings heap), and the haul ramp
-    down the benches."""
-    real = {n: getattr(mb, n) for n in ('pit', 'heap')}
-
-    def under_rust(f):
-        def g(*a, **k):
-            with recoloured(RUST):
-                return f(*a, **k)
-        return g
-    for n, f in real.items(): setattr(mb, n, under_rust(f))
-    try:
-        with tops() as found:
-            im, night = mb.icemine()
-    finally:
-        for n, f in real.items(): setattr(mb, n, f)
-    ramp = {(34 + k, 30 - k // 3) for k in range(16)}
-    remap_where(im, lambda x, y: (x, y) in ramp, {LIGHT: DIRT, MID: SAND})
-    return dust(im, 'ice', tops=found), night
 
 
 # ------------------------------------------------------------------------------------------------ tank
@@ -192,49 +170,38 @@ def tank(XA=3, XB=14, HD=1.2, HE=3, YC=21, R=5, LIFT=2, BANDS=(-0.85, -0.3, 0.2,
 
 
 # ------------------------------------------------------------------------------------------------ landers
-LANDER_GROUND = 44            # the row of a parked lander's ground, under its feet, in its 48x48 image
-LANDER_X = 24                 # and the middle of its feet
-
-
-def parked(frame, anchor, seed, lights):
-    """A lander from its landing sprite (a frame of mars/rockets/landers.py, on the key colour) standing on Mars: its
-    ground point at (LANDER_X, LANDER_GROUND) of a 3x3 image, a scorch under it, its shadow to the east (its outline
-    dropped 3 px east and 2 south, as the modules' blocks cast theirs), dust in its feet.
-    lights: (x, y, colour, blinks) in the frame's own px."""
+def parked(kind, seed, lights):
+    """A lander (mars/rockets/landers.py) standing on Mars, 3x3: its middle on the ground at craft.PARKED, a scorch
+    under it, its shadow to the east, dust on its feet. lights: {px: (colour, blinks)}, besides its windows."""
     im = canvas(3, 3)
-    dx, dy = LANDER_X - anchor[0], LANDER_GROUND - anchor[1]
-    pix = {(x + dx, y + dy): frame.getpixel((x, y)) for y in range(frame.height) for x in range(frame.width)
-           if frame.getpixel((x, y)) != KEY}
-    mb.scorch(im, LANDER_X, LANDER_GROUND - 3, 15, seed)
-    shadow = {(x + 3, y + 2) for (x, y) in pix}
-    for (x, y) in shadow:
-        if 0 <= x < im.width and 0 <= y < im.height and im.getpixel((x, y)) == KEY: im.putpixel((x, y), KEY_SHADE)
-    for p, c in pix.items(): px(im, *p, c)
-    dust(im, seed, foot=2)
-    steady = {(x + dx, y + dy): c for (x, y, c, blink) in lights if not blink}
-    blink = {(x + dx, y + dy): c for (x, y, c, blink) in lights if blink}
-    return im, [{**steady, **blink}, dict(steady)]
+    pic, heights, glass, shade = craft.parked(kind)
+    mb.scorch(im, *craft.PARKED, 12, seed)
+    for p in shade:
+        if im.getpixel(p) == KEY: im.putpixel(p, KEY_SHADE)
+    for p in heights: px(im, *p, pic.getpixel(p))
+    dust(im, seed, foot=2, keep={p for p, z in heights.items() if z > 3})
+    steady = {**{p: WIN for p in glass}, **{p: c for p, (c, blink) in lights.items() if not blink}}
+    return im, [{**steady, **{p: c for p, (c, blink) in lights.items() if blink}}, steady]
 
 
 def lander():
-    """The cargo lander, unloaded (its container gone to the base), parked: 3x3."""
-    frame = craft.cargo_frames()[3]
-    return parked(frame, craft.CARGO_ANCHOR, 'cargo', [(24, 16, BEAC, True), (10, 18, WARM_, False), (38, 18, WARM_, False)])
+    """The cargo lander, unloaded (its container gone to the base), parked: 3x3. A lamp at the deck's west and south
+    corners, a beacon on its north east one."""
+    return parked('cargo', 'cargo', {(20, 20): (WARM_, False), (29, 29): (WARM_, False), (36, 13): (BEAC, True)})
 
 
 def lander_crew():
-    """The crew lander parked: the tall cone on its legs, 3x3. A lit window, a beacon at the nose."""
-    frame = craft.crew_frames()[0]
-    return parked(frame, craft.CREW_ANCHOR, 'crew', [(16, 3, BEAC, True), (13, 14, WIN, False), (12, 21, WIN, False)])
+    """The crew lander parked, 3x3. Lit windows, a beacon at the nose."""
+    return parked('crew', 'crew', {(45, 3): (BEAC, True)})
 
 
 def pad():
     """A landing pad for the Mars landers, 5x5: the Moon pad (moonbase.py pad()) made bigger. Its disc is centred
-    under where a parked lander's bulk stands (at tile (1, 1) of the pad, its feet at (40, 60)), a little south of
-    the pad's middle, so an apron fills the top: a sintered strip for unloading, joined to the disc by a taxi lane.
+    under a parked lander's middle (at tile (1, 1) of the pad: craft.PARKED), a little south west of the pad's
+    middle as the lander leans north east, so an apron fills the top: a sintered strip for unloading, joined to the disc by a taxi lane.
     The blast berm round the east is rust."""
     im = canvas(5, 5)
-    CX, CY, R = 40, 49, 28
+    CX, CY, R = 16 + craft.PARKED[0], 16 + craft.PARKED[1], 28
     for y in range(CY - R, CY + R + 1):
         for x in range(CX - R, CX + R + 1):
             d = math.hypot(x - CX, y - CY)
@@ -260,12 +227,12 @@ def pad():
             edge = y in (AY0, AY1) or x in (AX0, AX1)
             px(im, x, y, MID if edge else DARK)
     for y in range(AY1, CY - R + 2):
-        for x in range(34, 41):
-            px(im, x, y, MID if x in (34, 40) else DARK)
+        for x in range(CX - 6, CX + 1):
+            px(im, x, y, MID if x in (CX - 6, CX) else DARK)
     for x in range(AX0 + 2, AX1 - 1, 3):
         px(im, x, AY0 + 1, YELLOW)
-        if not 33 <= x <= 41: px(im, x, AY1 - 1, YELLOW)
-    for y in range(AY1 + 1, CY - R, 3): px(im, 37, y, YELLOW)
+        if not CX - 7 <= x <= CX + 1: px(im, x, AY1 - 1, YELLOW)
+    for y in range(AY1 + 1, CY - R, 3): px(im, CX - 3, y, YELLOW)
     for tx in (14, 26):
         line(im, [(tx - 2, AY0 + 4), (tx + 2, AY0 + 4)], WHITE); line(im, [(tx, AY0 + 5), (tx, AY0 + 8)], WHITE)
     lights += [(AX0 + 1, AY1 - 1), (AX1 - 1, AY1 - 1)]
@@ -307,7 +274,6 @@ SPECS = [
     ('control', 3, 3, lambda: moon(mb.control, 'ctl')),
     ('lab', 3, 3, lambda: moon(mb.lab, 'lab')),
     ('hydroponics', 4, 2, lambda: moon(mb.hydroponics, 'hyd')),
-    ('icemine', 5, 5, icemine),
     ('tank', 2, 2, tank),
     ('dish', 3, 3, lambda: moon(mb.dish, 'dish')),
     ('garage', 3, 2, lambda: moon(mb.garage, 'gar')),

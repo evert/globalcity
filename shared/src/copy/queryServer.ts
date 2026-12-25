@@ -86,6 +86,9 @@ export const queryServer = {
     powerLine: 'Power line',
     underwaterRail: 'Underwater rail',
     rail: 'Rail',
+    pipe: 'Pipe',
+    pipeWithPowerLine: 'Pipe crossing a power line',
+    pipeWithRail: 'Pipe crossing track',
     house: 'House',
   },
 };

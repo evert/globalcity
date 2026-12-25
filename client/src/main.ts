@@ -183,6 +183,7 @@ async function boot(): Promise<void> {
   renderer.skins = sheet.procedural ? null : new TileSkins(sheet);
   if (renderer.skins) renderer.skins.onSheet = (look) => renderer.skinArrived(look);
   renderer.sprites = new SpriteEngine(map, spriteAssets);
+  renderer.sprites.trains = () => state.here.world === 'earth';
   renderer.sprites.buildings = renderer.customs;
   renderer.resizeToWindow();
   const sky = new WeatherOverlay(canvas, renderer, weather);
@@ -693,7 +694,7 @@ async function boot(): Promise<void> {
         return true;
       }
       if (state.here.world === 'mars') {
-        if (!ui.mars.pick(x, y)) return false;
+        if (!ui.plotPicker.pick(x, y) && !ui.mars.pick(x, y)) return false;
         ui.hideQuery();
         return true;
       }

@@ -30,6 +30,7 @@ export const PAINT_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
   'bikelane',
   'rail',
   'wire',
+  'pipe',
   'buried',
   'bulldozer',
   'park',
@@ -39,7 +40,7 @@ export const PAINT_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
   'unfield',
 ]);
 /** Line tools whose drags lock to one axis (hold Shift for freeform). */
-export const LINE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['road', 'bikelane', 'rail', 'wire', 'buried', 'track']);
+export const LINE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['road', 'bikelane', 'rail', 'wire', 'pipe', 'buried', 'track']);
 /** Zone tools: a drag draws a box of 3x3 cells (the grid anchored at the drag start) and lays its outline (AREA_TOOLS). */
 export const ZONE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['residential', 'commercial', 'industrial']);
 const ZONE = 3;
@@ -186,8 +187,8 @@ export class Input {
   }
 
   private updateHover(cssX: number, cssY: number): void {
-    // (Venus' landing squares are big enough to point at from further out)
-    if (!this.renderer.isTileMode() && this.state.here.def.arrivals !== 'venus') {
+    // (Venus' landing squares, and a plot to claim on Mars, are big enough to point at from further out)
+    if (!this.renderer.isTileMode() && this.state.here.def.arrivals !== 'venus' && !this.renderer.plotPick) {
       this.renderer.setHover(null);
       return;
     }

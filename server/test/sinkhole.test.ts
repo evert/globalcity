@@ -21,6 +21,7 @@ import {
   ZONEBIT,
   applyBuildRules,
   chunkKey,
+  hazardBit,
   isRoad,
   isSinkhole,
   type BuildPlayer,
@@ -37,7 +38,7 @@ afterEach(() => {
 
 /** A city on the left plot of two, the right one its neighbour's: blocks of towers (shops at the densest) with roads
  *  between them in its north-west, small shops elsewhere. `dense` false: small ones all over. */
-function town(dense = true) {
+function town(dense = true, hazards = 0) {
   const w = new World(CHUNK * 2, CHUNK);
   w.tiles.fill(DIRT);
   const towers = new Set<number>();
@@ -62,7 +63,7 @@ function town(dense = true) {
     dirty: false,
   };
   const wrecked: number[] = [];
-  const d = new Disasters(w, players as never, new Uint8Array(2), { at: () => 100 } as never, {
+  const d = new Disasters(w, players as never, new Uint8Array(2).fill(hazards), { at: () => 100 } as never, {
     ignite: () => false,
     isFrozen: () => false,
     wrecked: (x, y) => void wrecked.push(y * w.W + x),
@@ -158,15 +159,23 @@ describe('a sinkhole', () => {
     expect(applyBuildRules(w, mayor(1e6), 'road', x, y).ok).toBe(true);
   });
 
-  it('strikes by itself only with the sinkholes setting on', () => {
-    config.disasterEveryMs = 1; // (one is due at every step; no other kind can happen here)
-    const strike = (): boolean => {
-      const { w, p, d } = town();
-      d.step([p as never], Date.now(), true);
-      return holes(w).length > 0;
+  it('strikes by itself only with the sinkholes setting on, and far less often than the hazards of the land', () => {
+    config.disasterEveryMs = 1; // (one is due at every step)
+    const strikes = (n: number, hazards: number): Map<Disaster, number> => {
+      const came = new Map<Disaster, number>();
+      for (let k = 0; k < n; k++) {
+        const { p, d } = town(true, hazards);
+        d.step([p as never], Date.now(), true);
+        for (const a of d.active()) came.set(a.kind, (came.get(a.kind) ?? 0) + 1);
+      }
+      return came;
     };
-    expect(strike()).toBe(false);
+    const tornado = hazardBit(Disaster.Tornado);
+    expect(strikes(100, tornado).has(Disaster.Sinkhole)).toBe(false);
     settings.sinkholes = true;
-    expect(strike()).toBe(true);
+    const on = strikes(600, tornado);
+    expect(on.get(Disaster.Sinkhole)).toBeGreaterThan(0);
+    expect(on.get(Disaster.Sinkhole)!).toBeLessThan(on.get(Disaster.Tornado)! / 3);
+    expect(strikes(100, 0).size, 'a city with no hazards on its land is spared').toBe(0);
   });
 });

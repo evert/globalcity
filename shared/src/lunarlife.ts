@@ -159,8 +159,15 @@ export interface LifeModule {
   /** an outside module's (STORM_OUTSIDE) storm switch: its crew work on through a solar storm, or shelter in a habitat
    *  and it stands still; absent: STORM_WORK_DEFAULT */
   storm?: StormSwitch;
-  /** a workshop with nothing to work on (workshop.ts shopBusy): it stands still and draws nothing */
+  /** a workshop with nothing to work on (workshop.ts shopBusy), an air plant with no room for its air or no oxygen to
+   *  spare: it stands still and draws nothing */
   idle?: boolean;
+  /** a dome's (dome.ts): what its rooms draw, kW, on top of its own; the people it houses while it runs, those
+   *  there and those who may move in */
+  kw?: number;
+  beds?: number;
+  /** ... and those living there */
+  people?: number;
 }
 export type StormSwitch = 'work' | 'shelter';
 export const isStormSwitch = (v: unknown): v is StormSwitch => v === 'work' || v === 'shelter';
@@ -199,7 +206,13 @@ export interface LifeBase {
   /** what of its stocks is still aboard the landers there (baseworld.ts landerHolds), all told: it moves into the
    *  stores as they have room, after what is made there. Absent: none */
   aboard?: Aboard;
+  /** of the crew, those living on a dome's own air, water and food (domelife.ts), not the base's stocks; absent: none */
+  domed?: number;
+  /** of the crew with no module to work in, those at work in the domes' greenhouses; absent: none */
+  farmers?: number;
 }
+/** The crew who live on the base's own stocks. */
+export const fedByBase = (b: Pick<LifeBase, 'crew' | 'domed'>): number => Math.max(0, b.crew - (b.domed ?? 0));
 export type Aboard = Partial<Record<LifeStock, number>>;
 /** The world base `b` stands on. */
 const worldOf = (b: Pick<LifeBase, 'world'>): BaseWorld => b.world ?? MOON_BASE;
@@ -275,7 +288,7 @@ export function stepDose(dose: number[], rates: readonly number[], h: number): v
 
 /** Who works first when not everyone given work can (a habitat lost its power): the most needed first. Taking work away
  *  goes the other way (moonbases.ts fitWorkers). */
-export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'icemine', 'hydroponics', 'lab', 'he3mine', 'garage', 'workshop'];
+export const STAFF_ORDER: readonly ModuleId[] = ['fuelcell', 'icemine', 'hydroponics', 'lab', 'he3mine', 'garage', 'workshop', 'soilmine', 'smelter'];
 const staffRank = (id: ModuleId): number => {
   const k = STAFF_ORDER.indexOf(id);
   return k < 0 ? STAFF_ORDER.length : k;
@@ -513,7 +526,7 @@ export interface LifeFlows {
   wasteKw: number;
   /** the crew at work on each module (workersAt): no more than the working habitats house */
   workers: number[];
-  /** room in the habitats that run (HABITAT_ROOM each): one switched off, or with no power (shut down or linked to
+  /** room in the habitats that run (HABITAT_ROOM each) and the domes (LifeModule.beds): one switched off, or with no power (shut down or linked to
    *  nothing), houses no one */
   room: number;
   /** the crew the running habitats house; the rest live in the parked landers, and can't work */
@@ -624,7 +637,9 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | numbe
     powerOut: false,
   };
   if (base.crew <= 0 && world.standby) return f; // standby: nothing runs
-  const mods = base.modules;
+  const mods = base.modules,
+    fed = fedByBase(base);
+  const draw = (i: number): number => moduleKw(mods[i].id, workers[i], world) + (mods[i].kw ?? 0);
   // (a habitat that's off draws nothing and houses no one; on, it runs by night too. A fuel cell plant is always on)
   // (in a storm, a module set to shelter stands still, as one off for the night)
   const wants = mods.map((m) => m.id === 'fuelcell' || (m.on && !m.idle && (m.id === 'habitat' || sunUp || m.night) && !(storm && shelters(m, world))));
@@ -639,7 +654,7 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | numbe
   });
   const makesPower = (on: readonly number[]) => on.some((i) => mods[i].id === 'solar' || mods[i].id === 'fuelcell' || mods[i].id === 'battery');
   // the water over the crew's reserve, after this step's drinking: for the hydroponics bays first, then for splitting
-  const water = Math.max(0, stocks.water - base.crew * CREW_WATER_KG_DAY * WATER_RESERVE_DAYS - (base.crew * CREW_WATER_KG_DAY * STEP_H) / 24);
+  const water = Math.max(0, stocks.water - fed * CREW_WATER_KG_DAY * WATER_RESERVE_DAYS - (fed * CREW_WATER_KG_DAY * STEP_H) / 24);
   // (with none of it, the bays with power where they stand wait: all of them, so none takes turns with another)
   const bays = [...grids.values()].filter(makesPower).flatMap((on) => on.filter((i) => mods[i].id === 'hydroponics' && run[i]));
   if (water <= 1e-9)
@@ -651,7 +666,7 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | numbe
   // and what splitting could take (the water above the reserve and the bays' own, while either tank has room: what the
   // other can't take is vented)
   const cap = withAboard(lifeCaps(mods, false, world), base.aboard);
-  const o2 = Math.max(0, stocks.oxygen - (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
+  const o2 = Math.max(0, stocks.oxygen - (fed * CREW_O2_KG_DAY * STEP_H) / 24);
   let fcLeft = Math.min((stocks.hydrogen * FC_KWH_PER_KG_H2) / STEP_H, (o2 / 8) * (FC_KWH_PER_KG_H2 / STEP_H));
   const spare = Math.max(
     0,
@@ -661,7 +676,7 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | numbe
         bays.reduce((t, i) => t + workers[i], 0),
       ),
   );
-  const o2Room = Math.max(0, cap.oxygen - stocks.oxygen + (base.crew * CREW_O2_KG_DAY * STEP_H) / 24);
+  const o2Room = Math.max(0, cap.oxygen - stocks.oxygen + (fed * CREW_O2_KG_DAY * STEP_H) / 24);
   const h2Room = Math.max(0, cap.hydrogen - stocks.hydrogen);
   let splitLeft = Math.min((spare * SPLIT_KWH_PER_KG) / STEP_H, Math.max((o2Room * 9) / 8, h2Room * 9) * (SPLIT_KWH_PER_KG / STEP_H));
   // the fuel plants with power where they stand: they stand still with no water over the reserve (dry), or with the
@@ -687,7 +702,7 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | numbe
     // (its batteries give as far as their charge and their rate go)
     const bats = hasBats ? on.filter((i) => mods[i].id === 'battery').length : 0;
     const give = bats ? fcMax + Math.min(bats * world.battery.kw, batLeft) : fcMax;
-    const load = () => on.reduce((t, i) => t + (run[i] ? moduleKw(mods[i].id, workers[i], world) : 0), 0);
+    const load = () => on.reduce((t, i) => t + (run[i] ? draw(i) : 0), 0);
     let deficit = load() - solar;
     // (the habitats last: life support. A grid with no power at all has every module dark, habitats too)
     const off: number[] = [];
@@ -697,14 +712,14 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | numbe
         if (mods[i].id !== id || !run[i]) continue;
         run[i] = false;
         off.push(i);
-        deficit -= moduleKw(id, workers[i], world);
+        deficit -= draw(i);
       }
     }
     // then back on, the most needed first, whatever still fits (a big module shed after a small one leaves room)
     if (sources)
       for (let k = off.length - 1; k >= 0; k--) {
         const i = off[k];
-        const kw = moduleKw(mods[i].id, workers[i], world);
+        const kw = draw(i);
         if (deficit + kw > give + 1e-9) continue;
         run[i] = true;
         deficit += kw;
@@ -762,10 +777,10 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | numbe
     const thirst = (farmers * fits * HYDRO_WATER_KG_DAY * STEP_H) / 24;
     f.bays = { share: fits * (thirst > water ? water / thirst : 1), short: thirst > water };
   }
-  f.room = f.running.filter((i) => mods[i].id === 'habitat').length * HABITAT_ROOM;
+  f.room = f.running.reduce((n, i) => n + (mods[i].id === 'habitat' ? HABITAT_ROOM : (mods[i].beds ?? 0)), 0);
   f.housed = Math.min(base.crew, f.room);
   f.inLander = base.crew - f.housed;
-  f.idle = Math.max(0, Math.min(f.housed, base.crew - f.grounded) - mods.reduce((t, m) => t + m.workers, 0));
+  f.idle = Math.max(0, Math.min(f.housed, base.crew - f.grounded) - mods.reduce((t, m) => t + m.workers, 0) - (base.farmers ?? 0));
   f.cleaners = storm ? 0 : f.idle;
   if (storm) {
     const at = (ids: readonly ModuleId[]) => f.running.reduce((t, i) => t + (ids.includes(mods[i].id) ? workers[i] : 0), 0);
@@ -779,9 +794,10 @@ function flowsWith(base: LifeBase, stocks: LifeStocks, sunLevel: boolean | numbe
 }
 
 /** Who lives in each habitat (by index into the base's modules; 0 for the rest): the running habitats fill up in
- *  the modules' order, HABITAT_ROOM each. */
+ *  the modules' order, HABITAT_ROOM each, with those who don't live in a running dome. */
 export function habitatCrew(base: LifeBase, f: LifeFlows): number[] {
-  let left = f.housed;
+  const domes = f.running.reduce((n, i) => n + (base.modules[i].people ?? 0), 0);
+  let left = Math.max(0, f.housed - domes);
   return base.modules.map((m, i) => {
     if (m.id !== 'habitat' || !f.running.includes(i)) return 0;
     const n = Math.min(HABITAT_ROOM, left);
@@ -903,7 +919,7 @@ function step(
   add('water', h2 * 9 * FC_WATER_RETURN);
   // used
   n.water -= farmed * HYDRO_WATER_KG_DAY;
-  const per = (base.crew * STEP_H) / 24;
+  const per = (fedByBase(base) * STEP_H) / 24;
   n.oxygen -= per * CREW_O2_KG_DAY;
   n.water -= per * CREW_WATER_KG_DAY;
   n.food -= per * CREW_FOOD_KG_DAY;
@@ -1048,6 +1064,8 @@ export interface LifeForecast {
   toDry: number | null;
 }
 
+/** Of a base's crew, those who live in its domes: Mars is their home (Dec 25, the user), so no flight back is kept for them. */
+export const settled = (modules: readonly Pick<LifeModule, 'people'>[]): number => modules.reduce((n, m) => n + (m.people ?? 0), 0);
 /** The oxygen held back for `crew`'s fuel home, kg (the Moon's landers bring their own: 0). */
 export const homeOxygen = (crew: number, world: BaseWorld): number => (world.returnFuel?.oxygen ?? 0) * crew;
 /** A base's oxygen in two: what its crew can breathe, and what is held back for their flight home. */
@@ -1069,7 +1087,7 @@ export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, h
   rates.water += now.splitKw / SPLIT_KWH_PER_KG;
   if (now.plant) rates.water += (world.plant.water * now.plant.n * now.plant.share) / 24;
   // (the oxygen for the crew's fuel home isn't theirs to breathe: Mars)
-  const reserve = homeOxygen(base.crew, world);
+  const reserve = homeOxygen(Math.max(0, base.crew - settled(base.modules)), world);
   /** when `k` is down to `floor` */
   const until = (k: LifeStock, floor = 0): number | null => {
     const rate = stockOf(rates, k);
@@ -1087,7 +1105,7 @@ export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, h
     runsOut,
     sunChange: nextSunChange(base.lat, base.lon, t0, worldOf(base)),
     now,
-    toDry: bays && !now.dry.length ? until('water', base.crew * CREW_WATER_KG_DAY * WATER_RESERVE_DAYS) : null,
+    toDry: bays && !now.dry.length ? until('water', fedByBase(base) * CREW_WATER_KG_DAY * WATER_RESERVE_DAYS) : null,
   };
 }
 

@@ -45,6 +45,8 @@ import {
   MOONBASE_MILESTONE,
   MARSBASE_MILESTONE,
   MARS_PEOPLE,
+  STEEL_MILESTONE,
+  SUSTAINED_MILESTONE,
   MARS_STEPS,
   HELIUM3_MILESTONE,
   VENUS_MILESTONE,
@@ -90,6 +92,8 @@ describe('milestones', () => {
       ...MARS_STEPS.map((m) => m.id),
       MARSBASE_MILESTONE.id,
       ...MARS_PEOPLE.map((m) => m.id),
+      STEEL_MILESTONE.id,
+      SUSTAINED_MILESTONE.id,
       HELIUM3_MILESTONE.id,
       FUSION_MILESTONE.id,
       ROVER_LAUNCH_MILESTONE.id,
@@ -122,6 +126,8 @@ describe('milestones', () => {
       ...MARS_STEPS.map((m) => m.id),
       MARSBASE_MILESTONE.id,
       ...MARS_PEOPLE.map((m) => m.id),
+      STEEL_MILESTONE.id,
+      SUSTAINED_MILESTONE.id,
       HELIUM3_MILESTONE.id,
       FUSION_MILESTONE.id,
       ROVER_LAUNCH_MILESTONE.id,
@@ -131,17 +137,18 @@ describe('milestones', () => {
     const gated = MILESTONE_LADDER.filter((b) => techFor(b));
     expect(gated).toEqual(['bikelane', 'nuclear', 'offshore', 'buried']);
     // (buried power lines are a secret till researched: not counted at all before then)
-    expect(milestonePercent(all, 0), 'no research: 23 of 26').toBe(Math.round((100 * 23) / 26));
-    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: 24 of 26').toBe(Math.round((100 * 24) / 26));
-    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: 25 of 26').toBe(Math.round((100 * 25) / 26));
+    const n = all.length - 1;
+    expect(milestonePercent(all, 0), 'no research: three short').toBe(Math.round((100 * (n - 3)) / n));
+    expect(milestonePercent(all, techFor('bikelane')!.cost), 'bike lanes researched: two short').toBe(Math.round((100 * (n - 2)) / n));
+    expect(milestonePercent(all, techFor('nuclear')!.cost), 'and fission: one short').toBe(Math.round((100 * (n - 1)) / n));
     expect(milestonePercent(all, techFor('offshore')!.cost)).toBe(100);
     expect(
       milestonePercent(
         all.filter((b) => b !== 'buried'),
         techFor('buried')!.cost,
       ),
-      'buried lines researched: 25 of 26',
-    ).toBe(Math.round((100 * 25) / 26));
+      'buried lines researched: one short',
+    ).toBe(Math.round((100 * n) / (n + 1)));
     expect(milestonePercent(all, techFor('buried')!.cost)).toBe(100);
   });
 });

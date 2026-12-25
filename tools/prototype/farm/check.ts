@@ -139,7 +139,7 @@ function farmOf(n: number, tractors: number, silos: number, plan: FarmStep[]) {
     f.s.money = 1e8;
     while (f.s.tractors.length < tractors) f.buyTractor();
     f.s.auto = CROPS.map(() => !silos);
-    LOTS[n].forEach((l, k) => {
+    LOTS[n].forEach((l) => {
       const x0 = (l % 4) * LOT_W,
         y0 = Math.floor(l / 4) * LOT_H,
         lane = n > 1 ? 1 : 0;

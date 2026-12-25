@@ -42,6 +42,7 @@ export const worlddefs = {
     mars: {
       free: 'Unclaimed land',
       elevation: "Mars' datum",
+      iron: (pct: string) => `Iron in the ground: ${pct}%`,
       surface: {
         martianDay: {
           martianDay: {

@@ -53,6 +53,7 @@ import {
   type ModuleId,
   type ToolId,
   type NewsAt,
+  type PlotAt,
 } from '@globalcity/shared';
 import { stormsFrom } from '../src/flares.ts';
 import { MarsRovers } from '../src/marsrovers.ts';
@@ -769,6 +770,29 @@ describe('blueprints', () => {
     expect(b.stock.solar ?? 0).toBe(0);
   });
 
+  it('a rover carries a crate over to the base’s next plot, and builds on the seam and past it', () => {
+    const o = blueprintBase({ solar: 2 });
+    const { w, a, plot, b, crateAt, run, last } = o;
+    let t = o.t;
+    const x = plot.x + CHUNK,
+      y = plot.y + 10;
+    const { cleared } = w.r.base as unknown as { cleared: Set<number> };
+    for (let i = 0; i < 100; i++) cleared.add(tileKey(x + (i % 10), y - 2 + Math.floor(i / 10)));
+    expect(plan(w, a, 'solar', x - 1, y, t).ok, 'not its land yet').toBe(false);
+    (b as { plots?: PlotAt[] }).plots = [[b.cx! + 1, b.cy!]];
+    for (const [to, drive] of [
+      [x + 4, 'FWD\nFWD\nFWD\nFWD\nFWD\nFWD\nFWD'],
+      [x - 1, 'FWD\nFWD'],
+    ] as const) {
+      crateAt('solar', x - 3, y);
+      expect(plan(w, a, 'solar', to, y, t).ok).toBe(true);
+      t = run(`GRAB\n${drive}\nDROP`, x - 4, y, 1, t);
+      expect(last(t).why).toBe('end');
+      expect(kinds(w, (k) => moduleOfKind(k) === 'solar').some((q) => q.x === to && q.y === y)).toBe(true);
+    }
+    expect(w.r.base.mine(a, t)!.life!.modules.filter((m) => m.id === 'solar' && m.x >= x - 1)).toHaveLength(2);
+  });
+
   it('a rover stops at a store the others can’t take the goods of, and at a supply crate', () => {
     const { w, a, t: t0, plot, b, rover, run, last } = blueprintBase({ solar: 1 });
     const x = plot.x + 10,
@@ -930,7 +954,7 @@ describe('storage tanks hold nothing till picked (Dec 22)', () => {
     // (as saved before: v 3, a tank with none picked held water)
     const file = path.join(path.dirname(w.file), 'marsbase.json');
     const f = JSON.parse(fs.readFileSync(file, 'utf8'));
-    expect(f.v).toBe(5);
+    expect(f.v).toBe(7);
     for (const sw of Object.values(f.bases[0].switches as Record<string, { holds?: string }>)) delete sw.holds;
     f.v = 3;
     fs.writeFileSync(file, JSON.stringify(f));
@@ -938,7 +962,7 @@ describe('storage tanks hold nothing till picked (Dec 22)', () => {
     expect(tanks(w2).map((m) => m.holds)).toEqual(['water', 'water']);
     expect(life(w2).caps.water).toBe(2 * MARS_BASE.tankKg.water!);
     w2.r.flush();
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(5);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(7);
     // (a new one after: nothing, across a restart)
     put(w2, 'a', 'tank', xs[1] + defOf('tank', MARS_BASE).w, y, t);
     w2.r.flush();
@@ -1536,7 +1560,7 @@ describe('supplies are goods (Dec 22)', () => {
     // (as saved before: v 2, supplies in 1 t units)
     const file = path.join(path.dirname(w.file), 'marsbase.json');
     const f = JSON.parse(fs.readFileSync(file, 'utf8'));
-    expect(f.v).toBe(5);
+    expect(f.v).toBe(7);
     f.v = 2;
     f.bases[0].cargo.f1.manifest = { rover: 1, solar: 1, water: 1, oxygen: 2, food: 10 };
     fs.writeFileSync(file, JSON.stringify(f));
@@ -1544,7 +1568,7 @@ describe('supplies are goods (Dec 22)', () => {
     const cargo = () => (rec(w2, 'a') as unknown as { cargo: Record<string, { manifest: object }> }).cargo.f1.manifest;
     expect(cargo()).toEqual({ rover: 1, solar: 1, water: 1_000, oxygen: 2_000, food: 10_000 });
     w2.r.flush();
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(5);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).v).toBe(7);
     // (saved as kg: not again)
     const w3 = setup(w.file);
     expect((rec(w3, 'a') as unknown as { cargo: Record<string, { manifest: object }> }).cargo.f1.manifest).toEqual({

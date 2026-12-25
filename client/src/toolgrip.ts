@@ -1,4 +1,4 @@
-// The toolbar's grip (the Earth's #toolbar, the Moon's and Mars' #moonToolbar): the toolbar starts at the left edge,
+// The toolbar's grip (toolbar.ts): the toolbar starts at the left edge,
 // under the top bar, whatever else is open; dragged by its grip it goes anywhere on the screen, kept on it, for the
 // rest of the visit: on every world's toolbar alike (one place: --tools-x, --tools-y on the page), never saved, so a
 // reload puts it back. On a phone the toolbar is a row along the bottom (style.css), with no grip.
@@ -65,7 +65,7 @@ export function toolGrip(bar: HTMLElement, moved: () => void): void {
 /** Keep the toolbar showing on the screen (a smaller window, another world's toolbar). */
 export function keepToolsOnScreen(): void {
   if (!at) return;
-  const w = [...document.querySelectorAll<HTMLElement>('#toolbar, #moonToolbar')].map((b) => b.offsetWidth).find((v) => v > 0);
+  const w = [...document.querySelectorAll<HTMLElement>('.toolbar')].map((b) => b.offsetWidth).find((v) => v > 0);
   if (!w) return;
   const c = clamp(at.x, at.y, w);
   if (c.x === at.x && c.y === at.y) return;

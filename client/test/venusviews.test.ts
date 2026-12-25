@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { venusGroundMap } from '@globalcity/shared';
 import { OVERLAY_INFO, viewsOf } from '../src/overlays.ts';
+import { IRON_STEPS, ironSteps } from '../src/marsviews.ts';
 import { GROUND_MODES, GROUND_STEPS, VenusViews, groundSteps, topsOf } from '../src/venusviews.ts';
 import { WORLD_DEFS } from '../src/worlddefs.ts';
 
@@ -60,6 +61,9 @@ describe("Venus' map views", () => {
   it("are Venus' only, and the others are not shown there", () => {
     expect(viewsOf(WORLD_DEFS.venus)).toEqual(['none', ...GROUND_MODES]);
     expect(viewsOf(WORLD_DEFS.earth)).toContain('wind');
+    expect(viewsOf(WORLD_DEFS.mars)).toEqual(['none', 'iron']);
+    expect(OVERLAY_INFO.iron.legend).toHaveLength(IRON_STEPS.colour.length);
+    expect(new Set(ironSteps().steps).size, 'every step is somewhere').toBe(IRON_STEPS.colour.length);
     for (const w of ['earth', 'moon', 'mars'] as const) for (const m of GROUND_MODES) expect(viewsOf(WORLD_DEFS[w])).not.toContain(m);
     for (const m of GROUND_MODES) expect(OVERLAY_INFO[m].legend).toHaveLength(GROUND_STEPS[m].colour.length);
   });

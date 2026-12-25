@@ -27,6 +27,7 @@ import {
   type Manifest,
   type ModuleId,
 } from '@globalcity/shared';
+import { config } from '../src/config.ts';
 import { MarsRovers } from '../src/marsrovers.ts';
 import { rocketShort, type PlayerRecord } from '../src/players.ts';
 import { World } from '../src/world.ts';
@@ -108,7 +109,7 @@ describe('the Mars workshop', () => {
     w.run(1);
     const at = { x: w.plot.x + 40, y: w.plot.y + 20 };
     expect(w.plans()).toEqual([{ id: 'hydroponics', ...at, shop: true, done: 2 }]);
-    expect(w.state().goods).toEqual({ steel: 3, glass: 1 });
+    expect(w.state().goods).toEqual({ steel: 3, glass: 5 });
     expect(w.built('hydroponics')).toEqual([]);
     expect(w.base.mine(w.p, w.now())!.life!.modules.some((m) => m.id === 'hydroponics')).toBe(false);
     // (its footprint is held: nothing else goes there)
@@ -121,7 +122,29 @@ describe('the Mars workshop', () => {
     expect(w.state().stock.hydroponics ?? 0).toBe(0);
     expect(w.shop().state).toBe('idle');
     expect(w.put('hydroponics', 46, 20).ok).toBe(true);
-    expect(w.shop().state, 'too little for it').toBe('idle');
+    expect(w.shop().state).toBe('running');
+    w.run(5);
+    expect(w.plans(), 'as far as its glass goes').toMatchObject([{ id: 'hydroponics', done: 3 }]);
+    expect(w.shop().state).toBe('idle');
+    expect(w.put('battery', 52, 20).ok).toBe(true);
+    expect(w.shop().state, 'on to the next').toBe('running');
+  });
+
+  it('builds SHOP_SPEED times faster on a test server, bit by bit', () => {
+    const w = setup({ steel: 9, glass: 1 });
+    w.staff(2);
+    expect(w.put('habitat', 40, 20).ok).toBe(true);
+    const was = config.shopSpeed;
+    config.shopSpeed = 61;
+    try {
+      const t = w.now();
+      w.base.tick(t);
+      for (let s = 1; s <= 60; s++) w.base.tick(t + s * 1000);
+      expect(w.plans()[0].done).toBeCloseTo(2, 6);
+      expect(w.base.mine(w.p, t)!.shopSpeed).toBe(61);
+    } finally {
+      config.shopSpeed = was;
+    }
   });
 
   it('stands still without its crew, without power and without materials; nothing is lost', () => {
@@ -139,15 +162,11 @@ describe('the Mars workshop', () => {
     const done = w.plans()[0].done!;
     w.run(4, false);
     expect(w.plans()[0].done, 'no power').toBe(done);
-    expect(w.state().goods ?? {}).toEqual({});
+    expect((w.state().goods?.steel ?? 0) + (w.state().goods?.glass ?? 0) + done).toBeCloseTo(10, 6);
     // its outline removed: what it had taken, back
     expect(w.click('bulldozer', 41, 21).ok).toBe(true);
     expect(w.plans()).toEqual([]);
     expect(w.state().goods).toEqual({ steel: 9, glass: 1 });
-    // materials short: the queue waits
-    expect(w.put('hydroponics', 40, 20).ok).toBe(true);
-    w.run(3);
-    expect(w.plans()[0].done).toBeUndefined();
   });
 
   it('uses what is in stock first, and gives back a crate for that, its materials for its own', () => {
@@ -254,6 +273,28 @@ describe('the Mars workshop', () => {
     expect(rocketShort(w.p, 'marscargo', { glass: 6 })).toBe(copy.market.notInStock);
     expect(rocketShort(w.p, 'marscargo', { glass: 5 })).toBeNull();
     expect(w.base.cantCargo(w.p, { glass: 5 })).toBeNull();
+  });
+
+  it('a save from when all its materials went in at once: what isn’t in it yet back in the stores, once', () => {
+    const w = setup({ steel: 9, glass: 1 });
+    w.staff(2);
+    w.put('habitat', 40, 20);
+    w.run(1);
+    w.r.base.flush();
+    const saved = path.join(
+      path.dirname(w.file),
+      fs.readdirSync(path.dirname(w.file)).find((n) => n.startsWith('marsbase'))!,
+    );
+    const f = JSON.parse(fs.readFileSync(saved, 'utf8'));
+    expect(f.v).toBe(7);
+    f.v = 5;
+    delete f.bases[0].goods;
+    fs.writeFileSync(saved, JSON.stringify(f));
+    for (let i = 0; i < 2; i++) {
+      const r = new MarsRovers(w.file, flat, [], { world: w.world });
+      expect(r.base.stateOf('a')!.goods).toEqual({ steel: 7, glass: 1 });
+      r.base.flush();
+    }
   });
 
   it('is saved, what it built with it; a queue from before it built on the spot goes, its materials back', () => {

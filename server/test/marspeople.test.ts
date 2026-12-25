@@ -9,6 +9,7 @@ import {
   HABITAT_ROOM,
   MARS_BASE,
   MARS_PEOPLE,
+  MODULES,
   ROVER_LANDING_MS,
   groundAt,
   landable,
@@ -83,9 +84,9 @@ function setup(habitats = 1, more: Manifest = {}) {
 }
 
 describe('the workshop’s lock', () => {
-  it('is the first step of the ladder, and the only module locked', () => {
+  it('is the first step of the ladder, and the only one on what a rocket brings', () => {
     expect([FIRST.people, FIRST.module]).toEqual([8, 'workshop']);
-    expect(MARS_BASE.modules.filter((id) => marsModuleLock(id, []))).toEqual(['workshop']);
+    expect(MARS_BASE.modules.filter((id) => marsModuleLock(id, []) && MODULES[id].packable)).toEqual(['workshop']);
     expect(marsModuleLock('workshop', [FIRST.id])).toBeNull();
   });
 
@@ -110,6 +111,17 @@ describe('the workshop’s lock', () => {
     // (and over a restart)
     w.reopen().tick();
     expect(w.told).toHaveLength(1);
+  });
+
+  it('40 at once open the large dome, for good', () => {
+    const w = setup(4);
+    for (let i = 0; i < 4; i++) w.crew(8);
+    expect(w.told.map(([n]) => n)).toEqual([8, 16]);
+    w.crew(8);
+    expect(w.told.at(-1)).toEqual([40, true]);
+    w.rec().crew = 0;
+    w.tick();
+    expect(w.rec().people).toBe(40);
   });
 
   it('8 people with too few beds don’t: in their lander, or with the habitat switched off', () => {

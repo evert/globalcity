@@ -70,6 +70,7 @@ import {
   type ServerMsg,
   type InboxItem,
   type ToolId,
+  type OnlineMayor,
   type Presence,
   type SantaTree,
   type NewYearCity,
@@ -92,6 +93,8 @@ import {
   isFuelCellMode,
   isAnyTankHolds,
   isScrapInto,
+  LANDER_STEEL,
+  type ScrapInto,
   isStoreHolds,
   isTankHolds,
   isStormSwitch,
@@ -121,6 +124,7 @@ import {
   type ToastOpen,
   type YardInfo,
   newsPlace,
+  baseWorldOf,
 } from '@globalcity/shared';
 import { cityRates } from './history.ts';
 import { WorldStatsCounter } from './worldstats.ts';
@@ -224,6 +228,12 @@ const YARD_MSGS = [
 ] as const;
 /** The rover test yard's messages (roveryard.ts): all the rover levels' own page may send but ping. */
 type YardMsg = Extract<ClientMsg, { t: (typeof YARD_MSGS)[number] }>;
+/** What a mayor is told of a lander scrapped `into` that, where it can become any of `choices` (baseworld.ts scrap). */
+export function scrappedText(choices: readonly ScrapInto[], into: ScrapInto = 'tank'): string {
+  const { moonMessage: M } = copy.replies,
+    T = copy.moonPanel.scrap.into;
+  return choices.length === 1 ? M.landerScrapped : M.landerScrappedInto(into === 'steel' ? T.steel(GOODS.steel.fmt(LANDER_STEEL)) : T[into]);
+}
 const isYardMsg = (m: ClientMsg): m is YardMsg => (YARD_MSGS as readonly string[]).includes(m.t);
 
 /** a farmer lays out fields as fast as they can drag, no faster */
@@ -776,13 +786,28 @@ export class Net {
     for (const _ of this.socketsOf(id)) return true;
     return false;
   }
-  /** The mayors playing now. */
+  /** How many mayors play now. */
   onlineCount(): number {
-    const ids = new Set<string>();
-    for (const c of this.clients) if (c.player) ids.add(c.player.id);
+    return this.playing().size;
+  }
+  /** The mayors playing now, each with the world they look at: with several tabs open, the one that moved last (a tab
+   *  that hasn't said where it looks only just came to its world). */
+  private playing(): Map<string, { player: PlayerRecord; world: WorldId; at: number }> {
+    const out = new Map<string, { player: PlayerRecord; world: WorldId; at: number }>();
+    for (const { player, world, view } of this.clients) {
+      if (!player) continue;
+      const at = view?.at ?? Infinity,
+        had = out.get(player.id);
+      if (!had || at > had.at) out.set(player.id, { player, world: world ?? 'earth', at });
+    }
     // ALL_ONLINE (test servers, see index.ts): every mayor with a city counts as playing
-    if (process.env.ALL_ONLINE === '1') for (const p of this.players.players.values()) if (!p.monument && p.chunks.length > 0) ids.add(p.id);
-    return ids.size;
+    if (process.env.ALL_ONLINE === '1')
+      for (const p of this.players.players.values())
+        if (!p.monument && p.chunks.length > 0 && !out.has(p.id)) out.set(p.id, { player: p, world: 'earth', at: 0 });
+    return out;
+  }
+  private onlineMayors(): OnlineMayor[] {
+    return [...this.playing().values()].map(({ player: { id, name, cityName, color }, world }) => ({ id, name, cityName, color, world }));
   }
 
   /** Recompute the leaderboard and push it to every mayor (with their own rank) if the top list changed. */
@@ -1480,6 +1505,7 @@ export class Net {
       case 'roverUplink':
       case 'roverStop':
       case 'marsClaim':
+      case 'marsPlot':
       case 'marsBase':
       case 'marsMachine':
       case 'baseUplink':
@@ -1498,6 +1524,9 @@ export class Net {
       }
       case 'leaderboard':
         this.send(client, this.leaderboard.messageFor(p));
+        break;
+      case 'onlineMayors':
+        this.send(client, { t: 'onlineMayors', mayors: this.onlineMayors() });
         break;
       case 'worldStats':
         this.send(client, { t: 'worldStats', stats: this.worldStats.get(this.onlineCount(), msg.range) });
@@ -2153,7 +2182,7 @@ export class Net {
   /** What is at (x, y) on a world (the info panel). */
   private sendQuery(client: Client, map: WorldMap, x: number, y: number): void {
     if (!inWorld(x, y, map.world.W, map.world.H)) return;
-    const info = queryTile(map === this.earth ? this.buildCtx : { world: map.world, players: null }, x, y);
+    const info = queryTile(map === this.earth ? this.buildCtx : { world: map.world, players: null, base: baseWorldOf(map.id) }, x, y);
     const ground = map.ground && venusGroundAt(map.ground.map, x, y);
     const c = chunkOf(x, y),
       farm = map === this.earth ? this.game.farms.at(c.cx, c.cy) : undefined;
@@ -2361,7 +2390,7 @@ export class Net {
       else this.liftoffNews(client, p, copy.replies.moonMessage.landerLiftedOffForEarth(msg.crew));
     } else if (msg.t === 'moonScrap') {
       const why = mb.scrapLander(p, msg.x, msg.y, undefined, msg.into);
-      this.toast(client, why ?? copy.replies.moonMessage.landerScrapped, why ? 'error' : 'success');
+      this.toast(client, why ?? scrappedText(mb.world.scrap, msg.into), why ? 'error' : 'success');
     }
   }
 
@@ -2543,6 +2572,10 @@ export class Net {
     else if (msg.t === 'roverUplink') why = mars.uplink(p, msg.program);
     else if (msg.t === 'roverStop') why = mars.stop(p);
     else if (msg.t === 'marsClaim') why = mars.claim(p, msg.id);
+    else if (msg.t === 'marsPlot') {
+      why = mars.base.claimPlot(p, msg.cx, msg.cy);
+      if (!why) this.toast(client, copy.marsBase.plots.news, 'success');
+    }
     if (why) this.toast(client, why, 'error');
   }
 
@@ -3045,6 +3078,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
     }
     case 'leaderboard':
       return { t: 'leaderboard' };
+    case 'onlineMayors':
+      return { t: 'onlineMayors' };
     case 'worldStats':
       return { t: 'worldStats', ...range(m.range) };
     case 'emissions':
@@ -3153,6 +3188,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return { t: 'roverStop' };
     case 'marsClaim':
       return typeof m.id === 'string' && m.id.length <= 64 ? { t: 'marsClaim', id: m.id } : null;
+    case 'marsPlot':
+      return isInt(m.cx) && isInt(m.cy) ? { t: 'marsPlot', cx: m.cx, cy: m.cy } : null;
     case 'marsBase':
       return { t: 'marsBase' };
     case 'marsMachine':

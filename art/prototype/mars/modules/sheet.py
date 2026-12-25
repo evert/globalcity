@@ -65,7 +65,7 @@ def first(name, frames):
 
 def compare():
     pairs = ['habitat', 'control', 'lab', 'hydroponics', 'tank', 'dish', 'garage', 'solar', 'solar-dusty',
-             'solar-verydusty', 'canister_water', 'canister_oxygen', 'canister_hydrogen', 'canister_food', 'icemine']
+             'solar-verydusty', 'canister_water', 'canister_oxygen', 'canister_hydrogen', 'canister_food']
     rows, row, width = [], [], 0
     for n in pairs:
         moon, mars = on(regolith, load(f'moon_{n}')), on(lambda w, h: rust_ground(w, h, 3), load(f'mars_{n}'))

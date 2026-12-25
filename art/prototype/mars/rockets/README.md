@@ -2,12 +2,12 @@
 
 Sprites for the `marscargo` and `marscrew` missions. They are not wired into the game yet.
 
-    python3 art/prototype/mars/rockets/make.py    # writes the sprites into client/public/assets
+    ~/.cache/gc-art-venv/bin/python art/prototype/mars/rockets/make.py    # writes the sprites into client/public/assets
     python3 art/prototype/mars/rockets/sheet.py   # review sheets, $SHEETS/mars-rockets-*.png
 
 - `pad.py`: the rockets, leaning up-right as rocket.png does, and their parts.
 - `ships.py`: the Mars-bound craft.
-- `landers.py`: the landers. They come from sprite-ai (`*_ai*.png`), mapped to the palette.
+- `landers.py`: the landers, leaning too, modelled as solids (`oblique.py`, needs numpy).
 - `make.py`: the flight sheets, made with `moon/rocket/rocket_sheet.py`'s RotSprite.
 
 The cargo rocket is a single wide methane/oxygen core in orange foam with a bulbous fairing. The crew rocket has three
@@ -31,11 +31,12 @@ part drawn on the rocket's anchor sits where it does in the whole rocket.
 | marscrew-tower.png | escape tower alone | " |
 | marscargo-ship.png | cruising, aeroshell alone, entry glow x2, cruise stage alone (32x32, nose right) | same spot in each |
 | marscrew-ship.png | coasting, firing x2, the crew lander alone (72x40, nose right) | same spot in each |
-| buildings/marscargo-lander.png | standing, firing, firing, unloaded (48x44) | ground (24, 33) |
-| buildings/marscrew-lander.png | standing, firing, firing (32x60) | ground (16, 46) |
+| buildings/marscargo-lander.png | standing, firing, firing, unloaded (64x64) | ground (31, 35) |
+| buildings/marscrew-lander.png | standing, firing, firing (64x64) | ground (31, 35) |
 | buildings/mars-touchdown-dust.png | dust growing x3, thinning (56x16) | ground under the engines (28, 13) |
 
-The landers stand upright. The plume in the firing frames hangs below the feet, so they can be drawn hovering. The
+The landers lean up-right as buildings do, and the plume runs down-left along that axis, past the feet, so they can
+be drawn hovering. The game draws the parked ones (`../modules`), landing and lifting off too, and their flames. The
 dust goes on the ground separately. The game draws the shadows.
 
 ## Flight sheets

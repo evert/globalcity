@@ -1,6 +1,19 @@
 // The Mars workshop's loader (docs/mars-colony.md, stage 4): while it builds, a small loader drives a plate to the
 // outline being built and comes back for the next. Only a look: drawn from the clock, the server knows nothing of it.
-import { planRect, shopMade, shopRows, wrapX, MARS_BASE, MARS_W, CHUNK, plotOf, type MarsPlan, type MyMarsBase } from '@globalcity/shared';
+import {
+  planRect,
+  shopAhead,
+  shopPlans,
+  shopRows,
+  wrapX,
+  MARS_BASE,
+  MARS_W,
+  landOf,
+  plotsOf,
+  type Land,
+  type MarsPlan,
+  type MyMarsBase,
+} from '@globalcity/shared';
 import type { RoverView } from './rovers.ts';
 
 /** Its frames (art/prototype/mars/modules/new.py loader): facing north, east, south, west, each empty then loaded. */
@@ -14,34 +27,30 @@ const WAIT = 16;
 const DX = [0, 1, 0, -1],
   DY = [-1, 0, 1, 0];
 
-/** The shortest way on the plot at (x0, y0) from a tile beside `from` (its south side first) to one beside `to`, round
+/** The shortest way on the base's land from a tile beside `from` (its south side first) to one beside `to`, round
  *  what is `blocked`: its tiles, or null. */
 export function loaderWay(
-  x0: number,
-  y0: number,
+  land: Land,
   from: { x: number; y: number; w: number; h: number },
   to: { x: number; y: number; w: number; h: number },
   blocked: (x: number, y: number) => boolean,
 ): { x: number; y: number }[] | null {
-  const on = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < CHUNK && y < CHUNK;
-  /** the plot's tile (x, y) beside rect r, not by a corner only */
+  const { x0, y0, w } = land;
+  /** tile (x, y) beside rect r, not by a corner only */
   const beside = (r: typeof from, x: number, y: number): boolean => {
-    const rx = r.x - x0,
-      ry = r.y - y0;
-    const dx = x < rx ? rx - x : x >= rx + r.w ? x - (rx + r.w - 1) : 0,
-      dy = y < ry ? ry - y : y >= ry + r.h ? y - (ry + r.h - 1) : 0;
+    const dx = x < r.x ? r.x - x : x >= r.x + r.w ? x - (r.x + r.w - 1) : 0,
+      dy = y < r.y ? r.y - y : y >= r.y + r.h ? y - (r.y + r.h - 1) : 0;
     return dx + dy === 1;
   };
-  const prev = new Int16Array(CHUNK * CHUNK).fill(-2);
+  const prev = new Int32Array(w * land.h).fill(-2);
   const q: number[] = [];
   const start = (x: number, y: number): void => {
-    const i = y * CHUNK + x;
-    if (!on(x, y) || prev[i] !== -2 || blocked(x + x0, y + y0)) return;
+    const i = land.at(x, y);
+    if (i < 0 || prev[i] !== -2 || blocked(x, y)) return;
     prev[i] = -1;
     q.push(i);
   };
-  const fx = from.x - x0,
-    fy = from.y - y0;
+  const { x: fx, y: fy } = from;
   for (let k = 0; k < from.w; k++) start(fx + k, fy + from.h);
   for (let k = from.h - 1; k >= 0; k--) {
     start(fx - 1, fy + k);
@@ -49,18 +58,18 @@ export function loaderWay(
   }
   for (let k = 0; k < q.length; k++) {
     const i = q[k],
-      x = i % CHUNK,
-      y = Math.floor(i / CHUNK);
+      x = x0 + (i % w),
+      y = y0 + Math.floor(i / w);
     if (beside(to, x, y)) {
       const way: { x: number; y: number }[] = [];
-      for (let j = i; j >= 0; j = prev[j]) way.unshift({ x: x0 + (j % CHUNK), y: y0 + Math.floor(j / CHUNK) });
+      for (let j = i; j >= 0; j = prev[j]) way.unshift({ x: x0 + (j % w), y: y0 + Math.floor(j / w) });
       return way;
     }
     for (let d = 0; d < 4; d++) {
       const nx = x + DX[d],
         ny = y + DY[d],
-        n = ny * CHUNK + nx;
-      if (!on(nx, ny) || prev[n] !== -2 || blocked(nx + x0, ny + y0)) continue;
+        n = land.at(nx, ny);
+      if (n < 0 || prev[n] !== -2 || blocked(nx, ny)) continue;
       prev[n] = i;
       q.push(n);
     }
@@ -86,11 +95,17 @@ export function loaderAt(way: readonly { x: number; y: number }[], t: number): {
   return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, d: out ? d : (d + 2) % 4, loaded: out && k < run + WAIT / 2 + WAIT / 4 };
 }
 
-/** What it is building now: the outline started, or the end of the line of cable that is. */
-const siteOf = (base: MyMarsBase): MarsPlan | undefined =>
-  shopRows(base.plans)
-    .find(([p]) => p.done !== undefined && !shopMade(p, MARS_BASE))
-    ?.at(-1);
+/** What it is building now: the first outline its materials take further, or the end of that line of cable. */
+const siteOf = (base: MyMarsBase): MarsPlan | undefined => {
+  const queue = shopPlans(base.plans),
+    at = queue[shopAhead(queue, base.goods, MARS_BASE).findIndex((a) => a.can > 0)];
+  return (
+    at &&
+    shopRows(base.plans)
+      .find((r) => r.includes(at))
+      ?.at(-1)
+  );
+};
 
 export class MarsLoader {
   private way: { x: number; y: number }[] | null = null;
@@ -135,9 +150,8 @@ export class MarsLoader {
     const k = `${site.id},${site.x},${site.y}`;
     if (k !== this.site) this.since = now - (now % LOADER_PX_MS);
     this.site = k;
-    const p = plotOf(base.site);
     // (one tile's drive at least, to be seen as one)
-    const way = loaderWay(p.x, p.y, { x: shop.x, y: shop.y, w: 4, h: 4 }, planRect(site), (x, y) => blocked(wrapX(x), y));
+    const way = loaderWay(landOf(plotsOf(base)), { x: shop.x, y: shop.y, w: 4, h: 4 }, planRect(site), (x, y) => blocked(wrapX(x), y));
     this.way = way && way.length > 1 ? way : null;
   }
 }

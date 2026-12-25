@@ -26,6 +26,7 @@ import {
   isWater,
   terminalKindAt,
   footprintOrigin,
+  stationKind,
   toolW,
   toolH,
   chunkKey,
@@ -72,9 +73,24 @@ import {
   shopTonnes,
   AHEAD,
   groundAt,
+  type DomeSeen,
+  isDomeId,
+  isLineId,
+  isPipe,
+  DOMES,
+  pipePorts,
+  isRail,
+  HRAIL,
+  VRAIL,
+  hallOf,
+  isRoomId,
+  roomOfTool,
   MARS_CREW_LANDER_KIND,
   spotOn,
 } from '@globalcity/shared';
+import { DOME_KINDS, domeLayers, domeLit, roomImage, type DomeLayer } from './marsdome.ts';
+import { CAR, MARS_PIPE, MARS_TRACK, MARS_TRAIN, MARS_TRAIN_LIGHTS, freightCars, pipeFrame, trackFrame, underLine, type CarNow } from './marsfreight.ts';
+import { STATION_KINDS, backToFront, carBox, carIn, cutAtDoor, infront, stationPicture, type Box, type Item } from './marsstation.ts';
 import type { ClaimInfo, CustomBuilding, LanderNow, MoonBaseInfo, MoonLife, MoonModuleInfo, MyMoonBase, ToolId } from '@globalcity/shared';
 import {
   BURST_MS,
@@ -84,6 +100,7 @@ import {
   fireStationRange,
   heliportRange,
   onPad,
+  type PlotAt,
   type FlightInfo,
   type PassengerLine,
   type Shipment,
@@ -115,10 +132,12 @@ import { LANDING_REACH_TILES, LandingLayer, drawLanderFar, drawLanding } from '.
 import { SplashLayer, drawCapsuleDown, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels, drawToSea } from './capsule.ts';
 import { OVERLAY_DIM, OverlayLayer } from './overlays.ts';
+import { ironImage, isIronMode } from './marsviews.ts';
 import { GROUND_STEPS, VenusViews, isGroundMode, venusGroundLoader, venusViews } from './venusviews.ts';
 import {
   CustomLayer,
   DUSTY_SOLAR,
+  ICE_TENT,
   MARS_DUSTY_SOLAR,
   artOf,
   HELI_PARKED,
@@ -126,6 +145,7 @@ import {
   OFFSHORE_ROTOR_FRAMES,
   MAKING_LOOKS,
   makingFrame,
+  PORTS,
   ROCKET_IMAGE,
   VENUS_LANDER_IMAGE,
   VENUS_SCRAP_IMAGE,
@@ -149,7 +169,7 @@ import { CleanerLayer, ShelterLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
-import { drawCrewLanderFar, drawMarsBases, drawMarsLit, drawMarsPlots, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
+import { MELT_IMAGE, drawCrewLanderFar, drawMarsBases, drawMarsLit, drawMarsPlots, drawPlotPick, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { LOADER_IMAGE, MarsLoader } from './marsloader.ts';
 import { CREW_IMAGE, CREW_MIN_TILE, CrewLayer, drawParked } from './crews.ts';
@@ -419,6 +439,7 @@ const NO_PLACE_CHECK_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
   'bikelane',
   'rail',
   'wire',
+  'pipe',
   'buried',
   'track',
   'field',
@@ -482,6 +503,8 @@ export class Renderer extends Emitter<RendererEvents> {
   readonly ctx: CanvasRenderingContext2D;
   cam: Camera = { x: WORLD_W / 2, y: WORLD_H / 2, zoom: 0.03 };
   hover: TilePos | null = null;
+  /** the plots offered while my Mars base's next is picked (marsplots.ts); null: it isn't */
+  plotPick: readonly PlotAt[] | null = null;
   /** Phones have no hover: the tile last touched (or the end of the line being drawn) stands in as the
    *  cursor other players see. Not drawn locally. */
   touchCursor: TilePos | null = null;
@@ -730,6 +753,10 @@ export class Renderer extends Emitter<RendererEvents> {
       this.nightLights = null;
     }
     this.customs.onChange = () => this.invalidate();
+    this.customs.onTrack = () => {
+      if (this.state.here.world === 'mars') for (const key of this.chunkCanvases.keys()) this.redraw(key);
+      this.building = null;
+    };
     onReducedMotionChange(() => this.invalidate());
     // low graphics switched: the night, the auroras and the clouds drawn anew (their versions move on)
     onLowGraphics(() => {
@@ -1615,6 +1642,11 @@ export class Renderer extends Emitter<RendererEvents> {
       // (zoomed in, the rovers are the ground's, drawn under the night's shade: renderTiles)
       if (!this.isTileMode()) this.drawMarsRovers(g);
       this.drawMarsPick(g);
+      if (this.plotPick) {
+        const me = this.state.me;
+        if (!this.isTileMode()) drawMarsPlots(g, this.roverView(), this.marsBasesDrawn(), me?.id ?? null, this.dpr, this.overlayInset);
+        drawPlotPick(g, this.roverView(), this.plotPick, me?.color ?? '#ffffff', this.hover, this.dpr);
+      }
     }
     if (this.trackedFar) this.drawTracked(g);
     this.renderDisasters(g, now);
@@ -2048,6 +2080,8 @@ export class Renderer extends Emitter<RendererEvents> {
     const stopped = bases ? this.stoppedModules(bases) : null;
     // (and what the fuel cell plants and the batteries do: a look this page doesn't know is no look)
     const making = new Map(bases?.flatMap((b) => (b.making ?? []).map(([x, y, makes]) => [`${x},${y}`, MAKING_LOOKS[makes]] as const)));
+    // (and the workshops melting a meteorite)
+    const melting = new Set((bases as readonly MarsBaseInfo[] | null)?.flatMap((b) => (b.melts ? [`${b.melts.x},${b.melts.y}`] : [])));
     {
       const v = this.viewRect();
       g.imageSmoothingEnabled = false;
@@ -2055,12 +2089,19 @@ export class Renderer extends Emitter<RendererEvents> {
       const mods = life ? new Map(life.modules.map((m) => [`${m.x},${m.y}`, m])) : null;
       this.terminalsAtWork.length = 0;
       const sharp = this.detailed;
-      for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
+      const standing: Item[] = [],
+        stations: { b: CustomBuilding & Box; i: number }[] = [],
+        out = onMars ? 2 : 0; // (Mars' domes and stations stand out up-right past their tiles)
+      for (const b of this.customs.within(Math.floor(v.x0) - out, Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1) + out)) {
         const at = stopped && (`${b.x},${b.y}` as const);
         const look = at && b.kind === 'moon_solar' ? dusty.get(at) : undefined;
+        // (Mars' ice tent: by the sun on its mirrors)
+        const tent = onMars && b.kind === ICE_TENT.kind,
+          sunny = tent && this.sunAtTile(b.x + b.w / 2, b.y + b.h / 2);
+        const art = tent && !sunny ? ICE_TENT.dark : artOf(b.kind, this.state.here.world);
         const img =
           (look && this.customs.ready((onMars ? MARS_DUSTY_SOLAR : DUSTY_SOLAR)[look])) ||
-          (onMars && this.customs.ready(artOf(b.kind, 'mars'))) ||
+          (onMars && this.customs.ready(art)) ||
           (this.farmLayer.any && this.farmLayer.snowAt(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK)) && this.farmLayer.snowy(b.kind, sharp)) ||
           (sharp && (this.farmLayer.bare(b.kind) ?? this.detail!.building(b.kind))) ||
           this.customs.ready(b.kind);
@@ -2070,16 +2111,40 @@ export class Renderer extends Emitter<RendererEvents> {
           y1 = this.dy(b.y + b.h);
         const def = CUSTOM_BUILDINGS[b.kind];
         const mod = at ? mods?.get(at) : undefined;
+        if (onMars && STATION_KINDS.has(b.kind)) {
+          // (among the domes and trains; at work with its frames, as below; what track its hall doesn't cover is the ground's)
+          const n = def?.workFrames ?? 0,
+            ms = def?.workFrameMs ?? 0;
+          const strip = at && n && ms && !stopped.has(at) ? this.customs.ready(workKey(b.kind)) : null;
+          if (strip) customAnimMs = Math.min(customAnimMs, ms - (Date.now() % ms) + 5);
+          if (hallOf(b.kind)?.works) this.drawDockTrack(g, b);
+          stations.push({ b, i: standing.length });
+          standing.push({
+            box: b,
+            draw: () => {
+              const off = mod ? !['running', 'full', 'idle'].includes(mod.state) : stopped!.has(at as string);
+              if (strip && !off) this.drawStation(g, b, strip, { n, i: (Math.floor(Date.now() / ms) + b.x * 7 + b.y * 13) % n });
+              else if (img) this.drawStation(g, b, off ? this.dimmedImage(img) : img);
+              if (mod) this.drawModuleState(g, mod, null, x0, y0, x1, y1, life!);
+            },
+          });
+          continue;
+        }
         // at work (a module its base doesn't list as standing still): its work frames (CustomDef.workFrames), each on its own frame
         const still = !!at && stopped.has(at);
         // (a fuel cell plant, a battery: those for what it does)
         const makes = at ? making.get(at) : undefined;
-        const wn = makes ? makes.frames : (def?.workFrames ?? 0),
-          wms = makes ? makes.ms : (def?.workFrameMs ?? 0);
-        const work = img && at && wn && wms && !still ? this.customs.ready(makes ? makes.art : workKey(b.kind)) : null;
+        const wn = makes ? makes.frames : tent ? ICE_TENT.frames : (def?.workFrames ?? 0),
+          wms = makes ? makes.ms : tent ? ICE_TENT.frameMs : (def?.workFrameMs ?? 0);
+        const work =
+          img && at && wn && wms && !still
+            ? this.customs.ready(makes ? makes.art : tent ? `${art}-work` : melting.has(at) ? MELT_IMAGE : workKey(b.kind))
+            : null;
         if (work) {
           const fw = work.naturalWidth / wn;
-          const f = makes ? makingFrame(makes, b.x, b.y, Date.now(), this.animated && !reducedMotion()) : (Math.floor(Date.now() / wms) + b.x * 7 + b.y * 13) % wn;
+          const f = makes
+            ? makingFrame(makes, b.x, b.y, Date.now(), this.animated && !reducedMotion())
+            : (Math.floor(Date.now() / wms) + b.x * 7 + b.y * 13) % wn;
           g.drawImage(work, f * fw, 0, fw, work.naturalHeight, x0, y0, x1 - x0, y1 - y0);
           customAnimMs = Math.min(customAnimMs, wms - (Date.now() % wms) + 5);
         } else if (img && def?.frames && def.frameMs) {
@@ -2131,10 +2196,22 @@ export class Renderer extends Emitter<RendererEvents> {
           if (this.animated) customAnimMs = Math.min(customAnimMs, rocketRedrawIn(b.x, b.y, Date.now()));
         }
         // (a pad's lander coming down now is drawn over it, not its ghost)
-        if (mod && !(mod.lander === 'coming' && landings.some((l) => l.x === b.x + 1 && l.y === b.y + 1)))
+        if (mod && !isDomeId(mod.id) && !(mod.lander === 'coming' && landings.some((l) => l.x === b.x + 1 && l.y === b.y + 1)))
           this.drawModuleState(g, mod, img, x0, y0, x1, y1, life!);
         // (another base's module standing still: greyed as mine are, without the chip that says why)
-        else if (!mod && still && img) g.drawImage(this.dimmedImage(artOf(b.kind, this.state.here.world), img), x0, y0, x1 - x0, y1 - y0);
+        else if (!mod && still && img) g.drawImage(this.dimmedImage(img), x0, y0, x1 - x0, y1 - y0);
+        if (onMars && PORTS[b.kind]) this.drawPorts(g, b, work && sunny ? ICE_TENT.litPorts : PORTS[b.kind], still, x0, y0, x1, y1);
+        if (onMars && DOME_KINDS.has(b.kind)) {
+          // (over the trains and what stands north of it)
+          standing.push({
+            box: b,
+            draw: () => {
+              this.drawDome(g, b);
+              if (mod) this.drawModuleState(g, mod, null, x0, y0, x1, y1, life!);
+            },
+          });
+          continue;
+        }
         const cv = this.map.get(b.x + 1, b.y + 1);
         if (
           !def?.noPower &&
@@ -2147,6 +2224,8 @@ export class Renderer extends Emitter<RendererEvents> {
           drawTile(g, this.sheet, LIGHTNINGBOLT, this.dx(b.x + 1), this.dy(b.y + 1), t, t);
         }
       }
+      if (onMars) customAnimMs = Math.min(customAnimMs, this.standFreight(g, bases!, stopped, v, standing, stations));
+      for (const i of standing.length > 1 ? backToFront(standing) : standing.keys()) standing[i].draw();
     }
     // the repair depots' crews out (crews.ts): driving, or at work where they stopped; zoomed in only, those in view
     if (this.crews.any && this.isTileMode()) {
@@ -2249,13 +2328,14 @@ export class Renderer extends Emitter<RendererEvents> {
           if (im) this.drawNightImage(g, im, x0, y0, x1 - x0, y1 - y0);
         });
         // (a module that's stopped, greyed by day, has its lights off: no kiln aglow)
-        for (const b of this.customs.within(Math.floor(v.x0), Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1))) {
+        const out = onMars ? 2 : 0;
+        for (const b of this.customs.within(Math.floor(v.x0) - out, Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1) + out)) {
           const def = CUSTOM_BUILDINGS[b.kind];
           if (!def || !this.lightsOnAt(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK))) continue;
           if (!def.noPower && !((this.map.get(b.x + 1, b.y + 1) ?? 0) & PWRBIT)) continue; // no power, no lights
           if (stopped?.has(`${b.x},${b.y}`)) continue;
           const makes = making.get(`${b.x},${b.y}`);
-          const art = makes ? makes.art : this.state.here.world === 'mars' ? artOf(b.kind, 'mars') : b.kind;
+          const art = makes ? makes.art : melting.has(`${b.x},${b.y}`) ? MELT_IMAGE : this.state.here.world === 'mars' ? artOf(b.kind, 'mars') : b.kind;
           const frames = lights.forCustom(art === b.kind ? def.image : `/assets/buildings/${art}.png`, makes ? makes.frames : (def.nightFrames ?? 1));
           if (!frames) continue;
           // blinking lights: every player sees the same frame (wall clock); draw again when the next one is due
@@ -2268,8 +2348,22 @@ export class Renderer extends Emitter<RendererEvents> {
             f = Math.floor(Date.now() / def.nightFrameMs) % frames.length;
             blinkMs = Math.min(blinkMs, def.nightFrameMs - (Date.now() % def.nightFrameMs) + 5);
           }
-          this.drawNightImage(g, frames[f], this.dx(b.x), this.dy(b.y), this.dx(b.x + b.w) - this.dx(b.x), this.dy(b.y + b.h) - this.dy(b.y));
+          const p = STATION_KINDS.has(b.kind) ? stationPicture(b.kind, b.x, b.y) : b;
+          this.drawNightImage(g, frames[f], this.dx(p.x), this.dy(p.y), this.dx(p.x + p.w) - this.dx(p.x), this.dy(p.y + p.h) - this.dy(p.y));
+          for (const l of this.domeOf(b)) {
+            const lit = domeLit(l.image) ? lights.forCustom(`/assets/buildings/${l.image}.png`) : null;
+            if (lit)
+              this.drawNightImage(
+                g,
+                lit[0],
+                this.dx(b.x + l.x),
+                this.dy(b.y + l.y),
+                this.dx(b.x + l.x + l.w) - this.dx(b.x + l.x),
+                this.dy(b.y + l.y + l.h) - this.dy(b.y + l.y),
+              );
+          }
         }
+        this.drawFreightLights(g);
         if (blinkMs < Infinity && this.animated && !this.blinkTimer) {
           this.blinkTimer = setTimeout(() => {
             this.blinkTimer = null;
@@ -2337,7 +2431,8 @@ export class Renderer extends Emitter<RendererEvents> {
       if (isGroundMode(this.overlay.mode)) {
         this.drawGroundView(g, 0, 0, W, H);
         this.drawVenusSurface(g, r); // (over the view, so that both are read at once)
-      } else
+      } else if (isIronMode(this.overlay.mode)) this.drawIronView(g, 0, 0, W, H);
+      else
         this.forVisibleChunks(r, (cx, cy, x0, y0, x1, y1) => {
           const oc = this.overlay.canvasFor(cx, cy);
           if (oc) g.drawImage(oc, x0, y0, x1 - x0, y1 - y0);
@@ -2433,15 +2528,19 @@ export class Renderer extends Emitter<RendererEvents> {
   /** Could this tool be built here (the build rules on the client's map: Predictor.canPlace)? null: can't tell. */
   canPlace: ((tool: ToolId, x: number, y: number) => boolean | null) | null = null;
 
+  /** What a click of a tool places, and by what click (Actions.placeAs). */
+  placeAs: (tool: ToolId, x: number, y: number) => { tool: ToolId; x: number; y: number } = (tool, x, y) => ({ tool, x, y });
+
   private renderCursor(g: CanvasRenderingContext2D): void {
     this.renderPlan(g);
     const h = this.hover;
-    if (!h || !inWorld(h.x, h.y) || this.state.here.def.arrivals === 'venus') return; // (Venus' is a landing square: drawVenus)
-    const tool = TOOLS[this.state.tool];
+    if (!h || !inWorld(h.x, h.y) || this.state.here.def.arrivals === 'venus' || this.plotPick) return; // (Venus' is a landing square: drawVenus; a plot picked: drawPlotPick)
+    const as = this.placeAs(this.state.tool, h.x, h.y),
+      tool = TOOLS[as.tool];
     // (an extra lander goes in the middle of the landing pad under the pointer)
     const pad = tool.id === 'moon_lander' ? this.customs.at(h.x, h.y) : undefined;
     const on = pad?.kind === 'moon_pad' ? onPad(pad) : null;
-    const { x0, y0 } = on ? { x0: on.x, y0: on.y } : footprintOrigin(tool, h.x, h.y);
+    const { x0, y0 } = on ? { x0: on.x, y0: on.y } : footprintOrigin(tool, as.x, as.y);
     const fw = toolW(tool),
       fh = toolH(tool);
     let ok = this.state.funds >= tool.cost;
@@ -2456,11 +2555,19 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     // zones and buildings: red where they can't stand (water, something in the way, one per city, ...); roads, rails,
     // lines and the bulldozer keep the plain box, as they are dragged over what is there
-    if (ok && !NO_PLACE_CHECK_TOOLS.has(tool.id) && this.canPlace?.(tool.id, h.x, h.y) === false) ok = false;
+    if (ok && !NO_PLACE_CHECK_TOOLS.has(tool.id) && this.canPlace?.(tool.id, as.x, as.y) === false) ok = false;
     const px0 = this.dx(x0),
       py0 = this.dy(y0),
       px1 = this.dx(x0 + fw),
       py1 = this.dy(y0 + fh);
+    if (STATION_KINDS.has(tool.id) && this.isTileMode()) {
+      // (as it would stand here: at a dome's gate, or the base's own)
+      const img = this.customs.ready(tool.id);
+      g.globalAlpha = 0.6;
+      g.imageSmoothingEnabled = false;
+      if (img) this.drawStation(g, { kind: tool.id, x: x0, y: y0 }, img);
+      g.globalAlpha = 1;
+    }
     if (tool.id === 'terminal' && ok && this.isTileMode()) {
       // as it would stand here: which side its quay is on, or none
       const kind = terminalKindAt(x0, y0, this.openWater),
@@ -2484,13 +2591,14 @@ export class Renderer extends Emitter<RendererEvents> {
   private renderPlan(g: CanvasRenderingContext2D): void {
     const plan = this.plan;
     if (!plan || !plan.tiles.length) return;
-    const tool = TOOLS[plan.tool],
-      fw = toolW(tool),
-      fh = toolH(tool);
     g.lineWidth = Math.max(1, Math.round(this.dpr));
     const box = plan.area;
     for (const t of plan.tiles) {
-      const { x0, y0 } = footprintOrigin(tool, t.x, t.y);
+      const as = this.placeAs(plan.tool, t.x, t.y),
+        tool = TOOLS[as.tool],
+        fw = toolW(tool),
+        fh = toolH(tool);
+      const { x0, y0 } = footprintOrigin(tool, as.x, as.y);
       const px0 = this.dx(x0),
         py0 = this.dy(y0),
         px1 = this.dx(x0 + fw),
@@ -2629,6 +2737,12 @@ export class Renderer extends Emitter<RendererEvents> {
     }
   }
 
+  /** The iron in Mars' ground (marsviews.ts) over the screen rectangle (rx0, ry0)-(rx1, ry1) (device pixels). */
+  private drawIronView(g: CanvasRenderingContext2D, rx0: number, ry0: number, rx1: number, ry1: number): void {
+    const img = ironImage();
+    this.drawWorldImage(g, img, img.width, img.height, rx0, ry0, rx1, ry1);
+  }
+
   /** Chunks under a rectangle of the screen (device pixels). */
   private chunkRectOf(x0: number, y0: number, x1: number, y1: number): ChunkRect {
     const s = this.tilePx() * this.dpr;
@@ -2700,7 +2814,12 @@ export class Renderer extends Emitter<RendererEvents> {
       g.globalCompositeOperation = 'source-over';
     }
     g.imageSmoothingEnabled = false;
-    // Venus' map views show out here too (a city's only over its tiles)
+    // Venus' and Mars' map views show out here too (a city's only over its tiles)
+    if (isIronMode(this.overlay.mode)) {
+      g.fillStyle = DIM;
+      g.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+      this.drawIronView(g, rx0, ry0, rx1, ry1);
+    }
     if (isGroundMode(this.overlay.mode)) {
       g.fillStyle = DIM;
       g.fillRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
@@ -2906,6 +3025,11 @@ export class Renderer extends Emitter<RendererEvents> {
     return this.night.shadeAt(90 - ((y + 0.5) / WORLD_H) * 180, ((x + 0.5) / WORLD_W) * 360 - 180);
   }
 
+  /** Is the sun up over tile (x, y)? */
+  private sunAtTile(x: number, y: number): boolean {
+    return this.night.sunUpAt(90 - (y / WORLD_H) * 180, (x / WORLD_W) * 360 - 180);
+  }
+
   /** Lights are on or off, never half: they all switch on together when plot (cx, cy) gets dark enough. */
   private lightsOnAt(cx: number, cy: number): boolean {
     return this.nightAtChunk(cx, cy) >= LIGHTS_ON;
@@ -3053,7 +3177,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const def = MODULES[m.id];
     // (a fuel plant whose tanks are full stands ready, as one running; so does a workshop with nothing to make)
     if (m.state === 'running' || m.state === 'full' || m.state === 'idle' || !(def.kw || def.workers)) return;
-    if (img) g.drawImage(this.dimmedImage(artOf(`moon_${m.id}`, this.state.here.world), img), x0, y0, w, h);
+    if (img) g.drawImage(this.dimmedImage(img), x0, y0, w, h);
     if (m.state === 'dark') {
       // nothing that makes power is linked to it: the Earth's own sign for that, the bolt, on its middle tile
       const t = this.tilePx() * this.dpr;
@@ -3230,6 +3354,187 @@ export class Renderer extends Emitter<RendererEvents> {
     for (let i = 0; i < c.length; i += 2) cleared.add(c[i + 1] * MARS_W + c[i]);
     this.marsRocks.setCleared(cleared);
   }
+  /** Every dome's rooms by "x,y", as the bases' news has them. */
+  private domesFrom: { bases: readonly MoonBaseInfo[]; mine: unknown; rooms: Map<string, DomeSeen> } | null = null;
+  private domeAt(x: number, y: number): DomeSeen | undefined {
+    const bases = this.state.marsBases,
+      mine = this.state.myBase;
+    if (this.domesFrom?.bases !== bases || this.domesFrom.mine !== mine) {
+      const list = (this.marsBasesHere() as MarsBaseInfo[]).flatMap((b) => b.domes ?? []);
+      this.domesFrom = { bases, mine, rooms: new Map(list.map((d) => [`${d.x},${d.y}`, d])) };
+    }
+    return this.domesFrom.rooms.get(`${x},${y}`);
+  }
+  /** What stands over the floor of building `b`, if it is a dome; no glass while its mayor edits it. */
+  private domeOf(b: CustomBuilding): DomeLayer[] {
+    const id = DOME_KINDS.get(b.kind);
+    if (!id || this.state.here.world !== 'mars') return [];
+    const open = this.state.domeOpen,
+      mine = this.state.myBase?.domes?.some((d) => d.x === b.x && d.y === b.y);
+    const edited = mine && ((open?.x === b.x && open.y === b.y) || !!roomOfTool(this.state.tool));
+    const { size } = DOMES[id],
+      piped = this.pipesInto(b, size, size).filter((p) => p.tile === (size - 1) / 2);
+    return domeLayers(
+      id,
+      this.domeAt(b.x, b.y)?.rooms ?? [],
+      !edited,
+      piped.map((p) => p.side),
+      b,
+    );
+  }
+  /** Where pipe goes into building `b`, w x h (shared marspipe.ts). */
+  private pipesInto(b: CustomBuilding, w: number, h: number): ReturnType<typeof pipePorts> {
+    return pipePorts({ W: MARS_W, get: (x, y) => this.map.get(x, y) }, { x: b.x, y: b.y, w, h });
+  }
+  /** The ports of building `b` (custom.ts PORTS), those in `image`, where pipe goes into it; `dim`: it stands still. */
+  private drawPorts(g: CanvasRenderingContext2D, b: CustomBuilding & Box, image: string, dim: boolean, x0: number, y0: number, x1: number, y1: number): void {
+    const img = this.customs.ready(image),
+      ports = this.pipesInto(b, b.w, b.h);
+    if (!img || !ports.length) return;
+    const from = dim ? this.dimmedImage(img) : img,
+      px = img.naturalHeight;
+    for (const p of ports) g.drawImage(from, (p.side * b.w + p.tile) * px, 0, px, px, x0, y0, x1 - x0, y1 - y0);
+  }
+  private drawDome(g: CanvasRenderingContext2D, b: CustomBuilding): void {
+    for (const l of this.domeOf(b)) {
+      const img = this.customs.ready(l.image);
+      if (!img) continue;
+      const x = this.dx(b.x + l.x),
+        y = this.dy(b.y + l.y);
+      g.drawImage(img, x, y, this.dx(b.x + l.x + l.w) - x, this.dy(b.y + l.y + l.h) - y);
+    }
+  }
+  /** The track through the tiles of what makes steel. */
+  private drawDockTrack(g: CanvasRenderingContext2D, b: CustomBuilding & Box): void {
+    const img = this.isTileMode() ? this.customs.ready(MARS_TRACK) : null,
+      h = hallOf(b.kind);
+    const f = h && trackFrame(h.flat ? HRAIL : VRAIL);
+    if (!img || !h || !f) return;
+    for (let i = 0; i < (h.flat ? b.w : b.h); i++) {
+      const x = b.x + (h.flat ? i : h.at),
+        y = b.y + (h.flat ? h.at : i),
+        px = this.dx(x),
+        py = this.dy(y);
+      g.drawImage(img, f.x * TILE_PX, f.y * TILE_PX, TILE_PX, TILE_PX, px, py, this.dx(x + 1) - px, this.dy(y + 1) - py);
+    }
+  }
+  /** A Mars freight station's picture, `im`, or that of what makes steel (frame `f.i` of `f.n` side by side): it stands out
+   *  past its tiles. */
+  private drawStation(g: CanvasRenderingContext2D, b: Pick<CustomBuilding, 'kind' | 'x' | 'y'>, im: CanvasImageSource, f?: { n: number; i: number }): void {
+    const p = stationPicture(b.kind, b.x, b.y),
+      x = this.dx(p.x),
+      y = this.dy(p.y);
+    const w = this.dx(p.x + p.w) - x,
+      h = this.dy(p.y + p.h) - y;
+    if (!f) return void g.drawImage(im, x, y, w, h);
+    const { width, height } = im as HTMLImageElement;
+    g.drawImage(im, (f.i * width) / f.n, 0, width / f.n, height, x, y, w, h);
+  }
+  /** The freight cars in sight as last drawn, for their lights: `cut`, what shows of one half in a station (device px);
+   *  `behind`, the stations drawn over it. */
+  private freightSeen: { c: CarNow; cut?: [number, number, number, number][]; behind: CustomBuilding[] }[] = [];
+  /** The bases' freight trains in view, among what stands there (marsstation.ts); ms till the next frame. */
+  private standFreight(
+    g: CanvasRenderingContext2D,
+    bases: readonly MoonBaseInfo[],
+    stopped: ReadonlySet<string> | null,
+    v: { x0: number; y0: number; x1: number; y1: number },
+    standing: Item[],
+    stations: readonly { b: CustomBuilding & Box; i: number }[],
+  ): number {
+    this.freightSeen = [];
+    const lines = (bases as readonly MarsBaseInfo[]).flatMap((b) => b.freight ?? []);
+    const img = lines.length && this.isTileMode() ? this.customs.ready(MARS_TRAIN) : null;
+    if (!img) return Infinity;
+    const to = (tx: number, ty: number): { x: number; y: number } | null =>
+      tx < v.x0 - 1 || tx > v.x1 + 1 || ty < v.y0 - 1 || ty > v.y1 + 1 ? null : { x: this.dx(tx), y: this.dy(ty) };
+    const tile = this.tilePx() * this.dpr,
+      k = tile / TILE_PX;
+    let next = Infinity;
+    for (const cars of freightCars(lines, Date.now() + this.state.serverOffset, stopped, to)) {
+      // (each a pixel of the track at a time; all in a station: a look now and then)
+      next = Math.min(next, 250);
+      let after: number | undefined;
+      for (const c of cars) {
+        const at = stations.map((s) => ({ ...s, in: carIn(c, s.b) })).find((s) => s.in);
+        if (at?.in === 'hidden') continue;
+        next = Math.min(next, Math.max(33, Math.floor(1000 / tile)));
+        const cut = at?.in === 'front' ? cutAtDoor(at.b, c.px, c.py, k, { dx: (x) => this.dx(x), dy: (y) => this.dy(y) }) : undefined;
+        const box = carBox(c);
+        this.freightSeen.push({
+          c,
+          ...(cut ? { cut } : {}),
+          behind: stations.filter((s) => (s.i === at?.i ? at.in === 'back' : infront(s.b, box))).map((s) => s.b),
+        });
+        standing.push({
+          box,
+          ...(at?.in === 'front' ? { over: at.i } : at ? { under: at.i } : after !== undefined ? { over: after } : {}),
+          draw: () => this.drawCar(g, img, c, c.pic, k, cut),
+        });
+        after = standing.length - 1;
+      }
+    }
+    return this.animated ? next : Infinity;
+  }
+  /** A freight car (row `row` of its sheet), or what shows of it (`cut`). */
+  private drawCar(
+    g: CanvasRenderingContext2D,
+    img: CanvasImageSource,
+    c: CarNow,
+    row: number,
+    k: number,
+    cut?: readonly [number, number, number, number][],
+  ): void {
+    const w = Math.round(CAR * k);
+    if (cut) {
+      g.save();
+      g.beginPath();
+      for (const q of cut) g.rect(...q);
+      g.clip();
+    }
+    g.drawImage(img, c.frame * CAR, row * CAR, CAR, CAR, Math.round(c.px - w / 2), Math.round(c.py - w / 2), w, w);
+    if (cut) g.restore();
+  }
+  /** The freight trains' lights, over the night's shade: but for what a station covers. */
+  private drawFreightLights(g: CanvasRenderingContext2D): void {
+    const img = this.freightSeen.length ? this.customs.ready(MARS_TRAIN_LIGHTS) : null;
+    if (!img) return;
+    const k = (this.tilePx() * this.dpr) / TILE_PX;
+    for (const { c, cut, behind } of this.freightSeen) {
+      if (c.lights === null || !this.lightsOnAt(Math.floor(c.x / CHUNK), Math.floor(c.y / CHUNK))) continue;
+      if (!behind.length) {
+        this.drawCar(g, img, c, c.lights, k, cut);
+        continue;
+      }
+      const s = (this.carLights ??= document.createElement('canvas'));
+      s.width = s.height = CAR;
+      const l = s.getContext('2d')!;
+      l.imageSmoothingEnabled = false;
+      l.drawImage(img, c.frame * CAR, c.lights * CAR, CAR, CAR, 0, 0, CAR, CAR);
+      l.globalCompositeOperation = 'destination-out';
+      for (const b of behind) {
+        const pic = this.customs.ready(b.kind),
+          p = stationPicture(b.kind, b.x, b.y);
+        if (pic) l.drawImage(pic, Math.round((p.x - c.x) * TILE_PX + CAR / 2), Math.round((p.y - c.y) * TILE_PX + CAR / 2));
+      }
+      this.drawCar(g, s, { ...c, frame: 0 }, 0, k, cut);
+    }
+  }
+  private carLights: HTMLCanvasElement | null = null;
+  /** Mars' own track (drawn as `frameId`) and pipe on tile `v`; null: none, or not loaded yet. */
+  private marsLines(v: number, frameId: number): { img: HTMLImageElement; x: number; y: number }[] | null {
+    if (!(isRail(v) || isPipe(v)) || this.state.here.world !== 'mars') return null;
+    const out: { img: HTMLImageElement; x: number; y: number }[] = [];
+    for (const [at, name] of [
+      [isRail(v) ? trackFrame(frameId) : null, MARS_TRACK],
+      [pipeFrame(v), MARS_PIPE],
+    ] as const) {
+      const img = at && this.customs.ready(name);
+      if (img) out.push({ img, ...at });
+    }
+    return out.length ? out : null;
+  }
+
   /** The Mars bases (marsbaseart.ts): under the machines; again while a lander comes down. */
   private drawMarsBases(g: CanvasRenderingContext2D): void {
     const bases = this.marsBasesDrawn();
@@ -3288,10 +3593,17 @@ export class Renderer extends Emitter<RendererEvents> {
     const ahead = this.state.marsRovers.flatMap((r) => (r.ownerId === me && r.carry ? [{ id: r.carry, x: r.x + DX[r.dir], y: r.y + DY[r.dir] }] : []));
     return plans.map((q) => ({
       id: q.id,
-      image: q.id === 'cable' ? '' : artOf(MARS_BASE.kinds[q.id] ?? moduleKind(q.id), 'mars'),
+      image: isLineId(q.id)
+        ? ''
+        : isRoomId(q.id)
+          ? roomImage(q.id, q.x)
+          : q.side
+            ? stationKind(q.side)
+            : artOf(MARS_BASE.kinds[q.id] ?? moduleKind(q.id), 'mars'),
       ...(q.shop ? { done: (q.done ?? 0) / shopTonnes(q.id, MARS_BASE) } : {}),
       x: q.x,
       y: q.y,
+      ...(q.side ? { side: q.side } : {}),
       lit: ahead.some((a) => a.id === q.id && planAt([q], a.x, a.y)),
     }));
   }
@@ -3334,7 +3646,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const off = this.stoppedModules(bases);
     const dim = (x: number, y: number): CanvasImageSource | null => {
       const img = this.customs.ready(ROVER_IMAGE);
-      return img && off.has(`${x},${y}`) ? this.dimmedImage(ROVER_IMAGE, img) : null;
+      return img && off.has(`${x},${y}`) ? this.dimmedImage(img) : null;
     };
     const v = this.roverView();
     // (dust over the helium 3 mines at work)
@@ -3367,9 +3679,9 @@ export class Renderer extends Emitter<RendererEvents> {
         Math.max(MOVING_FRAME_MS, ms),
       );
   }
-  /** A module's image greyed and darkened, its transparent pixels kept (cached by kind). */
-  private dimmedImage(kind: string, img: HTMLImageElement): CanvasImageSource {
-    let c = this.dimmedImages.get(kind);
+  /** A module's image greyed and darkened, its transparent pixels kept (cached). */
+  private dimmedImage(img: HTMLImageElement): CanvasImageSource {
+    let c = this.dimmedImages.get(img);
     if (!c) {
       c = document.createElement('canvas');
       c.width = img.naturalWidth;
@@ -3386,11 +3698,11 @@ export class Renderer extends Emitter<RendererEvents> {
         px[i + 2] = lum * 0.46 + px[i + 2] * 0.08 + 16;
       }
       cg.putImageData(data, 0, 0);
-      this.dimmedImages.set(kind, c);
+      this.dimmedImages.set(img, c);
     }
     return c;
   }
-  private readonly dimmedImages = new Map<string, HTMLCanvasElement>();
+  private readonly dimmedImages = new Map<HTMLImageElement, HTMLCanvasElement>();
 
   // ---------- chunk canvases ----------
   private shouldBolt(v: number, own: boolean): boolean {
@@ -3419,6 +3731,9 @@ export class Renderer extends Emitter<RendererEvents> {
     // the tile in its look; the plain sheet without a landscape. A custom building's tiles show the bare ground of
     // their biome: its image is drawn on top, and where the image is transparent (the Christmas tree's grounds) the
     // local sand, grass or snow shows through.
+    const lines = this.marsLines(v, frameId);
+    // (Mars' ground, the power line they cross, then the track and the pipe)
+    if (lines) frameId = v = underLine(v);
     const custom = isCustomTile(v),
       farm = hasFarmArt(v),
       kind = custom || farm ? DIRT : frameId;
@@ -3450,6 +3765,7 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     // (a custom building's bolt is the custom layer's, which knows the ones that need no power: a Moon module's
     // see-through art would show this one)
+    if (lines) for (const l of lines) cc.g.drawImage(l.img, l.x * 16, l.y * 16, 16, 16, tx, ty, r, r);
     if (!custom && this.shouldBolt(v, own)) drawTile(cc.g, this.sheet, LIGHTNINGBOLT, tx, ty, r, r);
   }
 
@@ -3465,7 +3781,7 @@ export class Renderer extends Emitter<RendererEvents> {
     o: number,
     stride: number,
   ): boolean {
-    if (hasFarmArt(v) || (cc.farm && isRoad(v))) return false;
+    if (this.marsLines(v, frameId) || hasFarmArt(v) || (cc.farm && isRoad(v))) return false;
     const custom = isCustomTile(v),
       kind = artKind(custom ? DIRT : frameId);
     if (terrain) {

@@ -234,11 +234,9 @@ a {
   font-size: 12px;
 }
 
-/* toolbar (on the Moon and Mars: an Earth mayor's base, moonui.ts): at the left edge, whatever else is open; its grip
+/* toolbar (toolbar.ts: every place's): at the left edge, whatever else is open; its grip
    moves it for the rest of the visit (toolgrip.ts: --tools-x, --tools-y) */
-#toolbar,
-#farmToolbar,
-#moonToolbar {
+.toolbar {
   position: fixed;
   z-index: 25;
   left: var(--tools-x, 8px);
@@ -338,9 +336,31 @@ a {
   font-size: 10px;
   color: var(--muted);
 }
-/* the Moon toolbar's cargo counts on a phone (on a desktop the label says it) */
-.tool .mb-count {
+/* a number on the icon: on a phone how many landed (on a desktop the label says it); on a closed group's, both, how many
+   in it are ready to be placed */
+.tool-count {
+  position: absolute;
+  min-width: 16px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: #1a2233;
+  border: 1px solid var(--accent);
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+  color: var(--fg);
+}
+.tool-count:empty,
+.tool:not(.group-head) .tool-count {
   display: none;
+}
+/* (nearly all groups: their carets in line) */
+#marsToolbar .group-head {
+  width: 100%;
+}
+.group-head .tool-count {
+  left: 21px;
+  top: 21px;
 }
 /* room for the caret */
 .tool.group-head {
@@ -720,6 +740,31 @@ a {
   max-width: min(620px, calc(100vw - 32px));
   background: #0e121c; /* (opaque: as its labels' column, which stays put as the sites scroll under it) */
 }
+/* who is online (onlinemayors.ts): swatch, mayor, world */
+#onlineMayors {
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(680px, calc(100vh - 80px));
+  display: flex;
+  flex-direction: column;
+}
+#onlineMayors.hidden {
+  display: none;
+}
+#onlineMayors .lb-head,
+#onlineMayors .lb-row {
+  grid-template-columns: 14px minmax(0, 1fr) 80px;
+  gap: 8px;
+}
+#onlineMayors .lb-rows {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-bottom: 2px; /* (my row's outline) */
+}
+#onlineMayors .lb-row .where {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 /* the Venus stats' cities (venusstats.ts): swatch, city, landers, requests */
 #venusStats {
   width: min(440px, calc(100vw - 32px));
@@ -738,13 +783,13 @@ a {
 .venus-cities .answered.all {
   color: var(--good);
 }
-/* the Mars stats' cities (marsstats.ts): swatch, city, rover, goals, sites, base */
+/* the Mars stats' cities (marsstats.ts): swatch, city, rover, goals, sites, base, Visit */
 #marsStats {
-  width: min(510px, calc(100vw - 32px));
+  width: min(580px, calc(100vw - 32px));
 }
 .mars-cities .lb-head,
 .mars-cities .lb-row {
-  grid-template-columns: 14px minmax(0, 1fr) 84px 48px 44px 52px;
+  grid-template-columns: 14px minmax(0, 1fr) 84px 48px 44px 52px 58px;
 }
 .mars-cities .base {
   text-align: right;
@@ -1103,7 +1148,7 @@ a {
 #ui:not([data-home='city']) #welcome,
 #ui:not([data-home='city']) #discordInvite,
 #ui:not([data-home='city']) #testDisastersBtn,
-#ui:not([data-home='city'], [data-views='ground']) #overlays .ov-toggle:not(.globe-btn),
+#ui:not([data-home='city'], [data-views='ground'], [data-views='iron']) #overlays .ov-toggle:not(.globe-btn),
 /* ... and the city's numbers, the dock and ☰ only for a mayor with a city on the Earth (UI.refreshDock) */
 #ui:not([data-home='city'], .has-city) #fundsStat,
 #ui:not([data-home='city'], .has-city) #popStat,
@@ -1123,8 +1168,7 @@ a {
   align-items: center;
 }
 /* space (the globe and the rest of the solar system, UI.setGlobeShown): nothing to build or jump to from out there */
-.in-space #toolbar,
-.in-space #moonToolbar,
+.in-space .toolbar,
 .in-space .tool-flyout,
 .in-space #rci,
 .in-space #miniwrap {
@@ -1424,9 +1468,7 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
   #topbar .btn.city {
     display: none;
   } /* the city is renamed from its city hall instead */
-  #toolbar,
-  #farmToolbar,
-  #moonToolbar {
+  .toolbar {
     top: auto;
     bottom: 8px;
     left: 8px;
@@ -1459,20 +1501,13 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
   .tool .cost {
     display: none;
   }
-  .tool .mb-count {
+  .tool:not(.group-head) .tool-count:not(:empty) {
     display: block;
-    position: absolute;
     right: -2px;
     bottom: -2px;
-    min-width: 16px;
-    padding: 0 3px;
-    border-radius: 8px;
-    background: #1a2233;
-    border: 1px solid var(--accent);
-    font-size: 10px;
-    line-height: 14px;
-    text-align: center;
-    color: var(--fg);
+  }
+  .tool-flyout .tool:not(.group-head) .tool-count:not(:empty) {
+    display: none;
   }
   .tool-flyout .tool {
     grid-template-columns: 32px 1fr;
@@ -1530,6 +1565,14 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
   /* (on a phone when supplies came stands in for the crew) */
   .moon-bases .pop,
   .moon-bases .ago {
+    display: none;
+  }
+  .mars-cities .lb-head,
+  .mars-cities .lb-row {
+    grid-template-columns: 10px minmax(0, 1fr) 66px 38px 44px 44px;
+    gap: 4px;
+  }
+  .mars-cities .sites {
     display: none;
   }
   #miniwrap {
@@ -2708,9 +2751,6 @@ a.btn {
 }
 #modulePanel .mb-goto:hover .mb-name {
   text-decoration: underline;
-}
-#moonToolbar .mb-count:empty {
-  display: none;
 }
 /* what the workshop takes: "Steel 9 t · Glass 1 t" */
 .mb-mat:not(:first-child)::before,

@@ -301,6 +301,24 @@ export const SINKHOLE_SHAPES: readonly number[] = Array.from({ length: 256 }, (_
 export const LASTSINKHOLE = SINKHOLEBASE + SINKHOLE_SHAPES.length - 1; // 47 of them
 export const isSinkholeId = (id: number): boolean => id >= SINKHOLEBASE && id <= LASTSINKHOLE;
 export const isSinkhole = (v: number): boolean => isSinkholeId(v & LOMASK);
+// ---- pipes on Mars (marspipe.ts) ----
+// One kind per shape: PIPEBASE + the mask of the sides it goes on at (N 1, E 2, S 4, W 8), to pipe or into a building it
+// ends at; then the four crossings, straight over a power line or track. Mars only, past the tile sheet (ART_KINDS): drawn
+// as bare ground with Mars' own picture on it, as its track is (client marsfreight.ts).
+export const PIPEBASE = 1696;
+export const LASTPIPE = PIPEBASE + 15;
+/** pipe east-west over a power line north-south; the other way; the same over track */
+export const PIPEHPOWERV = PIPEBASE + 16;
+export const PIPEVPOWERH = PIPEBASE + 17;
+export const PIPEHRAILV = PIPEBASE + 18;
+export const PIPEVRAILH = PIPEBASE + 19;
+export const isPlainPipe = (id: number): boolean => id >= PIPEBASE && id <= LASTPIPE;
+export const isPipe = (v: number): boolean => (v & LOMASK) >= PIPEBASE && (v & LOMASK) <= PIPEVRAILH;
+/** The sides a pipe may go on at (a crossing: only straight on); 0: it is no pipe. */
+export const pipeWays = (v: number): number => {
+  const id = v & LOMASK;
+  return isPlainPipe(id) ? 15 : id === PIPEHPOWERV || id === PIPEHRAILV ? 10 : id === PIPEVPOWERH || id === PIPEVRAILH ? 5 : 0;
+};
 // ---- farms (GlobalCity, farm.ts) ----
 // Beyond ART_KINDS: their pictures aren't in the tile sheet but drawn by client/src/farmart.ts.
 /** Dirt track, a farm's cheap road: TRACKBASE + the mask of the sides it joins (N 1, E 2, S 4, W 8): track, paved roads
@@ -468,12 +486,19 @@ export const isRubble = (v: number): boolean => {
 export const isRoad = (v: number): boolean => roadSetOf(v & LOMASK) >= 0; // bike lanes too (ROAD_SET_BASE)
 export const isRail = (v: number): boolean => {
   const t = v & LOMASK;
-  return (t >= RAIL_LOW && t <= RAIL_HIGH) || t === RAILHPOWERV || t === RAILVPOWERH;
+  return (t >= RAIL_LOW && t <= RAIL_HIGH) || t === RAILHPOWERV || t === RAILVPOWERH || t === PIPEHRAILV || t === PIPEVRAILH;
 };
 export const isWire = (v: number): boolean => {
   const t = v & LOMASK;
   const r = plainRoadId(t); // a road/wire crossing with bike lanes too
-  return (t >= POWER_LOW && t <= POWER_HIGH) || r === HROADPOWER || r === VROADPOWER || (t >= UWPOWER_NE && t <= UWPOWER_NW);
+  return (
+    (t >= POWER_LOW && t <= POWER_HIGH) ||
+    r === HROADPOWER ||
+    r === VROADPOWER ||
+    (t >= UWPOWER_NE && t <= UWPOWER_NW) ||
+    t === PIPEHPOWERV ||
+    t === PIPEVPOWERH
+  );
 };
 export const isZoneCenter = (v: number): boolean => (v & ZONEBIT) !== 0;
 export const isPowered = (v: number): boolean => (v & PWRBIT) !== 0;

@@ -590,7 +590,7 @@ export class Farm {
   }
   /** A day of the herds: grass while it grows, else clover from the store, else feed bought in; what they give is sold. */
   private tend(): void {
-    const { s, t } = this,
+    const { s } = this,
       d = this.season();
     ANIMALS.forEach((a, k) => {
       const h = s.herds[k];

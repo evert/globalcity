@@ -40,6 +40,24 @@ export const marsBase = {
     // blueprints: at most this many waiting
     plans: (max: number) => `At most ${max} blueprints`,
     cablePlans: (max: number) => `At most ${max} tiles of power cable to build`,
+    trackPlans: (max: number) => `At most ${max} tiles of track to build`,
+    track: (max: number) => `At most ${max} tiles of track`,
+    pipePlans: (max: number) => `At most ${max} tiles of pipe to build`,
+    pipe: (max: number) => `At most ${max} tiles of pipe`,
+    // freight stations not at a dome's gate
+    stations: (max: number) => `At most ${max} freight stations at the base`,
+    // a freight station at a gate that has a pipe
+    gatePiped: 'This gate has a pipe',
+    // domes, all sizes together
+    domes: (max: number) => `At most ${max} domes`,
+    // what only a workshop makes, with none at the base
+    noShop: 'No workshop',
+    // a room in a dome: off its floor (or no dome there), or on another room
+    roomSpot: { edge: 'Goes on a dome’s floor', taken: 'Something stands there' },
+    // taking a dome down with rooms in it
+    domeInUse: 'Not empty',
+    // ... with freight stations at its gates
+    domeStations: 'Pick up its freight stations first',
     // the base site can't be moved once a base is on it
     baseThere: 'Your base is there',
   },
@@ -140,8 +158,8 @@ export const marsBase = {
   // the milestones before the Mars base, in order: a name, and what earns it
   steps: {
     // what each needs, exactly (Dec 22, the user: "explains exactly what's expected")
-    power: { name: 'Power on', unlock: 'A habitat, ice mine or fuel plant at your Mars base cabled to a solar array, running in daylight' },
-    fuel: { name: 'First fuel', unlock: 'Your fuel plant makes methane, with power and water from an ice mine' },
+    power: { name: 'Power on', unlock: 'A habitat, ice tent or fuel plant at your Mars base cabled to a solar array, running in daylight' },
+    fuel: { name: 'First fuel', unlock: 'Your fuel plant makes methane using power and water from an ice tent' },
     returnFuel: {
       name: 'Return fuel',
       unlock: (methane: number, oxygen: number) => `${n(methane)} kg of methane and ${n(oxygen)} kg of oxygen in your Mars base’s storage tanks`,
@@ -164,6 +182,55 @@ export const marsBase = {
       crew: (k: number) => `Needs power and ${n(k)} crew`,
       unlocked: 'Unlocked: pack it on a Mars rocket',
       news: (k: number) => `🔴 ${n(k)} people live on Mars! You unlocked the workshop.`,
+    },
+    // the second: domes
+    dome: {
+      name: 'Mars dome',
+      builds: 'Unlocks domes',
+      needs: 'Unlocks the air plant, pipes, the freight station and track',
+      unlocked: 'Unlocked: built by the workshop',
+      news: (k: number) => `🔴 ${n(k)} people live on Mars! You unlocked domes.`,
+    },
+    // the third: the 11x11 dome, and more land
+    dome11: {
+      name: 'Large Mars dome',
+      builds: 'Unlocks the large dome',
+      rooms: (k: number) => `Room for ${n(k)} buildings`,
+      unlocked: 'Unlocked: built by the workshop',
+      news: (k: number) => `🔴 ${n(k)} people live on Mars! You unlocked the large dome and a second plot.`,
+    },
+    plot: {
+      adds: 'Unlocks a second plot for your Mars base',
+    },
+  },
+  // the first steel made on Mars: the workshop melts an iron meteorite a rover brought it. Its name, what earns it (what
+  // it is made of isn't said), what it unlocks, its news to the mayor and to everyone else
+  steel: {
+    name: 'Mars steel',
+    unlock: 'Find a source of iron near your Mars base and melt it in the workshop',
+    builds: 'Unlocks the soil mine and the smelter',
+    track: 'Unlocks the freight station and track',
+    unlocked: 'Unlocked: built by the workshop',
+    news: (t: string) => `🔴 Your workshop melted the meteorite into ${t} of steel, the first made on Mars! You unlocked the soil mine and the smelter.`,
+    sNews: (cityName: string, name: string) => `🔴 ${cityName} (${name}) made the first steel of its own on Mars, from a meteorite`,
+  },
+  // the iron meteorite, as Query, a rover's arm and the workshop have it
+  meteorite: 'Iron meteorite',
+  // the milestone of a dome that lives on what Mars makes
+  sustained: {
+    name: 'Self-sustaining dome',
+    unlock: (sols: number) => `People live in a dome for ${n(sols)} sols on air, water and food made on Mars`,
+  },
+  // more land for the base: the button over the map, then the plot clicked
+  plots: {
+    claim: 'Claim a plot',
+    pick: 'Pick a plot',
+    news: 'Your Mars base has a new plot',
+    cant: {
+      none: 'Your base has no plot to claim',
+      beside: 'It has to touch your base',
+      taken: (city: string) => `${city} has this plot`,
+      pole: 'Nothing can be built here',
     },
   },
   manifest: {

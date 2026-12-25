@@ -1,10 +1,32 @@
 // Game-level actions shared by the UI and the input handler.
 import type { GoodsStock, ToolId, BuildOpts, Manifest, MissionKind, FuelCellMode, ScrapInto, StoreHolds, TankHolds, SandboxMap } from '@globalcity/shared';
-import { AHEAD, CHUNK, CHUNKS_X, CHUNKS_Y, clamp, groundAt, inWorld, planAt, moduleOfKind, TOOLS } from '@globalcity/shared';
+import {
+  AHEAD,
+  CHUNK,
+  CHUNKS_X,
+  CHUNKS_Y,
+  clamp,
+  groundAt,
+  inWorld,
+  planAt,
+  moduleOfKind,
+  TOOLS,
+  isDomeId,
+  roomOfTool,
+  roomSpot,
+  cantRoom,
+  footprintOrigin,
+  gateAt,
+  isStationKind,
+  stationKind,
+  isRoomId,
+  isFarmTool,
+  type FarmOp,
+  type FarmToolId,
+} from '@globalcity/shared';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
 import type { AppState } from './state.ts';
-import { footprintOrigin, isFarmTool, type FarmOp, type FarmToolId } from '@globalcity/shared';
 import { Predictor } from './predict.ts';
 
 export class Actions {
@@ -20,12 +42,48 @@ export class Actions {
     const rules = (): void => {
       const mars = state.here.world === 'mars';
       this.predictor.moonBase = state.here.world === 'moon' || mars;
+      this.predictor.track = mars;
       // (my blueprints too: nothing else goes on them)
       this.predictor.blocked = mars ? (x, y) => groundAt(renderer.marsHeights, x, y) !== AHEAD.clear || !!planAt(state.myBase?.plans, x, y) : undefined;
     };
     rules();
     state.on('world', rules);
-    renderer.canPlace = (tool, x, y) => this.predictor.canPlace(tool, x, y);
+    this.predictor.placeAs = renderer.placeAs = (tool, x, y) => this.placeAs(tool, x, y);
+    renderer.canPlace = (tool, x, y) => (roomOfTool(tool) ? this.canRoom(tool, x, y) : this.predictor.canPlace(tool, x, y));
+  }
+
+  /** What a click of `tool` at (x, y) places, and by what click: near a free gate of a dome of mine a freight station is
+   *  that gate's (shared marsstation.ts, as the server has it), and a room goes to the nearest free spot of the dome; all else is as it is. */
+  private placeAs(tool: ToolId, x: number, y: number): { tool: ToolId; x: number; y: number } {
+    const room = roomOfTool(tool);
+    if (room) {
+      const h = this.domeHere(x, y),
+        s = h && roomSpot(h.d.id, h.rooms, room, x - h.at.x, y - h.at.y);
+      return s ? { tool, x: h.at.x + s.x + 1, y: h.at.y + s.y + 1 } : { tool, x, y };
+    }
+    if (tool !== 'moon_freight') return { tool, x, y };
+    const base = this.state.myBase,
+      { customs } = this.renderer;
+    const g = gateAt(base?.domes ?? [], x, y, (tx, ty) => isStationKind(customs.at(tx, ty)?.kind ?? '') || planAt(base?.plans, tx, ty)?.id === 'freight');
+    return g ? { tool: stationKind(g.side), x: g.x + 1, y: g.y + 1 } : { tool, x, y };
+  }
+
+  /** My dome on (x, y), and its rooms: those there and those to come. */
+  private domeHere(x: number, y: number) {
+    const at = this.renderer.customs.at(x, y),
+      base = this.state.myBase,
+      d = at && base?.domes?.find((q) => q.x === at.x && q.y === at.y);
+    if (!d) return null;
+    const plans = (base!.plans ?? []).flatMap((p) =>
+      isRoomId(p.id) && at.x <= p.x && p.x < at.x + at.w && at.y <= p.y && p.y < at.y + at.h ? [{ id: p.id, x: p.x - at.x, y: p.y - at.y }] : [],
+    );
+    return { at, d, rooms: [...d.rooms, ...plans] };
+  }
+  /** Can room `tool` go on my dome at (x, y)? */
+  private canRoom(tool: ToolId, x: number, y: number): boolean {
+    const o = footprintOrigin(TOOLS[tool], x, y),
+      h = this.domeHere(x, y);
+    return !!h && !cantRoom(h.d.id, h.rooms, roomOfTool(tool)!, o.x0 - h.at.x, o.y0 - h.at.y);
   }
 
   flyToChunk(cx: number, cy: number, zoom = 1, ms = 700): void {
@@ -69,8 +127,11 @@ export class Actions {
     // ahead)
     const base = this.state.here.world === 'mars' ? this.state.myBase : null;
     // (with none of it in stock: an outline for the workshop, the same)
+    // (and Pick up on a dome takes a room in it, or none at all)
     const id = tool === 'wire' ? 'cable' : moduleOfKind(TOOLS[tool].custom ?? '');
-    if (base && (!base.crew || (id && !base.stock[id]) || (tool === 'bulldozer' && (planAt(base.plans, x, y) || this.wreckAt(x, y))))) return true;
+    const outline = tool === 'rail' || tool === 'pipe' || id === 'freight' || !!roomOfTool(tool) || (id && !base?.stock[id]);
+    const dome = (): boolean => isDomeId(moduleOfKind(this.renderer.customs.at(x, y)?.kind ?? ''));
+    if (base && (!base.crew || outline || (tool === 'bulldozer' && (planAt(base.plans, x, y) || this.wreckAt(x, y) || dome())))) return true;
     this.predictor.predict(seq, tool, x, y, opts);
     return true;
   }

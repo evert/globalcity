@@ -60,6 +60,12 @@ export const buildRules = {
     bikeLanesCantGoOn: "Bike lanes can't go on bridges",
     notEnoughFunds: 'Not enough funds',
   },
+  layPipe: {
+    alreadyPipe: 'Already a pipe',
+    cantLayHere: "Can't lay a pipe here",
+    crossesStraight: 'Pipes can only cross straight power lines and track',
+    straightPipe: 'Only a straight pipe can be crossed',
+  },
   layRail: {
     railCrossesStraightRoads: 'Rail can only cross straight roads',
     railCrossesStraightPowerLines: 'Rail can only cross straight power lines',

@@ -28,7 +28,7 @@ import { LANDING_SHOWN_MS, REVEAL_MS, drawMarsLanding, drawShield, drawShieldFal
 import { DRAWN_BEHIND_MS, drawnPose } from './marsprogram.ts';
 import { chevron, doingOver, doingUnder, type Doing, type Dot } from './roverpaint.ts';
 import { drawDrill } from './yardrover.ts';
-import { drawLanderWreck } from './marsbaseart.ts';
+import { METEORITE_HELD, drawLanderWreck } from './marsbaseart.ts';
 
 /** The rover's frames (MARS_ROVER): facing east, then west; ROVER_W x ROVER_H art pixels; the wreck's WRECK frames on;
  *  the half-size ones (MINI). */
@@ -166,7 +166,11 @@ export function drawMars(
       sprite(g, v, img, x, y, pose.dir === 3 ? 1 : 0, u);
       if (d) next = Math.min(next, doing(g, v, x, y, pose.dir, d, drawnAt, u, true));
       // (a base rover's arm holding a crate)
-      if (r.carry && !small) held(artDot(g, v.dx(x), v.dy(y), u), pose.dir === 3);
+      if (r.carry === 'meteorite') {
+        // (art/prototype/mars/meteorite.py HELD_AT)
+        const rock = small ? null : imgs?.(METEORITE_HELD);
+        if (rock) g.drawImage(rock, Math.round(v.dx(x)) + (pose.dir === 3 ? -2 : -5) * u, Math.round(v.dy(y)) - 9 * u, 7 * u, 5 * u);
+      } else if (r.carry && !small) held(artDot(g, v.dx(x), v.dy(y), u), pose.dir === 3);
       if (r.parked !== undefined) pennant(artDot(g, v.dx(x), v.dy(y), small ? 1 : u), pose.dir === 3, small);
       // (the way it faces, as on the test yard: not once parked, nor while its drill out in front says so)
       else if (small) miniChevron(artDot(g, v.dx(x), v.dy(y), 1), pose.dir);

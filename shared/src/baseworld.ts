@@ -35,7 +35,7 @@ export interface BaseWorld {
   id: BaseWorldId;
   /** the modules there, in the toolbar's order (MODULES has every world's) */
   modules: readonly ModuleId[];
-  /** how a module differs here from MODULES (lunar.ts): footprint, draw, workers, night setting */
+  /** how a module differs here from MODULES (lunar.ts): name, footprint, draw, workers, night setting */
   defs: Partial<Record<ModuleId, Partial<ModuleDef>>>;
   /** a module's custom-building kind here when not moon_<id> (moduleKind): one of another footprint */
   kinds: Partial<Record<ModuleId, string>>;
@@ -160,13 +160,33 @@ const MARS_TANK_KG = { water: 5_000, oxygen: 8_000, methane: 2_000 } as const;
  *  at any site (Dec 20). Every number a default to confirm. */
 export const MARS_BASE: BaseWorld = {
   id: 'mars',
-  modules: ['lander', 'habitat', 'lab', 'hydroponics', 'icemine', 'fuelplant', 'battery', 'tank', 'store', 'workshop', 'pad', 'solar', 'canister'],
+  modules: [
+    'lander',
+    'habitat',
+    'lab',
+    'hydroponics',
+    'icemine',
+    'fuelplant',
+    'battery',
+    'tank',
+    'store',
+    'workshop',
+    'dome7',
+    'dome11',
+    'airplant',
+    'freight',
+    'soilmine',
+    'smelter',
+    'pad',
+    'solar',
+    'canister',
+  ],
   defs: {
     // (the Mars landers are bigger: a 3x3 lander on a 5x5 pad, standing at (1, 1) on it as the Moon's)
     lander: { w: 3, h: 3, blurb: copy.marsBase.landerSeats(MARS_CREW_SEATS) },
     pad: { w: 5, h: 5 },
-    // (the ice mine digs with no crew, day and night while it has power)
-    icemine: { w: 5, h: 5, tonnes: 8, kw: 10, workers: 0, nightOn: true },
+    // (the ice tent: it works with no crew, day and night while it has power)
+    icemine: { ...copy.moonBuildings.modules.iceTent, w: 5, h: 5, tonnes: 8, kw: 10, workers: 0, nightOn: true },
     tank: { tonnes: 1.5, blurb: copy.moonBuildings.modules.tankMethane(MARS_TANK_KG.water, MARS_TANK_KG.oxygen, MARS_TANK_KG.methane) },
   },
   kinds: { lander: 'mars_lander', pad: 'mars_pad' },
@@ -189,7 +209,8 @@ export const MARS_BASE: BaseWorld = {
   battery: { kwh: 200, kw: 50 },
   plant: { water: perDay(9_000), methane: perDay(4_000), oxygen: perDay(16_000) },
   extraStocks: ['methane', 'kwh'],
-  shedOrder: ['workshop', 'lab', 'fuelplant', 'icemine', 'hydroponics'],
+  // (a dome after all but the habitats: people live there)
+  shedOrder: ['smelter', 'soilmine', 'workshop', 'lab', 'fuelplant', 'airplant', 'freight', 'icemine', 'hydroponics', 'dome7', 'dome11'],
   returnFuel: { methane: 500, oxygen: 1_750 },
   // (1 in 10: Dec 21, the user, so a base with no pad yet can still be supplied)
   bareCrashOdds: 0.1,
@@ -220,8 +241,19 @@ export const MARS_BASE: BaseWorld = {
     workshop: { steel: 11, glass: 1 },
     pad: { steel: 3, glass: 0 },
     solar: { steel: 0.5, glass: 1 },
-    // (a tile of it)
+    dome7: { steel: 20, glass: 40 },
+    dome11: { steel: 35, glass: 65 },
+    airplant: { steel: 9, glass: 0 },
+    freight: { steel: 5, glass: 1 },
+    soilmine: { steel: 8, glass: 0 },
+    smelter: { steel: 20, glass: 0 },
+    // (a tile of each)
     cable: { steel: CABLE.tonnesPerTile, glass: 0 },
+    track: { steel: 0.1, glass: 0 },
+    pipe: { steel: 0.1, glass: 0 },
+    // (rooms, inside a dome: dome.ts)
+    quarters: { steel: 3, glass: 1 },
+    greenhouse: { steel: 1.5, glass: 2.5 },
   },
   machines: ['rover'],
   kits: [

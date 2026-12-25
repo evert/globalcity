@@ -1,7 +1,7 @@
 """Writes the Mars cargo and crew vehicles' sprites into client/public/assets (see README.md for the layouts), their
 flight sheets, and review sheets (mars-rockets-*.png) into $SHEETS.
 
-    python3 art/prototype/mars/rockets/make.py
+    ~/.cache/gc-art-venv/bin/python art/prototype/mars/rockets/make.py
 """
 import math
 import os
@@ -118,10 +118,10 @@ def main():
 
     cl = [to_rgba(f) for f in landers.cargo_frames()]
     save(strip(cl), 'buildings/marscargo-lander.png')
-    notes.append(f'marscargo-lander.png: {len(cl)} frames {landers.CARGO_CELL}, anchor {landers.CARGO_ANCHOR}')
+    notes.append(f'marscargo-lander.png: {len(cl)} frames {landers.CELL}, anchor {landers.ANCHOR}')
     cr = [to_rgba(f) for f in landers.crew_frames()]
     save(strip(cr), 'buildings/marscrew-lander.png')
-    notes.append(f'marscrew-lander.png: {len(cr)} frames {landers.CREW_CELL}, anchor {landers.CREW_ANCHOR}')
+    notes.append(f'marscrew-lander.png: {len(cr)} frames {landers.CELL}, anchor {landers.ANCHOR}')
     du = [to_rgba(f) for f in landers.dust_frames()]
     save(strip(du), 'buildings/mars-touchdown-dust.png')
     notes.append(f'mars-touchdown-dust.png: {len(du)} frames {landers.DUST_CELL}, anchor {landers.DUST_ANCHOR}')

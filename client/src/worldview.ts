@@ -3,7 +3,7 @@
 // is the same wherever we look (the mayor, the date, the Moon bases, ...) is AppState's, which holds this as `here`.
 import type { ClaimInfo, PlayerPublic, Presence, WorldId } from '@globalcity/shared';
 import { WORLD_DEFS, type WorldDef } from './worlddefs.ts';
-import { CHUNKS_X, CHUNKS_Y, MAX_CHUNKS_PER_PLAYER, chunkKey } from '@globalcity/shared';
+import { CHUNKS_X, CHUNKS_Y, MAX_CHUNKS_PER_PLAYER, chunkKey, hasPlot, plotsOf, type PlotAt } from '@globalcity/shared';
 
 export class WorldView {
   /** what is different about it */
@@ -16,7 +16,7 @@ export class WorldView {
 
   constructor(
     readonly world: WorldId,
-    private readonly game: { me: PlayerPublic | null; myBase?: { cx: number | null; cy: number | null } | null },
+    private readonly game: { me: PlayerPublic | null; myBase?: { cx: number | null; cy: number | null; plots?: readonly PlotAt[] } | null },
   ) {
     this.def = WORLD_DEFS[world];
   }
@@ -27,9 +27,9 @@ export class WorldView {
   ownsChunk(cx: number, cy: number): boolean {
     const c = this.claimAt(cx, cy);
     if (c) return !!this.game.me && c.ownerId === this.game.me.id;
-    // (my Mars base's plot isn't a claim: it is its base's, Dec 20)
+    // (my Mars base's plots aren't claims: they are its base's, Dec 20)
     const b = this.world === 'mars' ? this.game.myBase : null;
-    return !!b && b.cx === cx && b.cy === cy;
+    return !!b && hasPlot(plotsOf(b), cx, cy);
   }
   /** May I build on this plot (one of mine; the server has the final say). */
   canBuildOn(cx: number, cy: number): boolean {

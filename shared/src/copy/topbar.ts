@@ -38,6 +38,7 @@ export const topbar = {
     budgetWhatYourCityEarns: 'Budget',
     base: 'Base',
     yourMoonBase: 'Your Moon base (H)',
+    yourMarsBase: 'Your Mars base (H)',
     missions: 'Missions',
     missionsLaunchFromYourSpaceport: 'Missions',
     city: 'City',

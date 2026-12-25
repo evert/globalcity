@@ -1,7 +1,7 @@
 # Mars base and colony
 
-Status: stage 3 (the base) is live since Dec 22 2026. The workshop, step 1 of stage 4, is built (Dec 22, not live
-yet). The rest of stages 4 and 5 is the long-term plan the user set Dec 22; its numbers are proposals. We build them
+Status: stage 3 (the base) is live since Dec 22 2026. The workshop is live since Dec 24, domes, trains
+and local steel since Dec 25. The rest of stages 4 and 5 is the long-term plan the user set Dec 22; its numbers are proposals. We build them
 one step at a time (Build order, below).
 
 ## The plan
@@ -76,7 +76,8 @@ Decided by the user Dec 22 2026, the long-term plan:
 21. **Some buildings can only be built on Mars**, never imported. The first dome is one.
 22. **Population milestones** unlock the first dome, the bigger domes and new plots.
 23. **A dome is a bigger habitat** the mayor organizes with buildings inside.
-24. **Every dome needs resources to keep its people alive, brought by train**, as in the colony prototype.
+24. **Every dome needs resources to keep its people alive, brought by train**, as in the colony prototype. Later that day:
+    air and water by pipe, to one of the dome's four gates; the train brings food, and steel once Mars makes it.
 25. **Two materials, steel and glass**, both made by the city's industry (docs/goods-market.md).
 26. **The workshop makes the modules there are today, and power cable.** Only rovers are import-only for now.
 
@@ -169,7 +170,7 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
   is thrown away, and it holds nothing till its mayor picks again, so no lander or mine refills it
   (`BaseCore.emptyTank`). A second press, with the amount, and how much of it was for the flight home. No crew needed,
   as for switching.
-- The HUD shows oxygen in two parts: to breathe, and for the flight home (1,750 kg a crew member, held back first:
+- The HUD shows oxygen in two parts: to breathe, and for the flight home (1,750 kg a crew member outside the domes, held back first:
   `oxygenParts`). The warning and the evacuation go by the first. Methane is all for the flight home: one line.
 - Two landers: the one that came first empties first. Its panel lists what is aboard.
 - A launch needs no storage check: pads and the 3 on their way are the limit.
@@ -187,7 +188,8 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 - Server: `server/src/basecore.ts` (the engine), `server/src/marsbase.ts` (`MarsBases`: landings, machines, crew
   flights; saved in `marsbase.json` v5), `server/src/marsrovers.ts` (survey rover joining, plot claims),
   `server/src/launches.ts` (the two rockets).
-- Client: the Moon's panels and toolbar (`client/src/moonui.ts`), Mars' art by `client/src/custom.ts` `MARS_ART`,
+- Client: the Moon's panels and toolbar (`client/src/moonui.ts`; the one toolbar of every place: `client/src/toolbar.ts`, Mars' groups:
+  `client/src/moontools.ts` `MARS_GROUPS`), Mars' art by `client/src/custom.ts` `MARS_ART`,
   `client/src/marsbaseart.ts` (landers on pads and coming down, ghosts, plots), `client/src/marsbasepanel.ts` (the
   base block), `client/src/marspanel.ts` (machine picking, landing).
 
@@ -197,9 +199,9 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 | ------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Cargo rocket        | $6M (Dec 23; crew or not, contents free), 30 t payload, at most 3 rockets on their way at once               |
 | Rover               | 1 t, $0.5M; the arm (GRAB, DROP, CABLE), no sensors; the survey rover's 600 Wh battery (Dec 21: one kind)    |
-| Modules             | the Moon's sizes, weights and power; free (Dec 23); the ice mine 5x5, 8 t, 10 kW, no workers                 |
+| Modules             | the Moon's sizes, weights and power; free (Dec 23); the ice tent 5x5, 8 t, 10 kW, no workers                 |
 | Battery             | 200 kWh, 50 kW in or out                                                                                     |
-| Ice mine            | 10 t of water a sol, holds 500 kg                                                                            |
+| Ice tent            | 10 t of water a sol, holds 500 kg (the Moon's `icemine`; see Ice tent)                                       |
 | Fuel plant          | a sol takes 9 t of water, makes 4 t methane and 16 t oxygen                                                  |
 | Storage tank        | water 5 t, oxygen 8 t or methane 2 t                                                                         |
 | Dry store           | food 3 t, steel 20 t or glass 20 t                                                                           |
@@ -228,7 +230,8 @@ A test server with `DEV_HOOKS=1 MISSION_SPEED=8640 LAUNCH_FAILS=0 ROCKET_WAIT=0 
 `npx tsx tools/src/mars-cities.ts <server> <the page's address> [city names]`: a city each with its base built and powered,
 its tanks full, two crews of eight on Mars with a lander each, and a link to play it. It takes seconds a city, five
 cities at most a save. Flights to Mars and home take about five minutes. `devBase` (net.ts) sets a base's `stock` and how
-many minutes its flights `home` take.
+many minutes its flights `home` take. `SHOP_SPEED=60` has workshops build that many times faster, and `AIR_SPEED=300` has air plants fill a dome in
+about 20 minutes.
 
 ## Stage 4: the workshop
 
@@ -244,8 +247,11 @@ as a crate, like the others.
 - Query on an outline opens its panel: being built, its place in the queue or what holds it up, when it's done, its
   materials, and buttons to the workshop and to remove it.
 - An outline holds its ground, and does nothing till it's done: no power, storage or links.
-- It takes its materials from the dry stores as it starts, or straight off a lander. The first one waits while they
-  aren't all there. Removed, it gives back what was taken.
+- It takes materials from the dry stores, or straight off a lander, as it goes: a building's steel first, its glass last
+  (Dec 24, the user). Out of one, the building waits as far as it got, and the workshop goes on to the next in the queue
+  it has materials for; it comes back once there is more. Removed, an outline gives back what went into it.
+- A dome goes up in stages of its own (Dec 24, the user: domes are set pieces): the ground, the footing, the slab, the
+  ribs with a crane, then the glass pane by pane (`dome_build.py`). Other outlines fill in from the ground up.
 - Power cable is drawn as a line: the stock's first, then an outline for each tile.
 - Pick up on a module it built gives back the steel and glass. An imported one goes back into a crate, as before; so
   does any a rover grabs.
@@ -332,16 +338,16 @@ prototype. What each place gives should be something Mars is short of, or it is 
 ### Population milestones
 
 People living at the city's Mars base at once, each with a bed in a powered habitat (seats in parked landers don't
-count). Each step is a milestone, kept for good even if they leave. Only the first is in the game; the rest are first
-guesses. They are entries in one list, `MARS_PEOPLE` in shared/src/marsmilestone.ts, each with the module it unlocks:
+count). Each step is a milestone, kept for good even if they leave. The first three are in the game; the rest are first
+guesses. They are entries in one list, `MARS_PEOPLE` in shared/src/marsmilestone.ts, each with what it unlocks:
 
-| People | Unlocks                   |
-| ------ | ------------------------- |
-| 8      | the workshop (built)      |
-| 16     | the 7x7 dome              |
-| 40     | the 11x11 dome and a plot |
-| 100    | the 15x15 dome and a plot |
-| 250    | the 19x19 dome and a plot |
+| People | Unlocks                           |
+| ------ | --------------------------------- |
+| 8      | the workshop (built)              |
+| 16     | the 7x7 dome (built)              |
+| 40     | the 11x11 dome and a plot (built) |
+| 100    | the 15x15 dome and a plot         |
+| 250    | the 19x19 dome and a plot         |
 
 - Its milestone is called **Mars workshop** (the user, Dec 24: "make it a clear milestone"): its row says what the
   workshop does, and reaching it is big news to the mayor and space news to everyone else.
@@ -351,6 +357,107 @@ guesses. They are entries in one list, `MARS_PEOPLE` in shared/src/marsmilestone
 
 8 is one full crew rocket in one habitat, 16 two in two. Crew rockets (8 seats) can fill the first domes; the later
 milestones need the colony ship (docs/shipyard.md, branch shipyard: 20 colonists a ring).
+
+### A second plot (branch mars-plot)
+
+Built Dec 25. The user, Dec 24: 40 people unlock it, with the 11x11 dome. The rest are defaults to confirm.
+
+- A base's land is a list of plots (`shared/src/plots.ts`): the first is its site's, the others are in the base's record
+  as `plots` (absent for one plot: older saves are as they were). Power, pipes, track, building, landing and the rovers'
+  arms go over all of it as one piece. A step of `MARS_PEOPLE` with `plots: n` lets a base have n more.
+- **Claim a plot** in the top bar while there is one to claim, then a click on a plot beside the base. Free, for good,
+  gone with the base. Its ground is as rough as any other.
+- Not another city's (its site's plot or one more of its base's), not wholly in a polar band, not over the map's east or
+  west edge: the map isn't drawn across it.
+- Limits (domes, stations, pipe, track, tiles cleared) are a base's, however many plots.
+- My base (H) and news go to the first plot.
+
+### The first dome (branch mars-dome)
+
+Built Dec 24. Rules: `shared/src/dome.ts` (rooms), `domebase.ts` (a base's domes together). Every number is a default to
+confirm. Costs are the workshop's recipes (`baseworld.ts` MARS_BASE).
+
+**A dome is one building on the map; its rooms are a list it keeps.** The world's building layer holds the dome's 7x7
+footprint and nothing inside it. Each room is a kind and its top-left tile from the dome's own, saved in the base's
+record. Chosen over buildings inside a building's footprint:
+
+- One owner a tile stays true: pick up, clicks, wrecks, outlines and the map's updates need no new case.
+- Taking a dome down can't leave a room behind, and its rooms move with its record.
+- Bigger domes are another entry in `DOMES`; more kinds of rooms, entries in `ROOMS`.
+- Pipes and trains link to the dome's gates and fill its store, whatever is inside. `domeFlows` works out each dome's use by itself.
+
+The life engine sees a dome as a module on the grid; its rooms add to its power, beds and workers. A room is outlined and built by the
+workshop as a module is, its outline naming its dome.
+
+| What       | Tiles | Steel | Glass | Power | Does                                                                 |
+| ---------- | ----- | ----- | ----- | ----- | -------------------------------------------------------------------- |
+| Dome       | 7x7   | 20 t  | 40 t  | 3 kW  | four 2x2 spots round a square; at most 4 a base                      |
+| Quarters   | 2x2   | 3 t   | 1 t   | 3 kW  | 24 beds                                                              |
+| Greenhouse | 2x2   | 1.5 t | 2.5 t | 4 kW  | 2 workers, food for 24 people and 14 kg of air a day for 30 kg water |
+
+A room goes to the free spot nearest the click (the user, Dec 24: the first greenhouse, 4x2, "sits very awkwardly in the dome").
+Quarters have three looks, by the column they stand in (`roomImage`): a dome of them has each.
+One greenhouse feeds one quarters: two of each is a dome of 48 that grows all its food. Against habitats, once full:
+
+|                   | Habitats, 96 beds | Dome with 4 quarters | Hydroponics for 48 | 2 greenhouses |
+| ----------------- | ----------------- | -------------------- | ------------------ | ------------- |
+| Beds / people fed | 96 (9.6 habitats) | 96                   | 48 (4 bays)        | 48            |
+| Materials         | 96 t              | 76 t                 | 24 t               | 8 t + dome    |
+| Ground            | 86 tiles          | 49 tiles             | 32 tiles           | 8 in a dome   |
+| Power             | 48 kW             | 15 kW                | 24 kW              | 8 kW          |
+| Workers           | 0                 | 0                    | 12                 | 4             |
+
+The prototype's 14 beds a quarters would make a full dome 1.4 t a bed, worse than a habitat's 1 t. A dome pays off only
+as it fills: with three quarters it weighs the same a bed as habitats, with fewer it is heavier.
+
+### The large dome (branch mars-dome11)
+
+Built Dec 25: `dome11`, 11x11, from 40 people on Mars. The same code as the 7x7, another entry in `DOMES`; every number a
+default to confirm.
+
+- **Eight 2x2 spots round a 3x3 park.** What goes in the middle is not decided (the user, Dec 24: "nothing for now"), so
+  nothing can be put there: a pond, lawns, trees and benches. The spots go round it as a pinwheel, the same from each
+  gate, and leave a straight walk from every gate to the park. A dome full of quarters has all three looks.
+- **The same rooms, gates, pipes, stations and rules.** At most 4 domes a base, both sizes together.
+- **35 t of steel and 65 t of glass**, 50 hours of one workshop. Taken down, it needs that much room in dry stores.
+- **It holds** 8 t of air, 6 t of water, 2 t of food: water and food twice the 7x7's, as its rooms; air less than by its
+  floor (12 t) or volume (17 t), so that filling it isn't endless.
+
+| Full of quarters     | Habitats | 7x7    | 11x11  |
+| -------------------- | -------- | ------ | ------ |
+| Beds                 | 10       | 96     | 192    |
+| Materials, with them | 10 t     | 76 t   | 132 t  |
+| ... a bed            | 1 t      | 0.79 t | 0.69 t |
+| Tiles a bed          | 0.9      | 0.51   | 0.63   |
+| Power a bed          | 0.5 kW   | 0.16   | 0.16   |
+
+A day, once full. Power is for the dome, its rooms, two stations and the air plant; arrays at 20 degrees north by the
+year's mean (2.9 kW each), batteries for a 12 hour night. (So more arrays than in the 7x7's own table below.)
+
+|                           | 7x7, 96 people | 11x11, 4 quarters, 4 greenhouses, 96 | 11x11, 8 quarters, 192 |
+| ------------------------- | -------------- | ------------------------------------ | ---------------------- |
+| Air lost and breathed     | 181 kg         | 241 kg, 56 made inside               | 321 kg                 |
+| Air plants, once full     | 15% of one     | 15% of one                           | 27% of one             |
+| Water                     | 960 kg         | 1,080 kg                             | 1,920 kg               |
+| Food: needed / grown      | 173 / 0 kg     | 173 / 173 kg                         | 346 / 0 kg             |
+| Dome and rooms            | 76 t           | 132 t                                | 132 t                  |
+| Power                     | 24 kW          | 43 kW                                | 42 kW                  |
+| ... arrays and batteries  | 8 and 2        | 15 and 3                             | 15 and 3               |
+| Filling, one plant / two  | 4 / 2 days     | 7 / 4 days                           | 7 / 4 days             |
+| Cut off, first to run out | water, 3 days  | water, 6 days                        | water, 3 days          |
+
+Where the base is pinched:
+
+1. **Oxygen for the flight home.** A base keeps 1.75 t for each of its crew before its air plants get any, but none for
+   those who live in a dome: Mars is their home (Dec 25, the user; 192 of them would take 42 tanks). Nor does a crew rocket
+   wait for their fuel. Moved out of a dome into a habitat, they count again.
+2. **Water.** One ice mine beside a fuel plant at full power leaves 973 kg a day: too little for either. It takes a second
+   mine, or a fuel plant that rests.
+3. **Food.** Eight quarters eat what eight greenhouses in other domes grow, or 16 hydroponics bays. The train is no limit:
+   250 kg a round, a round every few minutes.
+4. **Ground.** 11x11 fits a plot easily, 15x15 with a station at every gate: four of those take a fifth of it.
+   But it needs all its ground clear: on the plot it was tried on there are 4 rocks and drifts under one on average (1.6
+   under a 7x7), and 31 places in 2,916 with none. Rovers clear them.
 
 ### Inside a dome
 
@@ -368,13 +475,191 @@ buildings agreed Dec 19, by purpose:
 Machines stay outside: only what people need goes under the glass. Homes and jobs come from the buildings, as in the
 prototype (branch mars-colony-proto, its README has every figure).
 
+### Life support: the dome's challenge
+
+Decided by the user (Dec 24): the challenge of a dome is making its life support sustainable, so building what makes its
+oxygen and the rest is part of the first dome. Air and water reach it by pipe, food by train. Surviving Mars is an
+inspiration, not a model to copy. The rest of this section is a proposal.
+
+**The problem in our numbers.** One fuel plant makes 16 t of oxygen a sol and one ice mine digs 10 t of water; a person
+breathes 0.84 kg and drinks 0.5 kg a day. Breathing alone would never be a challenge. So a dome needs **air**, which is
+mostly nitrogen and argon, not the tanks' pure oxygen, and it needs a lot of it.
+
+| Need  | Made by                                 | The catch                                                                 |
+| ----- | --------------------------------------- | ------------------------------------------------------------------------- |
+| Air   | Air plant (new, outside)                | takes power, and oxygen the crew's fuel home needs too                    |
+| Water | Ice mine                                | the fuel plant, the air plant's oxygen and the greenhouses all draw on it |
+| Food  | Greenhouse, in a dome                   | takes the spot of a quarters: a full living dome can't feed itself        |
+| Power | Solar arrays and batteries, on the grid | a dome needs it every night                                               |
+
+1. **Filling.** A finished dome is empty. It takes 5 t of air before anyone can live in it. Its gauge fills as air comes.
+2. **Leaking.** It loses 2% of its air a day (100 kg), people or not, so it is never finished with.
+3. **Its own stores.** Each dome keeps some air, water and food. Pipes and the train top them up; they are what it lives on when
+   those or a plant stop.
+4. **The balance.** The dome's panel shows, for each need, made and used a day and how long the store lasts. Numbers only.
+5. **Falling short.** Low air, water or food: nobody new moves in, then people move to free beds elsewhere in the base,
+   then the base's own rules (evacuation). No new way to die.
+6. **Sustained.** A dome that lives 5 sols on what Mars makes, with nothing from Earth used, earns a milestone. (The
+   11x11 dome waits for its 40 people only.)
+
+**The order for the first dome:** air plant and pipe, station and track; the dome; fill it with air; water and food in store;
+quarters; people.
+
+Later: dust storms that dim the sun for days, wear and spare parts.
+
+#### The rules (`shared/src/domelife.ts`; every number a default to confirm)
+
+- **Air** is one number, 5 t when full. A dome opens when it is full. Under 90% nobody new moves in; under 80% everyone
+  goes, till it is full again. A person breathes 0.84 kg a day out of it.
+- **The air plant**: 3x3, 9 t of steel, 30 kW, no workers. At full power it makes 1,200 kg a day, a quarter of it oxygen
+  from the base's tanks, and holds 1 t, each its own. Full, it stands still and draws nothing.
+- **Water**: a dome holds 3 t. A person there uses **10 kg** a day (see below), a greenhouse 30 kg. People drink first.
+- **Food**: a dome holds 1 t. A greenhouse stops when there is no room.
+- **Falling short**: under 2 days of water or food nobody new moves in; under 1 day as many leave as leaves the rest a
+  day. With no bed elsewhere they stay, and the base's own rules hold.
+- **Mars-made or not**: every stock carries one more number, how much of it came from the Earth. What Mars made is used
+  first. So a reserve flown in and left alone costs nothing, and a dome has used the Earth's goods only when it had to.
+  Air made of the Earth's oxygen, and food grown on its water, count as the Earth's.
+- **Sustained**: 5 sols with people there, open, nothing short and nothing of the Earth's used. Any of those starts it over.
+
+#### Is it a real job? (Dec 24, worked out with the game's Mars sun, at 20 degrees north)
+
+One dome, a day. Power is for the dome, its rooms, the station and the air plant; batteries carry the night.
+(Worked out with the train bringing it all; a pipe adds 0.1 t of steel a tile.)
+
+|                                 | 24 people, 2 greenhouses | 48 people        | 96 people       |
+| ------------------------------- | ------------------------ | ---------------- | --------------- |
+| Air lost and breathed           | 120 kg, 28 made inside   | 140 kg           | 181 kg          |
+| Air plants, once full           | 8% of one                | 12% of one       | 15% of one      |
+| Water                           | 300 kg                   | 480 kg           | 960 kg          |
+| Food: needed / grown            | 43 / 86 kg               | 86 / 0 kg        | 173 / 0 kg      |
+| Dome and rooms                  | 72 t                     | 68 t             | 76 t            |
+| Air plant, 2 stations, 20 track | 23 t                     | 23 t             | 23 t            |
+| Arrays and batteries to live    | 5 and 2 (13.5 t)         | 5 and 1 (10.5 t) | 6 and 2 (15 t)  |
+| ... to fill it night and day    | 14 and 3 (30 t)          | 12 and 3 (27 t)  | 14 and 4 (33 t) |
+| **Rockets of 30 t**             | **4**                    | **4**            | **4**           |
+| All from the Earth, for 30 days | 10 t                     | 18 t             | 35 t            |
+| Cut off, first to run out       | water, 10 days           | water, 6 days    | water, 3 days   |
+
+- **Filling** takes 4 days with one plant at full power, 2 with two, about 10 by daylight alone.
+- **Reachable with 16 people**: it needs 6 of them (2 in the workshop, 4 in two greenhouses), 4 rockets of materials and
+  about 50 hours of workshop time.
+- **Food is what decides**: a dome feeds itself with a greenhouse for each quarters: two and two, 48 people. A full dome of 96
+  needs four greenhouses in other domes or 8 hydroponics bays.
+- **Farther north it is harder**: at 40 degrees an array gives under a third as much in winter as in summer.
+
+Where the first numbers failed, and what is proposed:
+
+1. **Water** at the crew's 0.5 kg a day was nothing beside an ice mine's 10 t a sol. At 10 kg (drinking and washing) a full
+   dome takes 960 kg, all that is left of one mine beside a fuel plant at full power (973 kg). In the rules; the habitats'
+   crew still use 0.5.
+2. **Oxygen** isn't a catch: the air takes at most 45 kg a day, of the 16 t a fuel plant makes. Left as it is: the plant's
+   price is its power, and air made of it needs the fuel plant and the ice mine to be there.
+
+#### A dome's people are crew
+
+- The base's crew stays one number. A dome has a count of those of them who live there, never a list of its own. So
+  arrivals (crew rockets only), return fuel, evacuation, storms and the housing rule work as they did.
+- Dome beds are filled before habitats. Those in a dome live on its stores; the rest on the base's. If a dome runs out and
+  there is no bed elsewhere, its people live on the base's.
+- Greenhouse workers are dome people with no other job, taken by themselves.
+- The base gives a dome only what it can spare: it keeps 4 days for its own crew and the oxygen for the flight home of all but the domes' people.
+- If the base's own tanks run dry, its emergency stands for the dome's people too, as before.
+- **The limit is evacuation**: 24 people need 42 t of oxygen and 12 t of methane, and three crew landers on pads. A base
+  without them strands the rest, by the rules it had already.
+
+### Pipes
+
+Decided by the user (Dec 24): one shared pipe carries air and water, and ends at one of a dome's four gates. How
+(`shared/src/marspipe.ts`; to confirm):
+
+- **The mayor lays it by hand**, with its own tool, as track: 0.1 t of steel a tile, at most 200 tiles, made by the
+  workshop. It joins the pipe beside it, and crosses a straight power line or track at a right angle.
+- **What a piece of pipe carries**: the air of every air plant it touches, and, touching a tank for water or an ice mine,
+  water, out of the base's one shared stock. Those it touches anywhere on their edge; domes only at their gates.
+- **It flows all the time**, at each life step: air as the plants make and hold it, water up to what the dome holds, shared
+  by the room each dome has. No most a pipe can carry.
+- An air plant with no pipe fills up and stands still; a dome with none gets no air and no water. Their panels say so.
+- **On the map** a pipe is a tile kind for each shape (`tiles.ts` PIPEBASE + the sides it goes on at, as buried power
+  lines), and four for its crossings, which count as the power line or track they cross too. Drawn by
+  `art/prototype/mars/pipe.py`.
+- **An air plant has a port wherever a pipe goes into it** (the user, Dec 24: "so it looks like they are physically
+  connected"): a valve house on its slab, any tile of its edge. So has a dome's gate.
+
+### Ice tent
+
+Decided by the user (Dec 25): on Mars the ice mine is an **ice tent**, in name and picture only (the module is still
+`icemine`, its numbers unchanged). A see-through tent over icy ground; three mirrors throw the sun on it; the vapour
+freezes in a cold trap beside it. No pit, no hauling, so a pipe has something to go into. The Moon keeps its mine.
+
+- Its name and blurb are `MARS_BASE.defs.icemine`'s. Art: `art/prototype/mars/icetent.py`, drawn by `ICE_TENT` in
+  `client/src/custom.ts`.
+- The light from the mirrors shows only while it runs with the sun up. Without sun the mirrors are dull and it works on, on
+  battery. Frost grows on the trap while it runs.
+- It has a port wherever a pipe goes in, as the air plant: 20 tiles.
+
 ### Trains
 
-- Each dome has its own stores of oxygen, water and food, and its people use them up.
-- Robot trains bring them on track from the ice mine, the oxygen source, the greenhouses and the landing pads to the
-  dome's port. The prototype sent water and oxygen by pipe and goods by rail; here trains carry it all.
-- The workshop's materials and dome parts go by train too.
+- Robot trains bring a dome its food, from the base's freight station to one at the dome's gate. Air and water come by pipe (above; Dec 24, the user).
+- Soil and steel go by train too (Steel, below).
 - A dome cut off from its trains lives on its stores until they run out.
+
+How (`shared/src/marsfreight.ts`; to confirm):
+
+- **The mayor lays the track** by hand, as on the Earth: 0.1 t of steel a tile, at most 200 tiles. It links itself up.
+- **Freight stations** (Dec 24, the user: enclosed, long, at the gates; `shared/src/marsstation.ts`): a closed hall, 5x2, 5 t
+  of steel and 1 t of glass, 2 kW, the track through its outer row and out of both its short ends. Against a dome's gate it
+  is that dome's, turned to suit, its airlock on the gate; anywhere else it is the base's own, with a loading dock. One tool:
+  near a free gate it goes there by itself.
+- **Trains run by themselves.** The base's station (its train with it, at most 2 a base) loads food from the base's stores,
+  which need no track. Its train, a maglev, goes to the station of every dome on its piece of track, the
+  nearest next, and back. One train a piece of track. A station without power or switched off isn't served.
+- **Track goes from station to station**, and through them: it joins a hall at its two ends only. A gate (the tile outside
+  the middle of each side of a dome) takes a pipe or a station. The train stops in the middle of the hall, out of sight.
+- **A dome is taken up after its stations.**
+- **Saves from before** (3x2 stations beside their track, 4 t of steel): each becomes the base's new one, over the track it
+  loaded at or on its own ground; where none fits, its steel comes back. Track stays. A dome that had track to its bare
+  gate gets no food until it has a station there.
+- **What a round brings**: up to 250 kg of food, shared by the room each dome has. It comes up to 60% of a dome's store; what it grows over 80% goes back to the base.
+- **Where a train is** follows from its line and the server's clock, as the Earth's passenger trains (`trainround.ts`, the
+  same code), and what it brought from the rounds it has done. Its way along the track is theirs too (`trackline.ts`).
+  It leaves a hall by the far end where the way on is there, else backs out by the end it came in at.
+- **Track joins the track beside it.** It crosses a power line or a pipe at a right angle. Power reaches a dome
+  anywhere on its edge; the gates are for stations and pipes.
+
+### Steel made on Mars
+
+Live since Dec 25 (`shared/src/marssteel.ts`; every number a default to confirm). Two buildings and the train between
+them; any base can make steel, one on poor ground less.
+
+- **The start is an iron meteorite** (the user, instead of a research tech). Each base has one: a dark, shiny rock 6 to 24
+  tiles past a corner of its first plot, always on the same tile, on clear ground a rover can get to, never on a plot beside
+  the base or on another base's. The milestone, listed once a base has the workshop, says to find a source of iron (the user,
+  Dec 25); nothing says where. Query names it. A rover of the base's picks it up and sets it down
+  at the workshop (or anywhere on the base: the workshop takes it from there). The workshop, with power and its crew, melts
+  it in 4 hours, before what is outlined: 1 t of steel, and the milestone `marssteel`, for good. That unlocks the soil mine and the
+  smelter, and freight stations and track where the 16-people milestone hasn't yet.
+- A rover lost with it leaves it on the nearest free ground, or it is back where it was. Another city's rover can't take it.
+  Another base's plot over it: it lies elsewhere. A base from before gets one as its save loads.
+- **Soil mine**: 9x9 (the user, Dec 25), all of it clear ground, as a dome's; 8 t of steel, 2 workers, 10 kW. 60 t of soil a day (30 t till the user's "twice as fast", Dec 25) on average ground (14.5% iron), more or less by the
+  iron under it; it holds 60 t.
+- **Smelter**: 4x4, 20 t of steel, 2 workers, 60 kW. 60 t of soil a day into 6 t of steel and 2.4 t of oxygen, for 300 kg of water; it holds
+  60 t of soil and 10 t of steel. The oxygen goes to the tanks by itself.
+- With one of its two workers either does half. Both are off at night unless their mayor has them on. With nothing to do
+  (full; no soil, no water) they stand idle and draw nothing.
+- **Measured** (Dec 25, a test base on 13.8% iron): one mine and one smelter brought 2.85 t a day running day and night, about 1.5 t with
+  nights off, at half of today's pace. Day and night is 70 kW: 23 clean solar arrays and 5 batteries for these two alone.
+- **Their docks are in them** (`marsstation.ts` DOCKS): a hall over the track, which goes through the building's own tiles and out at both
+  ends: the mine's along its south row, the smelter's down its east column.
+- **One train a piece of track**, as for food: from the base's station round the domes, mines and smelters on it, with a car
+  for each thing they give or take. A round moves up to 5 t of soil to the smelters and 2 t of steel to the dry stores, as
+  far as there is room; what has none stays. A mine or smelter standing still is still served.
+- Taken up, a mine leaves its heap on the ground; a smelter's steel goes to the stores, which need the room.
+- **The iron in the ground** is Mars Odyssey's gamma-ray map (5 degrees; `marsironmap.ts`, made by `tools/src/gen-mars-iron.ts` from
+  the PDS data set ODY-M-GRS-5-ELEMENTS-V1.0: Boynton et al. 2007, JGR Planets 112, E12S99), 10.6 to 19.3%. It measured
+  no farther than about 45 to 57 degrees from the equator: beyond, the map goes over to the edge's average. Its map view
+  shows at every zoom and on the globe.
+- Glass still comes from the Earth. A glassworks would take the same soil.
 
 ### In the Earth city
 
@@ -386,22 +671,22 @@ show on Mars' night side.
 One step at a time, each playable by itself:
 
 1. **Workshop** (built Dec 22): the module, the materials as goods in the Mars cargo list, recipes for today's modules.
-   Unlocked by 8 people on Mars. Goes live before the first dome (the user, Dec 24).
-2. **First dome**: the 16-people milestone, the 7x7 built by the workshop, editing inside, quarters and greenhouse.
-3. **Trains**: track, ports, a store in each dome. Goes live together with step 2.
-4. **Local glass, then steel**: soil mine, glassworks, smelter. The base is self-sustaining.
+   Unlocked by 8 people on Mars. Live since Dec 24, before the first dome (the user's call).
+2. **First dome** (built Dec 24): the 16-people milestone, the 7x7 built by the workshop, quarters and greenhouse, and its life support:
+   the air plant, filling, leaking, the dome's own stores.
+3. **Pipes and trains** (built Dec 24): pipes for air and water, track and stations for food. Goes live together with step 2.
+4. **Local steel** (built Dec 25), then glass: soil mine, smelter; a glassworks. The base is self-sustaining.
 5. **Growth**: 11x11 and up, new plots, the other buildings inside.
 6. **Colony ship**: docs/shipyard.md.
 7. **Asteroids**, or another source.
 
 ## Open questions
 
-1. **Milestones and plots.** The people counts above, and is a new plot tied to the same milestones as the domes?
-2. **Tubes.** Do domes also link by tube for people, as in the prototype, or only by train?
-3. **Colonists.** Only by rocket and ship, or births too? Do they pay taxes into the Earth city's budget?
-4. **Running out.** Does a dome out of air lose people as in the prototype, or fly them home as the base does?
-5. **Limits.** Domes, people and trains a colony, with about a dozen colonies running for months.
-6. **Abandoned city.** What happens to its colony?
+1. **Milestones.** The people counts above.
+2. **Colonists.** Only by rocket and ship, or births too? Do they pay taxes into the Earth city's budget?
+3. **Running out.** Does a dome out of air lose people as in the prototype, or fly them home as the base does?
+4. **Limits.** Domes, people and trains a colony, with about a dozen colonies running for months.
+5. **Abandoned city.** What happens to its colony?
 
 ## Ideas not picked
 

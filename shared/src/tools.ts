@@ -3,19 +3,26 @@ import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
 import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
 import { DEPOT_MILESTONE } from './depot.ts';
-import { MARSBASE_MILESTONE, MARS_PEOPLE, MARS_STEPS } from './marsmilestone.ts';
+import { ROOMS, isRoomId, type DomeId, type RoomId } from './dome.ts';
+import { MARS_BASE } from './baseworld.ts';
+import { MARSBASE_MILESTONE, MARS_PEOPLE, MARS_STEPS, STEEL_MILESTONE, SUSTAINED_MILESTONE } from './marsmilestone.ts';
 import { STACK_FRAMES, TERMINAL_H, TERMINAL_KINDS, TERMINAL_W, TRADE_MILESTONE, terminalRailRow } from './terminal.ts';
 import {
   CRATE_HOLDS,
   canisterKind,
   crateKind,
+  defOf,
   isCanisterHolds,
   MARS_ONLY_MODULES,
   MODULES,
   MOONBASE_MILESTONE,
+  STATION_SIDES,
+  stationKind,
   type CrateHolds,
   type ModuleId,
+  type StationSide,
 } from './lunar.ts';
+import { stationSize } from './marsstation.ts';
 import {
   UPKEEP_OFFSHORE,
   CHRISTMAS_TREE_RANGE,
@@ -39,6 +46,7 @@ import {
   TIDAL_PEAK,
   TIDAL_TYPICAL_SHARE,
 } from './weatherpower.ts';
+import type { LineId } from './workshop.ts';
 import { VENUS_LANDERS } from './venus.ts';
 import { IMPACT } from './asteroid.ts';
 import { FUSION_BURN_KG_DAY, FUSION_MILESTONE, HELIUM3_MILESTONE } from './helium3.ts';
@@ -51,6 +59,7 @@ export type ToolId =
   | FarmToolId
   | 'rail'
   | 'wire'
+  | 'pipe'
   | 'buried'
   | 'park'
   | 'residential'
@@ -100,6 +109,8 @@ export type ToolId =
   | 'mars_lander'
   | 'mars_lander_crew'
   | 'mars_pad'
+  | `mars_station_${StationSide}`
+  | `mars_room_${RoomId}`
   | `moon_crate_${ModuleId}`
   | 'moon_dish'
   | 'moon_garage'
@@ -108,7 +119,12 @@ export type ToolId =
   | 'moon_battery'
   | 'moon_fuelplant'
   | 'moon_store'
-  | 'moon_workshop';
+  | 'moon_workshop'
+  | `moon_${DomeId}`
+  | 'moon_airplant'
+  | 'moon_freight'
+  | 'moon_soilmine'
+  | 'moon_smelter';
 
 /** A farmer's own tools: what they do is asked of the server as a farm's order (farmmsg.ts FarmOp), not as a build. */
 export const FARM_TOOL_IDS = ['field', 'pasture', 'unfield', 'silo', 'cowbarn', 'pump'] as const;
@@ -181,6 +197,8 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   },
   rail: { id: 'rail', name: copy.buildings.tools.rail.name, cost: 20, size: 1, hotkey: 't', icon: T.LHRAIL },
   wire: { id: 'wire', name: copy.buildings.tools.wire.name, cost: 5, size: 1, hotkey: 'i', icon: T.LHPOWER },
+  // (Mars bases only: marspipe.ts)
+  pipe: { id: 'pipe', name: copy.moonBuildings.pipe.name, cost: 0, size: 1, hotkey: '', icon: T.DIRT },
   // on bare ground only; anything can be built on it after (researched: science.ts)
   buried: { id: 'buried', name: copy.buildings.tools.buried.name, cost: 15, size: 1, hotkey: '', icon: T.BURIEDBASE + 10 },
   park: { id: 'park', name: copy.buildings.tools.park.name, cost: 10, size: 1, hotkey: 'p', icon: T.WOODS },
@@ -394,8 +412,15 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   ...moduleTools(),
 };
 /** The Moon base's modules as tools (lunar.ts MODULES): free to place, from what has landed. */
-function moduleTools(): Record<MarsKind | `moon_${ModuleId}` | `moon_canister_${CrateHolds}` | `moon_crate_${ModuleId}`, ToolDef> {
-  const out = {} as Record<MarsKind | `moon_${ModuleId}` | `moon_canister_${CrateHolds}` | `moon_crate_${ModuleId}`, ToolDef>;
+type ModuleTool =
+  | MarsKind
+  | `mars_station_${StationSide}`
+  | `mars_room_${RoomId}`
+  | `moon_${ModuleId}`
+  | `moon_canister_${CrateHolds}`
+  | `moon_crate_${ModuleId}`;
+function moduleTools(): Record<ModuleTool, ToolDef> {
+  const out = {} as Record<ModuleTool, ToolDef>;
   // (a 1x1 is placed where it's clicked: footprintOrigin)
   const size = (w: number, h: number): ToolDef['size'] => (w === 1 && h === 1 ? 1 : w === 4 && h === 4 ? 4 : w === 5 && h === 5 ? 5 : 3);
   for (const m of Object.values(MODULES)) {
@@ -407,14 +432,35 @@ function moduleTools(): Record<MarsKind | `moon_${ModuleId}` | `moon_canister_${
     const id = canisterKind(holds);
     out[id] = { ...out.moon_canister, id, custom: id };
   }
+  // (a dome's rooms: dome.ts; put up inside one, marsbase.ts)
+  for (const r of Object.values(ROOMS)) {
+    const id = roomTool(r.id);
+    out[id] = { id, name: copy.moonBuildings.rooms[r.id].name, cost: 0, size: size(r.w, r.h), w: r.w, h: r.h, hotkey: '', icon: T.CUSTOMCENTRE };
+  }
   // Mars's landers and pads (bigger than the Moon's: baseworld.ts MARS_BASE), and its crates: the server puts them down
   for (const [id, w, of] of MARS_KINDS) out[id] = { ...out[`moon_${of}`], id, size: size(w, w), w, h: w, custom: id };
+  // (a freight station at a dome's gate: the station's own tool puts it there, marsstation.ts gateAt)
+  for (const side of STATION_SIDES) {
+    const id = stationKind(side);
+    out[id] = { ...out.moon_freight, id, ...stationSize(side), custom: id };
+  }
   for (const m of Object.values(MODULES)) {
     const id = crateKind(m.id);
-    out[id] = { ...out.moon_canister, id, name: m.name, custom: id };
+    out[id] = { ...out.moon_canister, id, name: defOf(m.id, MARS_BASE).name, custom: id };
   }
   return out;
 }
+/** The tool of a room in a dome, and the room a tool is. */
+export function roomTool<R extends RoomId>(id: R): `mars_room_${R}` {
+  return `mars_room_${id}`;
+}
+export const roomOfTool = (tool: ToolId): RoomId | null => {
+  const id = tool.startsWith('mars_room_') ? tool.slice(10) : '';
+  return isRoomId(id) ? id : null;
+};
+/** The tool a line is laid with (workshop.ts), and the line a tool lays; null: none. */
+export const LINE_TOOL: Record<LineId, 'wire' | 'rail' | 'pipe'> = { cable: 'wire', track: 'rail', pipe: 'pipe' };
+export const lineOfTool = (tool: ToolId): LineId | null => (tool === 'wire' ? 'cable' : tool === 'rail' ? 'track' : tool === 'pipe' ? 'pipe' : null);
 /** The tool of a Moon base module. */
 export const moduleTool = (id: ModuleId): ToolId => `moon_${id}`;
 
@@ -750,6 +796,8 @@ export const SPECIAL_MILESTONES: readonly string[] = [
   ...MARS_STEPS.map((s) => s.id),
   MARSBASE_MILESTONE.id,
   ...MARS_PEOPLE.map((s) => s.id),
+  STEEL_MILESTONE.id,
+  SUSTAINED_MILESTONE.id,
   HELIUM3_MILESTONE.id,
   FUSION_MILESTONE.id,
   ROVER_LAUNCH_MILESTONE.id,
@@ -1050,10 +1098,16 @@ function moduleBuildings(): Record<string, CustomDef> {
     battery: 2,
     fuelplant: 2,
     workshop: 2,
+    dome7: 1,
+    dome11: 1,
+    airplant: 1,
+    freight: 1,
+    soilmine: 1,
+    smelter: 1,
   };
   // moving while they run: frames in the -work strip (art/prototype/moon/moonbase.py WORK_FRAMES; the
   // workshop's: art/prototype/mars/modules/new.py SHOP_FRAMES)
-  const work: Partial<Record<ModuleId, number>> = { he3mine: 8, workshop: 64 };
+  const work: Partial<Record<ModuleId, number>> = { he3mine: 8, workshop: 64, airplant: 4, soilmine: 64, smelter: 16 };
   const out: Record<string, CustomDef> = {};
   for (const m of Object.values(MODULES))
     out[`moon_${m.id}`] = {
@@ -1070,7 +1124,10 @@ function moduleBuildings(): Record<string, CustomDef> {
   for (const id of MARS_ONLY_MODULES) out[`moon_${id}`] = { ...out[`moon_${id}`], image: `/assets/buildings/mars_${id}.png` };
   for (const [kind, w, of] of MARS_KINDS)
     out[kind] = { ...out[`moon_${of}`], w, h: w, image: `/assets/buildings/${kind}.png`, ...(night[of] ? { nightFrames: night[of], nightFrameMs: 700 } : {}) };
-  for (const m of Object.values(MODULES)) out[crateKind(m.id)] = { name: m.name, w: 1, h: 1, image: '/assets/buildings/mars_crate.png', noPower: true };
+  for (const side of STATION_SIDES)
+    out[stationKind(side)] = { ...out.moon_freight, oldSizes: undefined, ...stationSize(side), image: `/assets/buildings/${stationKind(side)}.png` };
+  for (const m of Object.values(MODULES))
+    out[crateKind(m.id)] = { name: defOf(m.id, MARS_BASE).name, w: 1, h: 1, image: '/assets/buildings/mars_crate.png', noPower: true };
   // a supply canister: a kind for each contents, each in its colours (moon_canister itself: the water one's picture)
   // (steel's and glass's: only on Mars, their Mars pictures)
   for (const holds of CRATE_HOLDS)

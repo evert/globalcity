@@ -1,21 +1,12 @@
 // The passenger trains' lines (shared/src/passenger.ts): the powered Grand Centrals on one connected track, each line
 // from the westernmost to the nearest one not on it yet, and so on. Worked out anew only when the track or the stations
 // changed, and told to those watching the Earth when that makes other lines. Bounded: STOPS_MAX stops a line, LINES_MAX lines.
-import type { PassengerLine, PassengerStop } from '@globalcity/shared';
-import { lineLength } from '@globalcity/shared';
-import { trackLines } from './goodsnet.ts';
+import { lineLength, trackLines, type PassengerLine, type PassengerStop, type RailNet } from '@globalcity/shared';
 
 const STOPS_MAX = 8,
   LINES_MAX = 24;
 
-/** The track: its connected pieces (undefined: none at that tile). */
-export interface Track {
-  W: number;
-  H: number;
-  track(x: number, y: number): number | undefined;
-  joined(x: number, y: number, nx: number, ny: number): boolean;
-}
-export function passengerLines(net: Track, stations: readonly PassengerStop[]): PassengerLine[] {
+export function passengerLines(net: RailNet, stations: readonly PassengerStop[]): PassengerLine[] {
   const by = new Map<number, PassengerStop[]>();
   for (const s of [...stations].sort((a, b) => a.x - b.x || a.y - b.y)) {
     const t = net.track(s.x, s.y);
@@ -54,7 +45,7 @@ export class PassengerTrains {
   private seen = '';
 
   constructor(
-    private readonly net: Track & { trackVersion: number },
+    private readonly net: RailNet & { trackVersion: number },
     private readonly stations: () => PassengerStop[],
   ) {}
 

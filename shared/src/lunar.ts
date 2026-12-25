@@ -10,6 +10,7 @@
 // and the Moon's gravity on a lander leaving parking orbit, flown MISSION_SPEED times faster. Where it goes, the path
 // drawn in the space view, is flightplan.ts's.
 import { copy } from './copy/index.ts';
+import type { DomeId } from './dome.ts';
 import { LIFTOFF_MS, PAD_IGNITE_MS, climbAt, climbMs, liftoffMs } from './liftoff.ts';
 import { GOODS, MATERIAL_IDS, SPACE_GOOD_IDS, SUPPLY_IDS, isGoodId, type GoodDef, type GoodId, type GoodsStock } from './goods.ts';
 import type { FlightInfo } from './missions.ts';
@@ -17,6 +18,7 @@ import type { DustLook } from './lunardust.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
 import type { IceFind, RoverInfo, SurveyInfo } from './rover.ts';
 import type { BaseWorld } from './baseworld.ts';
+import type { PlotAt } from './plots.ts';
 import { homeward, hops, spotOn } from './places.ts';
 import { mapUpMs, moonRun } from './routetimes.ts';
 
@@ -70,7 +72,12 @@ export type ModuleId =
   | 'battery'
   | 'fuelplant'
   | 'store'
-  | 'workshop';
+  | 'workshop'
+  | DomeId
+  | 'airplant'
+  | 'freight'
+  | 'soilmine'
+  | 'smelter';
 export interface ModuleDef {
   id: ModuleId;
   name: string;
@@ -365,17 +372,104 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     minWorkers: 2,
     blurb: copy.moonBuildings.modules.workshop.blurb,
   }),
+  // (the workshop's only: too big for a crate, or of no use without a dome. dome.ts; what its rooms draw comes on top)
+  dome7: mod({
+    id: 'dome7',
+    name: copy.moonBuildings.modules.dome7.name,
+    w: 7,
+    h: 7,
+    tonnes: 60,
+    unique: false,
+    packable: false,
+    kw: 3,
+    blurb: copy.moonBuildings.modules.dome7.blurb,
+  }),
+  dome11: mod({
+    id: 'dome11',
+    name: copy.moonBuildings.modules.dome11.name,
+    w: 11,
+    h: 11,
+    tonnes: 100,
+    unique: false,
+    packable: false,
+    kw: 6,
+    blurb: copy.moonBuildings.modules.dome11.blurb(8),
+  }),
+  // (domelife.ts AIR_PLANT: what it makes)
+  airplant: mod({
+    id: 'airplant',
+    name: copy.moonBuildings.modules.airplant.name,
+    w: 3,
+    h: 3,
+    tonnes: 9,
+    unique: false,
+    packable: false,
+    kw: 30,
+    blurb: copy.moonBuildings.modules.airplant.blurb,
+  }),
+  // (its train comes with it: marsfreight.ts; at a dome's gate it has a kind for each side: marsstation.ts)
+  freight: mod({
+    id: 'freight',
+    name: copy.moonBuildings.modules.freight.name,
+    w: 5,
+    h: 2,
+    oldSizes: [{ w: 3, h: 2 }],
+    tonnes: 6,
+    unique: false,
+    packable: false,
+    kw: 2,
+    blurb: copy.moonBuildings.modules.freight.blurb,
+  }),
+  // (marssteel.ts: what they make; each with a loading dock its train runs through, marsstation.ts. Their draw is per
+  // worker: 10 and 60 kW with both)
+  soilmine: mod({
+    id: 'soilmine',
+    name: copy.moonBuildings.modules.soilmine.name,
+    w: 9,
+    h: 9,
+    tonnes: 8,
+    unique: false,
+    packable: false,
+    kw: 5,
+    workers: 2,
+    nightOn: false,
+    blurb: copy.moonBuildings.modules.soilmine.blurb,
+  }),
+  smelter: mod({
+    id: 'smelter',
+    name: copy.moonBuildings.modules.smelter.name,
+    w: 4,
+    h: 4,
+    tonnes: 20,
+    unique: false,
+    packable: false,
+    kw: 30,
+    workers: 2,
+    nightOn: false,
+    blurb: copy.moonBuildings.modules.smelter.blurb,
+  }),
 };
 /** Modules only Mars has (baseworld.ts): left out of the Moon's lists. */
-export const MARS_ONLY_MODULES: readonly ModuleId[] = ['battery', 'fuelplant', 'store', 'workshop'];
+export const MARS_ONLY_MODULES: readonly ModuleId[] = [
+  'battery',
+  'fuelplant',
+  'store',
+  'workshop',
+  'dome7',
+  'dome11',
+  'airplant',
+  'freight',
+  'soilmine',
+  'smelter',
+];
 /** The Moon's modules (Mars has its own list: baseworld.ts MARS_BASE.modules). */
 export const MODULE_IDS = (Object.keys(MODULES) as ModuleId[]).filter((id) => !MARS_ONLY_MODULES.includes(id));
 /** Every world's. */
 export const ALL_MODULE_IDS = Object.keys(MODULES) as ModuleId[];
 /** A lander as cargo: packed on a launch, then placed on a free landing pad, where it's parked like any other. */
 export const EXTRA_LANDER = copy.moonBuildings.modules.lander.extra;
-/** What a module is called as cargo: packed, or waiting at the base to be placed. */
-export const cargoName = (id: ModuleId): string => (id === 'lander' ? EXTRA_LANDER : MODULES[id].name);
+/** What a module is called as cargo on `world`: packed, or waiting at the base to be placed. */
+export const cargoName = (id: ModuleId, world?: Pick<BaseWorld, 'defs'>): string => (id === 'lander' ? EXTRA_LANDER : defOf(id, world).name);
 
 /** Power cable, by the tile (laid on the Moon with the power line tool; modules that touch share power without it). */
 export const CABLE = { id: 'cable', name: copy.moonBuildings.cable.name, tonnesPerTile: 0.05, maxTiles: 600 } as const;
@@ -438,13 +532,25 @@ export const moduleOfKind = (kind: string): ModuleId | null => {
   // (Mars's own landers, cargo and crew, and pads: bigger than the Moon's)
   if (kind === MARS_LANDER_KIND || kind === MARS_CREW_LANDER_KIND) return 'lander';
   if (kind === MARS_PAD_KIND) return 'pad';
+  if (isStationKind(kind)) return 'freight';
   const id = kind.startsWith('moon_') ? kind.slice(5) : '';
   return isModuleId(id) ? id : null;
+};
+/** What the module of custom-building `kind` is called on `world`; undefined: it is none. */
+export const moduleNameOn = (kind: string, world?: Pick<BaseWorld, 'defs'>): string | undefined => {
+  const id = moduleOfKind(kind);
+  return id ? defOf(id, world).name : undefined;
 };
 /** Mars's parked landers (a cargo lander, a crew lander) and landing pads: kinds of their own. */
 export const MARS_LANDER_KIND = 'mars_lander',
   MARS_CREW_LANDER_KIND = 'mars_lander_crew',
   MARS_PAD_KIND = 'mars_pad';
+/** The gates of a dome: north, east, south, west. A freight station at one has a kind of its own (marsstation.ts); the
+ *  base's is the module's (moduleKind). */
+export const STATION_SIDES = ['n', 'e', 's', 'w'] as const;
+export type StationSide = (typeof STATION_SIDES)[number];
+export const stationKind = (side: StationSide): `mars_station_${StationSide}` => `mars_station_${side}`;
+export const isStationKind = (kind: string): boolean => kind === 'moon_freight' || (kind.startsWith('mars_station_') && kind.length === 14);
 /** A module set down packed, as cargo on Mars (a crate: a rover or the crew sets it up): its kind. */
 export const crateKind = (id: ModuleId): `moon_crate_${ModuleId}` => `moon_crate_${id}`;
 /** The module a crate's kind holds, if it is one. */
@@ -536,7 +642,7 @@ export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => b
   if (tonnes > payload) return copy.moonBuildings.checkManifest.tooHeavy(payload, tonnes);
   for (const id of world?.modules ?? MODULE_IDS) {
     if (!MODULES[id].unique || !man[id]) continue;
-    if (man[id]! > 1 || has(id)) return copy.moonBuildings.checkManifest.baseOnlyGetsOne(MODULES[id].name.toLowerCase());
+    if (man[id]! > 1 || has(id)) return copy.moonBuildings.checkManifest.baseOnlyGetsOne(defOf(id, world).name.toLowerCase());
   }
   return null;
 }
@@ -927,6 +1033,8 @@ export interface MoonBaseInfo {
   /** its plot; null while its first lander is on its way or waiting in lunar orbit for its mayor to pick one */
   cx: number | null;
   cy: number | null;
+  /** its plots after that one (plots.ts) */
+  plots?: PlotAt[];
   /** launches flown (landed or on their way) */
   launches: number;
   /** a milestone reached */

@@ -11,9 +11,15 @@ import type { Kit, Op } from './rovervm.ts';
 import { MARS_W, marsPlotKey, offMap, wrapX } from './marsground.ts';
 import { CHUNK } from './constants.ts';
 import { CLEAN_OPS, roverKit } from './marsrover.ts';
-import { defOf, type Manifest, type MoonBaseInfo, type MyMoonBase } from './lunar.ts';
+import { defOf, type StationSide, type Manifest, type ModuleId, type MoonBaseInfo, type MyMoonBase } from './lunar.ts';
 import { MARS_BASE } from './baseworld.ts';
-import type { ShopItem } from './workshop.ts';
+import { settled } from './lunarlife.ts';
+import { ROOMS, isRoomId, type DomeId, type DomeRoom } from './dome.ts';
+import type { DomeInfo } from './domebase.ts';
+import type { FreightLine } from './marsfreight.ts';
+import { stationSize } from './marsstation.ts';
+import type { MeteoriteId, SteelWork } from './marssteel.ts';
+import { isLineId, type ShopItem } from './workshop.ts';
 
 // --- bounds (the server runs for months; a dozen cities) ---------------------------------------------------------------
 
@@ -34,27 +40,29 @@ export const PLANS_MAX = 24;
 /** A blueprint: a module the mayor has placed as a ghost on the plot, at any time, for a rover to build. A rover
  *  carrying a crate of it that sets it down (DROP) facing any of its tiles builds it there, and the blueprint is used
  *  up. Machines drive over it; nothing else may stand on it. `shop`: an outline for the base's workshop to build there
- *  (or a tile of power cable), in their order; `done`: started, its materials taken: the tonnes of it made. */
+ *  (or a tile of power cable, track or pipe, or a room on the floor of a dome), in their order; `done`: started, its materials taken: the tonnes of it made. */
 export interface MarsPlan extends ShopItem {
   shop?: true;
   /** its footprint's top-left tile */
   x: number;
   y: number;
+  /** a freight station's: the gate of a dome it goes at (none: the base's) */
+  side?: StationSide;
 }
 /** A blueprint's footprint. */
 export function planRect(p: MarsPlan): { x: number; y: number; w: number; h: number } {
-  const d = p.id === 'cable' ? { w: 1, h: 1 } : defOf(p.id, MARS_BASE);
+  const d = isLineId(p.id) ? { w: 1, h: 1 } : isRoomId(p.id) ? ROOMS[p.id] : p.side ? stationSize(p.side) : defOf(p.id, MARS_BASE);
   return { x: p.x, y: p.y, w: d.w, h: d.h };
 }
 /** The outlines among blueprints, in the workshop's order. */
 export const shopPlans = <P extends MarsPlan>(plans: readonly P[] | undefined): P[] => plans?.filter((p) => p.shop) ?? [];
-/** ... as its panel lists them: a line of power cable, tiles drawn one after the other side by side, together. */
+/** ... as its panel lists them: a line of power cable, track or pipe, tiles drawn one after the other side by side, together. */
 export function shopRows(plans: readonly MarsPlan[] | undefined): MarsPlan[][] {
   const rows: MarsPlan[][] = [];
   for (const p of shopPlans(plans)) {
     const last = rows[rows.length - 1]?.at(-1);
     const dx = last ? Math.abs(wrapX(p.x) - wrapX(last.x)) : 0;
-    if (p.id === 'cable' && last?.id === 'cable' && Math.min(dx, MARS_W - dx) + Math.abs(p.y - last.y) === 1) rows[rows.length - 1].push(p);
+    if (isLineId(p.id) && last?.id === p.id && Math.min(dx, MARS_W - dx) + Math.abs(p.y - last.y) === 1) rows[rows.length - 1].push(p);
     else rows.push([p]);
   }
   return rows;
@@ -135,7 +143,37 @@ export interface MarsBaseInfo extends MoonBaseInfo {
   coming?: { x: number; y: number; down: number; crew?: true }[];
   /** landers lifting off: where they stood (their top-left tile), and liftoff (ms; seen for LANDER_UP_MS after) */
   leaving?: { x: number; y: number; up: number; crew?: true }[];
+  /** its domes (their top-left tile) and the rooms in them */
+  domes?: DomeSeen[];
+  /** its freight trains' lines (marsfreight.ts freightAt says where each is) */
+  freight?: FreightLine[];
+  /** the iron meteorite it can have (marssteel.ts), while it lies on the ground */
+  meteorite?: { x: number; y: number };
+  /** the workshop melting it now (its top-left tile) */
+  melts?: { x: number; y: number };
 }
+/** What a base rover's arm holds: a module, packed, or the meteorite. */
+export type ArmLoad = ModuleId | MeteoriteId;
+/** A soil mine or smelter of my base, for its panel. */
+export interface WorksInfo {
+  id: SteelWork;
+  /** its top-left tile */
+  x: number;
+  y: number;
+  /** what it holds, tonnes */
+  soil: number;
+  steel: number;
+  /** its trains: no track to a base station; that one stands still (off or no power); (a mine) no smelter on the line; they come */
+  train: 'track' | 'off' | 'smelter' | 'runs';
+}
+export interface DomeSeen {
+  x: number;
+  y: number;
+  id: DomeId;
+  rooms: DomeRoom[];
+}
+/** Of my base's crew, those who live in its domes (lunarlife.ts settled). */
+export const domeHomes = (b: Pick<MyMarsBase, 'domeLife'> | null | undefined): number => settled(b?.domeLife ?? []);
 /** A lander's way down, from Land reaching Mars to touchdown. */
 export const CARGO_LANDING_MS = 30_000;
 /** A cargo rocket of mine (MyMarsBase): on its way, in orbit waiting for Land, coming down (Land sent: it reaches Mars
@@ -155,8 +193,18 @@ export interface MyCargo {
 }
 /** My base, as the Earth sees it (ServerMsg 'marsBase'): the Moon's (its stock, its life) and Mars's own. */
 export interface MyMarsBase extends Omit<MyMoonBase, keyof MarsBaseInfo>, MarsBaseInfo {
+  /** its domes' life support */
+  domeLife?: DomeInfo[];
+  /** its air plants (their top-left tile): their air, kg, and what each holds; made a day now; the domes a pipe takes it to */
+  air?: { x: number; y: number; kg: number; holds: number; made: number; domes: number }[];
+  /** its soil mines and smelters */
+  works?: WorksInfo[];
+  /** the meteorite in its workshop: how much of the melting is done, 0..1 */
+  melting?: number;
   /** the clean-up (SMASH, FILL) open: the first cargo is down */
   clean: boolean;
+  /** plots it may claim now */
+  plotsLeft?: number;
   /** a rocket packed now would find no free landing pad at Mars, and may crash (MARS_BASE bareCrashOdds) */
   nextBare?: true;
   cargo: MyCargo[];
@@ -170,6 +218,8 @@ export interface MyMarsBase extends Omit<MyMoonBase, keyof MarsBaseInfo>, MarsBa
   delay: number;
   /** its blueprints, waiting to be built (its own mayor's only: no one else sees them) */
   plans?: MarsPlan[];
+  /** a test server's workshops build this many times faster (SHOP_SPEED) */
+  shopSpeed?: number;
 }
 /** A machine in my base's list: what to pick it by. */
 export interface MachineSummary {
@@ -182,6 +232,6 @@ export interface MachineSummary {
   wear: number;
   lost: boolean;
   running: boolean;
-  /** the module its arm holds, packed */
-  carry?: string;
+  /** what its arm holds */
+  carry?: ArmLoad;
 }

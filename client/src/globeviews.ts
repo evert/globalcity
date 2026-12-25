@@ -14,6 +14,7 @@ import {
   type WorldId,
 } from '@globalcity/shared';
 import { OVERLAY_DIM, type OverlayMode } from './overlays.ts';
+import { ironImage, isIronMode } from './marsviews.ts';
 import { GROUND_MODES, GROUND_STEPS, VenusViews, isGroundMode, venusGroundLoader, venusViews, type Top } from './venusviews.ts';
 
 /** RGBA, row-major from the north-west. */
@@ -131,5 +132,18 @@ const venus: GroundViews = {
       : [],
 };
 const inTiles = (t: Top): Top => ({ x: t.x * VENUS_SQUARE, y: t.y * VENUS_SQUARE, w: t.w * VENUS_SQUARE, h: t.h * VENUS_SQUARE });
-const GLOBE_VIEWS: Partial<Record<WorldId, GroundViews>> = { venus };
+const mars: GroundViews = {
+  has: isIronMode,
+  level: () => 0,
+  load: () => Promise.resolve(true),
+  modes: ['iron'],
+  ahead: () => false,
+  image(mode) {
+    if (!isIronMode(mode)) return null;
+    const c = ironImage();
+    return { w: c.width, h: c.height, px: composeView(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data, () => null) };
+  },
+  small: () => [],
+};
+const GLOBE_VIEWS: Partial<Record<WorldId, GroundViews>> = { venus, mars };
 export const globeViewsOf = (w: WorldId): GroundViews | undefined => GLOBE_VIEWS[w];
