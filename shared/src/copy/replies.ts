@@ -20,6 +20,7 @@ export const replies = {
   },
   message: {
     invalidName: 'Invalid name',
+    resumeTooFast: 'Too many tries. Wait a few seconds.',
     youNow: (name: string) => `You are now ${name}`,
     repayYourCurrentLifelineFirst: 'Repay your current lifeline first',
     youAlreadyOwe: (owed: number, lifelineMaxDebt: number) => `You already owe $${n(owed)}: the limit is $${n(lifelineMaxDebt)}`,

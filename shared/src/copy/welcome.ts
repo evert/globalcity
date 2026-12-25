@@ -5,6 +5,7 @@ export const welcome = {
     useMyLocation: '📍 Use my location',
     pickSpotOnMap: '🗺 Pick a spot on the map',
     findRandomFreePlot: '🎲 Find a random free plot',
+    haveCode: 'I have a code',
     close: 'Close',
     welcomeGlobalcity: 'Welcome to GlobalCity',
     wholeEarthOneGiantSimcity:

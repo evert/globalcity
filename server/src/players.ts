@@ -91,6 +91,9 @@ import {
   type InboxItem,
   copy,
   topLevel,
+  RESUME_CODE_LENGTH,
+  readResumeCode,
+  resumeCodeFrom,
 } from '@globalcity/shared';
 import { World } from './world.ts';
 import type { Places } from './places.ts';
@@ -194,7 +197,9 @@ export interface PlayerRecord {
   inboxSeen?: number;
   /** game months the city has spent past the first facility threshold (facilities.ts: the grace, the complaints) */
   facilityMonths?: number;
-  token: string; // secret, never sent except in 'welcome' to its owner
+  token: string; // secret, never sent except to its owner ('welcome', 'yardHello', 'resumed', 'resumeCode')
+  /** opens this mayor on another device (shared/src/resume.ts), as secret as the token; absent until asked for */
+  resumeCode?: string;
   name: string;
   /** city name: '' until the first claim, then defaulted from the nearest populated place; kept when claims are released */
   cityName: string;
@@ -716,6 +721,30 @@ export class Players {
     p.lastSeen = Date.now();
     this.progress = true;
     return p;
+  }
+
+  /** The mayor's resume code, made if they have none. */
+  resumeCodeOf(p: PlayerRecord): string {
+    if (!p.resumeCode) {
+      p.resumeCode = resumeCodeFrom(crypto.randomBytes(RESUME_CODE_LENGTH));
+      this.dirty = true;
+    }
+    return p.resumeCode;
+  }
+
+  /** A new resume code and a new token: neither the old code nor a device signed in till now opens the mayor. */
+  renewSecrets(p: PlayerRecord): void {
+    delete p.resumeCode;
+    p.token = crypto.randomBytes(16).toString('hex');
+    this.resumeCodeOf(p);
+    this.dirty = true;
+  }
+
+  /** Whose resume code this is, as typed. */
+  byResumeCode(text: string): PlayerRecord | null {
+    const code = readResumeCode(text);
+    if (code) for (const p of this.players.values()) if (p.resumeCode === code && !p.monument) return p;
+    return null;
   }
 
   /** Rename the mayor; false when the admin has locked this player's names. */

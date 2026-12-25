@@ -3,6 +3,7 @@ export * from './geo.ts';
 export * from './tiles.ts';
 export * from './tools.ts';
 export * from './protocol.ts';
+export * from './resume.ts';
 export * from './animation.ts';
 export * from './roundabout.ts';
 export * from './raildiagonal.ts';

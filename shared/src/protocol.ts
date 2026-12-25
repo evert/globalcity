@@ -441,6 +441,11 @@ export type ClientMsg =
   // a random chunk a new city can be founded on (half land, 45°S-45°N, on the coast if possible), or good farmland (`farm`)
   | { t: 'findRandom'; farm?: true }
   | { t: 'rename'; name: string }
+  /** my resume code (resume.ts), made if I have none; fresh: a new one, and my other devices are signed out. Answered
+   *  with 'resumeCode' */
+  | { t: 'resumeCode'; fresh?: true }
+  /** whose code is this? Answered with 'resumed': the page says hello as them from then on */
+  | { t: 'resume'; code: string }
   | { t: 'renameCity'; name: string }
   | { t: 'view'; x: number; y: number; zoom: number; cx?: number; cy?: number } // throttled by the client (~4/s)
   | { t: 'leaderboard' } // ask for the current top list
@@ -718,6 +723,13 @@ export type ServerMsg =
   | { t: 'venusRecord'; record: VenusRecord }
   /** my inbox, oldest first, on welcome: `seen` what I have read up to (server clock ms, 0: nothing), `now` the server clock */
   | { t: 'inbox'; items: InboxItem[]; seen: number; now: number }
+  /** my resume code; token: with a new one, the key this device goes on with */
+  | { t: 'resumeCode'; code: string; token?: string }
+  /** whose the code sent is (null: nobody's); farm: I have a farm to leave behind (a page on another world hasn't
+   *  heard of it) */
+  | { t: 'resumed'; player: { id: string; token: string; name: string; cityName: string } | null; farm?: true }
+  /** another device made a new resume code: this one's key no longer opens the mayor (the socket closes) */
+  | { t: 'signedOut' }
   | { t: 'inboxItem'; item: InboxItem } // a new item for my inbox (its toast comes too)
   | { t: 'inboxSeen'; seen: number } // I read my inbox up to `seen` (on another of my sockets, too)
   | { t: 'pong' };

@@ -811,6 +811,7 @@ async function boot(): Promise<void> {
     });
   } else if (state.homeUnheard) whenHeard = firstLook;
   else firstLook();
+  ui.resume.fromLink();
   // for debugging in the console
   (window as unknown as { gc: unknown }).gc = { state, map, net, renderer, actions, ui, globe, input, journey };
   scheduleHash();

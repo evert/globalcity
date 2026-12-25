@@ -5,7 +5,7 @@
 // already is theirs from the start. A link to the game in its head; once every level is solved, a word of
 // congratulations, once, and the way to the game, as that mayor.
 import { LEVELS, SANDBOX, copy, emptySandbox, sandboxTest } from '@globalcity/shared';
-import { ID_KEY } from './identity.ts';
+import { ID_KEY, onSwitched } from './identity.ts';
 import { Panels } from './panels.ts';
 import { LOCAL_KEY } from './roverlocal.ts';
 import { OnlineYard, YardLink } from './roveronline.ts';
@@ -29,6 +29,7 @@ addEventListener('storage', (e) => {
   if (e.key === null || e.key === LOCAL_KEY) yard.reload();
   if (e.key === null || e.key === ID_KEY) yard.identityChanged();
 });
+onSwitched(() => location.reload()); // (another mayor's browser now)
 const panel = new RoverYardPanel(yard, new Panels(), true);
 const join = document.createElement('button');
 join.type = 'button';

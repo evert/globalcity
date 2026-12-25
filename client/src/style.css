@@ -1990,6 +1990,34 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
   padding-top: 12px;
   border-top: 1px solid var(--panel-border);
 }
+.mp-devices {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--panel-border);
+}
+.mp-devices h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.mp-devices .row {
+  margin: 6px 0;
+}
+.mp-devices p {
+  margin: 6px 0;
+  font-size: 12px;
+}
+.rs-code {
+  display: block;
+  font-size: 18px;
+  letter-spacing: 1px;
+  user-select: all;
+}
+.rs-qr {
+  display: block;
+  width: 164px;
+  margin: 8px 0;
+  image-rendering: pixelated;
+}
 .mp-start h3 {
   margin: 0 0 6px;
   font-size: 13px;

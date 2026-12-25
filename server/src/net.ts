@@ -226,6 +226,8 @@ const isYardMsg = (m: ClientMsg): m is YardMsg => (YARD_MSGS as readonly string[
 
 /** a farmer lays out fields as fast as they can drag, no faster */
 const FARM_RATE = { burst: 20, perSec: 5 };
+/** resume codes asked for, renewed or tried (each looks through every mayor, or saves) */
+const RESUME_RATE = { burst: 6, perSec: 0.2 };
 
 interface Client {
   ws: WebSocket;
@@ -239,6 +241,8 @@ interface Client {
   queryTimer: NodeJS.Timeout | null;
   /** what it does on its farm, and offers for one (FARM_RATE) */
   farmActs: TokenBucket;
+  /** its resume codes asked for and tried (RESUME_RATE) */
+  resumeTries: TokenBucket;
   /** what its farm's map shows (its farmDay's `view`) */
   farmView: FarmView;
   /** questions about Venus (VENUS_BURST) */
@@ -296,6 +300,7 @@ function newClient(ws: WebSocket, userAgent: string, addr = ''): Client {
     queryWaiting: new Map(),
     queryTimer: null,
     farmActs: new TokenBucket(FARM_RATE.burst, FARM_RATE.perSec),
+    resumeTries: new TokenBucket(RESUME_RATE.burst, RESUME_RATE.perSec),
     farmView: 'farm',
     venusAsks: new TokenBucket(VENUS_BURST, VENUS_PER_SEC),
     yardTries: new TokenBucket(YARD_RATES.solve.burst, YARD_RATES.solve.perSec),
@@ -1369,6 +1374,9 @@ export class Net {
       case 'ping':
         this.send(client, { t: 'pong' });
         return;
+      case 'resume':
+        this.onResume(client, msg.code);
+        return;
       case 'sub':
         this.onSub(client, map, msg.chunks);
         return;
@@ -1507,6 +1515,9 @@ export class Net {
         if (seen.length > had && this.moonBases) this.moonBaseChangedFor(p.id);
         break;
       }
+      case 'resumeCode':
+        this.onResumeCode(client, p, msg.fresh === true);
+        break;
       case 'rename': {
         const name = sanitizeName(msg.name);
         if (!name) {
@@ -1729,6 +1740,34 @@ export class Net {
     const ann = this.admin.active();
     if (ann) this.sendAnnouncement(client, ann);
     if (p) log(`${p.name} (${p.id.slice(0, 8)}) connected, on the ${map.id}; online=${this.onlineCount()}`);
+  }
+
+  /** A resume code typed or scanned: whose it is. The page takes it from there (it says hello as them). */
+  private onResume(client: Client, code: string): void {
+    if (client.resumeTries.take() > 0) return this.toast(client, copy.replies.message.resumeTooFast, 'error');
+    const p = this.players.byResumeCode(code);
+    this.send(client, {
+      t: 'resumed',
+      player: p && { id: p.id, token: p.token, name: p.name, cityName: p.cityName },
+      ...(client.player && this.game.farms.mine(client.player.id) ? { farm: true } : {}),
+    });
+    if (p) log(`${p.name} (${p.id.slice(0, 8)}) resumed with their code`);
+  }
+
+  /** A mayor asks for their resume code, or a new one: then every other device of theirs is signed out. */
+  private onResumeCode(client: Client, p: PlayerRecord, fresh: boolean): void {
+    if (client.resumeTries.take() > 0) return this.toast(client, copy.replies.message.resumeTooFast, 'error');
+    if (!fresh) return this.send(client, { t: 'resumeCode', code: this.players.resumeCodeOf(p) });
+    this.players.renewSecrets(p);
+    this.earth.persist.flush(); // (a crash before the next save would leave them with a key no longer known)
+    this.send(client, { t: 'resumeCode', code: this.players.resumeCodeOf(p), token: p.token });
+    for (const c of [...this.yardSocketsOf(p.id)]) {
+      if (c === client) continue;
+      this.send(c, { t: 'signedOut' });
+      c.ws.close(4001, 'signed out');
+      c.player = null; // (nothing it still sends is theirs)
+    }
+    log(`${p.name} (${p.id.slice(0, 8)}) made a new resume code`);
   }
 
   /** The rover levels' own page (/rover) says hello: its mayor, or a new one as for a first visit to the game (no
@@ -2980,6 +3019,10 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
             ...(isNum(m.max) && m.max >= 0 ? { max: m.max } : {}),
           }
         : null;
+    case 'resumeCode':
+      return m.fresh === true ? { t: 'resumeCode', fresh: true } : { t: 'resumeCode' };
+    case 'resume':
+      return typeof m.code === 'string' && m.code.length <= 200 ? { t: 'resume', code: m.code } : null;
     case 'rename':
       return typeof m.name === 'string' ? { t: 'rename', name: m.name } : null;
     case 'renameCity':

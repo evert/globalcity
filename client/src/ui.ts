@@ -209,6 +209,7 @@ import { uiIcon, type UiIcon } from './uiicons.ts';
 import { precipMmH } from './weather.ts';
 import { PushBell } from './pushbell.ts';
 import { lowGraphics, lowGraphicsSwitch, onLowGraphics } from './lowgfx.ts';
+import { ResumePart } from './resume.ts';
 import { soundSwitch } from './sound.ts';
 import { appKind } from './push.ts';
 import type { Net } from './net.ts';
@@ -509,6 +510,7 @@ export class UI {
   private monumentCity!: HTMLElement;
   /** the mayor dialog (behind the mayor name): rename the mayor and the city; abandon the city, or retire a big one as a monument, to start over */
   private mayorPanel!: HTMLElement;
+  resume!: ResumePart;
   private mayorName!: HTMLInputElement;
   private mayorCity!: HTMLInputElement;
   private mayorCityRow!: HTMLElement;
@@ -1341,6 +1343,8 @@ export class UI {
 
   private buildWelcome(): void {
     this.welcomeStatus = el('div', { class: 'wstatus' });
+    const codeBtn = el('button', { class: 'btn', type: 'button' }, copy.welcome.welcome.haveCode);
+    codeBtn.onclick = () => this.openResume();
     const locBtn = el('button', { class: 'btn primary' }, copy.welcome.welcome.useMyLocation);
     locBtn.onclick = () => this.useMyLocation();
     const pickBtn = el('button', { class: 'btn' }, copy.welcome.welcome.pickSpotOnMap);
@@ -1364,7 +1368,7 @@ export class UI {
         text: copy.welcome.welcome.wholeEarthOneGiantSimcity,
       }),
       el('div', { class: 'row start-choice' }, this.startBtns.city, this.startBtns.farm),
-      el('div', { class: 'row' }, locBtn, pickBtn, freeBtn),
+      el('div', { class: 'row' }, locBtn, pickBtn, freeBtn, codeBtn),
       this.welcomeStatus,
       el('p', { class: 'muted community' }, ...linked(copy.welcome.welcome.meetYourNeighbours, (t) => discordLink(t))),
     );
@@ -2694,6 +2698,12 @@ export class UI {
       this.mayorConfirm,
     );
 
+    this.resume = new ResumePart(this.net, {
+      leaving: (farm) =>
+        this.state.hasCity ? this.state.cityName || copy.mayorPanel.mayorStart.yourCity : farm ? copy.farm.label(this.state.me?.name ?? '') : null,
+      open: () => this.openResume(),
+      toast: (msg, kind) => void this.toast(msg, kind),
+    });
     this.mayorPanel = el(
       'div',
       { id: 'mayorPanel', class: 'panel card hidden' },
@@ -2702,10 +2712,11 @@ export class UI {
       form,
       this.farmStartRow,
       this.mayorStart,
+      this.resume.root,
       soundSwitch(),
       lowGraphicsSwitch(),
     );
-    this.panels.register(this.mayorPanel);
+    this.panels.register(this.mayorPanel, { onClose: () => this.resume.reset() });
     this.root.append(this.mayorPanel);
   }
 
@@ -2722,6 +2733,14 @@ export class UI {
     const field = focus === 'city' && this.state.cityName ? this.mayorCity : this.mayorName;
     this.panels.open(this.mayorPanel, focus === 'abandon' ? this.mayorConfirmBtn : field);
     if (focus !== 'abandon') field.select();
+  }
+
+  /** The mayor dialog, at the place for a code from another device. */
+  private openResume(): void {
+    if (this.panels.isOpen(this.mayorPanel)) this.panels.close(this.mayorPanel);
+    this.toggleMayor('mayor');
+    this.resume.input.focus();
+    this.resume.root.scrollIntoView({ block: 'nearest' });
   }
 
   private saveMayor(): void {
