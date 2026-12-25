@@ -149,6 +149,8 @@ export interface MarsBaseInfo extends MoonBaseInfo {
   freight?: FreightLine[];
   /** the iron meteorite it can have (marssteel.ts), while it lies on the ground */
   meteorite?: { x: number; y: number };
+  /** the workshop melting it now (its top-left tile) */
+  melts?: { x: number; y: number };
 }
 /** What a base rover's arm holds: a module, packed, or the meteorite. */
 export type ArmLoad = ModuleId | MeteoriteId;

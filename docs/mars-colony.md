@@ -634,7 +634,7 @@ them; any base can make steel, one on poor ground less.
   smelter, and freight stations and track where the 16-people milestone hasn't yet.
 - A rover lost with it leaves it on the nearest free ground, or it is back where it was. Another city's rover can't take it.
   Another base's plot over it: it lies elsewhere. A base from before gets one as its save loads.
-- **Soil mine**: 7x7 (the user, Dec 25: bigger than 5x5; its dock follows its size), all of it clear ground as a dome's, 8 t of steel, 2 workers, 10 kW. 30 t of soil a day on average ground (14.5% iron), more or less by the
+- **Soil mine**: 9x9 (the user, Dec 25), all of it clear ground, as a dome's; 8 t of steel, 2 workers, 10 kW. 30 t of soil a day on average ground (14.5% iron), more or less by the
   iron under it; it holds 60 t.
 - **Smelter**: 4x4, 20 t of steel, 2 workers, 60 kW. 30 t of soil a day into 3 t of steel and 1.2 t of oxygen, for 150 kg of water; it holds
   60 t of soil and 10 t of steel. The oxygen goes to the tanks by itself.

@@ -387,7 +387,10 @@ const landOfBase = (b: MarsBaseInfo): PlotAt[] => {
 };
 
 /** The images key of a base's iron meteorite, 1 tile. */
-export const METEORITE_IMAGE = 'mars_meteorite';
+export const METEORITE_IMAGE = 'mars_meteorite',
+  /** in a rover's arm, 7 x 5 art px (marsmap.ts); melting in a workshop: its frames, as its work's */
+  METEORITE_HELD = 'mars_meteorite-held',
+  MELT_IMAGE = 'mars_workshop-melt';
 /** The meteorites on the ground, and the landers in view: parked on the bases' pads, and coming down. Returns ms till one coming down needs drawing again
  *  (Infinity: none). */
 export function drawMarsBases(

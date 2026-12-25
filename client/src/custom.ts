@@ -11,7 +11,7 @@ import { LOADER_IMAGE } from './marsloader.ts';
 import { CREW_IMAGE } from './crews.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
 import { DEPOSIT_IMAGES, ICE_IMAGE, ROVER_IMAGE } from './rovers.ts';
-import { METEORITE_IMAGE, TOUCHDOWN_DUST } from './marsbaseart.ts';
+import { MELT_IMAGE, METEORITE_HELD, METEORITE_IMAGE, TOUCHDOWN_DUST } from './marsbaseart.ts';
 import { ROCKETS } from './rockets.ts';
 
 /** The images key of a custom building's frames while it works (CustomDef.workFrames). */
@@ -102,6 +102,8 @@ export class CustomLayer {
       ...Object.values(MARS_DUSTY_SOLAR),
       TOUCHDOWN_DUST,
       METEORITE_IMAGE,
+      METEORITE_HELD,
+      MELT_IMAGE,
       // (the missions' own rockets: rockets.ts)
       ...Object.values(ROCKETS).map((r) => r.image),
     ];

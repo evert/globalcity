@@ -719,17 +719,17 @@ describe('steel made on Mars', () => {
   const plant = (w: W, track = true) => {
     w.goods(60, 5);
     w.staff(2);
-    expect(w.put('soilmine', 8, 18)).toEqual({ ok: true, cost: 0 });
+    expect(w.put('soilmine', 8, 16)).toEqual({ ok: true, cost: 0 });
     expect(w.put('smelter', 20, 25)).toEqual({ ok: true, cost: 0 });
     expect(w.put('freight', 26, 34)).toEqual({ ok: true, cost: 0 });
-    for (let y = 1; y <= 17; y++) w.click('wire', 9, y);
-    for (let x = 10; x <= 19; x++) w.click('wire', x, 17);
-    for (let y = 18; y <= 32; y++) w.click('wire', 19, y);
+    for (let y = 1; y <= 15; y++) w.click('wire', 9, y);
+    for (let x = 10; x <= 19; x++) w.click('wire', x, 15);
+    for (let y = 16; y <= 32; y++) w.click('wire', 19, y);
     for (let x = 20; x <= 27; x++) w.click('wire', x, 32);
     w.click('wire', 27, 33);
     // (the mine's dock along its south row, the smelter's down its east column)
     if (track) {
-      for (let x = 15; x <= 23; x++) w.click('rail', x, 24);
+      for (let x = 17; x <= 23; x++) w.click('rail', x, 24);
       for (let y = 29; y <= 34; y++) w.click('rail', 23, y);
       for (let x = 24; x <= 25; x++) w.click('rail', x, 34);
     }
@@ -755,6 +755,7 @@ describe('steel made on Mars', () => {
     w.staff(2);
     w.run(1);
     expect(w.base.mine(w.p, w.now())!.melting).toBeGreaterThan(0);
+    expect(w.base.infos()[0].melts).toEqual({ x: w.mods('workshop')[0].x, y: w.mods('workshop')[0].y });
     w.reopen();
     w.run(METEORITE.hours);
     expect(w.told).toEqual(['steel']);
@@ -850,7 +851,7 @@ describe('steel made on Mars', () => {
     w.clear(1);
     expect(w.base.claimPlot(w.p, w.rec().cx! + 1, w.rec().cy!)).toBeNull();
     w.goods(60, 5);
-    expect(w.put('soilmine', CHUNK - 10, 18).ok).toBe(true);
+    expect(w.put('soilmine', CHUNK - 12, 16).ok).toBe(true);
     expect(w.put('smelter', CHUNK + 2, 25).ok).toBe(true);
     expect(w.put('freight', CHUNK + 8, 34).ok).toBe(true);
     for (let x = CHUNK - 3; x <= CHUNK + 5; x++) w.click('rail', x, 24);

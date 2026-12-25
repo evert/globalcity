@@ -13,7 +13,6 @@ import {
   DY,
   MARS_W,
   sunAt,
-  type ArmLoad,
   type Dir,
   type MarsGoal,
   type MarsGoalKind,
@@ -29,7 +28,7 @@ import { LANDING_SHOWN_MS, REVEAL_MS, drawMarsLanding, drawShield, drawShieldFal
 import { DRAWN_BEHIND_MS, drawnPose } from './marsprogram.ts';
 import { chevron, doingOver, doingUnder, type Doing, type Dot } from './roverpaint.ts';
 import { drawDrill } from './yardrover.ts';
-import { drawLanderWreck } from './marsbaseart.ts';
+import { METEORITE_HELD, drawLanderWreck } from './marsbaseart.ts';
 
 /** The rover's frames (MARS_ROVER): facing east, then west; ROVER_W x ROVER_H art pixels; the wreck's WRECK frames on;
  *  the half-size ones (MINI). */
@@ -167,7 +166,11 @@ export function drawMars(
       sprite(g, v, img, x, y, pose.dir === 3 ? 1 : 0, u);
       if (d) next = Math.min(next, doing(g, v, x, y, pose.dir, d, drawnAt, u, true));
       // (a base rover's arm holding a crate)
-      if (r.carry && !small) held(artDot(g, v.dx(x), v.dy(y), u), pose.dir === 3, r.carry);
+      if (r.carry === 'meteorite') {
+        // (art/prototype/mars/meteorite.py HELD_AT)
+        const rock = small ? null : imgs?.(METEORITE_HELD);
+        if (rock) g.drawImage(rock, Math.round(v.dx(x)) + (pose.dir === 3 ? -2 : -5) * u, Math.round(v.dy(y)) - 9 * u, 7 * u, 5 * u);
+      } else if (r.carry && !small) held(artDot(g, v.dx(x), v.dy(y), u), pose.dir === 3);
       if (r.parked !== undefined) pennant(artDot(g, v.dx(x), v.dy(y), small ? 1 : u), pose.dir === 3, small);
       // (the way it faces, as on the test yard: not once parked, nor while its drill out in front says so)
       else if (small) miniChevron(artDot(g, v.dx(x), v.dy(y), 1), pose.dir);
@@ -470,17 +473,8 @@ function miniChevron(put: Dot, dir: Dir): void {
   for (const [a, b] of pts) put(ox + a, oy + b, WHITE);
 }
 /** What a base rover's arm holds: a packed crate on its deck, between the aerial and the mast (white, orange ends). */
-function held(put: Dot, west: boolean, what: ArmLoad): void {
+function held(put: Dot, west: boolean): void {
   const x = west ? -2 : -4;
-  if (what === 'meteorite') {
-    // (dark and shiny, as it lay: mars_meteorite.png)
-    put(x, -8, '#4a4a52', 6, 4);
-    put(x + 1, -9, '#8c8c98', 3, 1);
-    put(x + 1, -8, '#c8c8d2', 1, 1);
-    put(x + 3, -7, '#26262c', 2, 1);
-    put(x, -5, '#26262c', 6, 1);
-    return;
-  }
   put(x, -8, WHITE, 6, 4);
   put(x, -8, ORANGE, 1, 4);
   put(x + 5, -8, ORANGE, 1, 4);

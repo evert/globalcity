@@ -32,15 +32,12 @@ export interface Hall {
   to: number;
   stop: number;
 }
-/** The loading docks of what makes steel, as their pictures have them (art/prototype/mars/iron.py): the mine's along its
- *  south row, whatever its size, over the middle three tiles; the smelter's down its east column, over all four. */
-const dock = (id: SteelWork): Hall => {
-  const { w, h } = MODULES[id];
-  if (id === 'smelter') return { flat: false, at: w - 1, from: 0, to: h, stop: h >> 1 };
-  const from = (w - 3) >> 1;
-  return { flat: true, at: h - 1, from, to: from + 3, stop: w >> 1 };
+/** The loading docks of what makes steel, as their pictures have them (art/prototype/mars/soilmine.py, smelter.py): the mine's
+ *  along its south row, open for two tiles at either end; the smelter's down its east column, over all of it. */
+export const DOCKS: Readonly<Record<SteelWork, Hall>> = {
+  soilmine: { flat: true, at: MODULES.soilmine.h - 1, from: 2, to: MODULES.soilmine.w - 2, stop: MODULES.soilmine.w >> 1 },
+  smelter: { flat: false, at: MODULES.smelter.w - 1, from: 0, to: MODULES.smelter.h, stop: MODULES.smelter.h >> 1 },
 };
-export const DOCKS: Readonly<Record<SteelWork, Hall>> = { soilmine: dock('soilmine'), smelter: dock('smelter') };
 /** The hall of a placed building of `kind`: a freight station, or a dock (`works`: whose); null: it has none. */
 export function hallOf(kind: string): (Hall & { works?: SteelWork }) | null {
   const id = moduleOfKind(kind);

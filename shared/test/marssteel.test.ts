@@ -91,7 +91,7 @@ describe('a mine and a smelter', () => {
       const b = { kind: moduleKind(id), x: 10, y: 10 };
       const at = { at: (x: number, y: number) => (x >= 10 && y >= 10 && x < 10 + w && y < 10 + h ? b : undefined) };
       let n = 0;
-      for (let y = 9; y < 17; y++) for (let x = 9; x < 17; x++) if (hallTrack(at, x, y) === (d.flat ? 'ew' : 'ns')) n++;
+      for (let y = 9; y < 12 + h; y++) for (let x = 9; x < 12 + w; x++) if (hallTrack(at, x, y) === (d.flat ? 'ew' : 'ns')) n++;
       expect(n).toBe(long);
     }
   });

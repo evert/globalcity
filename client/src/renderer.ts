@@ -162,7 +162,7 @@ import { CleanerLayer, ShelterLayer } from './cleaner.ts';
 import { MINE_DUST_MIN_TILE, drawMineDust } from './minedust.ts';
 import { RoverLayer, ROVER_IMAGE, type RoverView } from './rovers.ts';
 import { drawMars, drawMarsMarks, drawMarsPick, drawMarsSites, type MarsMine } from './marsmap.ts';
-import { drawCrewLanderFar, drawMarsBases, drawMarsLit, drawMarsPlots, drawPlotPick, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
+import { MELT_IMAGE, drawCrewLanderFar, drawMarsBases, drawMarsLit, drawMarsPlots, drawPlotPick, type BaseGhosts, type PlanGhost } from './marsbaseart.ts';
 import { LANDING_IMAGE, SHIELD_IMAGE } from './marslanding.ts';
 import { LOADER_IMAGE, MarsLoader } from './marsloader.ts';
 import { CREW_IMAGE, CREW_MIN_TILE, CrewLayer, drawParked } from './crews.ts';
@@ -1888,6 +1888,8 @@ export class Renderer extends Emitter<RendererEvents> {
     const stopped = bases ? this.stoppedModules(bases) : null;
     // (and what the fuel cell plants make)
     const making = new Map(bases?.flatMap((b) => (b.making ?? []).map(([x, y, makes]) => [`${x},${y}`, makes] as const)));
+    // (and the workshops melting a meteorite)
+    const melting = new Set((bases as readonly MarsBaseInfo[] | null)?.flatMap((b) => (b.melts ? [`${b.melts.x},${b.melts.y}`] : [])));
     {
       const v = this.viewRect();
       g.imageSmoothingEnabled = false;
@@ -1937,7 +1939,10 @@ export class Renderer extends Emitter<RendererEvents> {
         const makes = at ? making.get(at) : undefined;
         const wn = makes ? PLANT_FRAMES : tent ? ICE_TENT.frames : (def?.workFrames ?? 0),
           wms = makes ? PLANT_FRAME_MS : tent ? ICE_TENT.frameMs : (def?.workFrameMs ?? 0);
-        const work = img && at && wn && wms && !still ? this.customs.ready(makes ? PLANT_LOOKS[makes] : tent ? `${art}-work` : workKey(b.kind)) : null;
+        const work =
+          img && at && wn && wms && !still
+            ? this.customs.ready(makes ? PLANT_LOOKS[makes] : tent ? `${art}-work` : melting.has(at) ? MELT_IMAGE : workKey(b.kind))
+            : null;
         if (work) {
           const fw = work.naturalWidth / wn;
           const f = (Math.floor(Date.now() / wms) + b.x * 7 + b.y * 13) % wn;
@@ -2110,7 +2115,13 @@ export class Renderer extends Emitter<RendererEvents> {
           if (!def.noPower && !((this.map.get(b.x + 1, b.y + 1) ?? 0) & PWRBIT)) continue; // no power, no lights
           if (stopped?.has(`${b.x},${b.y}`)) continue;
           const makes = making.get(`${b.x},${b.y}`);
-          const art = makes ? PLANT_LOOKS[makes] : this.state.here.world === 'mars' ? artOf(b.kind, 'mars') : b.kind;
+          const art = makes
+            ? PLANT_LOOKS[makes]
+            : melting.has(`${b.x},${b.y}`)
+              ? MELT_IMAGE
+              : this.state.here.world === 'mars'
+                ? artOf(b.kind, 'mars')
+                : b.kind;
           const frames = lights.forCustom(art === b.kind ? def.image : `/assets/buildings/${art}.png`, makes ? PLANT_FRAMES : (def.nightFrames ?? 1));
           if (!frames) continue;
           // blinking lights: every player sees the same frame (wall clock); draw again when the next one is due

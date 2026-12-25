@@ -1935,6 +1935,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     const shop = this.placed(b).find((p) => p.id === 'workshop');
     if (shop) this.stowCrates(b, shop); // (the stores full: a crate by the workshop)
     log(`Mars base ${b.cityName}: its meteorite is ${METEORITE.steel} t of steel`);
+    this.marsHooks.bases(); // (its workshop melts no more)
     if (b.ownerId) this.marsHooks.steel(b.ownerId);
   }
   /** Rover r's arm lets go of the meteorite onto (x, y): into its base's workshop there, or on the ground. Why not, or null. */
@@ -2669,7 +2670,14 @@ export class MarsBases extends BaseCore<MarsRec> {
       ...this.stoppedSeen(b, now),
       ...this.domesSeen(b),
       ...(b.meteorite?.at === 'ground' ? { meteorite: { x: b.meteorite.x, y: b.meteorite.y } } : {}),
+      ...this.meltsSeen(b, now),
     };
+  }
+  private meltsSeen(b: MarsRec, now: number): Pick<MarsBaseInfo, 'melts'> {
+    if (b.meteorite?.at !== 'shop') return {};
+    const still = new Set(this.stoppedSeen(b, now).stopped?.map(([x, y]) => key(x, y)));
+    const shop = this.placed(b).find((p) => p.id === 'workshop' && !still.has(p.key));
+    return shop ? { melts: { x: shop.x, y: shop.y } } : {};
   }
   private domesSeen(b: MarsRec): Pick<MarsBaseInfo, 'domes' | 'freight'> {
     const domes = Object.entries(b.domes ?? {}),
