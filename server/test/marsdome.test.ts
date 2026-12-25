@@ -16,6 +16,7 @@ import {
   MARS_BASE,
   MARS_PEOPLE,
   METEORITE,
+  MODULES,
   SMELTER,
   SOIL_MINE,
   STEEL_MILESTONE,
@@ -697,12 +698,12 @@ describe('steel made on Mars', () => {
   const plant = (w: W, track = true) => {
     w.goods(60, 5);
     w.staff(2);
-    expect(w.put('soilmine', 10, 20)).toEqual({ ok: true, cost: 0 });
+    expect(w.put('soilmine', 8, 18)).toEqual({ ok: true, cost: 0 });
     expect(w.put('smelter', 20, 25)).toEqual({ ok: true, cost: 0 });
     expect(w.put('freight', 26, 34)).toEqual({ ok: true, cost: 0 });
-    for (let y = 1; y <= 19; y++) w.click('wire', 9, y);
-    for (let x = 10; x <= 19; x++) w.click('wire', x, 19);
-    for (let y = 20; y <= 32; y++) w.click('wire', 19, y);
+    for (let y = 1; y <= 17; y++) w.click('wire', 9, y);
+    for (let x = 10; x <= 19; x++) w.click('wire', x, 17);
+    for (let y = 18; y <= 32; y++) w.click('wire', 19, y);
     for (let x = 20; x <= 27; x++) w.click('wire', x, 32);
     w.click('wire', 27, 33);
     // (the mine's dock along its south row, the smelter's down its east column)
@@ -787,7 +788,7 @@ describe('steel made on Mars', () => {
     w.run(48);
     const made = has(w, 'smelter').steel + (w.rec().goods?.steel ?? 0) - from;
     const mine = w.mods('soilmine')[0],
-      iron = ironShare(mine.x + 2, mine.y + 2);
+      iron = ironShare(mine.x + (MODULES.soilmine.w >> 1), mine.y + (MODULES.soilmine.h >> 1));
     expect(has(w, 'soilmine').train).toBe('runs');
     expect(w.rec().goods?.steel, 'in the stores').toBeGreaterThan(3);
     expect(made).toBeGreaterThan(2 * SMELTER.day * SMELTER.yield * Math.min(1, iron) * 0.9);
@@ -828,7 +829,7 @@ describe('steel made on Mars', () => {
     w.clear(1);
     expect(w.base.claimPlot(w.p, w.rec().cx! + 1, w.rec().cy!)).toBeNull();
     w.goods(60, 5);
-    expect(w.put('soilmine', CHUNK - 8, 20).ok).toBe(true);
+    expect(w.put('soilmine', CHUNK - 10, 18).ok).toBe(true);
     expect(w.put('smelter', CHUNK + 2, 25).ok).toBe(true);
     expect(w.put('freight', CHUNK + 8, 34).ok).toBe(true);
     for (let x = CHUNK - 3; x <= CHUNK + 5; x++) w.click('rail', x, 24);

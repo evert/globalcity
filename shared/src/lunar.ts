@@ -423,8 +423,8 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
   soilmine: mod({
     id: 'soilmine',
     name: copy.moonBuildings.modules.soilmine.name,
-    w: 5,
-    h: 5,
+    w: 7,
+    h: 7,
     tonnes: 8,
     unique: false,
     packable: false,

@@ -12,6 +12,7 @@ import {
   checkManifest,
   cleanManifest,
   defOf,
+  isSteelWork,
   isShopId,
   madeDay,
   manifestTonnes,
@@ -50,10 +51,10 @@ describe('the workshop’s recipes', () => {
 });
 
 describe('the workshop as a module', () => {
-  it('is 4x4 and 12 t, runs with 2 workers on 30 kW, and is shut down first', () => {
+  it('is 4x4 and 12 t, runs with 2 workers on 30 kW, and is shut down first, after what makes steel', () => {
     const d = defOf('workshop', W);
     expect([d.w, d.h, d.tonnes, d.workers, moduleMinWorkers('workshop', W), moduleKw('workshop', 2, W)]).toEqual([4, 4, 12, 2, 2, 30]);
-    expect(W.shedOrder[0]).toBe('workshop');
+    expect(W.shedOrder.filter((id) => !isSteelWork(id))[0]).toBe('workshop');
   });
   it('and its materials fly by the whole tonne, within the rocket’s payload', () => {
     expect(manifestTonnes({ steel: 7, glass: 3, water: 1000 }, 0, W)).toBeCloseTo(11, 9);

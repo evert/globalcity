@@ -595,7 +595,7 @@ freezes in a cold trap beside it. No pit, no hauling, so a pipe has something to
 ### Trains
 
 - Robot trains bring a dome its food, from the base's freight station to one at the dome's gate. Air and water come by pipe (above; Dec 24, the user).
-- Steel goes by train too, once Mars makes it. (Not in the rules yet: `FREIGHT_CARGO` is the list of what they carry.)
+- Soil and steel go by train too (Steel, below).
 - A dome cut off from its trains lives on its stores until they run out.
 
 How (`shared/src/marsfreight.ts`; to confirm):
@@ -621,6 +621,39 @@ How (`shared/src/marsfreight.ts`; to confirm):
 - **Track joins the track beside it.** It crosses a power line or a pipe at a right angle. Power reaches a dome
   anywhere on its edge; the gates are for stations and pipes.
 
+### Steel made on Mars
+
+Built Dec 25 on branch mars-iron (`shared/src/marssteel.ts`; every number a default to confirm). Two buildings and the train between
+them; any base can make steel, one on poor ground less.
+
+- **The start is an iron meteorite** (the user, instead of a research tech). Each base has one: a dark, shiny rock 6 to 24
+  tiles past a corner of its first plot, always on the same tile, on clear ground a rover can get to, never on a plot beside
+  the base or on another base's. Nothing says it is there; Query names it. A rover of the base's picks it up and sets it down
+  at the workshop (or anywhere on the base: the workshop takes it from there). The workshop, with power and its crew, melts
+  it in 4 hours, before what is outlined: 1 t of steel, and the milestone `marssteel`, for good. That unlocks the soil mine and the
+  smelter, and freight stations and track where the 16-people milestone hasn't yet.
+- A rover lost with it leaves it on the nearest free ground, or it is back where it was. Another city's rover can't take it.
+  Another base's plot over it: it lies elsewhere. A base from before gets one as its save loads.
+- **Soil mine**: 7x7 (the user, Dec 25: bigger than 5x5; its dock follows its size), all of it clear ground as a dome's, 8 t of steel, 2 workers, 10 kW. 30 t of soil a day on average ground (14.5% iron), more or less by the
+  iron under it; it holds 60 t.
+- **Smelter**: 4x4, 20 t of steel, 2 workers, 60 kW. 30 t of soil a day into 3 t of steel and 1.2 t of oxygen, for 150 kg of water; it holds
+  60 t of soil and 10 t of steel. The oxygen goes to the tanks by itself.
+- With one of its two workers either does half. Both are off at night unless their mayor has them on. With nothing to do
+  (full; no soil, no water) they stand idle and draw nothing.
+- **Measured** (Dec 25, a test base on 13.8% iron): one mine and one smelter bring 2.85 t a day running day and night, about 1.5 t with
+  nights off. Day and night is 70 kW: 23 clean solar arrays and 5 batteries for these two alone.
+- **Their docks are in them** (`marsstation.ts` DOCKS): a hall over the track, which goes through the building's own tiles and out at both
+  ends: the mine's along its south row, the smelter's down its east column.
+- **One train a piece of track**, as for food: from the base's station round the domes, mines and smelters on it, with a car
+  for each thing they give or take. A round moves up to 5 t of soil to the smelters and 2 t of steel to the dry stores, as
+  far as there is room; what has none stays. A mine or smelter standing still is still served.
+- Taken up, a mine leaves its heap on the ground; a smelter's steel goes to the stores, which need the room.
+- **The iron in the ground** is Mars Odyssey's gamma-ray map (5 degrees; `marsironmap.ts`, made by `tools/src/gen-mars-iron.ts` from
+  the PDS data set ODY-M-GRS-5-ELEMENTS-V1.0: Boynton et al. 2007, JGR Planets 112, E12S99), 10.6 to 19.3%. It measured
+  no farther than about 45 to 57 degrees from the equator: beyond, the map goes over to the edge's average. Its map view
+  shows at every zoom and on the globe.
+- Glass still comes from the Earth. A glassworks would take the same soil.
+
 ### In the Earth city
 
 Space rewards must show. A Mars quarter grows with the colony's population, and in the space view the colony's lights
@@ -635,7 +668,7 @@ One step at a time, each playable by itself:
 2. **First dome** (built Dec 24): the 16-people milestone, the 7x7 built by the workshop, quarters and greenhouse, and its life support:
    the air plant, filling, leaking, the dome's own stores.
 3. **Pipes and trains** (built Dec 24): pipes for air and water, track and stations for food. Goes live together with step 2.
-4. **Local glass, then steel**: soil mine, glassworks, smelter. The base is self-sustaining.
+4. **Local steel** (built Dec 25), then glass: soil mine, smelter; a glassworks. The base is self-sustaining.
 5. **Growth**: 11x11 and up, new plots, the other buildings inside.
 6. **Colony ship**: docs/shipyard.md.
 7. **Asteroids**, or another source.

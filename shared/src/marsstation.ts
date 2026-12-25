@@ -4,7 +4,7 @@
 // in their tiles (DOCKS). Pure: where one goes, and the track in it.
 import { DOMES, isDomeId } from './dome.ts';
 import type { SteelWork } from './marssteel.ts';
-import { STATION_SIDES, isStationKind, moduleOfKind, stationKind, type StationSide } from './lunar.ts';
+import { MODULES, STATION_SIDES, isStationKind, moduleOfKind, stationKind, type StationSide } from './lunar.ts';
 import { portTiles } from './marspipe.ts';
 
 const LONG = 5,
@@ -32,12 +32,15 @@ export interface Hall {
   to: number;
   stop: number;
 }
-/** The loading docks of what makes steel, as their pictures have them (art/prototype/mars/iron.py: the terraces and the melt
- *  hall. The lanes: flat false, at 3, from 1; the open plant: flat true, at 0). */
-export const DOCKS: Readonly<Record<SteelWork, Hall>> = {
-  soilmine: { flat: true, at: 4, from: 1, to: 4, stop: 2 },
-  smelter: { flat: false, at: 3, from: 0, to: 4, stop: 2 },
+/** The loading docks of what makes steel, as their pictures have them (art/prototype/mars/iron.py): the mine's along its
+ *  south row, whatever its size, over the middle three tiles; the smelter's down its east column, over all four. */
+const dock = (id: SteelWork): Hall => {
+  const { w, h } = MODULES[id];
+  if (id === 'smelter') return { flat: false, at: w - 1, from: 0, to: h, stop: h >> 1 };
+  const from = (w - 3) >> 1;
+  return { flat: true, at: h - 1, from, to: from + 3, stop: w >> 1 };
 };
+export const DOCKS: Readonly<Record<SteelWork, Hall>> = { soilmine: dock('soilmine'), smelter: dock('smelter') };
 /** The hall of a placed building of `kind`: a freight station, or a dock (`works`: whose); null: it has none. */
 export function hallOf(kind: string): (Hall & { works?: SteelWork }) | null {
   const id = moduleOfKind(kind);
