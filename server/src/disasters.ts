@@ -89,6 +89,9 @@ const TORNADO_STEPS = 36,
 const QUAKE_SHAKE_MS = 12_000;
 /** The share of the random strikes that are a monster instead (the monsters setting). */
 const MONSTER_P = 1 / 30;
+/** The share of the rest that are a sinkhole instead (the sinkholes setting): nearly every big city has somewhere for one,
+ *  so as one more kind among its hazards it would be the commonest of all. */
+const SINKHOLE_P = 1 / 10;
 /** What a monster treads on burns, now and then, instead of falling to rubble. */
 const MONSTER_FIRE_P = 0.08;
 /** A blizzard brings lines down this far round its middle (tiles, the least and how much more it can be): wider than
@@ -255,7 +258,6 @@ export class Disasters {
         const h = this.hazardsOf(p);
         const kinds: Disaster[] = [];
         for (let d = 0; d < DISASTER_COUNT; d++) if (h & hazardBit(d)) kinds.push(d);
-        if (settings.sinkholes && this.sinkholeSites(p).length) kinds.push(Disaster.Sinkhole);
         if (!kinds.length) continue;
         const weights = kinds.map((k) => (k === Disaster.Flood ? this.floodWeight(p) : 1));
         candidates.push({ p, kinds, weights, weight: weights.reduce((a, b) => a + b, 0) / weights.length });
@@ -263,7 +265,8 @@ export class Disasters {
       if (candidates.length) {
         const c = candidates[pickWeighted(candidates.map((x) => x.weight))];
         const monster = settings.monsters && rand() < MONSTER_P && this.start(c.p, Disaster.Monster, now);
-        if (!monster) this.start(c.p, c.kinds[pickWeighted(c.weights)], now);
+        const sinkhole = !monster && settings.sinkholes && rand() < SINKHOLE_P && this.start(c.p, Disaster.Sinkhole, now);
+        if (!monster && !sinkhole) this.start(c.p, c.kinds[pickWeighted(c.weights)], now);
       }
     }
     // now and then a nuclear plant melts down by itself (MELTDOWN_RANDOM_MS: rare; half as often with a powered university), in
