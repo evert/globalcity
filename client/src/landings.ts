@@ -35,7 +35,7 @@ const BELL = { x: 14, y: 19 },
 /** Dust flies from this low (art px) on, and settles this long after the touchdown (ms). */
 const DUST_PX = 56,
   SETTLE_MS = 900;
-export const FLAME = ['#ffffff', '#ffff00', '#ffff00', '#ff7f00', '#ff7f00', '#ff0000'];
+const FLAME = ['#ffffff', '#ffff00', '#ffff00', '#ff7f00', '#ff7f00', '#ff0000'];
 const DUST = ['#d8d4cc', '#bfbfbf', '#7f7f7f'];
 
 /** moon_lander.png in two: the lander itself (its solid pixels), and its shadow on the ground (the see-through ones). */
@@ -75,9 +75,9 @@ const heightOf = (l: LanderNow): number => liftOf(l.down);
 export const landingOffset = (l: LanderNow): { x: number; y: number } => ({ x: heightOf(l) / 16, y: -heightOf(l) / 16 });
 export type Dot = (ax: number, ay: number, c: string) => void;
 /** The flame out of the bell (art px in the sprite) of a lander `up` art px up, the way it points (down-left), at
- *  most `most` px long. Mars' landers' too (marsbaseart.ts). */
-export function flame(dot: Dot, up: number, t: number, most = Infinity, bell = BELL): void {
-  const n = Math.min(most, 7 + (Math.floor(t / 70) % 3));
+ *  most `most` px long; `long`: how long, it flickers else. Mars' landers' too (marsbaseart.ts). */
+export function flame(dot: Dot, up: number, t: number, most = Infinity, bell = BELL, long = 7 + (Math.floor(t / 70) % 3)): void {
+  const n = Math.min(most, long);
   for (let i = 0; i < n; i++) {
     const c = FLAME[Math.min(FLAME.length - 1, Math.floor((i / n) * FLAME.length))];
     const half = i < 1 ? 1 : i < n * 0.6 ? 2 : 1;
