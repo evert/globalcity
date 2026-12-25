@@ -330,7 +330,7 @@ class Scene:
 def put_dome(sc, pics, tx, ty):
     glow = Image.new('RGBA', canvas_size(D, D))
     glow.alpha_composite(pics['dome7'][1], (LEFT, TOP)); glow.alpha_composite(pics['dome7-back'][1])
-    for k, x, y in FOUR: glow.alpha_composite(pics['room_' + k][1], (x * T, y * T))
+    for k, x, y in FOUR: glow.alpha_composite(pics['room_' + look(k, x)][1], (x * T, y * T))
     glow.alpha_composite(pics['dome7-glass'][1]); glow.alpha_composite(pics['dome7-front'][1])
     sc.put(shown(pics, FOUR, True, False), glow, tx * T - LEFT, ty * T - TOP)
 

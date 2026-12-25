@@ -167,6 +167,81 @@ def quarters(sc, bx, by, step=1, night=False):
         windows(sc, X, Y, 16, 12, 8, night, s + (2,), rows=[2, 4, 6], sp=2, p=4)
 
 
+# ---- inside: the first dome's quarters, three looks (the game's: dome.py; those above are the sheets') ----------------
+
+ROOF=(218, 214, 206); SLATE = (112, 126, 148); SLATE2 = (88, 100, 122); SLATE3 = (158, 170, 190)
+
+
+def parapet(sc, x, y, w, d, n, roof):
+    rect(sc, x, y, x+w-1, y+d-1, K(roof, n)); line(sc, [(x, y), (x+w-1, y)], K(WHITE, n)); line(sc, [(x, y), (x, y+d-1)], K(WHITE, n))
+    line(sc, [(x, y+d-1), (x+w-1, y+d-1)], K(LIGHT, n)); line(sc, [(x+w-1, y+1), (x+w-1, y+d-1)], K(MID, n))
+
+
+def front(sc, x, y, w, d, h, n, s, rows, sp=4, doors = ()):
+    for v in rows:
+        for u in range(2, w-2, sp):
+            for k in (0, 1): swin(sc, x, y, d, u+k, v, (WARM if hsh(s, u, v)%5<3 else K(DARK, n)) if n else DARK)
+        for u in range(2, d-2, sp):
+            for k in (0, 1): wwin(sc, x, y, u+k, v, (WARM if hsh(s, 'w', u, v)%5<3 else K(MID, n)) if n else MID)
+    for u in doors:
+        for v in range(h-3, h): swin(sc, x, y, d, u, v, K(ORANGE, n))
+
+
+def skylight(sc, x, y, n, w=3, h=2):
+    rect(sc, x, y, x+w-1, y+h-1, WARM if n else WATER); px(sc, x, y, BRIGHT if n else WHITE)
+
+
+def quarters_court(sc, bx, by, n):
+    """one block round a planted court"""
+    h, w, d=7, 24, 21; x, y = blk(sc, bx+2, by+8, w, d, h, roof=ROOF, west=LIGHT, south=MID, night=n); parapet(sc, x, y, w, d, n, ROOF)
+    cx0, cy0, cx1, cy1=x+7, y+6, x+17, y+14
+    rect(sc, cx0-1, cy0-1, cx1+1, cy1+1, K(MID, n)); rect(sc, cx0, cy0, cx1, cy0+2, K(MID, n));
+    plants(sc, cx0, cy0+2, cx1, cy1, n, 'c'); tree(sc, cx0+1, cy0+2, n, True); tree(sc, cx1-2, cy1-3, n)
+    for i in range(cx0+1, cx1, 3): px(sc, i, cy0+1, WARM if n else DARK)
+    for (a, b) in ((x+3, y+2), (x+10, y+2), (x+18, y+2), (x+3, y+17), (x+10, y+17), (x+18, y+17)): skylight(sc, a, b, n)
+    front(sc, x, y, w, d, h, n, 'c', (2, 5))
+
+
+def quarters_rows(sc, bx, by, n):
+    """two terraces of small houses with a garden lane between"""
+    plants(sc, bx+3, by+13, bx+27, by+20, n, 'r')
+    for i in range(bx+3, bx+28): px(sc, i, by+17, K(LIGHT, n, .45))
+    for k, yy in enumerate((by+4, by+20)):
+        x, y = blk(sc, bx+2, yy, 25, 9, 6, roof=SLATE, west=WHITE, south=LIGHT, night=n)
+        for u in range(25):
+            for v in range(9):
+                c=SLATE2 if v>4 else SLATE
+                if v==4: c=SLATE3
+                if u%8==0: c=darken(c, .82) if v!=4 else c
+                px(sc, x+u, y+v, K(c, n))
+        line(sc, [(x, y), (x+24, y)], K(SLATE3, n))
+        for u in range(3, 25, 8): skylight(sc, x+u, y+1, n)
+        for u in range(1, 25, 8):
+            for q in (1, 2):
+                for v in (2, 3): swin(sc, x, y, 9, u+q, v, (WARM if hsh('r', k, u)%4 else K(DARK, n)) if n else DARK)
+            for v in (3, 4, 5): swin(sc, x, y, 9, u+5, v, K((60, 110, 170) if (u//8+k)%2 else ORANGE, n))
+    tree(sc, bx+5, by+13, n, True); tree(sc, bx+19, by+13, n, True)
+
+
+def quarters_steps(sc, bx, by, n):
+    """homes stepping down to the south, a planted terrace on every step, all as wide"""
+    w=25
+    for i, (yy, d, h) in enumerate(((by+5, 8, 9), (by+13, 8, 6), (by+21, 7, 3))):
+        x, y = blk(sc, bx+2, yy, w, d, h, roof=ROOF, west=LIGHT, south=MID, night=n); parapet(sc, x, y, w, d, n, ROOF)
+        if i:
+            plants(sc, x+1, y+d-3, x+w-2, y+d-2, n, ('s', i))
+            for u in range(5, w, 6): line(sc, [(x+u, y+d-3), (x+u, y+d-2)], K(LIGHT, n))
+        else:
+            for u in (3, 10, 17): skylight(sc, x+u, y+2, n, 4, 3)
+        for u in range(2, w-1, 3):
+            for q in (0, 1): swin(sc, x, y, d, u+q, 2, (WARM if hsh('t', i, u)%5<3 else K(DARK, n)) if n else DARK)
+        for u in range(1, d-1, 3):
+            for v in range(2, h-1, 3): wwin(sc, x, y, u, v, (WARM if hsh('u', i, u, v)%5<3 else K(MID, n)) if n else MID)
+
+
+QUARTERS = {'quarters1': quarters_court, 'quarters2': quarters_rows, 'quarters3': quarters_steps}
+
+
 # ---- inside: shops ------------------------------------------------------------------------------------------------
 
 def shops(sc, bx, by, step=1, night=False):
@@ -578,6 +653,7 @@ def draw_building(sc, kind, bx, by, step, night):
     elif kind == 'gym': gym(sc, bx, by, night)
     elif kind == 'greenhouse': greenhouse(sc, bx, by, night)
     elif kind == 'greenhouse2': greenhouse2(sc, bx, by, night)
+    elif kind in QUARTERS: QUARTERS[kind](sc, bx, by, night)
     elif kind == 'park': park(sc, bx, by, night)
     elif kind == 'air': air_plant(sc, bx, by, night)
     elif kind == 'glass': glassworks(sc, bx, by, night)

@@ -376,6 +376,7 @@ workshop as a module is, its outline naming its dome.
 | Greenhouse | 2x2   | 1.5 t | 2.5 t | 4 kW  | 2 workers, food for 24 people and 14 kg of air a day for 30 kg water |
 
 A room goes to the free spot nearest the click (the user, Dec 24: the first greenhouse, 4x2, "sits very awkwardly in the dome").
+Quarters have three looks, by the column they stand in (`roomImage`): a dome of them has each.
 One greenhouse feeds one quarters: two of each is a dome of 48 that grows all its food. Against habitats, once full:
 
 |                   | Habitats, 96 beds | Dome with 4 quarters | Hydroponics for 48 | 2 greenhouses |

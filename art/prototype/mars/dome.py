@@ -10,7 +10,7 @@ canvas with room round the footprint, (LEFT, TOP) px to its top-left corner: hei
   mars_dome7-front.png    the two before them (south, west)
   mars_dome7-port-<n|e|s|w>.png   where a pipe goes into a gate: a valve house against it, as the air plant's ports
   mars_dome7-square.png   the tree and benches in the middle, for a dome with nothing there
-  mars_room_<id>.png      a room, on its own footprint
+  mars_room_<id>.png      a room, on its own footprint; quarters have three looks: -2, -3 (`look`, client marsdome.ts roomImage)
 Each has a -night.png with only its lights, as every building's (the game dims the day picture).
 """
 import os, sys
@@ -25,11 +25,17 @@ OUT = os.path.join(ASSETS, 'buildings')
 SHEETS = os.environ.get('SHEETS', '.')
 LEFT, TOP, RIGHT, BOTTOM = 8, 32, 32, 8
 D = 7
-# (the quarters' densest look: 24 beds)
 # (things lean up-right: the ports at the north and the east stand behind the rooms)
 BACK, FRONT = 'NE', 'SW'
 ROOMS = {'quarters': (2, 2, 3), 'greenhouse': (2, 2, 0)}
-DRAWN = {'greenhouse': 'greenhouse2'}   # (the sheets' own is 4x2)
+# (the sheets' own greenhouse is 4x2)
+DRAWN = {'greenhouse': 'greenhouse2', 'quarters': 'quarters1', 'quarters-2': 'quarters2', 'quarters-3': 'quarters3'}
+
+
+def look(kind, x):
+    """The picture of the room in column x: quarters by where they stand."""
+    n = x % 3
+    return kind if kind != 'quarters' or not n else f'quarters-{n + 1}'
 
 
 def matte(w, h, draw):
@@ -117,7 +123,7 @@ def pictures():
     for name, size, fn in [('dome7', F, floor), ('dome7-glass', S, glass), ('dome7-back', S, lambda sc, n: gates(sc, n, BACK)), ('dome7-front', S, lambda sc, n: gates(sc, n, FRONT)), ('dome7-square', S, square),
                            *((f'dome7-port-{s}', S, lambda sc, n, s=s: port(sc, n, s)) for s in 'nesw')]:
         out[name] = [matte(*size, lambda sc, n=n: fn(sc, n)) for n in (False, True)]
-    for kind, (w, h, step) in ROOMS.items():
+    for kind, (w, h, step) in [*ROOMS.items(), *((f'quarters-{i}', ROOMS['quarters']) for i in (2, 3))]:
         out['room_' + kind] = [matte(*canvas_size(w, h), lambda sc, n=n: B.draw_building(sc, DRAWN.get(kind, kind), LEFT, TOP, step, n)) for n in (False, True)]
     return {k: (day, lights(day, night)) for k, (day, night) in out.items()}
 
@@ -131,7 +137,7 @@ def shown(pics, rooms, glass_on, night, up=1.0):
     put('dome7', LEFT, TOP)
     put('dome7-back', 0, 0)
     put('dome7-square', 0, 0)
-    for k, x, y in sorted(rooms, key=lambda r: (r[2] + ROOMS[r[0]][1], -r[1])): put('room_' + k, x * T, y * T)
+    for k, x, y in sorted(rooms, key=lambda r: (r[2] + ROOMS[r[0]][1], -r[1])): put('room_' + look(k, x), x * T, y * T)
     if glass_on: put('dome7-glass', 0, 0)
     put('dome7-front', 0, 0)
     if up < 1:

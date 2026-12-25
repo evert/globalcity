@@ -3102,6 +3102,7 @@ export class Renderer extends Emitter<RendererEvents> {
       this.domeAt(b.x, b.y)?.rooms ?? [],
       !edited,
       piped.map((p) => p.side),
+      b,
     );
   }
   /** Where pipe goes into building `b`, w x h (shared marspipe.ts). */
@@ -3297,7 +3298,13 @@ export class Renderer extends Emitter<RendererEvents> {
     const ahead = this.state.marsRovers.flatMap((r) => (r.ownerId === me && r.carry ? [{ id: r.carry, x: r.x + DX[r.dir], y: r.y + DY[r.dir] }] : []));
     return plans.map((q) => ({
       id: q.id,
-      image: isLineId(q.id) ? '' : isRoomId(q.id) ? roomImage(q.id) : q.side ? stationKind(q.side) : artOf(MARS_BASE.kinds[q.id] ?? moduleKind(q.id), 'mars'),
+      image: isLineId(q.id)
+        ? ''
+        : isRoomId(q.id)
+          ? roomImage(q.id, q.x)
+          : q.side
+            ? stationKind(q.side)
+            : artOf(MARS_BASE.kinds[q.id] ?? moduleKind(q.id), 'mars'),
       ...(q.shop ? { done: (q.done ?? 0) / shopTonnes(q.id, MARS_BASE) } : {}),
       x: q.x,
       y: q.y,

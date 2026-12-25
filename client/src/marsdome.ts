@@ -17,7 +17,11 @@ export interface DomeLayer {
   w: number;
   h: number;
 }
-export const roomImage = (id: DomeRoom['id']): string => `mars_room_${id}`;
+/** The looks quarters have (the user, Dec 25), told by the column they stand in, so all see the same: a full dome has every one. */
+const QUARTERS_LOOKS = 3;
+const lookImage = (id: DomeRoom['id'], n: number): string => `mars_room_${id}${n ? `-${n + 1}` : ''}`;
+/** Room `id`'s picture; x: its west column on the map (none: as its icon has it). */
+export const roomImage = (id: DomeRoom['id'], x = 0): string => lookImage(id, id === 'quarters' ? x % QUARTERS_LOOKS : 0);
 /** A picture over a footprint of w x h at (x, y). */
 const over = (image: string, x: number, y: number, w: number, h: number): DomeLayer => ({
   image,
@@ -26,11 +30,12 @@ const over = (image: string, x: number, y: number, w: number, h: number): DomeLa
   w: w + PAD.left + PAD.right,
   h: h + PAD.top + PAD.bottom,
 });
-export const roomLayer = (r: DomeRoom): DomeLayer => over(roomImage(r.id), r.x, r.y, ROOMS[r.id].w, ROOMS[r.id].h);
+/** Room `r` of the dome at `at`. */
+export const roomLayer = (r: DomeRoom, at = { x: 0 }): DomeLayer => over(roomImage(r.id, at.x + r.x), r.x, r.y, ROOMS[r.id].w, ROOMS[r.id].h);
 
 /** What goes over a dome's floor, back to front; `glass` false: it is being edited. `piped`: the
- *  gates a pipe goes in at (shared marspipe.ts SIDES' order). */
-export function domeLayers(id: DomeId, rooms: readonly DomeRoom[], glass: boolean, piped: readonly number[] = []): DomeLayer[] {
+ *  gates a pipe goes in at (shared marspipe.ts SIDES' order). `at`: where it stands. */
+export function domeLayers(id: DomeId, rooms: readonly DomeRoom[], glass: boolean, piped: readonly number[] = [], at = { x: 0 }): DomeLayer[] {
   const { size } = DOMES[id];
   const all = (part: string): DomeLayer => over(`mars_${id}-${part}`, 0, 0, size, size);
   // (a room further south stands before one north of it; of two in a row, the west one)
@@ -41,7 +46,7 @@ export function domeLayers(id: DomeId, rooms: readonly DomeRoom[], glass: boolea
     ...ports([0, 1]),
     all('back'),
     all('square'),
-    ...[...rooms].sort((a, b) => south(a) - south(b) || b.x - a.x).map(roomLayer),
+    ...[...rooms].sort((a, b) => south(a) - south(b) || b.x - a.x).map((r) => roomLayer(r, at)),
     ...(glass ? [all('glass')] : []),
     all('front'),
     ...ports([2, 3]),
@@ -66,5 +71,5 @@ export const DOME_IMAGES: readonly string[] = [
   ...(Object.keys(DOMES) as DomeId[]).flatMap((id) =>
     ['square', 'glass', 'back', 'front', 'build', 'port-n', 'port-e', 'port-s', 'port-w'].map((p) => `mars_${id}-${p}`),
   ),
-  ...(Object.keys(ROOMS) as DomeRoom['id'][]).map(roomImage),
+  ...(Object.keys(ROOMS) as DomeRoom['id'][]).flatMap((id) => Array.from({ length: id === 'quarters' ? QUARTERS_LOOKS : 1 }, (_, n) => lookImage(id, n))),
 ];

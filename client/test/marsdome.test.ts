@@ -1,7 +1,7 @@
 // A dome's pictures (marsdome.ts): their order, and that each is there at the size it is drawn.
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { DomeRoom } from '@globalcity/shared';
+import { DOMES, type DomeRoom } from '@globalcity/shared';
 import { DOME_IMAGES, domeBuild, domeLayers, roomImage } from '../src/marsdome.ts';
 
 const rooms: DomeRoom[] = [
@@ -16,7 +16,7 @@ describe('a dome on the map', () => {
       'mars_dome7-back',
       'mars_dome7-square',
       roomImage('greenhouse'),
-      roomImage('quarters'),
+      roomImage('quarters', 3),
       'mars_dome7-glass',
       'mars_dome7-front',
     ]);
@@ -29,9 +29,26 @@ describe('a dome on the map', () => {
     expect([l[0], l.at(-1)]).toEqual(['mars_dome7-port-n', 'mars_dome7-port-w']);
     expect(l).toHaveLength(6);
   });
+  it('has every look of the quarters in a full dome, wherever it stands', () => {
+    const four = DOMES.dome7.spots.map((s) => ({ id: 'quarters' as const, ...s }));
+    for (const x of [0, 1, 2])
+      expect(
+        new Set(
+          domeLayers('dome7', four, true, [], { x })
+            .filter((l) => l.image.includes('room'))
+            .map((l) => l.image),
+        ).size,
+      ).toBe(3);
+  });
   it('has every picture, 16 px a tile', () => {
     const built = domeBuild('dome7');
-    const layers = [...domeLayers('dome7', rooms, true, [0, 1, 2, 3]), ...domeLayers('dome7', [], false), { ...built, w: built.w * built.frames }];
+    const four = DOMES.dome7.spots.map((s) => ({ id: 'quarters' as const, ...s }));
+    const layers = [
+      ...domeLayers('dome7', rooms, true, [0, 1, 2, 3]),
+      ...domeLayers('dome7', four, true),
+      ...domeLayers('dome7', [], false),
+      { ...built, w: built.w * built.frames },
+    ];
     expect(new Set(layers.map((l) => l.image))).toEqual(new Set(DOME_IMAGES));
     for (const l of layers) {
       const png = fs.readFileSync(new URL(`../public/assets/buildings/${l.image}.png`, import.meta.url));
