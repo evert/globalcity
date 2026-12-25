@@ -4,10 +4,11 @@ SHEETS=<folder> python3 art/prototype/mars/iron_sheet.py     # iron-mines, -smel
 """
 import sys
 import train_concepts as C
-from dome import SHEETS, pictures
+from dome import EIGHT_MIXED, LEFT, MIXED, SHEETS, TOP as DOME_TOP, look, pictures, shown
 from iron import *  # noqa: F401,F403
 from iron import mine_a, mine_b, smelter_a, smelter_b, soil_car, steel_car, PADL, PADT
 from maglev import last
+from soilmine import Mine
 import meteorite as M
 
 TOP_ = 8
@@ -108,11 +109,45 @@ def meteorites():
     stack([top, side(parts, 12)], 16).save(os.path.join(SHEETS, 'iron-meteorite.png'))
 
 
+def shown_dome(sc, tx, ty, D, rooms):
+    """Any dome, with its rooms, as the game draws it."""
+    P = scene.pics; at = f'dome{D}'
+    day = shown(P, rooms, True, False, D=D); lit = Image.new('RGBA', day.size)
+    lit.alpha_composite(P[at][1], (LEFT, DOME_TOP)); lit.alpha_composite(P[at + '-back'][1])
+    for k, x, y in rooms: lit.alpha_composite(P['room_' + look(k, x)][1], (x * T, y * T))
+    for q in ('-glass', '-front'): lit.alpha_composite(P[at + q][1])
+    sc.put(day, lit, tx * T - LEFT, ty * T - DOME_TOP)
+
+
+def sizes():
+    """The mine at 7x7 and at 9x9, each in the same base."""
+    rows = []
+    mines = {n: Mine(n).pictures([33]) for n in (7, 9)}
+    for night in (False, True):
+        row = []
+        for n in (7, 9):
+            g = mars_ground(36, 22, 3, 5)
+            line_ = [(x, 10) for x in range(0, 14)] + [(14, y) for y in range(10, 18)] + [(x, 18) for x in range(14, 30)]
+            C.lay(g, TRACK, set(line_)); sc = C.Scene(g)
+            _, lit, (at_work,) = mines[n]
+            sc.put(at_work, lit, 1 * T - PADL, (11 - n) * T - PADT)
+            shown_dome(sc, 24, 2, 11, EIGHT_MIXED); shown_dome(sc, 16, 6, 7, MIXED)
+            put(sc, smelter_b, 11, 13); stands(sc, 'mars_habitat', 28, 14); C.put_station(sc, 'base', 20, 18)
+            P = C.rail_line(line_)
+            train(sc, P, 13.4 * T, (C.lev, soil_car, last(soil_car)))
+            row.append(sc.done(night))
+        rows.append(row)
+    for k in (1, 3):
+        out = [side([C.captioned(im, k, [(0, f'{n}x{n}' + (', night' if night else ''))], **CAP) for im, n in zip(row, (7, 9))], 12) for night, row in enumerate(rows)]
+        stack(out, 12).save(os.path.join(SHEETS, f'mine-sizes-{k}x.png'))
+
+
 if __name__ == '__main__':
+    scene.pics = pictures()
+    if 'sizes' in sys.argv: sizes(); sys.exit()
     cars(); meteorites()
     sheet_of('iron-mines.png', [(mine_a, 'Mine A: terraces', 'x', 4), (mine_b, 'Mine B: lanes', 'y', 3)])
     sheet_of('iron-smelters.png', [(smelter_a, 'Smelter A: open plant', 'x', 1), (smelter_b, 'Smelter B: melt hall', 'y', 3)])
-    scene.pics = pictures()
     for n in (1, 2):
         day = scene(n); day.save(os.path.join(SHEETS, f'iron-scene{n}-1x.png')); big(day, 3).save(os.path.join(SHEETS, f'iron-scene{n}-3x.png'))
         big(scene(n, True), 3).save(os.path.join(SHEETS, f'iron-scene{n}-night-3x.png'))

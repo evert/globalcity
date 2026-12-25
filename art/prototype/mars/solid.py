@@ -10,7 +10,7 @@ from _mars import hsh
 
 TOP, SOUTH, WEST = 0, 1, 2
 PADL, PADT, PADR, PADB = 8, 24, 24, 8                    # room on the canvas round the footprint
-LOW, HIGH = -12, 44                                      # z
+LOW, HIGH = -24, 44                                      # z
 OCHRE, OCHRE2 = (206, 140, 52), (160, 108, 40)
 INK, COAL, IRON, ASH, PALE = (22, 22, 24), (40, 40, 43), (100, 100, 102), (140, 139, 136), (191, 189, 184)
 STEEL, STEEL2, STEEL3 = (150, 164, 184), (104, 118, 140), (66, 76, 94)
@@ -154,35 +154,58 @@ class Solid:
 
     def shadow(self, x, y, z): return any(self.solid(x - t, y - t // 2, z + k) for t in range(1, 9) for k in (int(t * 1.6), int(t * 1.6) + 1))
 
-    def picture(self, glow=True):
-        """Its picture and its lights, on a canvas with room round the footprint (PADL, PADT, PADR, PADB)."""
-        w, h = self.W + PADL + PADR, self.H + PADT + PADB
-        day, lit = Image.new('RGBA', (w, h)), Image.new('RGBA', (w, h))
-        for Y in range(-PADT, self.H + PADB):
-            for X in range(-PADL, self.W + PADR):
-                p = (X + PADL, Y + PADT)
-                for z in range(HIGH - 1, LOW, -1):
-                    x, y = X - z, Y + z
-                    if self.solid(x, y, z):
-                        f = TOP if not self.solid(x, y, z + 1) else SOUTH if not self.solid(x, y + 1, z) else WEST
-                        c, l = self.cubes[x, y, z]; day.putpixel(p, tuple(c[f]) + (255,))
-                        if l[f]: lit.putpixel(p, tuple(l[f]) + (255,))
-                        break
-                    g = self.ground(x, y)
-                    if z >= g: continue                  # (the ground's surface is the top of its cube g - 1)
-                    if z == g - 1:
-                        a = self.stain.get((x, y), 0) - g * 11
-                        if self.ground(x, y + 1) < g or self.ground(x - 1, y) < g: a -= 62          # a step's lip in the light
-                        if self.ground(x, y - 1) > g or self.ground(x + 1, y) > g: a += 24
-                        if self.shadow(x, y, z + 1): a = max(a, 0) + 80
-                    elif self.ground(x, y + 1) <= z: a = 104 + hsh('s', x, z) % 3 * 12               # a step's wall, to the south
-                    else: a = 34 + hsh('w', y, z) % 3 * 12
-                    if a > 0: day.putpixel(p, (18, 6, 0, int(min(200, a))))
-                    elif a < 0: day.putpixel(p, (255, 205, 150, int(min(120, -a))))
-                    if z == g - 1 and (x, y) in self.beam_lit: lit.putpixel(p, WARM + (self.beam_lit[x, y],))
-                    break
+    def pixel(self, X, Y):
+        """What shows at (X, Y) from the footprint's corner: (colour with alpha, its light or None)."""
+        for z in range(HIGH - 1, LOW, -1):
+            x, y = X - z, Y + z
+            q = self.cubes.get((x, y, z))
+            if q:
+                f = TOP if (x, y, z + 1) not in self.cubes else SOUTH if (x, y + 1, z) not in self.cubes else WEST
+                return tuple(q[0][f]) + (255,), q[1][f] and tuple(q[1][f]) + (255,)
+            g = self.ground(x, y)
+            if z >= g: continue                          # (the ground's surface is the top of its cube g - 1)
+            if z == g - 1: return self.dirt(x, y, g), (x, y) in self.beam_lit and WARM + (self.beam_lit[x, y],) or None
+            south = self.ground(x, y + 1) <= z           # a step's wall: dark to the south, lit to the west
+            r = hsh('s', x if south else y, z) % 3
+            return ((50 - 8 * r, 27 - 4 * r, 17 - 3 * r, 205) if south else (206 - 14 * r, 134 - 10 * r, 90 - 8 * r, 150)), None
+        return (0, 0, 0, 0), None
+
+    def dirt(self, x, y, g):
+        """The ground's surface at height g: dug soil keeps some of the map's own shade under it, but reads on any."""
+        a = self.stain.get((x, y), 0)
+        if self.shadow(x, y, g): return 18, 6, 0, 80 + min(60, a) + min(60, -g * 5)
+        if g < 0:
+            if self.ground(x, y + 1) < g or self.ground(x - 1, y) < g: return 236, 172, 120, 185          # a step's lip in the light
+            k = 1 + g * .034 - a * .007 - (.12 if self.ground(x, y - 1) > g or self.ground(x + 1, y) > g else 0) + (hsh('dug', x, y) % 5 - 2) * .012
+            return int(168 * k), int(100 * k), int(63 * k), 150
+        if self.ground(x, y + 1) < g or self.ground(x - 1, y) < g: return 236, 172, 120, 150
+        return (18, 6, 0, min(200, a)) if a > 0 else (255, 205, 150, min(120, -a)) if a < 0 else (0, 0, 0, 0)
+
+    def picture(self, glow=True, only=None, on=None):
+        """Its picture and its lights, on a canvas with room round the footprint (PADL, PADT, PADR, PADB); `only` these pixels
+        anew of the picture `on`."""
+        size = self.W + PADL + PADR, self.H + PADT + PADB
+        day, lit = on[0].copy() if on else Image.new('RGBA', size), Image.new('RGBA', size)
+        for X, Y in only if only is not None else ((X, Y) for Y in range(-PADT, self.H + PADB) for X in range(-PADL, self.W + PADR)):
+            if not (-PADL <= X < self.W + PADR and -PADT <= Y < self.H + PADB): continue
+            c, l = self.pixel(X, Y); p = X + PADL, Y + PADT
+            day.putpixel(p, c)
+            if l: lit.putpixel(p, l)
         if glow: halo(lit)
         return day, lit
+
+    def frame(self, move, base):
+        """This with what `move` puts in it, as a picture: only what that changes of `base` is drawn anew."""
+        s = object.__new__(Solid); s.__dict__.update(self.__dict__); s.cubes = dict(self.cubes); s.beam_lit = {}
+        move(s)
+        px_ = set()
+        for (x, y, z), q in s.cubes.items():
+            if self.cubes.get((x, y, z)) is q: continue
+            for dx in (0, 4, 8) if z < 40 else (0,):
+                for i in range(5):
+                    for j in range(4): px_.add((x + z + dx + i, y - z + dx // 2 + j))
+        for x, y, z in self.cubes.keys() - s.cubes.keys(): px_.add((x + z, y - z))
+        return s.picture(False, px_, base)[0]
 
 
 def halo(lit):
