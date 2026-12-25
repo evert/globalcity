@@ -159,7 +159,7 @@ export const marsBase = {
   steps: {
     // what each needs, exactly (Dec 22, the user: "explains exactly what's expected")
     power: { name: 'Power on', unlock: 'A habitat, ice tent or fuel plant at your Mars base cabled to a solar array, running in daylight' },
-    fuel: { name: 'First fuel', unlock: 'Your fuel plant makes methane, with power and water from an ice tent' },
+    fuel: { name: 'First fuel', unlock: 'Your fuel plant makes methane using power and water from an ice tent' },
     returnFuel: {
       name: 'Return fuel',
       unlock: (methane: number, oxygen: number) => `${n(methane)} kg of methane and ${n(oxygen)} kg of oxygen in your Mars base’s storage tanks`,

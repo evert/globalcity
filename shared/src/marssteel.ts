@@ -30,10 +30,10 @@ export const ironShare = (x: number, y: number): number => ironAt(x, y) / IRON_M
 // ---- the mine and the smelter ----
 
 /** A soil mine with all its workers, on average ground: tonnes of soil a day, and what its heap holds. */
-export const SOIL_MINE = { day: 30, holds: 60 } as const;
+export const SOIL_MINE = { day: 60, holds: 60 } as const;
 /** A smelter with all its workers: tonnes of soil a day; the soil and steel it holds; for each tonne of soil, the steel it
  *  makes (tonnes), the oxygen (kg) and the water lost (kg). */
-export const SMELTER = { day: 30, soil: 60, steel: 10, yield: 0.1, oxygen: 40, water: 5 } as const;
+export const SMELTER = { day: 60, soil: 60, steel: 10, yield: 0.1, oxygen: 40, water: 5 } as const;
 export const STEEL_WORKS = ['soilmine', 'smelter'] as const;
 export type SteelWork = (typeof STEEL_WORKS)[number];
 export const isSteelWork = (id: unknown): id is SteelWork => id === 'soilmine' || id === 'smelter';

@@ -84,7 +84,7 @@ export const moonBuildings = {
     },
     dome7: {
       name: 'Dome',
-      blurb: 'Room for people and what they need',
+      blurb: 'A space for people to live and thrive',
     },
     dome11: {
       name: 'Large dome',

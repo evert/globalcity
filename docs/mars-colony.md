@@ -635,14 +635,14 @@ them; any base can make steel, one on poor ground less.
   smelter, and freight stations and track where the 16-people milestone hasn't yet.
 - A rover lost with it leaves it on the nearest free ground, or it is back where it was. Another city's rover can't take it.
   Another base's plot over it: it lies elsewhere. A base from before gets one as its save loads.
-- **Soil mine**: 9x9 (the user, Dec 25), all of it clear ground, as a dome's; 8 t of steel, 2 workers, 10 kW. 30 t of soil a day on average ground (14.5% iron), more or less by the
+- **Soil mine**: 9x9 (the user, Dec 25), all of it clear ground, as a dome's; 8 t of steel, 2 workers, 10 kW. 60 t of soil a day (30 t till the user's "twice as fast", Dec 25) on average ground (14.5% iron), more or less by the
   iron under it; it holds 60 t.
-- **Smelter**: 4x4, 20 t of steel, 2 workers, 60 kW. 30 t of soil a day into 3 t of steel and 1.2 t of oxygen, for 150 kg of water; it holds
+- **Smelter**: 4x4, 20 t of steel, 2 workers, 60 kW. 60 t of soil a day into 6 t of steel and 2.4 t of oxygen, for 300 kg of water; it holds
   60 t of soil and 10 t of steel. The oxygen goes to the tanks by itself.
 - With one of its two workers either does half. Both are off at night unless their mayor has them on. With nothing to do
   (full; no soil, no water) they stand idle and draw nothing.
-- **Measured** (Dec 25, a test base on 13.8% iron): one mine and one smelter bring 2.85 t a day running day and night, about 1.5 t with
-  nights off. Day and night is 70 kW: 23 clean solar arrays and 5 batteries for these two alone.
+- **Measured** (Dec 25, a test base on 13.8% iron): one mine and one smelter brought 2.85 t a day running day and night, about 1.5 t with
+  nights off, at half of today's pace. Day and night is 70 kW: 23 clean solar arrays and 5 batteries for these two alone.
 - **Their docks are in them** (`marsstation.ts` DOCKS): a hall over the track, which goes through the building's own tiles and out at both
   ends: the mine's along its south row, the smelter's down its east column.
 - **One train a piece of track**, as for food: from the base's station round the domes, mines and smelters on it, with a car
