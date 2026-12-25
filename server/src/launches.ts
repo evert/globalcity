@@ -69,6 +69,9 @@ import { config } from './config.ts';
 import { log, warn } from './util.ts';
 
 const DAY = 86_400_000;
+/** A Mars rover in orbit this long without being landed: its mayor is reminded, this often, while they play. */
+const ROVER_WAITS_MS = DAY,
+  ROVER_REMIND_MS = 3_600_000;
 /** Days of debris rolls made up after the server was down (beyond that, the time is let go). */
 const CATCH_UP_DAYS = 30;
 
@@ -129,6 +132,8 @@ export class Launches {
     discover?(id: string, world: 'mars'): boolean;
     /** what everyone sees of p's city changed (its fire level) */
     cityChanged?(p: PlayerRecord): void;
+    /** is mayor `id` connected now? */
+    online?(id: string): boolean;
   } = { changed: () => {}, changedFor: () => {}, toast: () => {}, science: () => {} };
   /** the Moon bases: the checks every launch shares */
   site: LaunchSite | null = null;
@@ -495,6 +500,23 @@ export class Launches {
       this.hooks.changed();
     }
     this.roverYards(now);
+    this.remindRovers(now);
+  }
+
+  /** The mayors playing whose Mars rover has waited in orbit over ROVER_WAITS_MS, not sent Land here: told once every
+   *  ROVER_REMIND_MS. A toast only, not kept in their inbox. */
+  private remindRovers(now: number): void {
+    let any = false;
+    for (const f of this.flights) {
+      if (f.kind !== 'marsrover' || !f.arrived || !f.ownerId || now <= f.arriveAt + ROVER_WAITS_MS) continue;
+      if (f.reminded !== undefined && now < f.reminded + ROVER_REMIND_MS) continue;
+      // (sent Land here, its flight is there till it is down)
+      if (this.mars?.hasRover(f.ownerId) || !this.hooks.online?.(f.ownerId)) continue;
+      f.reminded = now;
+      any = true;
+      this.hooks.toast({ playerId: f.ownerId, kind: 'info', passing: true, msg: copy.marsRover.news.orbitWaiting(MISSIONS.marsrover.emoji), ...flightNews(f) });
+    }
+    if (any) this.store.save();
   }
 
   /** YARD_AFTER_LAUNCH_MS after a city's first Mars rover lifted off: the rover milestone, which unlocks the Rover Test

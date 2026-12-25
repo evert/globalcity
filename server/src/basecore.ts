@@ -254,6 +254,8 @@ export interface BaseHooks {
     /** where it happened (sim.ts SimToast) */
     at?: NewsAt;
     push?: MissionPush;
+    /** a toast only, not kept in their inbox */
+    passing?: boolean;
     /** only for mayors who have reached the Moon (true) or haven't (false) */
     moon?: boolean;
     /** what a click on it opens first (the Mars rover's survey report, a craft to follow) */

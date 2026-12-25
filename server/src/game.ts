@@ -186,7 +186,12 @@ export class Game {
     flights.changed = hooks.changed;
     const launches = (this.launches = new Launches(path.join(saveDir, 'launches.json'), players, Math.random, flights));
     launches.flares = () => this.flares.flashed(bases.now()); // (a storm at the Earth puts its satellites at risk)
-    launches.hooks = { ...hooks, discover: (id, world) => net.discoverByMission(id, world), cityChanged: (p) => net.cityChanged(p) };
+    launches.hooks = {
+      ...hooks,
+      discover: (id, world) => net.discoverByMission(id, world),
+      cityChanged: (p) => net.cityChanged(p),
+      online: (id) => net.isOnline(id),
+    };
     launches.site = bases;
     launches.asteroids = this.asteroids;
     this.asteroids.hooks = {
