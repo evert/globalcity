@@ -6380,6 +6380,16 @@ form.farm-offer input {
   }
   #ui.farming > #toasts {
     bottom: calc(var(--overlay-bottom, 0px) + 72px);
+    width: max-content;
+    max-width: 92vw;
+  }
+  /* (with a panel open they would lie on its buttons: up under the views then, and what is to be answered there) */
+  #ui.farming:has(> #farmSide:not(.hidden)) > #toasts {
+    bottom: auto;
+    top: calc(var(--overlay-top, 56px) + 44px);
+  }
+  #ui.farming:has(> #farmSide:not(.hidden)):has(> #touchbar:not(.hidden), > #farmOffers > *) > #toasts {
+    top: calc(var(--overlay-top, 56px) + 118px);
   }
 }
 .start-farm {
