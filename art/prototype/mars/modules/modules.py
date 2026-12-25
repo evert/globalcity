@@ -6,7 +6,6 @@ on Mars, parked, and a landing pad big enough for them.
   mars_control      3x3
   mars_lab          3x3
   mars_hydroponics  4x2
-  mars_icemine      5x5  its spoil berm, benches, haul ramp and tailings heap in rust
   mars_tank         2x2  a pressure vessel lying on its side on two saddles (the Moon's stands upright)
   mars_dish         3x3
   mars_garage       3x2
@@ -27,7 +26,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _mars import *  # noqa: F401,F403,E402
-from _mars import mb, recoloured, tops, HERE  # noqa: E402
+from _mars import mb, tops, HERE  # noqa: E402
 import _civ  # noqa: E402
 
 sys.path.insert(0, os.path.join(ROOT, 'art', 'prototype', 'mars', 'rockets'))
@@ -76,27 +75,6 @@ def bags(im, length=3):
             u = (x + (y // 2) % 2 * 2) % length
             if u == length - 1: p[x, y] = down[c]
             elif y % 2 and c == DIRT: p[x, y] = SAND
-
-
-def icemine():
-    """The ice mine: what it digs and tips is rust (the pit's berm and benches, the tailings heap), and the haul ramp
-    down the benches."""
-    real = {n: getattr(mb, n) for n in ('pit', 'heap')}
-
-    def under_rust(f):
-        def g(*a, **k):
-            with recoloured(RUST):
-                return f(*a, **k)
-        return g
-    for n, f in real.items(): setattr(mb, n, under_rust(f))
-    try:
-        with tops() as found:
-            im, night = mb.icemine()
-    finally:
-        for n, f in real.items(): setattr(mb, n, f)
-    ramp = {(34 + k, 30 - k // 3) for k in range(16)}
-    remap_where(im, lambda x, y: (x, y) in ramp, {LIGHT: DIRT, MID: SAND})
-    return dust(im, 'ice', tops=found), night
 
 
 # ------------------------------------------------------------------------------------------------ tank
@@ -307,7 +285,6 @@ SPECS = [
     ('control', 3, 3, lambda: moon(mb.control, 'ctl')),
     ('lab', 3, 3, lambda: moon(mb.lab, 'lab')),
     ('hydroponics', 4, 2, lambda: moon(mb.hydroponics, 'hyd')),
-    ('icemine', 5, 5, icemine),
     ('tank', 2, 2, tank),
     ('dish', 3, 3, lambda: moon(mb.dish, 'dish')),
     ('garage', 3, 2, lambda: moon(mb.garage, 'gar')),

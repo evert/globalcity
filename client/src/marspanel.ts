@@ -691,7 +691,7 @@ export class MarsPanel {
         lost = m.stage === 'lost';
       if (lost) out.push(el('div', 'vp-hint bad', T.lost));
       // (no "Survey complete" here: Dec 21, the user)
-      if (m.machine?.carry) out.push(el('div', 'vp-hint', copy.marsBase.panel.holds(cargoLabel(m.machine.carry))));
+      if (m.machine?.carry) out.push(el('div', 'vp-hint', copy.marsBase.panel.holds(cargoLabel(m.machine.carry, MARS_BASE))));
       const stat = (label: string, value: HTMLElement | string, more?: HTMLElement): HTMLElement =>
         el('div', 'mr-stat', el('span', 'small muted', label), typeof value === 'string' ? el('span', '', value) : value, ...(more ? [more] : []));
       const place = button('mr-stat mr-place', '', () => this.actions.flyToTile(l.x + 0.5, l.y + 0.5, Math.max(this.renderer.cam.zoom, 2)));

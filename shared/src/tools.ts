@@ -4,12 +4,14 @@ import { isResearched } from './science.ts';
 import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
 import { DEPOT_MILESTONE } from './depot.ts';
 import { ROOMS, isRoomId, type RoomId } from './dome.ts';
+import { MARS_BASE } from './baseworld.ts';
 import { MARSBASE_MILESTONE, MARS_PEOPLE, MARS_STEPS, SUSTAINED_MILESTONE } from './marsmilestone.ts';
 import { STACK_FRAMES, TERMINAL_H, TERMINAL_KINDS, TERMINAL_W, TRADE_MILESTONE, terminalRailRow } from './terminal.ts';
 import {
   CRATE_HOLDS,
   canisterKind,
   crateKind,
+  defOf,
   isCanisterHolds,
   MARS_ONLY_MODULES,
   MODULES,
@@ -413,7 +415,7 @@ function moduleTools(): Record<ModuleTool, ToolDef> {
   }
   for (const m of Object.values(MODULES)) {
     const id = crateKind(m.id);
-    out[id] = { ...out.moon_canister, id, name: m.name, custom: id };
+    out[id] = { ...out.moon_canister, id, name: defOf(m.id, MARS_BASE).name, custom: id };
   }
   return out;
 }
@@ -1064,7 +1066,8 @@ function moduleBuildings(): Record<string, CustomDef> {
     out[kind] = { ...out[`moon_${of}`], w, h: w, image: `/assets/buildings/${kind}.png`, ...(night[of] ? { nightFrames: night[of], nightFrameMs: 700 } : {}) };
   for (const side of STATION_SIDES)
     out[stationKind(side)] = { ...out.moon_freight, oldSizes: undefined, ...stationSize(side), image: `/assets/buildings/${stationKind(side)}.png` };
-  for (const m of Object.values(MODULES)) out[crateKind(m.id)] = { name: m.name, w: 1, h: 1, image: '/assets/buildings/mars_crate.png', noPower: true };
+  for (const m of Object.values(MODULES))
+    out[crateKind(m.id)] = { name: defOf(m.id, MARS_BASE).name, w: 1, h: 1, image: '/assets/buildings/mars_crate.png', noPower: true };
   // a supply canister: a kind for each contents, each in its colours (moon_canister itself: the water one's picture)
   // (steel's and glass's: only on Mars, their Mars pictures)
   for (const holds of CRATE_HOLDS)

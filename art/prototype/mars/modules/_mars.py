@@ -1,5 +1,5 @@
 """Shared bits for the Mars base modules: the Moon's drawing code (art/prototype/moon/moonbase.py), a pass that lays
-Mars dust on what it draws, recolouring for the regolith a module heaps up (rust in place of grey), and saving as
+Mars dust on what it draws, and saving as
 mars_<slug>.png next to the Moon's moon_<slug>.png (same size, frames and anchor, so the game can swap them).
 
 Everything stays on the 14 Micropolis colours. Mars' warmth comes from the two earth colours: DIRT (the pale
@@ -24,43 +24,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))   # (moonbase's HERE came in w
 BUILDINGS = os.path.join(ROOT, 'client', 'public', 'assets', 'buildings')
 SHEETS = os.environ.get('SHEETS', '/tmp/claude-1002/s/349713017223/scratchpad')
 GROUND = (KEY, KEY_SHADE, KEY_DEEP)
-# grey regolith to Mars rust, for things heaped from the ground (berms, bags, tailings)
-RUST = {WHITE: DIRT, LIGHT: DIRT, MID: SAND, DARK: DARK, BLACK: BLACK}
 # the game's Mars ground (shared/src/biomeart.ts Rust0..Rust5: ground, speck), for review sheets
 RUSTS = [((0x5b, 0x43, 0x36), (0x3f, 0x2d, 0x24)), ((0x72, 0x4b, 0x37), (0x55, 0x35, 0x2a)),
          ((0x8b, 0x57, 0x39), (0x69, 0x3f, 0x29)), ((0xa3, 0x65, 0x3f), (0x7d, 0x4a, 0x2e)),
          ((0xba, 0x78, 0x4b), (0x92, 0x59, 0x35)), ((0xcf, 0x90, 0x60), (0xa8, 0x6d, 0x45))]
-
-
-@contextmanager
-def recoloured(mapping, *names):
-    """While inside, moonbase's px/line/rect (or the helpers named) draw their colours through `mapping`: so a helper
-    such as heap() or pit() lays rust where on the Moon it laid grey."""
-    names = names or ('px', 'line', 'rect')
-    saved = {n: getattr(mb, n) for n in names}
-
-    def wrap(f):
-        def g(*a, **k):
-            a = list(a)
-            for i, v in enumerate(a):
-                if isinstance(v, tuple) and len(v) == 3 and v in mapping: a[i] = mapping[v]
-            for kk, v in k.items():
-                if isinstance(v, tuple) and len(v) == 3 and v in mapping: k[kk] = mapping[v]
-            return f(*a, **k)
-        return g
-    for n in names: setattr(mb, n, wrap(saved[n]))
-    try:
-        yield
-    finally:
-        for n, f in saved.items(): setattr(mb, n, f)
-
-
-def remap_where(im, mask, mapping):
-    """Recolour the pixels for which mask(x, y) holds."""
-    p = im.load()
-    for y in range(im.height):
-        for x in range(im.width):
-            if mask(x, y) and p[x, y] in mapping: p[x, y] = mapping[p[x, y]]
 
 
 class Tops(set):

@@ -550,6 +550,12 @@ def dock(sc, bx, by, w, night):
 PIPE = (LIGHT, WHITE, LIGHT, MID, DARK)                                       # across a pipe, from its lit side (pipe.py ROUND)
 
 
+def valve(sc, bx, by, night):
+    """A valve house, 9x8 and 4 tall, white with a blue hatch on its roof: where a pipe goes into a building."""
+    x, y = blk(sc, bx, by, 9, 8, 4, roof=WHITE, west=LIGHT, south=MID, night=night)
+    rect(sc, x + 3, y + 3, x + 5, y + 5, K(BLUE, night)); px(sc, x + 3, y + 3, K(WATER, night))
+
+
 def air_port(sc, bx, by, side, i, night):
     """Where a pipe goes into the air plant, at tile i of a side (n, e, s, w): a valve house on the slab's edge, the pipe
     out of it to the footprint's edge under a blue collar, in line with pipe.py's."""
@@ -561,8 +567,7 @@ def air_port(sc, bx, by, side, i, night):
         for t in out:
             for k, c in enumerate(PIPE): dot(t, k, K(c, night))
     gx, gy = {'n': (o - 2, 5), 's': (o - 2, 35), 'w': (4, o - 1), 'e': (34, o - 1)}[side]
-    x, y = blk(sc, bx + gx, by + gy, 9, 8, 4, roof=WHITE, west=LIGHT, south=MID, night=night)
-    rect(sc, x + 3, y + 3, x + 5, y + 5, K(BLUE, night)); px(sc, x + 3, y + 3, K(WATER, night))
+    valve(sc, bx + gx, by + gy, night)
     if side in 'sw':
         for t in out:
             for k, c in enumerate(PIPE): dot(t, k, K(c, night))

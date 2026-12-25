@@ -105,6 +105,8 @@ import {
   VBRDG3,
   plainRoadId,
   copy,
+  moduleNameOn,
+  type BaseWorld,
 } from '@globalcity/shared';
 import type { World } from './world.ts';
 import type { Players, PlayerRecord } from './players.ts';
@@ -131,8 +133,8 @@ export interface BuildCtx {
   growthAt?: (x: number, y: number) => QueryInfo['growth'];
 }
 
-/** For the query tool: also another world than the Earth, where no city has plots (`players` null). */
-export type QueryCtx = Omit<BuildCtx, 'players'> & { players: Players | null };
+/** For the query tool: also another world than the Earth, where no city has plots (`players` null); `base`, its modules. */
+export type QueryCtx = Omit<BuildCtx, 'players'> & { players: Players | null; base?: BaseWorld };
 
 /** How many custom-layer buildings of `kind` stand in p's plots. */
 export function countCustom(world: World, p: PlayerRecord, kind: string): number {
@@ -224,7 +226,9 @@ export function queryTile(ctx: QueryCtx, x: number, y: number): QueryInfo {
             : copy.queryServer.queryTile.industrial;
       name = copy.queryServer.queryTile.zoneEmpty(label, empty, kind !== 'res');
     } else {
-      name = custom ? (CUSTOM_BUILDINGS[custom.kind]?.name ?? copy.queryServer.queryTile.building) : buildingName(cv & LOMASK);
+      name = custom
+        ? (moduleNameOn(custom.kind, ctx.base) ?? CUSTOM_BUILDINGS[custom.kind]?.name ?? copy.queryServer.queryTile.building)
+        : buildingName(cv & LOMASK);
     }
   } else {
     name = terrainName(v, world.base[y * world.W + x]);

@@ -198,9 +198,9 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 | ------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Cargo rocket        | $6M (Dec 23; crew or not, contents free), 30 t payload, at most 3 rockets on their way at once               |
 | Rover               | 1 t, $0.5M; the arm (GRAB, DROP, CABLE), no sensors; the survey rover's 600 Wh battery (Dec 21: one kind)    |
-| Modules             | the Moon's sizes, weights and power; free (Dec 23); the ice mine 5x5, 8 t, 10 kW, no workers                 |
+| Modules             | the Moon's sizes, weights and power; free (Dec 23); the ice tent 5x5, 8 t, 10 kW, no workers                 |
 | Battery             | 200 kWh, 50 kW in or out                                                                                     |
-| Ice mine            | 10 t of water a sol, holds 500 kg                                                                            |
+| Ice tent            | 10 t of water a sol, holds 500 kg (the Moon's `icemine`; see Ice tent)                                       |
 | Fuel plant          | a sol takes 9 t of water, makes 4 t methane and 16 t oxygen                                                  |
 | Storage tank        | water 5 t, oxygen 8 t or methane 2 t                                                                         |
 | Dry store           | food 3 t, steel 20 t or glass 20 t                                                                           |
@@ -516,6 +516,18 @@ Decided by the user (Dec 24): one shared pipe carries air and water, and ends at
   `art/prototype/mars/pipe.py`.
 - **An air plant has a port wherever a pipe goes into it** (the user, Dec 24: "so it looks like they are physically
   connected"): a valve house on its slab, any tile of its edge. So has a dome's gate.
+
+### Ice tent
+
+Decided by the user (Dec 25): on Mars the ice mine is an **ice tent**, in name and picture only (the module is still
+`icemine`, its numbers unchanged). A see-through tent over icy ground; three mirrors throw the sun on it; the vapour
+freezes in a cold trap beside it. No pit, no hauling, so a pipe has something to go into. The Moon keeps its mine.
+
+- Its name and blurb are `MARS_BASE.defs.icemine`'s. Art: `art/prototype/mars/icetent.py`, drawn by `ICE_TENT` in
+  `client/src/custom.ts`.
+- The light from the mirrors shows only while it runs with the sun up. Without sun the mirrors are dull and it works on, on
+  battery. Frost grows on the trap while it runs.
+- It has a port wherever a pipe goes in, as the air plant: 20 tiles.
 
 ### Trains
 

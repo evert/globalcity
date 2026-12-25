@@ -35,7 +35,7 @@ export interface BaseWorld {
   id: BaseWorldId;
   /** the modules there, in the toolbar's order (MODULES has every world's) */
   modules: readonly ModuleId[];
-  /** how a module differs here from MODULES (lunar.ts): footprint, draw, workers, night setting */
+  /** how a module differs here from MODULES (lunar.ts): name, footprint, draw, workers, night setting */
   defs: Partial<Record<ModuleId, Partial<ModuleDef>>>;
   /** a module's custom-building kind here when not moon_<id> (moduleKind): one of another footprint */
   kinds: Partial<Record<ModuleId, string>>;
@@ -182,8 +182,8 @@ export const MARS_BASE: BaseWorld = {
     // (the Mars landers are bigger: a 3x3 lander on a 5x5 pad, standing at (1, 1) on it as the Moon's)
     lander: { w: 3, h: 3, blurb: copy.marsBase.landerSeats(MARS_CREW_SEATS) },
     pad: { w: 5, h: 5 },
-    // (the ice mine digs with no crew, day and night while it has power)
-    icemine: { w: 5, h: 5, tonnes: 8, kw: 10, workers: 0, nightOn: true },
+    // (the ice tent: it works with no crew, day and night while it has power)
+    icemine: { ...copy.moonBuildings.modules.iceTent, w: 5, h: 5, tonnes: 8, kw: 10, workers: 0, nightOn: true },
     tank: { tonnes: 1.5, blurb: copy.moonBuildings.modules.tankMethane(MARS_TANK_KG.water, MARS_TANK_KG.oxygen, MARS_TANK_KG.methane) },
   },
   kinds: { lander: 'mars_lander', pad: 'mars_pad' },

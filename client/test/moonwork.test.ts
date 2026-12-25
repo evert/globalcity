@@ -333,6 +333,14 @@ describe('what a running module is doing now', () => {
     expect(at('icemine', life(ice(3), { sunUp: false })), 'off at night').toBeNull();
   });
 
+  it('Mars’ ice tent: all it makes, with no one in it', () => {
+    const l = life(ice(3)),
+      tent = (water: number) => moduleNow({ ...l.infos[2], workers: 0 }, { ...l.life, stocks: { ...l.life.stocks, water } }, undefined, MARS_BASE)!;
+    const text = copy.moonModules.workOutput.kgWaterDay(Math.round(MARS_BASE.iceKgDay));
+    expect(tent(0)).toMatchObject({ text, level: 'ok' });
+    expect(tent(l.life.caps.water)).toMatchObject({ text: M.butBasesWaterStoresFull(text), level: 'warn' });
+  });
+
   it('hydroponics: the water it uses, and when there isn’t enough', () => {
     const bays = (water: number, ...w: number[]) => life([place('habitat'), ...w.map((k) => place('hydroponics', k)), ...arrays(5)], { stocks: { water } });
     const ok = bays(1000, 3);

@@ -1,14 +1,14 @@
 // The Moon's tools: what they're called there, and their toolbar icons: one 32x32 picture a tool on the Moon's
 // regolith, in a strip drawn by art/prototype/moon/toolicons.py. Drawn at one art px per CSS px of the 32 px button, so
 // they stay crisp at 1x, 2x and 3x, where the Earth's toolbar scales each building's map sprite down on dirt (icons.ts).
-import { cargoName, copy, moduleOfKind, TOOLS, type ModuleId, type ToolId } from '@globalcity/shared';
+import { cargoName, copy, moduleOfKind, TOOLS, type BaseWorld, type ModuleId, type ToolId } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { iconDpr } from './icons.ts';
 
-/** What tool `id` is called on the Moon. The bulldozer is "Pick up" there: what it takes up goes back into the cargo. */
-export function moonToolName(id: ToolId): string {
+/** What tool `id` is called on the Moon, or on Mars (`world`). The bulldozer is "Pick up" there: what it takes up goes back into the cargo. */
+export function moonToolName(id: ToolId, world?: BaseWorld): string {
   const mod = moduleOfKind(TOOLS[id].custom ?? '');
-  return mod ? cargoName(mod) : id === 'bulldozer' ? copy.moonPanel.moonToolbar.pickUp : TOOLS[id].name;
+  return mod ? cargoName(mod, world) : id === 'bulldozer' ? copy.moonPanel.moonToolbar.pickUp : TOOLS[id].name;
 }
 
 /** In the strip's order (ORDER in art/prototype/moon/toolicons.py). */

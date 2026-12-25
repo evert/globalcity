@@ -107,7 +107,7 @@ import {
   chunkOf,
   lonLatToTile,
 } from '@globalcity/shared';
-import { DISASTERS, DISASTER_KINDS, Disaster, type WorldStats } from '@globalcity/shared';
+import { DISASTERS, DISASTER_KINDS, Disaster, baseWorldOf, type WorldStats } from '@globalcity/shared';
 import {
   DISCOVERIES,
   ROVER_LAUNCH_MILESTONE,
@@ -4475,7 +4475,7 @@ export class UI {
     const t = TOOLS[this.state.tool],
       moon = this.state.here.def.home === 'base';
     // (nothing costs money on the Moon)
-    this.touchWhat.textContent = moon ? moonToolName(t.id) : `${t.name}${t.cost ? ` · ${fmtMoney(t.cost)}` : ''}`;
+    this.touchWhat.textContent = moon ? moonToolName(t.id, baseWorldOf(this.state.here.world)) : `${t.name}${t.cost ? ` · ${fmtMoney(t.cost)}` : ''}`;
     this.touchBuild.textContent = touchVerb(t.id, moon);
     this.touchBuild.disabled = false;
     this.touchBar.classList.remove('hidden');
@@ -4493,7 +4493,7 @@ export class UI {
     const what = zone ? copy.toolbar.touchPlan.zoneS(plan.count) : copy.toolbar.touchPlan.tileS(plan.count);
     // the server can charge more (bridges, clearing trees), so the cost is an estimate
     this.touchWhat.textContent = plan.count
-      ? copy.toolbar.touchPlan.plan(moon ? moonToolName(t.id) : t.name, what, plan.cost && !moon ? fmtMoney(plan.cost) : '')
+      ? copy.toolbar.touchPlan.plan(moon ? moonToolName(t.id, baseWorldOf(this.state.here.world)) : t.name, what, plan.cost && !moon ? fmtMoney(plan.cost) : '')
       : copy.toolbar.touchPlan.onlyOnYourOwnPlots;
     this.touchBuild.textContent = touchVerb(t.id, moon);
     this.touchBuild.disabled = plan.count === 0;
