@@ -1,10 +1,10 @@
 // The Mars stats (the dock's on Mars, as the Venus stats on Venus): every city with a rover on Mars or on its way, its
 // newest rover's stage, the Mars goals the city has done and the base sites it drilled (ServerMsg 'marsStats', asked
 // for afresh while it shows; the server sorts them). Laid out as the Venus stats (venusstats.ts).
-import { copy, type MarsCityInfo } from '@globalcity/shared';
+import { copy, type MarsBaseInfo, type MarsCityInfo } from '@globalcity/shared';
 import type { AppState } from './state.ts';
 import type { Panels } from './panels.ts';
-import { lbSwatch } from './statsui.ts';
+import { lbSwatch, visitButton } from './statsui.ts';
 
 const T = copy.marsRover.stats;
 /** Asked for again this often while it shows (the server answers a socket at most every 2 s). */
@@ -28,6 +28,8 @@ export class MarsStats {
     private readonly panels: Panels,
     /** ask the server for every city's rover as it is now */
     private readonly ask: () => void,
+    /** fly Mars' map to a base */
+    private readonly visit: (b: MarsBaseInfo) => void,
   ) {
     const close = el('button', 'btn ghost round close', '×');
     close.title = copy.moonStats.moonStats.close;
@@ -67,6 +69,7 @@ export class MarsStats {
               el('span', 'goals', T.goals),
               el('span', 'sites', T.sites),
               el('span', 'base', T.base),
+              el('span', 'visit'),
             ),
             el('div', 'lb-rows', ...all.map((c) => this.row(c, c.ownerId === me?.id))),
           )
@@ -81,6 +84,13 @@ export class MarsStats {
       el('span', 'mayor muted', mine ? copy.moonStats.row.you(c.mayor) : c.mayor),
     );
     name.style.color = c.color;
+    const base = this.state.marsBases.find((b) => b.ownerId === c.ownerId && b.cx !== null);
+    const visit = base
+      ? visitButton(copy.moonStats.row.flyYourBaseSBase(mine, c.cityName || copy.moonStats.row.sCity(c.mayor)), () => {
+          this.visit(base);
+          this.panels.close(this.root);
+        })
+      : el('span', 'visit');
     return el(
       'div',
       `lb-row${mine ? ' me' : ''}`,
@@ -90,6 +100,7 @@ export class MarsStats {
       el('span', 'goals', n(c.goals)),
       el('span', 'sites', n(c.sites)),
       el('span', 'base', c.base ? (c.base.crew ? T.crew(c.base.crew) : T.machines(c.base.machines)) : ''),
+      visit,
     );
   }
 }

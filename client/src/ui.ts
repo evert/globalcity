@@ -3039,7 +3039,17 @@ export class UI {
       mapTiles: () => this.renderer.mapTiles,
     });
     this.venusStats = new VenusStats(this.state, this.panels);
-    this.marsStats = new MarsStats(this.state, this.panels, () => this.net.send({ t: 'marsStats' }));
+    // (its Visit: to a base's site, mine to its modules' middle)
+    this.marsStats = new MarsStats(
+      this.state,
+      this.panels,
+      () => this.net.send({ t: 'marsStats' }),
+      (b) => {
+        const s = b.site,
+          at = (b.ownerId === this.state.me?.id && baseCentre(this.state.myBase ?? null)) || { x: s.x + s.w / 2, y: s.y + s.h / 2 };
+        this.actions.showTile(at.x, at.y);
+      },
+    );
     this.survey = new SurveyPanel(this.state, this.actions, this.renderer, this.panels);
     this.mars.onSurvey = () => this.openSurvey();
     this.venus.onChange = () => this.refreshDock();

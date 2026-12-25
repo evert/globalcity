@@ -758,13 +758,13 @@ a {
 .venus-cities .answered.all {
   color: var(--good);
 }
-/* the Mars stats' cities (marsstats.ts): swatch, city, rover, goals, sites, base */
+/* the Mars stats' cities (marsstats.ts): swatch, city, rover, goals, sites, base, Visit */
 #marsStats {
-  width: min(510px, calc(100vw - 32px));
+  width: min(580px, calc(100vw - 32px));
 }
 .mars-cities .lb-head,
 .mars-cities .lb-row {
-  grid-template-columns: 14px minmax(0, 1fr) 84px 48px 44px 52px;
+  grid-template-columns: 14px minmax(0, 1fr) 84px 48px 44px 52px 58px;
 }
 .mars-cities .base {
   text-align: right;
@@ -1540,6 +1540,14 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
   /* (on a phone when supplies came stands in for the crew) */
   .moon-bases .pop,
   .moon-bases .ago {
+    display: none;
+  }
+  .mars-cities .lb-head,
+  .mars-cities .lb-row {
+    grid-template-columns: 10px minmax(0, 1fr) 66px 38px 44px 44px;
+    gap: 4px;
+  }
+  .mars-cities .sites {
     display: none;
   }
   #miniwrap {
