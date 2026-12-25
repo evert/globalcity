@@ -681,7 +681,11 @@ async function boot(): Promise<void> {
       else if (hit.kind === 'marsRover') ui.mars.showRover(hit.ref, x, y);
       else if (hit.kind === 'marsSite') ui.mars.showSite(hit.ref, x, y);
       else if (hit.kind === 'marsGoal') ui.mars.showGoal(hit.ref, x, y);
-      else ui.showVehicle(hit, x, y);
+      else if (hit.kind === 'disaster') ui.showDisaster(hit.ref, x, y);
+      else if (hit.kind === 'thing') {
+        // (a cow or a tractor on my farm: its field's or pasture's panel, as the ground's)
+        if (!farmUi.click(hit.tx, hit.ty)) ui.showThing(hit.ref, hit.tx, hit.ty, x, y);
+      } else if (hit.kind === 'plane' || hit.kind === 'ship') ui.showVehicle(hit, x, y);
     },
     onFollow: (id) => journey.follow(id),
     onFollowShipment: (id) => ships.follow(id),

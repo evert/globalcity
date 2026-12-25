@@ -6,6 +6,7 @@ import { versioned } from './assets.ts';
 // fallback (coloured shapes) keeps the game working when the files are missing.
 import { CHUNK, LOMASK, PORTBASE, LASTPORT, AIRPORTBASE, LASTAIRPORT, isRail, isWater, inWorld, railJoined, type RailMap } from '@globalcity/shared';
 import type { TileMap } from './map.ts';
+import type { Hits } from './hits.ts';
 
 export type SpriteKind = 'train' | 'ship' | 'airplane' | 'helicopter';
 
@@ -414,13 +415,14 @@ export class SpriteEngine {
   }
 
   /** Draw all sprites. `toPx` maps tile coords to device pixels; `tilePx` is the device-pixel size of one tile. */
-  draw(g: CanvasRenderingContext2D, toPx: (tx: number, ty: number) => { x: number; y: number }, tilePx: number): void {
+  draw(g: CanvasRenderingContext2D, toPx: (tx: number, ty: number) => { x: number; y: number }, tilePx: number, hits?: Hits): void {
     if (!this.sprites.length) return;
     const scale = tilePx / 16;
     g.imageSmoothingEnabled = false;
     for (const p of this.sprites) {
       const { x, y } = toPx(p.x, p.y);
       const def = this.assets.defs[p.kind];
+      if (p.kind === 'train' || p.kind === 'helicopter') hits?.around('thing', p.kind, x, y, tilePx, Math.floor(p.x), Math.floor(p.y));
       const img = this.assets.image;
       g.globalAlpha = p.alpha;
       if (img && def && def.frames[p.frame]) {

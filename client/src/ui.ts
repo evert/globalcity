@@ -223,7 +223,9 @@ import { soundSwitch } from './sound.ts';
 import { appKind } from './push.ts';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
+import type { ActiveDisaster } from '@globalcity/shared';
 import type { Hit } from './hits.ts';
+import type { ThingId } from './things.ts';
 import { flightCard, type FlightCard } from './flightcard.ts';
 import { ZONE_TOOLS, type TouchPlan } from './input.ts';
 import { NIGHT_REFRESH_MS } from './night.ts';
@@ -4695,10 +4697,12 @@ export class UI {
     }
     const q = this.query,
       here = this.state.here.def;
+    // (what lies on the tile, not the ground under it)
+    const thing = mod ? null : this.renderer.thingAt(info.x, info.y, info.tile);
     q.replaceChildren(
-      el('div', { class: 'qname', text: info.name }),
+      el('div', { class: 'qname', text: thing?.name ?? info.name }),
       el('div', { class: 'qrow', text: copy.query.query.tile(info.x, info.y, info.tile) }),
-      ...(here.grid && !info.farmer && info.name !== CUSTOM_BUILDINGS.crater.name && info.name !== CUSTOM_BUILDINGS.asteroidstone.name
+      ...(here.grid && !thing && !info.farmer && info.name !== CUSTOM_BUILDINGS.crater.name && info.name !== CUSTOM_BUILDINGS.asteroidstone.name
         ? [el('div', { class: `qrow ${info.powered ? 'good' : 'bad'}`, text: info.powered ? copy.query.query.powered : copy.query.query.unpowered })]
         : []),
       el('div', { class: 'qrow', text: this.ownerLine(info) }),
@@ -4727,9 +4731,6 @@ export class UI {
         : []),
       ...this.growthRows(info),
       ...this.landerRows(info.x, info.y),
-      ...(this.state.here.world === 'mars' && this.state.marsBases.some((b) => b.meteorite?.x === info.x && b.meteorite.y === info.y)
-        ? [el('div', { class: 'qrow', text: copy.marsBase.meteorite })]
-        : []),
       ...this.richPatchRows(info.x, info.y),
       ...this.fireStationRows(info),
       ...this.heliBaseRow(info),
@@ -4743,7 +4744,8 @@ export class UI {
       ...this.turbineRow(info.x, info.y, id, !!info.power),
       ...this.farmOfferRows(info),
     );
-    if (info.owner) (q.firstElementChild as HTMLElement).style.color = info.owner.color;
+    const color = thing ? thing.color : info.owner?.color;
+    if (color) (q.firstElementChild as HTMLElement).style.color = color;
     if (id >= CITYHALLBASE && id <= LASTCITYHALL && info.owner && info.owner.id === this.state.me?.id) {
       const rename = el('button', { class: 'btn', type: 'button' }, copy.query.query.renameCity);
       rename.onclick = () => {
@@ -5017,6 +5019,21 @@ export class UI {
         color: PASSENGER_COLOR,
         rows: [{ text: T.from(at.from.cityName) }, { text: T.to(at.to.cityName) }, { text: T.arrivesIn(fmtDuration(at.left)), muted: true }],
       },
+      cssX,
+      cssY,
+    );
+  }
+
+  /** A tornado, a monster, or a disaster's marker on the world map: what, and where. */
+  showDisaster(d: ActiveDisaster, cssX: number, cssY: number): void {
+    const { emoji, name } = DISASTERS[d.kind];
+    this.showCard({ title: `${emoji} ${name}`, color: '', rows: d.city ? [{ text: d.city }] : [] }, cssX, cssY);
+  }
+  /** Something that moves over tile (x, y) (things.ts): what, and whose land it is on. */
+  showThing(id: ThingId, x: number, y: number, cssX: number, cssY: number): void {
+    const c = this.state.here.claimAt(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
+    this.showCard(
+      { title: copy.query.things[id], color: c?.color ?? '', rows: c ? [{ text: c.cityName ? `${c.cityName} — ${c.ownerName}` : c.ownerName }] : [] },
       cssX,
       cssY,
     );

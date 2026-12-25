@@ -378,6 +378,8 @@ export class ShelterLayer {
               const frame = p.frame >= STEPS ? STEPS + (p.frame % STEPS) : p.frame % STEPS;
               const ax = p.x - BODY_X,
                 ay = p.y - BODY_Y;
+              // (a click on them: where they work)
+              v.hits?.around('tile', null, v.dx((ax + FRAME_W / 2) / 16), v.dy((ay + FRAME_H / 2) / 16), (FRAME_H / 2) * u, at[0], at[1]);
               g.drawImage(
                 img,
                 frame * FRAME_W,

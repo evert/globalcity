@@ -1,6 +1,7 @@
 // The farms' pictures (art/prototype/farm/README.md): fields, dirt track, the buildings under snow, tractors, and what
 // falls on their land. Every sheet and its size is named here, so that another set (more pixels a tile) is one more
 // FarmArtSet. The renderer asks for them tile by tile (drawOn), over the land it has drawn.
+import type { Hits } from './hits.ts';
 import {
   Biome,
   CHUNK,
@@ -371,7 +372,14 @@ export class FarmLayer {
     }
   }
   /** The cows in view (as drawTractors); ms until they look different. */
-  drawCows(g: CanvasRenderingContext2D, get: Get, to: (x: number, y: number) => { x: number; y: number } | null, tile: number, still: boolean): number {
+  drawCows(
+    g: CanvasRenderingContext2D,
+    get: Get,
+    to: (x: number, y: number) => { x: number; y: number } | null,
+    tile: number,
+    still: boolean,
+    hits?: Hits,
+  ): number {
     let next = Infinity;
     const now = performance.now(),
       art = this.at32(tile),
@@ -391,7 +399,9 @@ export class FarmLayer {
       for (const c of herd.cows) {
         const p = herd.at(c, now),
           s = to(p.x, p.y);
-        if (s) art.cell(g, img, 'cows', p.col, p.row, Math.round(s.x - size / 2), Math.round(s.y - size / 2), size);
+        if (!s) continue;
+        art.cell(g, img, 'cows', p.col, p.row, Math.round(s.x - size / 2), Math.round(s.y - size / 2), size);
+        hits?.around('thing', 'cow', s.x, s.y, size / 2, Math.floor(p.x), Math.floor(p.y));
       }
     }
     return next;
@@ -400,7 +410,7 @@ export class FarmLayer {
   readonly eye = { x: 0, y: 0 };
 
   /** The tractors in view, `to` the screen; `tile`: device pixels a tile. True: some move. */
-  drawTractors(g: CanvasRenderingContext2D, to: (x: number, y: number) => { x: number; y: number } | null, tile: number, still: boolean): boolean {
+  drawTractors(g: CanvasRenderingContext2D, to: (x: number, y: number) => { x: number; y: number } | null, tile: number, still: boolean, hits?: Hits): boolean {
     const art = this.at32(tile),
       size = art.set.vehicle * tile;
     let moving = false;
@@ -422,6 +432,7 @@ export class FarmLayer {
           Math.round(c.y - size / 2),
           size,
         );
+        hits?.around('thing', 'tractor', c.x, c.y, size / 2, Math.floor(p.x + 0.5), Math.floor(p.y + 0.5));
         if (!still && s < 1 && t.trail.length > 1) moving = true;
       }
     }

@@ -112,6 +112,8 @@ export class MarsLoader {
   /** the base and map its way was worked out for, and the outline */
   private seen: readonly unknown[] = [];
   private site = '';
+  /** its workshop (its top-left tile): a click on it is one there */
+  private shop = { x: 0, y: 0 };
   private since = 0;
 
   /** Draw it on its way at `now`, if my base's workshop is at work. Returns ms till it moves on (Infinity: not in view). */
@@ -136,6 +138,7 @@ export class MarsLoader {
     const u = v.tile / W;
     g.imageSmoothingEnabled = false;
     g.drawImage(img, (at.d * 2 + (at.loaded ? 1 : 0)) * W, 0, W, H, Math.round(v.dx(x)), Math.round(v.dy(at.y) + 2 * u), Math.round(v.tile), Math.round(H * u));
+    v.hits?.around('tile', null, v.dx(x + 0.5), v.dy(at.y + 0.5), v.tile / 2, this.shop.x, this.shop.y);
     return LOADER_PX_MS - (now % LOADER_PX_MS) + 5;
   }
 
@@ -150,6 +153,7 @@ export class MarsLoader {
     const k = `${site.id},${site.x},${site.y}`;
     if (k !== this.site) this.since = now - (now % LOADER_PX_MS);
     this.site = k;
+    this.shop = { x: shop.x, y: shop.y };
     // (one tile's drive at least, to be seen as one)
     const way = loaderWay(landOf(plotsOf(base)), { x: shop.x, y: shop.y, w: 4, h: 4 }, planRect(site), (x, y) => blocked(wrapX(x), y));
     this.way = way && way.length > 1 ? way : null;
