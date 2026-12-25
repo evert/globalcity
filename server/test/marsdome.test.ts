@@ -31,6 +31,7 @@ import {
   plotOf,
   plotOwner,
   roomTool,
+  settled,
   tileKey,
   type Heights,
   type Manifest,
@@ -351,6 +352,26 @@ describe('the first dome', () => {
     w.run(1);
     expect(w.rec().air).toBeUndefined();
     expect(w.rec().airs![k].kg).toBeCloseTo(750, 6);
+  });
+
+  it('is home: no oxygen is kept, nor a crew rocket’s fuel waited for, for the flight back of its people', () => {
+    const w = setup();
+    w.withTrain();
+    // (fuel home for eight, less than the crew's; room for eight more)
+    const little = () => w.base.devStock('a', { kwh: 1e6, water: 10_000, oxygen: 8 * 1_750 + 500, methane: 8 * 500 + 50, food: 3_000 });
+    little();
+    expect(w.base.cantCrew(w.p, 8, w.now())).toBe(copy.marsBase.cant.crewFuel);
+    expect(w.life().runsOut?.resource, 'none of it to breathe').toBe('oxygen');
+    w.click(QUARTERS, 13, 23);
+    w.run(24 * 7);
+    expect(w.dome()!.people).toBe(16);
+    little();
+    expect(w.base.cantCrew(w.p, 8, w.now())).not.toBe(copy.marsBase.cant.crewFuel);
+    expect(w.life().runsOut).toBeNull();
+    // (eight more to fly back: too little for a ninth's)
+    expect(settled(w.base.mine(w.p, w.now())!.domeLife!)).toBe(16);
+    w.base.devStock('a', { oxygen: 8 * 1_750 - 500 });
+    expect(w.base.cantCrew(w.p, 8, w.now())).toBe(copy.marsBase.cant.crewFuel);
   });
 
   it('without power, or air, its people go back to the base, and no one is lost', () => {

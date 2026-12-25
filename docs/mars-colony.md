@@ -170,7 +170,7 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
   is thrown away, and it holds nothing till its mayor picks again, so no lander or mine refills it
   (`BaseCore.emptyTank`). A second press, with the amount, and how much of it was for the flight home. No crew needed,
   as for switching.
-- The HUD shows oxygen in two parts: to breathe, and for the flight home (1,750 kg a crew member, held back first:
+- The HUD shows oxygen in two parts: to breathe, and for the flight home (1,750 kg a crew member outside the domes, held back first:
   `oxygenParts`). The warning and the evacuation go by the first. Methane is all for the flight home: one line.
 - Two landers: the one that came first empties first. Its panel lists what is aboard.
 - A launch needs no storage check: pads and the 3 on their way are the limit.
@@ -442,9 +442,9 @@ year's mean (2.9 kW each), batteries for a 12 hour night. (So more arrays than i
 
 Where the base is pinched:
 
-1. **Oxygen for the flight home.** A base keeps 1.75 t for everyone there before its air plants get any: 70 t for 40
-   people (9 tanks), 168 t for 96 (21), 336 t for 192 (42). Short of it the air plants stand still, and the dome leaks till
-   its people must go. An evacuation of 192 needs that and 96 t of methane (48 tanks), in 24 crew landers.
+1. **Oxygen for the flight home.** A base keeps 1.75 t for each of its crew before its air plants get any, but none for
+   those who live in a dome: Mars is their home (Dec 25, the user; 192 of them would take 42 tanks). Nor does a crew rocket
+   wait for their fuel. Moved out of a dome into a habitat, they count again.
 2. **Water.** One ice mine beside a fuel plant at full power leaves 973 kg a day: too little for either. It takes a second
    mine, or a fuel plant that rests.
 3. **Food.** Eight quarters eat what eight greenhouses in other domes grow, or 16 hydroponics bays. The train is no limit:
@@ -557,7 +557,7 @@ Where the first numbers failed, and what is proposed:
 - Dome beds are filled before habitats. Those in a dome live on its stores; the rest on the base's. If a dome runs out and
   there is no bed elsewhere, its people live on the base's.
 - Greenhouse workers are dome people with no other job, taken by themselves.
-- The base gives a dome only what it can spare: it keeps 4 days for its own crew and everyone's oxygen for the flight home.
+- The base gives a dome only what it can spare: it keeps 4 days for its own crew and the oxygen for the flight home of all but the domes' people.
 - If the base's own tanks run dry, its emergency stands for the dome's people too, as before.
 - **The limit is evacuation**: 24 people need 42 t of oxygen and 12 t of methane, and three crew landers on pads. A base
   without them strands the rest, by the rules it had already.

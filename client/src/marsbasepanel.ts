@@ -3,7 +3,7 @@
 // crew. Its rockets are the Missions panel's and their landers' (marspanel.ts), its machines the dock's Rover's. The
 // base's modules and crew are the Moon's (BasePanel, ModulePanel).
 // Numbers only (docs/mars-colony.md; no hints).
-import { MARS_BASE, copy, homeOxygen, oxygenParts, stockOf, type MyMarsBase } from '@globalcity/shared';
+import { MARS_BASE, copy, domeHomes, homeOxygen, oxygenParts, stockOf, type MyMarsBase } from '@globalcity/shared';
 import { fmtDuration } from './moonui.ts';
 import { inTanks } from './moonwork.ts';
 import { bar, elc as el } from './dom.ts';
@@ -20,8 +20,9 @@ export function baseBlock(base: MyMarsBase, now: number): HTMLElement {
     c = life?.caps;
   const held = (k: 'water' | 'methane' | 'oxygen'): number => (s ? Math.floor(stockOf(s, k)) : 0);
   const H = copy.moonPanel.moonHud,
-    back = homeOxygen(base.crew, MARS_BASE),
-    { air, home: o2Home } = oxygenParts(s?.oxygen ?? 0, base.crew, MARS_BASE);
+    flying = base.crew - domeHomes(base),
+    back = homeOxygen(flying, MARS_BASE),
+    { air, home: o2Home } = oxygenParts(s?.oxygen ?? 0, flying, MARS_BASE);
   const parts: HTMLElement[] = [
     el(
       'div',
@@ -39,10 +40,10 @@ export function baseBlock(base: MyMarsBase, now: number): HTMLElement {
         : []),
     ),
   ];
-  // the crew's fuel home: everyone's (on Mars, on the way, a full lander more)
+  // the crew's fuel home: everyone's but the domes' people (on Mars, on the way, a full lander more)
   const f = MARS_BASE.returnFuel!;
   const home = life ? Math.floor(inTanks(life, 'oxygen')) : 0;
-  const fly = base.crew + base.crewComing + MARS_BASE.crewSeats;
+  const fly = flying + base.crewComing + MARS_BASE.crewSeats;
   parts.push(
     el('h3', '', B.crewFuel),
     el(

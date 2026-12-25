@@ -1052,6 +1052,8 @@ export interface LifeForecast {
   toDry: number | null;
 }
 
+/** Of a base's crew, those who live in its domes: Mars is their home (Dec 25, the user), so no flight back is kept for them. */
+export const settled = (modules: readonly Pick<LifeModule, 'people'>[]): number => modules.reduce((n, m) => n + (m.people ?? 0), 0);
 /** The oxygen held back for `crew`'s fuel home, kg (the Moon's landers bring their own: 0). */
 export const homeOxygen = (crew: number, world: BaseWorld): number => (world.returnFuel?.oxygen ?? 0) * crew;
 /** A base's oxygen in two: what its crew can breathe, and what is held back for their flight home. */
@@ -1073,7 +1075,7 @@ export function forecastLife(base: LifeBase, stocks: LifeStocks, from: number, h
   rates.water += now.splitKw / SPLIT_KWH_PER_KG;
   if (now.plant) rates.water += (world.plant.water * now.plant.n * now.plant.share) / 24;
   // (the oxygen for the crew's fuel home isn't theirs to breathe: Mars)
-  const reserve = homeOxygen(base.crew, world);
+  const reserve = homeOxygen(Math.max(0, base.crew - settled(base.modules)), world);
   /** when `k` is down to `floor` */
   const until = (k: LifeStock, floor = 0): number | null => {
     const rate = stockOf(rates, k);

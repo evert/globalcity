@@ -3,6 +3,9 @@
 // a free pad for it. Prints the link to play each as. Start the server with MISSION_SPEED=8640: a rocket is at Mars in
 // about five minutes, and the crews here get home in as long. A city each name given; more can be added any time.
 //
+// PEOPLE=40: that many people in all (the large dome and a second plot: marsmilestone.ts), with habitats and power for
+// them, and dry stores full of steel and glass for its workshop.
+//
 // Run: npx tsx tools/src/mars-cities.ts [server, http://localhost:8960] [the page's address for the links] [name ...]
 import { GOODS, MARS_BASE, TECHS, configureWorld, type Manifest, type ServerMsg, type TankHolds } from '@globalcity/shared';
 import { Mayor, town } from './testcity.ts';
@@ -22,6 +25,10 @@ const REST: Manifest = { pad: 3, habitat: 2, lab: 1, hydroponics: 2, battery: 5,
 const LOADS = [REST, ...MARS_BASE.kits!];
 const TANKS: TankHolds[] = ['water', 'water', ...Array<TankHolds>(6).fill('oxygen'), ...Array<TankHolds>(6).fill('methane')];
 const CREWS = 2;
+/** ... and PEOPLE's crews, each with a habitat; with them, dry stores of 20 t: so many of steel, the rest of glass */
+const MORE = Math.max(0, Math.ceil(Number(process.env.PEOPLE ?? 0) / MARS_BASE.crewSeats) - CREWS);
+const STEEL_STORES = 5,
+  GLASS_STORES = 6;
 /** minutes home */
 const HOME = 5;
 
@@ -67,6 +74,31 @@ async function survey(m: Mayor): Promise<void> {
   throw new Error('no landing site free: start on an empty save');
 }
 
+/** m's base with MORE crews, and steel and glass for a workshop to build with. */
+async function grow(m: Mayor): Promise<void> {
+  const had = new Set((await base(m)).life!.modules.filter((q) => q.id === 'store').map((q) => `${q.x},${q.y}`));
+  await dev(m, { t: 'devBase', cargo: { workshop: 1, habitat: MORE, store: STEEL_STORES + GLASS_STORES, battery: 6 }, setUp: true });
+  await dev(m, { t: 'devBase', cargo: { solar: 20, tank: 6, cable: 60 }, setUp: true });
+  const mods = (await base(m)).life!.modules;
+  const stores = mods.filter((q) => q.id === 'store' && !had.has(`${q.x},${q.y}`));
+  for (const [i, q] of stores.entries()) m.send({ t: 'moonSwitch', world: 'mars', x: q.x, y: q.y, holds: i < STEEL_STORES ? 'steel' : 'glass' });
+  for (const q of mods.filter((k) => k.id === 'tank').slice(-6)) m.send({ t: 'moonSwitch', world: 'mars', x: q.x, y: q.y, holds: 'oxygen' });
+  const caps = MARS_BASE.goodCaps!;
+  for (const [good, t] of [
+    ['steel', STEEL_STORES * 20],
+    ['glass', GLASS_STORES * 20],
+  ] as const)
+    for (let left = t; left > 0; left -= caps[good]!.landerMax) await dev(m, { t: 'devBase', cargo: { [good]: Math.min(left, caps[good]!.landerMax) } });
+  for (let i = 0; i < MORE; i++) await dev(m, { t: 'devBase', crew: MARS_BASE.crewSeats });
+  await dev(m, { t: 'devBase', stock: { water: 20_000, oxygen: 100_000, methane: 24_000, food: 9_000, kwh: 3_000 } });
+  // (the workshop's landers and those that brought its goods: gone once a tick has emptied them, their pads free)
+  await wait(6000);
+  for (const l of (await base(m)).parkedCargo ?? []) m.send({ t: 'moonScrap', world: 'mars', x: l.x - 1, y: l.y - 1 });
+  const shop = (await base(m)).life!.modules.find((q) => q.id === 'workshop');
+  if (shop) m.send({ t: 'moonSwitch', world: 'mars', x: shop.x, y: shop.y, workers: 2 });
+  await base(m);
+}
+
 async function city(name: string): Promise<string> {
   const m = await Mayor.join(server, `Mayor of ${name}`);
   const { player } = await m.heard<Msg<'welcome'>>((x) => x.t === 'welcome');
@@ -92,6 +124,7 @@ async function city(name: string): Promise<string> {
     const n = LOADS.reduce((sum, l) => sum + (l[id] ?? 0), 0);
     if (b.life!.modules.filter((q) => q.id === id).length < n) console.warn(`  ${name}: not every ${id} set up`);
   }
+  if (MORE) await grow(m);
   if (b.crew !== CREWS * MARS_BASE.crewSeats) console.warn(`  ${name}: ${b.crew} crew`);
   m.ws.close();
   return `${name.padEnd(12)} ${page}/?world=mars#mayor=${player.id}.${player.token}`;

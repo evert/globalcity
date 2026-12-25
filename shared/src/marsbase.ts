@@ -13,6 +13,7 @@ import { CHUNK } from './constants.ts';
 import { CLEAN_OPS, roverKit } from './marsrover.ts';
 import { defOf, type StationSide, type Manifest, type MoonBaseInfo, type MyMoonBase } from './lunar.ts';
 import { MARS_BASE } from './baseworld.ts';
+import { settled } from './lunarlife.ts';
 import { ROOMS, isRoomId, type DomeId, type DomeRoom } from './dome.ts';
 import type { DomeInfo } from './domebase.ts';
 import type { FreightLine } from './marsfreight.ts';
@@ -152,6 +153,8 @@ export interface DomeSeen {
   id: DomeId;
   rooms: DomeRoom[];
 }
+/** Of my base's crew, those who live in its domes (lunarlife.ts settled). */
+export const domeHomes = (b: Pick<MyMarsBase, 'domeLife'> | null | undefined): number => settled(b?.domeLife ?? []);
 /** A lander's way down, from Land reaching Mars to touchdown. */
 export const CARGO_LANDING_MS = 30_000;
 /** A lander lifting off, seen from its engines lighting till it's gone from sight. */
