@@ -29,13 +29,18 @@ export const artOf = (kind: string, world: string): string => (world === 'mars' 
 /** Mars' solar arrays with dust on them, by their look (as DUSTY_SOLAR). */
 export const MARS_DUSTY_SOLAR = { 1: 'mars_solar-dusty', 2: 'mars_solar-verydusty' } as const;
 /** A fuel cell plant or a battery at work, by what it does (MoonBaseInfo.making): `frames` whole images side by side, each
- *  shown for `ms`; its lights at night the same, in <name>-night.png (art/prototype/moon/moonbase.py, mars/modules/new.py). */
-export const MAKING_LOOKS: Readonly<Record<ModuleMakes, { art: string; frames: number; ms: number }>> = {
+ *  shown for `ms`; its lights at night the same, in <name>-night.png (art/prototype/moon/moonbase.py, mars/modules/new.py).
+ *  Each starts on its own frame, but `together`: all in step. */
+export const MAKING_LOOKS: Readonly<Record<ModuleMakes, { art: string; frames: number; ms: number; together?: true }>> = {
   hydrogen: { art: 'moon_fuelcell-hydrogen', frames: 4, ms: 250 },
   power: { art: 'moon_fuelcell-power', frames: 4, ms: 250 },
   charging: { art: 'mars_battery-charging', frames: 4, ms: 500 },
   discharging: { art: 'mars_battery-discharging', frames: 4, ms: 500 },
+  empty: { art: 'mars_battery-empty', frames: 2, ms: 1000, together: true },
 };
+/** The frame of `look` the module at (x, y) shows at `now`; not animated, always its first. */
+export const makingFrame = (look: (typeof MAKING_LOOKS)[ModuleMakes], x: number, y: number, now: number, animated: boolean): number =>
+  animated ? (Math.floor(now / look.ms) + (look.together ? 0 : x * 7 + y * 13)) % look.frames : 0;
 /** The images key of the spaceports' rocket sprite (rockets.ts; the Mars rockets' own: ROCKETS). */
 export const ROCKET_IMAGE = 'rocket';
 /** The cities' landers on Venus, and their wrecks (venuslanders.ts). */

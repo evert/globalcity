@@ -213,9 +213,10 @@ toolbar; Mars' differences are parameters (`shared/src/baseworld.ts` `MARS_BASE`
 | Plot                | the 64x64 plot holding the site                                                                              |
 | Old saves           | bases from before the engine dropped (their cleared ground kept, their survey rovers parked again)           |
 
-**The battery's look (Dec 25, the user).** Its doors light up blue one by one while it charges; they are yellow and go
-out one by one while it gives power; full, empty or with nothing to do, it is the plain picture. It is drawn as the
-Moon's fuel cell plants are (`MAKING_LOOKS`, `modulesMaking`), on every mayor's base, by its own grid.
+**The battery's look (Dec 25, the user).** Only its small status lights change: they come on blue one by one while it
+charges, and are amber and go out one by one while it gives power; empty (1% or less, `BATTERY_EMPTY`) with nothing
+charging it, they blink red together; full or with nothing to do, it is the plain picture. It is drawn as the Moon's
+fuel cell plants are (`MAKING_LOOKS`, `modulesMaking`), on every mayor's base, by its own grid.
 
 ### Not built yet
 

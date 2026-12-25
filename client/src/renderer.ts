@@ -125,6 +125,7 @@ import {
   OFFSHORE_ROTOR,
   OFFSHORE_ROTOR_FRAMES,
   MAKING_LOOKS,
+  makingFrame,
   ROCKET_IMAGE,
   VENUS_LANDER_IMAGE,
   VENUS_SCRAP_IMAGE,
@@ -2078,7 +2079,7 @@ export class Renderer extends Emitter<RendererEvents> {
         const work = img && at && wn && wms && !still ? this.customs.ready(makes ? makes.art : workKey(b.kind)) : null;
         if (work) {
           const fw = work.naturalWidth / wn;
-          const f = (Math.floor(Date.now() / wms) + b.x * 7 + b.y * 13) % wn;
+          const f = makes ? makingFrame(makes, b.x, b.y, Date.now(), this.animated) : (Math.floor(Date.now() / wms) + b.x * 7 + b.y * 13) % wn;
           g.drawImage(work, f * fw, 0, fw, work.naturalHeight, x0, y0, x1 - x0, y1 - y0);
           customAnimMs = Math.min(customAnimMs, wms - (Date.now() % wms) + 5);
         } else if (img && def?.frames && def.frameMs) {
@@ -2261,7 +2262,7 @@ export class Renderer extends Emitter<RendererEvents> {
           let f = 0;
           if (makes) {
             // (in step with its frames by day)
-            f = (Math.floor(Date.now() / makes.ms) + b.x * 7 + b.y * 13) % frames.length;
+            f = makingFrame(makes, b.x, b.y, Date.now(), this.animated);
             blinkMs = Math.min(blinkMs, makes.ms - (Date.now() % makes.ms) + 5);
           } else if (def.nightFrames && def.nightFrameMs) {
             f = Math.floor(Date.now() / def.nightFrameMs) % frames.length;

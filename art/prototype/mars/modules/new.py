@@ -3,7 +3,8 @@ see-through ground), with Mars dust over them (_mars.dust: in the feet, on the r
 
   mars_battery    3x2  battery bank: two rows of white battery cabinets with door seams, a yellow band, status
                        lights and roof fans; an inverter with its warning stripe at the east end; a cable run west.
-                       At work (-charging, -discharging) its doors light up blue one by one, or yellow and go out
+                       Its status lights come on blue one by one (-charging), are amber and go out (-discharging) or
+                       blink red (-empty)
   mars_fuelplant  3x3  methane and oxygen plant: ice water piped in from the west, a white process hall with a
                        ribbed compressor on its roof, the reactor column with an orange band, a big orange methane
                        sphere and a white oxygen one (blue collar) on legs, a small flare stack burning
@@ -38,30 +39,23 @@ def battery(makes=None, f=0):
     """A battery bank, 3x2: two rows of long white cabinets (the back row up-right of the front), each with door seams
     down its south face, a yellow band, a green status light per door and dark fan grilles on its roof; a squat
     inverter at the east end with a black and yellow stripe; a cable along the ground to the west. At work, frame f of
-    BATTERY_FRAMES: each door's status light is a lit panel, 'charging' blue (the band too), one door more a frame from the cable's
-    end till the row is full; 'discharging' yellow, one door less a frame, the far end first."""
+    BATTERY_FRAMES: only its status lights differ, 'charging' blue, one more on a frame along each row, 'discharging'
+    amber, one less; 'empty' red, all on, then all out. One that's out is a dark px."""
     im = canvas(3, 2)
     leds, H = [], 6
-    panels = {}
-    on = 0 if not makes else f + 1 if makes == 'charging' else BATTERY_FRAMES - f
+    on = {'charging': f + 1, 'discharging': BATTERY_FRAMES['discharging'] - f, 'empty': 0 if f else 4}.get(makes, 0)
     # the cable out to the west, on the ground (drawn first: the cabinets stand over it)
     line(im, [(0, 27), (7, 27)], DARK); mb.deep(im, 1, 28); mb.deep(im, 4, 28)
     for (X, Y, W, D) in ((17, 2, 24, 6), (12, 13, 24, 6)):
         block(im, X, Y, W, D, H, roof=LIGHT, west=WHITE, south=MID, skew=1, sh=(2, 2))
         for u in range(W):
-            px(im, *south_px(X, Y, W, D, H, 1, u, 1), WATER if makes == 'charging' else YELLOW)
+            px(im, *south_px(X, Y, W, D, H, 1, u, 1), YELLOW)
         for u in range(5, W - 1, 6):                       # the door seams
             for v in range(2, H): px(im, *south_px(X, Y, W, D, H, 1, u, v), DARK)
-        for u in range(2, W - 1, 6):                       # a status light by each door
-            p = south_px(X, Y, W, D, H, 1, u, 3); px(im, *p, GRASS); leds.append(p)
-        for k, u in enumerate(range(1, W - 1, 6) if makes else ()):   # (at work: the door a panel, lit or out)
-            for du in range(4):
-                for v in range(2, H - 1):
-                    q = south_px(X, Y, W, D, H, 1, u + du, v)
-                    if k >= on: px(im, *q, BLACK); continue
-                    blue, top = makes == 'charging', v == 2
-                    px(im, *q, WATER if blue else WHITE if top else YELLOW)
-                    panels[q] = ((190, 225, 255, 255) if top else (110, 170, 255, 255)) if blue else (255, 245, 180, 255) if top else (255, 215, 80, 255)
+        for k, u in enumerate(range(2, W - 1, 6)):         # a status light by each door
+            p = south_px(X, Y, W, D, H, 1, u, 3)
+            px(im, *p, GRASS if not makes else BLACK if k >= on else {'charging': BLUE, 'discharging': ORANGE, 'empty': RED}[makes])
+            if not makes or k < on: leds.append(p)
         for u in range(2, W - 3, 5):                       # roof fans: a dark grille, its hub
             rect(im, X + u, Y + 2, X + u + 2, Y + 3, DARK); px(im, X + u + 1, Y + 2, BLACK)
         line(im, [(X, Y), (X + W - 1, Y)], WHITE)
@@ -74,7 +68,9 @@ def battery(makes=None, f=0):
     lamp = south_px(X, Y, W, D, h, 1, 2, 3); px(im, *lamp, RED)
     line(im, [(36, 23), (37, 23)], DARK)                   # bus bar to the front row
     mb.person(im, 2, 28)
-    if makes: return im, [{**panels, lamp: BEAC}]
+    if makes:
+        c = {'charging': (120, 180, 255, 255), 'discharging': (255, 180, 70, 255), 'empty': BEAC}[makes]
+        return im, [{**{p: c for p in leds}, **({} if f % 2 else {lamp: BEAC})}]
     odd = {p: LED for i, p in enumerate(leds) if i % 2}
     even = {p: LED for i, p in enumerate(leds) if i % 2 == 0}
     return im, [{**odd, **even, lamp: BEAC}, {**even}]
@@ -171,17 +167,17 @@ def fuelplant(flame=0):
     return im, lit, fl_lit, top
 
 
-BATTERY_FRAMES = 4                                         # (a door each)
+BATTERY_FRAMES = {'charging': 4, 'discharging': 4, 'empty': 2}   # (a light each; empty: on, off)
 
 
 def battery_looks():
-    """The battery at work: mars_battery-<makes>.png and its night lights, BATTERY_FRAMES each side by side
+    """The battery at work: mars_battery-<makes>.png and its night lights, BATTERY_FRAMES side by side
     (client/src/custom.ts MAKING_LOOKS)."""
-    for makes in ('charging', 'discharging'):
-        day, dark = (Image.new('RGBA', (48 * BATTERY_FRAMES, 32), (0, 0, 0, 0)) for _ in range(2))
-        for f in range(BATTERY_FRAMES):
+    for makes, n in BATTERY_FRAMES.items():
+        day, dark = (Image.new('RGBA', (48 * n, 32), (0, 0, 0, 0)) for _ in range(2))
+        for f in range(n):
             with tops(globals()) as t: im, (lit,) = battery(makes, f)
-            day.paste(finish(dust(im, 'battery', foot=2, tops=t, keep=set(lit))), (48 * f, 0))
+            day.paste(finish(dust(im, 'battery', foot=2, tops=t)), (48 * f, 0))
             for q, c in lit.items(): dark.putpixel((48 * f + q[0], q[1]), c)
         for d in (HERE, BUILDINGS):
             day.save(os.path.join(d, f'mars_battery-{makes}.png'))

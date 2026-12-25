@@ -976,8 +976,9 @@ export interface MoonBaseInfo {
 }
 /** What a fuel cell plant makes now: hydrogen (it splits water: oxygen too), or power (it burns the hydrogen). */
 export type PlantMakes = 'hydrogen' | 'power';
-/** What a module with a look of its own at work does now: a fuel cell plant, or a battery. */
-export type ModuleMakes = PlantMakes | 'charging' | 'discharging';
+/** What a module with a look of its own at work does now: a fuel cell plant, or a battery ('empty': no charge, and none
+ *  coming). */
+export type ModuleMakes = PlantMakes | 'charging' | 'discharging' | 'empty';
 /** What a fuel cell plant does (lunarlife.ts): auto (splits water with spare sun, makes power when short: day and
  *  night), only make hydrogen (it never burns, to fill the tanks), or only make power (it never splits, to keep the
  *  water). */

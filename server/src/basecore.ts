@@ -1230,7 +1230,7 @@ export abstract class BaseCore<B extends CoreRec> {
       const [x, y] = lb.keys[i].split(',').map(Number);
       return [[x, y, g.workers[i]]];
     });
-    const making = [...modulesMaking(lb.modules, f)].map(([i, makes]): [number, number, ModuleMakes] => {
+    const making = [...modulesMaking(lb, b.stocks, f)].map(([i, makes]): [number, number, ModuleMakes] => {
       const [x, y] = lb.keys[i].split(',').map(Number);
       return [x, y, makes];
     });
