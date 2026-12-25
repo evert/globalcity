@@ -5,11 +5,13 @@ import {
   CHUNK,
   Farm,
   FarmGround,
+  FARM_COST,
   FARM_N,
   LOTS_X,
   LOT_H,
   LOT_W,
   TILE_PX,
+  TREEBASE,
   bytes64,
   farmPlace,
   lotTiles,
@@ -38,6 +40,25 @@ function model(): { m: FarmModel; map: TileMap } {
   for (let y = CY - 1; y <= CY + 1; y++) for (let x = CX - 1; x <= CX + 1; x++) map.setChunk(x, y, new Uint32Array(CHUNK * CHUNK));
   return { m: new FarmModel(msg, map), map };
 }
+
+describe('what a farm’s tools cost', () => {
+  it('is the farm’s prices, not a city’s, with trees to clear', () => {
+    const { m, map } = model(),
+      at = (x: number, y: number) => ({ x: CX * CHUNK + x, y: CY * CHUNK + y }),
+      row = [0, 1, 2].map((k) => at(LOT_W + k, LOT_H));
+    expect(m.price('track', row)).toBe(3 * FARM_COST.track);
+    expect(m.price('road', row)).toBe(3 * FARM_COST.road);
+    expect(m.price('bulldozer', row)).toBe(0);
+    expect(m.price('silo', [row[0]])).toBe(FARM_COST.silo);
+    expect(m.price('lot', [at(2 * LOT_W + 3, LOT_H + 3)])).toBe(m.farm.lotPrice(6));
+    expect(m.price('lot', [row[0]]), 'mine already').toBe(0);
+    const land = new Uint32Array(CHUNK * CHUNK);
+    land[LOT_H * CHUNK + LOT_W] = TREEBASE;
+    map.setChunk(CX, CY, land);
+    expect(m.price('track', row)).toBe(3 * FARM_COST.track + FARM_COST.clear);
+    expect(m.price('field', row)).toBe(FARM_COST.clear);
+  });
+});
 
 describe('the view of a farm', () => {
   const lots = [5, 6],

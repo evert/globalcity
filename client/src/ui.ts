@@ -4591,9 +4591,10 @@ export class UI {
       return;
     }
     const t = TOOLS[this.state.tool],
-      moon = this.state.here.def.home === 'base';
+      moon = this.state.here.def.home === 'base',
+      cost = this.state.farming && this.state.farm ? this.state.farm.price(t.id, [tile]) : t.cost;
     // (nothing costs money on the Moon)
-    this.touchWhat.textContent = moon ? moonToolName(t.id) : `${t.name}${t.cost ? ` · ${fmtMoney(t.cost)}` : ''}`;
+    this.touchWhat.textContent = moon ? moonToolName(t.id) : `${t.name}${cost ? ` · ${fmtMoney(cost)}` : ''}`;
     this.touchBuild.textContent = touchVerb(t.id, moon);
     this.touchBuild.disabled = false;
     this.touchBar.classList.remove('hidden');

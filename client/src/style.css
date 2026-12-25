@@ -6361,8 +6361,16 @@ form.farm-offer input {
     bottom: calc(var(--overlay-bottom, 0px) + 72px);
     max-height: 45vh;
   }
-  #farmOffers {
+  /* (from the top: the views, what is to be confirmed, a city's offers; messages over the dock) */
+  #farmOffers,
+  #ui.farming #touchbar {
     top: calc(var(--overlay-top, 56px) + 44px);
+  }
+  #ui.farming:has(> #touchbar:not(.hidden)) > #farmOffers {
+    top: calc(var(--overlay-top, 56px) + 118px);
+  }
+  #ui.farming > #toasts {
+    bottom: calc(var(--overlay-bottom, 0px) + 72px);
   }
 }
 .start-farm {

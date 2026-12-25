@@ -356,8 +356,10 @@ export class Input {
       // the drawing stays on the map until the player confirms or cancels it
       this.drafting = false;
       const plan = this.plan!,
-        ok = plan.tiles.filter((t) => t.ok).length;
-      if (!this.askPrice(plan.tool, plan.tiles)) this.hooks.onTouchPlan({ tool: plan.tool, count: ok, cost: ok * TOOLS[plan.tool].cost });
+        ok = plan.tiles.filter((t) => t.ok),
+        farm = this.state.farming ? this.state.farm : null;
+      if (!this.askPrice(plan.tool, plan.tiles))
+        this.hooks.onTouchPlan({ tool: plan.tool, count: ok.length, cost: farm ? farm.price(plan.tool, ok) : ok.length * TOOLS[plan.tool].cost });
     }
     if (this.mode === 'maybe-click' && p && p.button === 2 && this.state.tool !== 'query') {
       // right-click drops the build tool and returns to query mode (a right-drag still pans)

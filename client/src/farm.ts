@@ -151,6 +151,21 @@ export class FarmModel {
   lotAt(x: number, y: number): number | null {
     return this.has(x, y) ? farmLotOf(this.index(x, y)) : null;
   }
+  /** What `tool` costs on `tiles`, as the server charges it: trees are cleared first, a lot is one price wherever it is
+   *  pointed at. */
+  price(tool: ToolId, tiles: readonly { x: number; y: number }[]): number {
+    const { farm } = this,
+      [at] = tiles;
+    if (!at) return 0;
+    if (tool === 'lot') {
+      const lot = this.lotAt(at.x, at.y);
+      return lot !== null && farm.canBuyLot(lot) ? farm.lotPrice(lot) : 0;
+    }
+    if (tool === 'unfield') return 0;
+    if (tool === 'silo' || tool === 'pump') return farmToolCost(tool);
+    this.look();
+    return tiles.reduce((n, t) => n + farmToolCost(tool) + (this.has(t.x, t.y) && farm.cover[this.index(t.x, t.y)] === Cover.Trees ? FARM_COST.clear : 0), 0);
+  }
   /** Can `tool` be used with its top left tile on (x, y)? null: not a farm's own tool. */
   can(tool: ToolId, x: number, y: number): boolean | null {
     const { farm } = this;
