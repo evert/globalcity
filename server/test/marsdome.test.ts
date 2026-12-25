@@ -428,6 +428,74 @@ describe('the first dome', () => {
     expect(w.life().crew).toBe(w.rec().crew);
   });
 
+  it('is emptied by an evacuation to the last of them, a lander at a time, as far as the fuel goes', () => {
+    const w = setup();
+    w.withTrain();
+    w.click(QUARTERS, 13, 22);
+    w.run(24 * 7);
+    expect(w.dome()!.people).toBe(16);
+    const landers = w.rec().landers.filter((l) => !l.cargo).length;
+    expect(landers).toBeGreaterThan(0);
+    const key = Object.keys(w.rec().domes!)[0];
+    // (no water nor food anywhere; fuel home for eight)
+    const cut = (seats: number) => () => {
+      w.base.devStock('a', { kwh: 1e6, water: 0, oxygen: seats * 1_750 + 200, methane: seats * 500 + 10, food: 0 });
+      const { stock } = w.rec().domes![key].life;
+      stock.water = { kg: 0, earth: 0 };
+      stock.food = { kg: 0, earth: 0 };
+    };
+    w.run(2, cut(8));
+    expect(w.rec().crew).toBe(8);
+    expect(w.dome()!.people).toBeLessThanOrEqual(8);
+    // (as many landers as it takes for the rest)
+    expect(w.base.devLand(w.p, {}, 1, w.now())).toBe(true);
+    w.run(3, cut(16));
+    expect(w.rec().crew).toBeLessThanOrEqual(1);
+    expect(w.dome()!.people).toBeLessThanOrEqual(w.rec().crew);
+  });
+
+  it('shelters its people in a solar storm, those in its greenhouses too; the crew at work outside it take the dose', () => {
+    const w = setup();
+    w.withTrain();
+    w.click(QUARTERS, 13, 22);
+    w.click(GREENHOUSE, 12, 24);
+    w.run(24 * 9);
+    expect(w.dome()).toMatchObject({ people: 16, workers: 2 });
+    // (work for the workshop, all through it)
+    w.goods(40, 60);
+    let more = 0;
+    for (let y = 30; y < 44 && more < 3; y += 3) for (let x = 24; x < 44 && more < 3; x += 5) if (w.put('habitat', x, y).ok) more++;
+    expect(more).toBe(3);
+    const from = w.now();
+    w.base.flares = () => [{ id: 1, at: from, lon: 0, lat: 0, half: 20, hits: [{ world: 'mars', start: from + H, end: from + 7 * H }] }];
+    w.run(3);
+    expect(w.life().storm).toMatchObject({ outside: 0, landers: 0 });
+    w.run(5);
+    const dose = (w.rec() as unknown as { dose?: number[] }).dose ?? [];
+    expect(dose).toHaveLength(w.rec().crew);
+    expect(
+      dose.filter((d) => d > 0),
+      'the two in the workshop',
+    ).toHaveLength(2);
+    expect(w.dome()).toMatchObject({ people: 16, workers: 2, open: true });
+  });
+
+  it('keeps its people through a storm’s grounding: those over the limit fly home, the dome holds no more than are left', () => {
+    const w = setup();
+    w.withTrain();
+    w.click(QUARTERS, 13, 22);
+    w.run(24 * 7);
+    expect(w.dome()!.people).toBe(16);
+    const b = w.rec() as unknown as { dose?: number[]; doseAt?: string[] };
+    b.dose = Array.from({ length: 16 }, (_, i) => (i < 4 ? 700 : 0));
+    b.doseAt = b.dose.map(() => '');
+    const fuel = () => w.base.devStock('a', { kwh: 1e6, water: 10_000, oxygen: 40_000, methane: 8_000, food: 3_000 });
+    w.run(2, fuel);
+    expect(w.rec().crew).toBe(12);
+    expect(w.dome()).toMatchObject({ open: true, people: 12 });
+    expect(w.life()).toMatchObject({ crew: 12, housed: 12 });
+  });
+
   it('leaves a base without one as it was: a save from before loads the same, with nothing of domes in it', () => {
     const w = setup({ crew: 8 });
     w.run(5);

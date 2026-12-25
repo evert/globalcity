@@ -3041,13 +3041,15 @@ export class ModulePanel {
     );
     on.onclick = () => this.actions.moonSwitch(m.x, m.y, { on: !m.on });
     if (m.id === 'habitat') return [sect(copy.moonPanel.power.power), draw, el('div', { class: 'mb-switches' }, on)];
+    // (Mars has no fuel cells: batteries carry its night)
+    const hydrogen = baseWorldHere(this.state).modules.includes('fuelcell');
     const night = el(
       'button',
       {
         class: `btn mb-toggle${m.night ? ' active' : ''}`,
         type: 'button',
         'aria-pressed': String(m.night),
-        title: copy.moonPanel.power.keepItRunningInLunar,
+        ...(hydrogen ? { title: copy.moonPanel.power.keepItRunningInLunar } : {}),
       },
       m.night ? copy.moonPanel.power.runsAtNight : copy.moonPanel.power.offAtNight,
     );
@@ -3069,7 +3071,7 @@ export class ModulePanel {
       sect(copy.moonPanel.power.power),
       draw,
       el('div', { class: 'mb-switches' }, on, night, ...storm),
-      ...(life.sunUp ? [] : [el('p', { class: 'muted small', text: copy.moonPanel.power.atNightOnlyFuelCells })]),
+      ...(life.sunUp || !hydrogen ? [] : [el('p', { class: 'muted small', text: copy.moonPanel.power.atNightOnlyFuelCells })]),
     ];
   }
 
