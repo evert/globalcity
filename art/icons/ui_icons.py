@@ -45,6 +45,25 @@ ICONS = {
         '.fgfgfgfgfgfgf..',
         '................',
     ],
+    # Cows: one from its side, grazing
+    'cow': [
+        '................',
+        '................',
+        '................',
+        '................',
+        '..WWWWDDDWWW....',
+        '.WWWWDDDDDWWDD..',
+        '.WDDWWDDDWWWDDD.',
+        '.WDDDWWWWWWWWDD.',
+        '.WDDDWWWWWWD.DD.',
+        '.WWWWWWWWWDD.WW.',
+        '.W.WWWWWWWW..WW.',
+        '...WW.sWWW......',
+        '...W.W..W.W.....',
+        '...W.W..W.W.....',
+        '................',
+        '................',
+    ],
     # Tractors: one from its side
     'tractor': [
         '................',
@@ -472,7 +491,7 @@ PLANETS = {
     ]),
 }
 NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control', 'landers', 'orbiter', 'venusstats',
-         'phone', 'rover', 'earth', 'mars', 'venus', 'market', 'farm', 'tractor']
+         'phone', 'rover', 'earth', 'mars', 'venus', 'market', 'farm', 'tractor', 'cow']
 CELL = 18
 PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
 

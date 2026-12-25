@@ -423,6 +423,7 @@ const NO_PLACE_CHECK_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
   'buried',
   'track',
   'field',
+  'pasture',
   'unfield',
 ]);
 
@@ -2198,6 +2199,9 @@ export class Renderer extends Emitter<RendererEvents> {
         t = this.tilePx() * this.dpr;
       const to = (x: number, y: number): { x: number; y: number } | null =>
         x < v.x0 - 2 || x > v.x1 + 2 || y < v.y0 - 2 || y > v.y1 + 2 ? null : { x: this.dx(x), y: this.dy(y) };
+      Object.assign(this.farmLayer.eye, { x: this.cam.x, y: this.cam.y });
+      const cows = this.farmLayer.drawCows(g, this.mapGet, to, t, reducedMotion() || !this.animated);
+      if (this.animated) customAnimMs = Math.min(customAnimMs, Math.max(MOVING_FRAME_MS + 1, cows));
       if (this.farmLayer.drawTractors(g, to, t, reducedMotion()) && this.animated) customAnimMs = Math.min(customAnimMs, MOVING_FRAME_MS);
     }
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)

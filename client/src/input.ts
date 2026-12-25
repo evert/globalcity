@@ -35,6 +35,7 @@ export const PAINT_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
   'park',
   'track',
   'field',
+  'pasture',
   'unfield',
 ]);
 /** Line tools whose drags lock to one axis (hold Shift for freeform). */
@@ -44,7 +45,7 @@ export const ZONE_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['residential', '
 const ZONE = 3;
 /** Area tools: a drag draws a box from where it started, and the whole box is filled when it is dropped. Zones
  *  draw their box in 3x3 cells and only lay its outline: the ring of zones round the edge, the middle left empty. */
-export const AREA_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['bulldozer', 'park', 'field', 'unfield', ...ZONE_TOOLS]);
+export const AREA_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['bulldozer', 'park', 'field', 'pasture', 'unfield', ...ZONE_TOOLS]);
 /** An area box is at most this many tiles on a side (a 32x32 fill takes about 25 s at the build pace)... */
 const AREA_MAX = 32;
 /** ...and a zone box this many zones. */

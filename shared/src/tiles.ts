@@ -312,11 +312,12 @@ export const isTrack = (v: number): boolean => isTrackId(v & LOMASK);
  *  field's number (two fields side by side show their border). */
 export const FIELDBASE = 2048;
 /** The looks: soil dry, wet, stubble, corn stubble; then for each crop (farmcrops.ts CROPS) 6 stages, sprouts to ripe, of
- *  4 states: healthy, poor, eaten by pests, killed by frost. */
+ *  4 states: healthy, poor, eaten by pests, killed by frost; then pasture (PASTURE_LOOK): lush, grazed, bare. */
 export const FIELD_SOILS = 4,
   CROP_STAGES = 6,
   CROP_STATES = 4;
-export const FIELD_LOOKS = FIELD_SOILS + 6 * CROP_STAGES * CROP_STATES;
+export const PASTURE_LOOK = FIELD_SOILS + 6 * CROP_STAGES * CROP_STATES;
+export const FIELD_LOOKS = PASTURE_LOOK + 3;
 export const LASTFIELD = FIELDBASE + FIELD_LOOKS * 24 - 1;
 export const isFieldId = (id: number): boolean => id >= FIELDBASE && id <= LASTFIELD;
 export const isFieldTile = (v: number): boolean => isFieldId(v & LOMASK);
@@ -326,6 +327,8 @@ export const describeField = (id: number): { look: number; ruts: number; field: 
   ruts: Math.floor((id - FIELDBASE) / 8) % 3,
   field: (id - FIELDBASE) & 7,
 });
+/** A farm's pasture: 0 lush, 1 grazed, 2 bare; -1: something else. */
+export const pastureOf = (v: number): number => (isFieldTile(v) ? Math.max(-1, describeField(v & LOMASK).look - PASTURE_LOOK) : -1);
 /** A buried power line on bare ground. */
 export const isBuried = (v: number): boolean => isBuriedId(v & LOMASK);
 /** A road with bike lanes (any colour). */

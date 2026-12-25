@@ -17,6 +17,7 @@ import {
   claimCost,
   goodFarmClimate,
   isFieldTile,
+  pastureOf,
   isTrack,
   isRoad,
   type FarmOp,
@@ -328,6 +329,46 @@ describe('the save', () => {
     farms = new Farms(file, world, players);
     expect([...world.chunkView(5, 4)]).toEqual(map);
     expect(world.buildings.size).toBe(1);
+  });
+
+  it('plays on with farms saved before there were cows', () => {
+    // (made by d5b7a691: three lots, fields in the middle of their year, a silo with wheat and clover)
+    fs.copyFileSync(new URL('./fixtures/farms-d5b7a691.json', import.meta.url), file);
+    const was = JSON.parse(fs.readFileSync(file, 'utf8')).farms[0];
+    farms = new Farms(file, world, players);
+    const { farm } = farms.farms.get(was.id)!;
+    expect(farm.s).toMatchObject({ day: was.s.day, money: was.s.money, stock: was.s.stock, fields: was.s.fields });
+    expect(farm.land.some((i) => farm.t.crop[i])).toBe(true);
+    for (let d = 1; d <= 720; d++) farm.step(was.s.day + d);
+    expect(farm.s.years.length).toBe(was.s.years.length + 2);
+    expect(farm.s.fields[0].log.length).toBeGreaterThan(was.s.fields[0].log.length);
+    expect(Number.isFinite(farm.s.money)).toBe(true);
+    farms.dev(was.id, 1e6, 0);
+    farms.flush();
+    expect(new Farms(file, world, players).mine(was.id)).toEqual(farms.mine(was.id));
+  });
+
+  it('keeps cows, their pasture and their milk price through a save', () => {
+    const { x, y } = found();
+    farms.dev(farmer.id, 1e6, 0);
+    ok(farmer, { op: 'field', x0: x, y0: y + 3, x1: x + 8, y1: y + 7, pasture: true });
+    expect(count((v) => pastureOf(v) >= 0)).toBe(45);
+    refused(farmer, { op: 'field', x0: x + 9, y0: y + 3, x1: x + 9, y1: y + 7, into: 1 });
+    refused(farmer, { op: 'plan', id: 1, plan: ['wheat'], at: 0 });
+    refused(farmer, { op: 'herd', animal: 'cow', n: 10 });
+    ok(farmer, { op: 'place', kind: 'cowbarn', x, y });
+    refused(farmer, { op: 'herd', animal: 'cow', n: 110 });
+    ok(farmer, { op: 'herd', animal: 'cow', n: 50 });
+    ok(farmer, { op: 'herd', animal: 'cow', n: -10 });
+    day(60);
+    const { farm, show } = farms.farms.get(farmer.id)!;
+    expect(farm.s.herds[0]).toMatchObject({ n: 40, at: 1 });
+    expect(show.cows!.slice(2)).toEqual([4, 45]);
+    farms.flush();
+    const was = farms.mine(farmer.id);
+    farms = new Farms(file, world, players);
+    expect(farms.mine(farmer.id)).toEqual(was);
+    expect(farms.farms.get(farmer.id)!.show.cows).toEqual(show.cows);
   });
 
   it('doesn’t start without farms it can’t read', () => {

@@ -12,6 +12,7 @@ import {
   DIRT,
   FIELD_SOILS,
   LOMASK,
+  PASTURE_LOOK,
   describeField,
   fieldKind,
   isBuried,
@@ -41,9 +42,14 @@ export function farmCover(v: number): Cover {
 /** pests eat visible holes in a crop from here on; fewer show in the Pests view and its health */
 const PESTS_SHOW = 0.65;
 
-/** The kind of field tile i, now `was` (soil dries and wets with some play, so that it doesn't change with every
+/** The kind of field tile i, now `was` (soil dries and wets, and pasture greens, with some play, so that it doesn't change with every
  *  shower); `holds`: the water its ground holds. */
-export function fieldTile(t: FarmTiles, i: number, holds: number, was: number): number {
+export function fieldTile(t: FarmTiles, i: number, holds: number, was: number, pasture = false): number {
+  if (pasture) {
+    const now = isFieldId(was) ? describeField(was).look - PASTURE_LOOK : -1,
+      g = t.grown[i];
+    return fieldKind(PASTURE_LOOK + (g < (now === 2 ? 0.2 : 0.13) ? 2 : g < (now === 0 ? 0.42 : 0.5) ? 1 : 0), 0, t.field[i]);
+  }
   const c = t.crop[i],
     ruts = t.worn[i] === 0 ? 0 : t.worn[i] < 3 ? 1 : 2;
   let look: number;
@@ -96,10 +102,10 @@ function joinRound(map: BuildWorld, x: number, y: number, w: number, h: number):
   for (let dy = -1; dy <= h; dy++) for (let dx = -1; dx <= w; dx++) if (dx < 0 || dy < 0 || dx === w || dy === h) fixTile(map, x + dx, y + dy);
 }
 /** Has a farm's map tile changed, and to what? Its fields as they look now; no field there, bare ground. */
-export function paintField(map: FarmMap, t: FarmTiles, i: number, holds: number, x: number, y: number): void {
+export function paintField(map: FarmMap, t: FarmTiles, i: number, holds: number, x: number, y: number, pasture = false): void {
   const v = map.get(x, y);
   if (t.field[i]) {
-    const kind = fieldTile(t, i, holds, v & LOMASK);
+    const kind = fieldTile(t, i, holds, v & LOMASK, pasture);
     if ((v & LOMASK) !== kind) map.set(x, y, kind | BULLBIT);
   } else if (isFieldTile(v)) map.set(x, y, DIRT);
 }

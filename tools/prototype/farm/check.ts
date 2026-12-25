@@ -1,9 +1,11 @@
 // Farms played by simple rules, to see what pays: npx tsx tools/prototype/farm/check.ts [years] [farms] [place] [game] [layouts]
 // They go by the game's own rules (shared/src/farm.ts) on open ground; the climates are the prototype's three places
 // (PLACES in sim.ts), or with `game` the ones the game works out for them (farmclimate.ts).
+// With `sizes`: farms of 1, 3, 6 and 12 lots run sensibly (tracks, tractors, silos, sold in parts), and what the next lot costs.
 // With `layouts`: strips side by side, the same with a gap between them, and with dirt track in the gaps.
 import {
   CROPS,
+  CROP_INDEX,
   Cover,
   FARM_COST,
   FARM_N,
@@ -23,7 +25,8 @@ import { PLACES } from './sim.ts';
 const YEARS = Number(process.argv[2] ?? 12),
   RUNS = Number(process.argv[3] ?? 6),
   only = process.argv[4],
-  layouts = process.argv.includes('layouts');
+  layouts = process.argv.includes('layouts'),
+  sizes = process.argv.includes('sizes');
 const PLANS: Record<string, FarmStep[]> = {
   wheat: ['wheat'],
   canola: ['canola'],
@@ -51,7 +54,17 @@ const X = LOT_W,
   Y = LOT_H,
   LOT = 5;
 
-function play(name: string, place: FarmPlace, setUp: (f: Farm) => void): void {
+/** Sell what is stored a part at a time, while the price is near normal; what is left goes before the next harvest. */
+function sellParts(f: Farm): void {
+  const { s } = f,
+    d = f.season();
+  CROPS.forEach((c, k) => {
+    if (s.stock[k] <= 0 || (c.id === 'clover' && s.herds[0].n)) return;
+    if (d > 170 && d < 200) f.sell(k);
+    else if (f.price(k) > c.price * 0.93) f.sell(k, Math.max(20, 60 * c.best));
+  });
+}
+function play(name: string, place: FarmPlace, setUp: (f: Farm) => void, daily?: (f: Farm) => void): number {
   const made: number[] = [],
     per: Record<string, number[]> = {};
   let ms = 0,
@@ -66,6 +79,7 @@ function play(name: string, place: FarmPlace, setUp: (f: Farm) => void): void {
     const t0 = performance.now();
     for (let d = 76; d < YEARS * FARM_YEAR + 76; d++) {
       f.step(d);
+      daily?.(f);
       if (d % FARM_YEAR === 230) worn += f.land.reduce((n, i) => n + t.worn[i], 0);
       // never short of money: this is about what the land gives
       if (d % FARM_YEAR === 0) s.money = s.opened = 400_000;
@@ -89,6 +103,65 @@ function play(name: string, place: FarmPlace, setUp: (f: Farm) => void): void {
     ` ${(ms / RUNS / YEARS).toFixed(1)}ms/yr`,
     layouts ? ` ${Math.round(ways / RUNS / YEARS)} ways/yr, driven over ${Math.round(worn / RUNS / YEARS)}` : '',
   );
+  return mean(made);
+}
+const LOTS: Record<number, number[]> = { 1: [5], 3: [5, 6, 9], 6: [5, 6, 9, 10, 13, 14], 12: [5, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] };
+/** Farm `f` after `setUp`, with its last `half` half lots fenced and `barns` barns of cows on them; clover is kept for them. */
+const withCows =
+  (setUp: (f: Farm) => void, half: number, barns: number) =>
+  (f: Farm): void => {
+    setUp(f);
+    const last = f.s.fields.slice(-half);
+    f.s.money = 1e8;
+    for (const q of last) {
+      const tiles = f.tiles(q);
+      f.takeOut(tiles);
+      f.layOut(tiles, 0, undefined, true);
+    }
+    const meadow = [...f.pastures.values()].flat();
+    for (let k = 0; k < barns; k++) f.build('cowbarn', (meadow[0] % FARM_W) + 3 * k, Math.floor(meadow[0] / FARM_W));
+    f.buyAnimals(0, 100 * barns);
+    f.s.auto[CROP_INDEX.clover] = false;
+    f.s.money = f.s.opened = 400_000;
+    f.s.invested = 0;
+  };
+/** `n` lots: two fields a lot, a track down each lot's west side, along the row below the house and into each lot. */
+function farmOf(n: number, tractors: number, silos: number, plan: FarmStep[]) {
+  return (f: Farm): void => {
+    f.s.lots = [...LOTS[n]];
+    f.lay();
+    f.s.money = 1e8;
+    while (f.s.tractors.length < tractors) f.buyTractor();
+    for (let k = 0; k < silos; k++) f.build('silo', X + LOT_W - 7 - 2 * k, Y);
+    f.s.auto = CROPS.map(() => !silos);
+    LOTS[n].forEach((l, k) => {
+      const x0 = (l % 4) * LOT_W,
+        y0 = Math.floor(l / 4) * LOT_H,
+        lane = n > 1 ? 1 : 0;
+      if (lane) {
+        track(f, x0, y0, x0, y0 + LOT_H - 1);
+        if (y0 === Y) track(f, x0, y0 + 3, x0 + LOT_W - 1, y0 + 3);
+      }
+      const parts = lane ? 2 : 4,
+        w = (LOT_W - lane) / parts;
+      for (let h = 0; h < parts; h++) {
+        const fl = f.layOut(f.boxed(x0 + lane + Math.round(w * h), y0, x0 + lane + Math.round(w * (h + 1)) - 1, y0 + LOT_H - 1).tiles, 0);
+        if (!fl) continue;
+        f.setPlan(fl, plan);
+        fl.at = (parts * k + h) % plan.length;
+      }
+    });
+    f.s.money = f.s.opened = 400_000;
+    f.s.invested = 0;
+  };
+}
+/** what the next lot costs a farm of `n` lots */
+function nextLot(n: number): number {
+  const ground = new FarmGround(() => false, 1000, 3000),
+    { s, t } = newFarm(ground, GAME.norfolk, LOT, { x: X + LOT_W - 5, y: Y }, 75, 1);
+  s.lots = [...LOTS[n]];
+  const f = new Farm(s, t, ground, GAME.norfolk, new Uint8Array(FARM_N));
+  return f.lotPrice(Array.from({ length: 32 }, (_, l) => l).find((l) => f.canBuyLot(l))!);
 }
 function strips(f: Farm, plan: FarmStep[]): void {
   plan.forEach((_, k) => {
@@ -111,6 +184,40 @@ const track = (f: Farm, x0: number, y0: number, x1: number, y1: number): void =>
 for (const p of PLACES.filter((q) => !only || q.id === only)) {
   const place = process.argv.includes('game') ? GAME[p.id] : p;
   console.log(`\n${p.name}`);
+  if (sizes) {
+    if (process.argv.includes('cows')) {
+      const plan = PLANS['potato-canola-clover-wheat'];
+      for (const [n, tractors, silos, half, ...barns] of [
+        [1, 1, 0, 0, 0],
+        [1, 1, 0, 1, 1],
+        [1, 1, 0, 2, 1, 2],
+        [1, 1, 0, 3, 2, 3],
+        [3, 2, 1, 2, 2, 3],
+        [6, 4, 2, 4, 4, 6],
+        [12, 6, 3, 8, 8, 12],
+      ])
+        for (const b of barns)
+          play(
+            `${n} lots, ${half} pastures, ${100 * b} cows`,
+            place,
+            half ? withCows(farmOf(n, tractors, silos, plan), half, b) : farmOf(n, tractors, silos, plan),
+            sellParts,
+          );
+      continue;
+    }
+    for (const [n, silos, ...tractors] of [
+      [1, 0, 1, 2],
+      [3, 1, 2, 3, 4],
+      [6, 2, 3, 5, 8],
+      [12, 3, 6, 9, 12],
+    ]) {
+      const best = Math.max(
+        ...tractors.map((k) => play(`${n} lots, ${k} tractors`, place, farmOf(n, k, silos, PLANS['potato-canola-clover-wheat']), sellParts)),
+      );
+      console.log(`   next lot $${nextLot(n) / 1000}k: ${(nextLot(n) / best).toFixed(2)} years`);
+    }
+    continue;
+  }
   if (!layouts) {
     for (const [name, plan] of Object.entries(PLANS)) play(name, place, (f) => strips(f, plan));
     continue;

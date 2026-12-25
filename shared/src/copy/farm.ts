@@ -3,16 +3,18 @@ import { n } from './format.ts';
 
 export const farm = {
   crops: { wheat: 'Wheat', canola: 'Canola', corn: 'Corn', soy: 'Soybeans', potato: 'Potatoes', clover: 'Clover', rest: 'Rest' },
-  buildings: { home: 'Farm', silo: 'Silo', pump: 'Pump' },
+  buildings: { home: 'Farm', silo: 'Silo', pump: 'Pump', cowbarn: 'Cow barn' },
   // the farmer's toolbar
   tools: {
     select: 'Select',
     field: 'Field',
+    pasture: 'Pasture',
     unfield: 'Remove field',
     track: 'Dirt track',
     road: 'Road',
     bulldozer: 'Bulldozer',
     silo: 'Silo',
+    cowbarn: 'Cow barn',
     pump: 'Pump',
     lot: 'Buy land',
   },
@@ -27,7 +29,16 @@ export const farm = {
     foundYou: 'Found you! Press "Start a farm here" in the top bar.',
   },
   // the farm's bar and buttons
-  bar: { market: 'Market', tractors: 'Tractors', years: 'Years', leave: 'Give up farm', myFarm: 'My farm', myCity: 'My city', start: 'Start a farm' },
+  bar: {
+    market: 'Market',
+    tractors: 'Tractors',
+    cows: 'Cows',
+    years: 'Years',
+    leave: 'Give up farm',
+    myFarm: 'My farm',
+    myCity: 'My city',
+    start: 'Start a farm',
+  },
   views: { farm: 'Farm', ground: 'Ground', water: 'Water', food: 'Nutrients', pests: 'Pests' },
   // a field's panel
   field: {
@@ -53,6 +64,18 @@ export const farm = {
     sell: (t: string) => `Sell ${t} t`,
     auto: 'Sell at harvest',
   },
+  // the herd
+  cows: {
+    count: (now: string, room: string) => `${now} of ${room} cows`,
+    fed: 'Fed',
+    milk: 'Milk',
+    clover: 'Clover stored',
+    day: (t: string) => `${t} t/day`,
+    tonnes: (t: string) => `${t} t`,
+    buy: (k: number, cost: string) => `Buy ${k}, ${cost}`,
+    sell: (k: number, cost: string) => `Sell ${k}, ${cost}`,
+  },
+  pasture: { name: (letter: string) => `Pasture ${letter}`, grass: 'Grass' },
   tractors: { count: (k: number) => `${k} ${k === 1 ? 'tractor' : 'tractors'}`, buy: (cost: string) => `Buy a tractor, ${cost}` },
   // the news on the farm's bar
   news: { frost: 'Frost', hail: 'Hail' },
@@ -60,7 +83,7 @@ export const farm = {
   farmer: (code: string) => `Farmer-${code}`,
   // on the map, and what Query says of a farm's land
   label: (name: string) => `${name}’s farm`,
-  tileNames: { soil: 'Ploughed field', stubble: 'Stubble', track: 'Dirt track' },
+  tileNames: { soil: 'Ploughed field', stubble: 'Stubble', track: 'Dirt track', pasture: 'Pasture' },
   // a city buying a farm out
   offer: {
     make: 'Offer to buy',

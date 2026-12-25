@@ -6251,6 +6251,12 @@ body.on-venus #toasts {
 .fm-table .bad {
   color: var(--bad);
 }
+#farmSide .fm-herd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+}
 #farmSide .fm-crop {
   display: grid;
   grid-template-columns: 32px 1fr 90px;

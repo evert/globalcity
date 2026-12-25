@@ -28,6 +28,7 @@ const NAMES = [
   'market',
   'farm',
   'tractor',
+  'cow',
 ] as const;
 export type UiIcon = (typeof NAMES)[number];
 
