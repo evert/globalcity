@@ -27,6 +27,11 @@ export const moonBuildings = {
       name: 'Ice mine',
       blurb: 'Digs icy ground and bakes the water out of it',
     },
+    // (Mars' own, in the ice mine's place)
+    iceTent: {
+      name: 'Ice tent',
+      blurb: 'Makes water from icy ground',
+    },
     he3mine: {
       name: 'Helium 3 mine',
       blurb: 'Heats moon dust to free helium 3, the fuel for fusion plants',

@@ -298,7 +298,7 @@ function details(life: MoonLife, world: BaseWorld | null, now: number, go: Go): 
 
   // ---- separate power grids: each one's made and used, when there are more than one
   const grids = p.grids ?? [];
-  const gridTable = grids.length > 1 ? gridsTable(grids, mods, go) : null;
+  const gridTable = grids.length > 1 ? gridsTable(grids, mods, W, go) : null;
 
   // ---- facts
   const facts: [string, string][] = [
@@ -332,11 +332,11 @@ function store(name: string, full: number, text: string, rate: (HTMLElement | st
 }
 
 /** The grids, numbered as the server sends them (the first, the one with most on it, is usually the base's own). */
-function gridsTable(grids: readonly GridKw[], mods: readonly MoonModuleInfo[], go: Go): HTMLElement {
+function gridsTable(grids: readonly GridKw[], mods: readonly MoonModuleInfo[], W: BaseWorld | undefined, go: Go): HTMLElement {
   const rows = grids.map((g, k) => {
     const on = mods.filter((m) => m.grid === k);
     const makes = g.solar + g.fuelCell + g.battery;
-    const names = [...new Set(on.map((m) => defOf(m.id).name))];
+    const names = [...new Set(on.map((m) => defOf(m.id, W).name))];
     const row = el(
       'tr',
       {},

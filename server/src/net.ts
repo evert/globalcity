@@ -113,6 +113,7 @@ import {
   type ToastOpen,
   type YardInfo,
   newsPlace,
+  baseWorldOf,
 } from '@globalcity/shared';
 import { cityRates } from './history.ts';
 import { WorldStatsCounter } from './worldstats.ts';
@@ -1980,7 +1981,7 @@ export class Net {
   /** What is at (x, y) on a world (the info panel). */
   private sendQuery(client: Client, map: WorldMap, x: number, y: number): void {
     if (!inWorld(x, y, map.world.W, map.world.H)) return;
-    const info = queryTile(map === this.earth ? this.buildCtx : { world: map.world, players: null }, x, y);
+    const info = queryTile(map === this.earth ? this.buildCtx : { world: map.world, players: null, base: baseWorldOf(map.id) }, x, y);
     const ground = map.ground && venusGroundAt(map.ground.map, x, y);
     this.send(client, { t: 'query', info: { ...info, ...(ground ? { elev: ground.metres, rough: ground.rough } : { elev: map.elevation.at(x, y) }) } });
   }

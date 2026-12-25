@@ -158,8 +158,8 @@ export const marsBase = {
   // the milestones before the Mars base, in order: a name, and what earns it
   steps: {
     // what each needs, exactly (Dec 22, the user: "explains exactly what's expected")
-    power: { name: 'Power on', unlock: 'A habitat, ice mine or fuel plant at your Mars base cabled to a solar array, running in daylight' },
-    fuel: { name: 'First fuel', unlock: 'Your fuel plant makes methane, with power and water from an ice mine' },
+    power: { name: 'Power on', unlock: 'A habitat, ice tent or fuel plant at your Mars base cabled to a solar array, running in daylight' },
+    fuel: { name: 'First fuel', unlock: 'Your fuel plant makes methane, with power and water from an ice tent' },
     returnFuel: {
       name: 'Return fuel',
       unlock: (methane: number, oxygen: number) => `${n(methane)} kg of methane and ${n(oxygen)} kg of oxygen in your Mars base’s storage tanks`,

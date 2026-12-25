@@ -123,8 +123,8 @@ import { OVERLAY_DIM, OverlayLayer } from './overlays.ts';
 import { GROUND_STEPS, VenusViews, isGroundMode, venusGroundLoader, venusViews } from './venusviews.ts';
 import {
   CustomLayer,
-  AIR_PORTS,
   DUSTY_SOLAR,
+  ICE_TENT,
   MARS_DUSTY_SOLAR,
   artOf,
   HELI_PARKED,
@@ -133,6 +133,7 @@ import {
   PLANT_FRAMES,
   PLANT_FRAME_MS,
   PLANT_LOOKS,
+  PORTS,
   ROCKET_IMAGE,
   VENUS_LANDER_IMAGE,
   VENUS_SCRAP_IMAGE,
@@ -1887,10 +1888,12 @@ export class Renderer extends Emitter<RendererEvents> {
       for (const b of this.customs.within(Math.floor(v.x0) - out, Math.floor(v.y0), Math.ceil(v.x1), Math.ceil(v.y1) + out)) {
         const at = stopped && (`${b.x},${b.y}` as const);
         const look = at && b.kind === 'moon_solar' ? dusty.get(at) : undefined;
+        // (Mars' ice tent: by the sun on its mirrors)
+        const tent = onMars && b.kind === ICE_TENT.kind,
+          sunny = tent && this.sunAtTile(b.x + b.w / 2, b.y + b.h / 2);
+        const art = tent && !sunny ? ICE_TENT.dark : artOf(b.kind, this.state.here.world);
         const img =
-          (look && this.customs.ready((onMars ? MARS_DUSTY_SOLAR : DUSTY_SOLAR)[look])) ||
-          (onMars && this.customs.ready(artOf(b.kind, 'mars'))) ||
-          this.customs.ready(b.kind);
+          (look && this.customs.ready((onMars ? MARS_DUSTY_SOLAR : DUSTY_SOLAR)[look])) || (onMars && this.customs.ready(art)) || this.customs.ready(b.kind);
         const x0 = this.dx(b.x),
           y0 = this.dy(b.y),
           x1 = this.dx(b.x + b.w),
@@ -1904,7 +1907,7 @@ export class Renderer extends Emitter<RendererEvents> {
             box: b,
             draw: () => {
               const off = mod ? !['running', 'full', 'idle'].includes(mod.state) : stopped!.has(at as string);
-              if (img) this.drawStation(g, b, off ? this.dimmedImage(b.kind, img) : img);
+              if (img) this.drawStation(g, b, off ? this.dimmedImage(img) : img);
               if (mod) this.drawModuleState(g, mod, null, x0, y0, x1, y1, life!);
             },
           });
@@ -1914,9 +1917,9 @@ export class Renderer extends Emitter<RendererEvents> {
         const still = !!at && stopped.has(at);
         // (a fuel cell plant: those for what it makes)
         const makes = at ? making.get(at) : undefined;
-        const wn = makes ? PLANT_FRAMES : (def?.workFrames ?? 0),
-          wms = makes ? PLANT_FRAME_MS : (def?.workFrameMs ?? 0);
-        const work = img && at && wn && wms && !still ? this.customs.ready(makes ? PLANT_LOOKS[makes] : workKey(b.kind)) : null;
+        const wn = makes ? PLANT_FRAMES : tent ? ICE_TENT.frames : (def?.workFrames ?? 0),
+          wms = makes ? PLANT_FRAME_MS : tent ? ICE_TENT.frameMs : (def?.workFrameMs ?? 0);
+        const work = img && at && wn && wms && !still ? this.customs.ready(makes ? PLANT_LOOKS[makes] : tent ? `${art}-work` : workKey(b.kind)) : null;
         if (work) {
           const fw = work.naturalWidth / wn;
           const f = (Math.floor(Date.now() / wms) + b.x * 7 + b.y * 13) % wn;
@@ -1974,8 +1977,8 @@ export class Renderer extends Emitter<RendererEvents> {
         if (mod && !isDomeId(mod.id) && !(mod.lander === 'coming' && landings.some((l) => l.x === b.x + 1 && l.y === b.y + 1)))
           this.drawModuleState(g, mod, img, x0, y0, x1, y1, life!);
         // (another base's module standing still: greyed as mine are, without the chip that says why)
-        else if (!mod && still && img) g.drawImage(this.dimmedImage(artOf(b.kind, this.state.here.world), img), x0, y0, x1 - x0, y1 - y0);
-        if (onMars && b.kind === 'moon_airplant') this.drawPorts(g, b, still, x0, y0, x1, y1);
+        else if (!mod && still && img) g.drawImage(this.dimmedImage(img), x0, y0, x1 - x0, y1 - y0);
+        if (onMars && PORTS[b.kind]) this.drawPorts(g, b, work && sunny ? ICE_TENT.litPorts : PORTS[b.kind], still, x0, y0, x1, y1);
         if (onMars && DOME_KINDS.has(b.kind)) {
           // (over the trains and what stands north of it)
           standing.push({
@@ -2753,6 +2756,11 @@ export class Renderer extends Emitter<RendererEvents> {
     return this.night.shadeAt(90 - ((y + 0.5) / WORLD_H) * 180, ((x + 0.5) / WORLD_W) * 360 - 180);
   }
 
+  /** Is the sun up over tile (x, y)? */
+  private sunAtTile(x: number, y: number): boolean {
+    return this.night.sunUpAt(90 - (y / WORLD_H) * 180, (x / WORLD_W) * 360 - 180);
+  }
+
   /** Lights are on or off, never half: they all switch on together when plot (cx, cy) gets dark enough. */
   private lightsOnAt(cx: number, cy: number): boolean {
     return this.nightAtChunk(cx, cy) >= LIGHTS_ON;
@@ -2900,7 +2908,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const def = MODULES[m.id];
     // (a fuel plant whose tanks are full stands ready, as one running; so does a workshop with nothing to make)
     if (m.state === 'running' || m.state === 'full' || m.state === 'idle' || !(def.kw || def.workers)) return;
-    if (img) g.drawImage(this.dimmedImage(artOf(`moon_${m.id}`, this.state.here.world), img), x0, y0, w, h);
+    if (img) g.drawImage(this.dimmedImage(img), x0, y0, w, h);
     if (m.state === 'dark') {
       // nothing that makes power is linked to it: the Earth's own sign for that, the bolt, on its middle tile
       const t = this.tilePx() * this.dpr;
@@ -3108,15 +3116,14 @@ export class Renderer extends Emitter<RendererEvents> {
   private pipesInto(b: CustomBuilding, w: number, h: number): ReturnType<typeof pipePorts> {
     return pipePorts({ W: MARS_W, get: (x, y) => this.map.get(x, y) }, { x: b.x, y: b.y, w, h });
   }
-  /** The ports of an air plant, where pipe goes into it; `dim`: it stands still. */
-  private drawPorts(g: CanvasRenderingContext2D, b: CustomBuilding, dim: boolean, x0: number, y0: number, x1: number, y1: number): void {
-    const { w, h } = MODULES.airplant,
-      img = this.customs.ready(AIR_PORTS),
-      ports = this.pipesInto(b, w, h);
+  /** The ports of building `b` (custom.ts PORTS), those in `image`, where pipe goes into it; `dim`: it stands still. */
+  private drawPorts(g: CanvasRenderingContext2D, b: CustomBuilding & Box, image: string, dim: boolean, x0: number, y0: number, x1: number, y1: number): void {
+    const img = this.customs.ready(image),
+      ports = this.pipesInto(b, b.w, b.h);
     if (!img || !ports.length) return;
-    const from = dim ? this.dimmedImage(AIR_PORTS, img) : img,
+    const from = dim ? this.dimmedImage(img) : img,
       px = img.naturalHeight;
-    for (const p of ports) g.drawImage(from, (p.side * w + p.tile) * px, 0, px, px, x0, y0, x1 - x0, y1 - y0);
+    for (const p of ports) g.drawImage(from, (p.side * b.w + p.tile) * px, 0, px, px, x0, y0, x1 - x0, y1 - y0);
   }
   private drawDome(g: CanvasRenderingContext2D, b: CustomBuilding): void {
     for (const l of this.domeOf(b)) {
@@ -3344,7 +3351,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const off = this.stoppedModules(bases);
     const dim = (x: number, y: number): CanvasImageSource | null => {
       const img = this.customs.ready(ROVER_IMAGE);
-      return img && off.has(`${x},${y}`) ? this.dimmedImage(ROVER_IMAGE, img) : null;
+      return img && off.has(`${x},${y}`) ? this.dimmedImage(img) : null;
     };
     const v = this.roverView();
     // (dust over the helium 3 mines at work)
@@ -3377,9 +3384,9 @@ export class Renderer extends Emitter<RendererEvents> {
         Math.max(MOVING_FRAME_MS, ms),
       );
   }
-  /** A module's image greyed and darkened, its transparent pixels kept (cached by kind). */
-  private dimmedImage(kind: string, img: HTMLImageElement): CanvasImageSource {
-    let c = this.dimmedImages.get(kind);
+  /** A module's image greyed and darkened, its transparent pixels kept (cached). */
+  private dimmedImage(img: HTMLImageElement): CanvasImageSource {
+    let c = this.dimmedImages.get(img);
     if (!c) {
       c = document.createElement('canvas');
       c.width = img.naturalWidth;
@@ -3396,11 +3403,11 @@ export class Renderer extends Emitter<RendererEvents> {
         px[i + 2] = lum * 0.46 + px[i + 2] * 0.08 + 16;
       }
       cg.putImageData(data, 0, 0);
-      this.dimmedImages.set(kind, c);
+      this.dimmedImages.set(img, c);
     }
     return c;
   }
-  private readonly dimmedImages = new Map<string, HTMLCanvasElement>();
+  private readonly dimmedImages = new Map<HTMLImageElement, HTMLCanvasElement>();
 
   // ---------- chunk canvases ----------
   private shouldBolt(v: number, own: boolean): boolean {

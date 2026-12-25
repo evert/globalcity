@@ -63,6 +63,8 @@ import {
   type MoonModuleInfo,
   copy,
   type MaterialId,
+  defOf,
+  MOON_BASE,
 } from '@globalcity/shared';
 import { kw } from './dom.ts';
 
@@ -210,11 +212,12 @@ const kgh = (v: number): string => `${v >= 100 ? n(Math.round(v)) : String(+v.to
 /** What a module that runs is doing now, in plain words with numbers, for the top of its dialog (fuelCellNow is the
  *  fuel cell plant's; tankStatus a tank's): what it makes or does, and when the base's stock of it still falls, or
  *  can't take more, why. Null for a module that isn't running (moduleStatus says why: no workers, no power, off) or
- *  that has nothing more to say. `rover`: a garage's rover, in a few words (roverStatus's short). */
+ *  that has nothing more to say. `rover`: a garage's rover, in a few words (roverStatus's short); `world`: the base's. */
 export function moduleNow(
   m: MoonModuleInfo,
   life: Pick<MoonLife, 'crew' | 'sunUp' | 'power' | 'stocks' | 'caps' | 'rates' | 'modules'>,
   rover?: string,
+  world: BaseWorld = MOON_BASE,
 ): { icon: string; text: string; level: StatusLevel } | null {
   if (m.id === 'solar') {
     if (!life.sunUp) return null;
@@ -233,6 +236,13 @@ export function moduleNow(
   const { stocks: st, caps, rates } = life;
   switch (m.id) {
     case 'icemine': {
+      // (Mars' tent, with no one in it: so much for each)
+      if (!defOf(m.id, world).workers) {
+        const text = copy.moonModules.workOutput.kgWaterDay(Math.round(world.iceKgDay * k));
+        return st.water >= caps.water - tiny
+          ? { icon: '💧', text: copy.moonModules.moduleNow.butBasesWaterStoresFull(text), level: 'warn' }
+          : { icon: '💧', text, level: 'ok' };
+      }
       const made = (working * ICE_KG_DAY * k) / 24;
       const text = copy.moonModules.moduleNow.diggingKgIce(working * ICE_KG_DAY * k, kgh(made));
       if (st.water >= caps.water - tiny) return { icon: '⛏', text: copy.moonModules.moduleNow.butBasesWaterStoresFull(text), level: 'warn' };

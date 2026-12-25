@@ -412,8 +412,8 @@ export const MODULE_IDS = (Object.keys(MODULES) as ModuleId[]).filter((id) => !M
 export const ALL_MODULE_IDS = Object.keys(MODULES) as ModuleId[];
 /** A lander as cargo: packed on a launch, then placed on a free landing pad, where it's parked like any other. */
 export const EXTRA_LANDER = copy.moonBuildings.modules.lander.extra;
-/** What a module is called as cargo: packed, or waiting at the base to be placed. */
-export const cargoName = (id: ModuleId): string => (id === 'lander' ? EXTRA_LANDER : MODULES[id].name);
+/** What a module is called as cargo on `world`: packed, or waiting at the base to be placed. */
+export const cargoName = (id: ModuleId, world?: Pick<BaseWorld, 'defs'>): string => (id === 'lander' ? EXTRA_LANDER : defOf(id, world).name);
 
 /** Power cable, by the tile (laid on the Moon with the power line tool; modules that touch share power without it). */
 export const CABLE = { id: 'cable', name: copy.moonBuildings.cable.name, tonnesPerTile: 0.05, maxTiles: 600 } as const;
@@ -479,6 +479,11 @@ export const moduleOfKind = (kind: string): ModuleId | null => {
   if (isStationKind(kind)) return 'freight';
   const id = kind.startsWith('moon_') ? kind.slice(5) : '';
   return isModuleId(id) ? id : null;
+};
+/** What the module of custom-building `kind` is called on `world`; undefined: it is none. */
+export const moduleNameOn = (kind: string, world?: Pick<BaseWorld, 'defs'>): string | undefined => {
+  const id = moduleOfKind(kind);
+  return id ? defOf(id, world).name : undefined;
 };
 /** Mars's parked landers (a cargo lander, a crew lander) and landing pads: kinds of their own. */
 export const MARS_LANDER_KIND = 'mars_lander',
@@ -581,7 +586,7 @@ export function checkManifest(m: unknown, crew: number, has: (id: ModuleId) => b
   if (tonnes > payload) return copy.moonBuildings.checkManifest.tooHeavy(payload, tonnes);
   for (const id of world?.modules ?? MODULE_IDS) {
     if (!MODULES[id].unique || !man[id]) continue;
-    if (man[id]! > 1 || has(id)) return copy.moonBuildings.checkManifest.baseOnlyGetsOne(MODULES[id].name.toLowerCase());
+    if (man[id]! > 1 || has(id)) return copy.moonBuildings.checkManifest.baseOnlyGetsOne(defOf(id, world).name.toLowerCase());
   }
   return null;
 }

@@ -103,6 +103,11 @@ export class NightLayer {
     return nightShade(this.levelAt(lat, lon), this.hard);
   }
 
+  /** Is the sun up at a latitude/longitude, as of the last update? */
+  sunUpAt(lat: number, lon: number): boolean {
+    return sunElevation(lat, lon, this.sub) > 0;
+  }
+
   /** How dark it is (0..1) at a latitude/longitude, from the last update. In low graphics 0 or 1, as its block is. */
   levelAt(lat: number, lon: number): number {
     if (!this.hard) return nightLevelOn(this.world, sunElevation(lat, lon, this.sub));

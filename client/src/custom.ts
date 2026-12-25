@@ -16,8 +16,12 @@ import { ROCKETS } from './rockets.ts';
 
 /** The images key of a custom building's frames while it works (CustomDef.workFrames). */
 export const workKey = (kind: string): string => `${kind}:work`;
-/** An air plant's ports, a frame for each tile of its edge: north, east, south, west (art/prototype/mars/freight.py). */
-export const AIR_PORTS = 'mars_airplant-ports';
+/** The ports on Mars of what takes pipe anywhere along its edge, by kind: a frame for each tile of it, north, east, south, west
+ *  (art/prototype/mars/freight.py ports_strip). */
+export const PORTS: Readonly<Record<string, string>> = { moon_airplant: 'mars_airplant-ports', moon_icemine: 'mars_icemine-ports' };
+/** Mars' ice tent (MARS_ART's icemine: art/prototype/mars/icetent.py). Its picture has the sun on its mirrors; `dark`, without
+ *  sun. At work each has its frames, <name>-work, by the sun with the mirrors' light, which falls on its ports too. */
+export const ICE_TENT = { kind: 'moon_icemine', dark: 'mars_icemine-dark', litPorts: 'mars_icemine-lit-ports', frames: 24, frameMs: 500 } as const;
 /** The Moon's solar arrays with dust on them, by their look (lunardust.ts dustLook: dusty, very dusty;
  *  art/prototype/moon/dust.py). */
 export const DUSTY_SOLAR = { 1: 'moon_solar-dusty', 2: 'moon_solar-verydusty' } as const;
@@ -109,7 +113,7 @@ export class CustomLayer {
     // (Mars' domes, their trains, track and pipes)
     for (const [name, dir] of [
       ...DOME_IMAGES.map((n: string) => [n, 'buildings']),
-      [AIR_PORTS, 'buildings'],
+      ...[...Object.values(PORTS), ICE_TENT.litPorts, ICE_TENT.dark, `${ICE_TENT.dark}-work`, `${MARS_ART[ICE_TENT.kind]}-work`].map((n) => [n, 'buildings']),
       [MARS_TRAIN, 'vehicles'],
       [MARS_TRAIN_LIGHTS, 'vehicles'],
       [MARS_TRACK, 'vehicles'],

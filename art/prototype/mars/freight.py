@@ -60,17 +60,32 @@ def baked(w, h, draw):
     return day.crop(box), lights(day, night).crop(box)
 
 
+def ports_strip(w, draw):
+    """What a port at each tile of its edge changes of a w x w building, draw(sc, x, y, night, port): a frame a port, the
+    tiles of its north side, then east, south, west. Only what changes, so that what stands before a port hides it."""
+    S = w * T
+    out = Image.new('RGBA', (S * 4 * w, S)); without = baked(w, w, lambda sc, x, y, n: draw(sc, x, y, n, None))[0]
+    for i in range(4 * w):
+        had = baked(w, w, lambda sc, x, y, n: draw(sc, x, y, n, ('nesw'[i // w], i % w)))[0]
+        for y in range(S):
+            for x in range(S):
+                a, b = had.getpixel((x, y)), without.getpixel((x, y))
+                if a != b: out.putpixel((S * i + x, y), a if a[3] >= b[3] == 0 or a[3] == 255 else laid(a, b))
+    return out
+
+
+def laid(a, b):
+    """The pixel that makes `a` when drawn over `b`, both see-through (a port's shadow on a shadow)."""
+    k = 1 - (255 - a[3]) / (255 - b[3]) if b[3] < 255 else 0
+    if k <= 0: return (0, 0, 0, 0)
+    return tuple(max(0, min(255, round((a[i] * a[3] - b[i] * b[3] * (1 - k)) / 255 / k))) for i in range(3)) + (round(k * 255),)
+
+
 if __name__ == '__main__':
     day, night = baked(3, 3, air_plant)
     day.save(os.path.join(OUT, 'mars_airplant.png'), optimize=True)
     night.save(os.path.join(OUT, 'mars_airplant-night.png'), optimize=True)
-    ports = Image.new('RGBA', (48 * 12, 48))
-    for n in range(12):
-        had = baked(3, 3, lambda sc, x, y, dark, n=n: air_plant(sc, x, y, dark, port=('nesw'[n // 3], n % 3)))[0]
-        for y in range(48):
-            for x in range(48):
-                if had.getpixel((x, y)) != day.getpixel((x, y)): ports.putpixel((48 * n + x, y), had.getpixel((x, y)))
-    ports.save(os.path.join(OUT, 'mars_airplant-ports.png'), optimize=True)
+    ports_strip(3, lambda sc, x, y, n, port: air_plant(sc, x, y, n, port=port)).save(os.path.join(OUT, 'mars_airplant-ports.png'), optimize=True)
     work = Image.new('RGBA', (48 * FANS, 48))
     for f in range(FANS): work.paste(baked(3, 3, lambda sc, x, y, n, f=f: air_plant(sc, x, y, n, f))[0], (48 * f, 0))
     work.save(os.path.join(OUT, 'mars_airplant-work.png'), optimize=True)
