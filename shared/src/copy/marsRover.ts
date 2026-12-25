@@ -45,6 +45,8 @@ export const marsRover = {
   news: {
     orbitTitle: 'Rover at Mars',
     orbit: (emoji: string) => `${emoji} Your rover is in orbit round Mars. Choose its landing site on the Mars map.`,
+    // over a day in orbit, not landed: once an hour
+    orbitWaiting: (emoji: string) => `${emoji} Your Mars rover is in orbit, ready to land.`,
     sOrbit: (emoji: string, city: string) => `${emoji} ${city}'s rover has reached Mars.`,
     landed: 'Your rover has landed on Mars.',
     sLanded: (city: string) => `${city}'s rover has landed on Mars.`,

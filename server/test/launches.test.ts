@@ -956,6 +956,49 @@ describe('launches', () => {
 });
 
 describe('the Mars rover mission', () => {
+  it('reminds its mayor once an hour while they play, after a day in orbit, till it is sent to land', async () => {
+    const { MarsRovers } = await import('../src/marsrovers.ts');
+    const { World } = await import('../src/world.ts');
+    const { l, p } = setup();
+    const mars = new MarsRovers(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mr-')), 'marsrovers.json'), { at: () => 0 }, [], {
+      world: new World(1024, 4096),
+    });
+    l.mars = mars;
+    mars.hooks.flight = (id) => l.marsRoverFlight(id);
+    let online = true;
+    const told: { playerId: string; passing?: boolean }[] = [];
+    const msg = copy.marsRover.news.orbitWaiting(MISSIONS.marsrover.emoji);
+    l.hooks.online = () => online;
+    l.hooks.toast = (t) => void (t.msg === msg && told.push(t));
+    fly(l, p, 'probe', T0);
+    p.discovered = [discoveryOf('mars')!.id];
+    expect(l.launch(p, 'marsrover', T0 + DAY)).toBeNull();
+    const there = l.list().find((x) => x.kind === 'marsrover')!.arriveAt,
+      due = there + DAY + 1,
+      H = DAY / 24;
+    l.tick(there);
+    l.tick(there + DAY);
+    expect(told, 'not in its first day').toHaveLength(0);
+    l.tick(due);
+    expect(told).toMatchObject([{ playerId: p.id, passing: true }]);
+    l.tick(due + H - 1);
+    expect(told, 'not within the hour').toHaveLength(1);
+    l.tick(due + H);
+    expect(told).toHaveLength(2);
+    // away: nothing, then as they come back
+    online = false;
+    l.tick(due + 5 * H);
+    expect(told).toHaveLength(2);
+    online = true;
+    l.tick(due + 5 * H + 1);
+    expect(told).toHaveLength(3);
+    // Land here sent: no more, though its flight is there till it is down
+    let y = 2000;
+    while (mars.land(p, 300, y, due + 6 * H)) y++;
+    l.tick(due + 7 * H);
+    expect(l.list().some((x) => x.kind === 'marsrover')).toBe(true);
+    expect(told).toHaveLength(3);
+  });
   it('flies once the city has found Mars and has the research, with no probe there, waits in orbit, and lands from there', async () => {
     const { MarsRovers } = await import('../src/marsrovers.ts');
     const { l, p, players } = setup();

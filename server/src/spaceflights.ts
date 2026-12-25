@@ -97,6 +97,8 @@ export interface FlightRec {
   near?: boolean;
   arrived?: boolean;
   left?: boolean;
+  /** a Mars rover waiting in orbit: when its mayor was last reminded to land it (launches.ts remindRovers) */
+  reminded?: number;
 }
 
 /** A flight as saved before it had its places: which way it went was told by what else it had. */
