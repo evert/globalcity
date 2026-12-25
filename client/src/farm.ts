@@ -109,7 +109,18 @@ export class FarmModel {
   }
   day(d: FarmDay): void {
     const { s } = this.farm;
-    Object.assign(s, { day: d.day, money: d.money, temp: d.temp, week: d.week, rain: d.rain, snow: d.snow, stock: d.stock, market: d.market });
+    Object.assign(s, {
+      day: d.day,
+      money: d.money,
+      temp: d.temp,
+      week: d.week,
+      rain: d.rain,
+      snow: d.snow,
+      stock: d.stock,
+      market: d.market,
+      level: d.level,
+      sold: d.sold,
+    });
     d.herds.forEach(([fed, market, at], k) => Object.assign(s.herds[k], { fed, market, at }));
     this.today.clear();
     for (const [id, sown, growth, health, water, food] of d.fields) this.today.set(id, { sown, growth, health, water, food });

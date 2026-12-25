@@ -48,7 +48,7 @@ export interface MyFarm {
   offers: FarmOffer[];
 }
 /** The parts of a farm's state that go by the day. */
-export type FarmDay = Pick<FarmState, 'day' | 'money' | 'temp' | 'week' | 'rain' | 'snow' | 'stock' | 'market'> & {
+export type FarmDay = Pick<FarmState, 'day' | 'money' | 'temp' | 'week' | 'rain' | 'snow' | 'stock' | 'market' | 'level' | 'sold'> & {
   /** each herd: how well fed, its price (FarmHerd.market), the pasture it is on */
   herds: [number, number, number][];
   /** each field: its id, tiles sown, and the mean growth (of pasture: its grass), health, water (share of what its ground holds), food (share) */

@@ -28,6 +28,8 @@ export interface Crop {
   pest: number;
   /** price swings; share lost in store a day */
   swing: number;
+  /** how deep its market is: a full harvest of this many hectares sold at once takes the price down by a quarter */
+  deep: number;
   rots: number;
   /** steps to harvest a tile */
   work: number;
@@ -36,12 +38,12 @@ const crop = (id: CropId, c: Omit<Crop, 'id'>): Crop => ({ id, ...c });
 /** In the order of their tiles (tiles.ts CROPBASE) and of every list by crop in a farm's state: add new ones at the end. */
 // prettier-ignore
 export const CROPS: readonly Crop[] = [
-  crop('wheat', { need: 1500, base: 0, sowTemp: 5, sowBy: 150, best: 5.6, price: 240, cost: 430, takes: 105, leaves: 0, thirst: 0.011, frost: -8, ground: 0.35, pest: 0.026, swing: 0.2, rots: 0, work: 2 }),
-  crop('canola', { need: 1050, base: 5, sowTemp: 6, sowBy: 155, best: 3.3, price: 520, cost: 560, takes: 120, leaves: 0, thirst: 0.013, frost: -5, ground: 0.4, pest: 0.034, swing: 0.24, rots: 0, work: 2 }),
-  crop('corn', { need: 1080, base: 10, sowTemp: 11, sowBy: 160, best: 11, price: 190, cost: 740, takes: 150, leaves: 0, thirst: 0.018, frost: -2.5, ground: 0.4, pest: 0.026, swing: 0.22, rots: 0, work: 2 }),
-  crop('soy', { need: 930, base: 10, sowTemp: 12, sowBy: 172, best: 3.4, price: 470, cost: 420, takes: 25, leaves: 55, thirst: 0.013, frost: -2.5, ground: 0.45, pest: 0.027, swing: 0.22, rots: 0, work: 2 }),
-  crop('potato', { need: 1200, base: 5, sowTemp: 8, sowBy: 160, best: 44, price: 195, cost: 3100, takes: 150, leaves: 0, thirst: 0.021, frost: -3, ground: 0.7, pest: 0.04, swing: 0.42, rots: 0.004, work: 5 }),
-  crop('clover', { need: 950, base: 5, sowTemp: 5, sowBy: 180, best: 7.5, price: 95, cost: 130, takes: 0, leaves: 105, thirst: 0.007, frost: -12, ground: 0.3, pest: 0, swing: 0.15, rots: 0, work: 2 }),
+  crop('wheat', { need: 1500, base: 0, sowTemp: 5, sowBy: 150, best: 5.6, price: 240, cost: 430, takes: 105, leaves: 0, thirst: 0.011, frost: -8, ground: 0.35, pest: 0.026, swing: 0.2, deep: 800, rots: 0, work: 2 }),
+  crop('canola', { need: 1050, base: 5, sowTemp: 6, sowBy: 155, best: 3.3, price: 520, cost: 560, takes: 120, leaves: 0, thirst: 0.013, frost: -5, ground: 0.4, pest: 0.034, swing: 0.24, deep: 600, rots: 0, work: 2 }),
+  crop('corn', { need: 1080, base: 10, sowTemp: 11, sowBy: 160, best: 11, price: 190, cost: 740, takes: 150, leaves: 0, thirst: 0.018, frost: -2.5, ground: 0.4, pest: 0.026, swing: 0.22, deep: 800, rots: 0, work: 2 }),
+  crop('soy', { need: 930, base: 10, sowTemp: 12, sowBy: 172, best: 3.4, price: 470, cost: 420, takes: 25, leaves: 55, thirst: 0.013, frost: -2.5, ground: 0.45, pest: 0.027, swing: 0.22, deep: 600, rots: 0, work: 2 }),
+  crop('potato', { need: 1200, base: 5, sowTemp: 8, sowBy: 160, best: 44, price: 195, cost: 3100, takes: 150, leaves: 0, thirst: 0.021, frost: -3, ground: 0.7, pest: 0.04, swing: 0.42, deep: 200, rots: 0.004, work: 5 }),
+  crop('clover', { need: 950, base: 5, sowTemp: 5, sowBy: 180, best: 7.5, price: 95, cost: 130, takes: 0, leaves: 105, thirst: 0.007, frost: -12, ground: 0.3, pest: 0, swing: 0.15, deep: 400, rots: 0, work: 2 }),
 ];
 export const CROP = Object.fromEntries(CROPS.map((c) => [c.id, c])) as Record<CropId, Crop>;
 export const CROP_INDEX = Object.fromEntries(CROPS.map((c, i) => [c.id, i])) as Record<CropId, number>;
@@ -87,7 +89,7 @@ export const ANIMALS: readonly Animal[] = [
     makes: 7,
     worth: 440,
     swing: 0.05,
-    push: 0.00022,
+    push: 0.00015,
     dung: 100,
   },
 ];
@@ -116,6 +118,8 @@ export const FARM_COST = {
   tractorKeep: 9000,
   water: 2.25,
   lot: 150_000,
+  /** each lot more the farm has makes the next dearer by this share */
+  lotMore: 1,
 } as const;
 export const FARM_START_MONEY = 140_000;
 /** no buying or sowing on credit past this */

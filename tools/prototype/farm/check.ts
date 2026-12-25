@@ -2,6 +2,8 @@
 // They go by the game's own rules (shared/src/farm.ts) on open ground; the climates are the prototype's three places
 // (PLACES in sim.ts), or with `game` the ones the game works out for them (farmclimate.ts).
 // With `sizes`: farms of 1, 3, 6 and 12 lots run sensibly (tracks, tractors, silos, sold in parts), and what the next lot costs.
+// With `stages`: one lot from the first day with its own money, using what is open to it: the year each stage opens; and a
+// farm $70k in debt after a silo, before its first harvest: when it is out of debt.
 // With `layouts`: strips side by side, the same with a gap between them, and with dirt track in the gaps.
 import {
   CROPS,
@@ -82,7 +84,7 @@ function play(name: string, place: FarmPlace, setUp: (f: Farm) => void, daily?: 
       daily?.(f);
       if (d % FARM_YEAR === 230) worn += f.land.reduce((n, i) => n + t.worn[i], 0);
       // never short of money: this is about what the land gives
-      if (d % FARM_YEAR === 0) s.money = s.opened = 400_000;
+      if (d % FARM_YEAR === 0) s.money = s.opened = 400_000 * s.lots.length;
     }
     ms += performance.now() - t0;
     ways += f.searches;
@@ -91,7 +93,7 @@ function play(name: string, place: FarmPlace, setUp: (f: Farm) => void, daily?: 
   }
   const sd = Math.sqrt(mean(made.map((m) => (m - mean(made)) ** 2)));
   console.log(
-    name.padEnd(28),
+    name.padEnd(34),
     `$${Math.round(mean(made) / 1000)}k/yr`.padStart(10),
     `±${Math.round(sd / 1000)}k`.padStart(7),
     `(mean ±${Math.round(sd / Math.sqrt(made.length) / 1000)}k)`.padStart(12),
@@ -111,18 +113,21 @@ const withCows =
   (setUp: (f: Farm) => void, half: number, barns: number) =>
   (f: Farm): void => {
     setUp(f);
-    const last = f.s.fields.slice(-half);
+    const last = f.s.fields.filter((_, k) => half * 2 > f.s.fields.length || k % 4 >= 2).slice(-half);
     f.s.money = 1e8;
     for (const q of last) {
       const tiles = f.tiles(q);
       f.takeOut(tiles);
       f.layOut(tiles, 0, undefined, true);
     }
-    const meadow = [...f.pastures.values()].flat();
-    for (let k = 0; k < barns; k++) f.build('cowbarn', (meadow[0] % FARM_W) + 3 * k, Math.floor(meadow[0] / FARM_W));
+    // (each in a corner of the first pasture with room)
+    for (let k = 0; k < barns; k++) {
+      for (const tiles of f.pastures.values())
+        if (tiles.some((i) => f.fenced[i] && f.fenced[i + 2] && f.build('cowbarn', i % FARM_W, Math.floor(i / FARM_W)))) break;
+    }
     f.buyAnimals(0, 100 * barns);
     f.s.auto[CROP_INDEX.clover] = false;
-    f.s.money = f.s.opened = 400_000;
+    f.s.money = f.s.opened = 400_000 * f.s.lots.length;
     f.s.invested = 0;
   };
 /** `n` lots: two fields a lot, a track down each lot's west side, along the row below the house and into each lot. */
@@ -132,7 +137,6 @@ function farmOf(n: number, tractors: number, silos: number, plan: FarmStep[]) {
     f.lay();
     f.s.money = 1e8;
     while (f.s.tractors.length < tractors) f.buyTractor();
-    for (let k = 0; k < silos; k++) f.build('silo', X + LOT_W - 7 - 2 * k, Y);
     f.s.auto = CROPS.map(() => !silos);
     LOTS[n].forEach((l, k) => {
       const x0 = (l % 4) * LOT_W,
@@ -148,10 +152,15 @@ function farmOf(n: number, tractors: number, silos: number, plan: FarmStep[]) {
         const fl = f.layOut(f.boxed(x0 + lane + Math.round(w * h), y0, x0 + lane + Math.round(w * (h + 1)) - 1, y0 + LOT_H - 1).tiles, 0);
         if (!fl) continue;
         f.setPlan(fl, plan);
-        fl.at = (parts * k + h) % plan.length;
+        fl.at = (parts * (l % 4) + h + (n > 3 ? 1 : 0) * Math.floor(l / 4)) % plan.length; // (neighbours grow different crops)
       }
     });
-    f.s.money = f.s.opened = 400_000;
+    // (silos among the fields, by a lane)
+    for (let k = 0; k < silos; k++) {
+      const l = LOTS[n][Math.floor(((k + 1) * n) / silos) - 1];
+      f.build('silo', (l % 4) * LOT_W + 1, Math.floor(l / 4) * LOT_H + 3);
+    }
+    f.s.money = f.s.opened = 400_000 * f.s.lots.length;
     f.s.invested = 0;
   };
 }
@@ -181,7 +190,70 @@ const track = (f: Farm, x0: number, y0: number, x1: number, y1: number): void =>
     }
 };
 
-for (const p of PLACES.filter((q) => !only || q.id === only)) {
+/** Each year's plans on four strips, from what is open; `poor`: a wheat and canola farm in debt, with a silo. */
+function life(place: FarmPlace, seed: number, poor: boolean, river: boolean): { at: number[]; even: number; money: number[] } {
+  const ground = new FarmGround((_, y) => river && y === Y + LOT_H, 1000 + seed * 640, 3000);
+  const { s, t } = newFarm(ground, place, LOT, { x: X + LOT_W - 5, y: Y }, 75 + (place.south ? 180 : 0), 1000 + seed * 77);
+  const f = new Farm(s, t, ground, place, new Uint8Array(FARM_N));
+  if (poor) {
+    f.build('silo', X + LOT_W - 7, Y);
+    s.money = -70_000;
+    f.reckon();
+  }
+  if (river) f.build('pump', X + LOT_W / 2, Y + LOT_H - 1);
+  const start = poor ? (['wheat', 'canola'] as FarmStep[]) : (['wheat', f.opens('corn') ? 'corn' : 'canola', 'clover'] as FarmStep[]);
+  strips(f, [start[0], start[1 % start.length], start[2 % start.length], start[0]]);
+  s.fields.forEach((q, k) => {
+    f.setPlan(q, start);
+    q.at = k % start.length;
+  });
+  const at: number[] = [s.level],
+    money: number[] = [];
+  let even = -1;
+  const day0 = s.day;
+  for (let d = day0 + 1; d < day0 + 15 * FARM_YEAR; d++) {
+    f.step(d);
+    const year = (d - day0) / FARM_YEAR;
+    while (at.length <= s.level) at.push(year);
+    if (even < 0 && s.money > 0) even = year;
+    if (f.season() !== 10) continue;
+    money.push(s.money);
+    const plan: FarmStep[] =
+      f.opens('potato') && s.money > 150_000 ? ['potato', 'canola', 'clover', 'wheat'] : f.opens('canola') ? ['wheat', 'canola', 'clover'] : start;
+    if (plan.length !== s.fields[0].plan.length || plan.some((c, k) => c !== s.fields[0].plan[k]))
+      s.fields.forEach((q, k) => {
+        f.setPlan(q, plan);
+        q.at = k % plan.length;
+      });
+  }
+  return { at, even, money };
+}
+if (process.argv.includes('stages')) {
+  const mid = (a: number[]): string => {
+    const v = [...a].sort((x, y) => x - y);
+    return [0.1, 0.5, 0.9].map((q) => (v[Math.floor(q * v.length)] < 99 ? v[Math.floor(q * v.length)].toFixed(1) : 'later')).join(' / ');
+  };
+  const N = 20;
+  for (const [name, place, river] of [
+    ['good (Norfolk)', GAME.norfolk, false],
+    ['cool (Flevoland)', GAME.flevoland, false],
+    ['cold and dry (Saskatoon)', GAME.saskatoon, false],
+    ['desert by water (Luxor)', farmPlace(4, 25.7, 32.6), true],
+  ] as const) {
+    const all = Array.from({ length: N }, (_, r) => life(place, r, false, river));
+    console.log(`${name}: years to each stage, early / usual / late`);
+    for (let k = 1; k < 5; k++) console.log(`  ${k}  ${mid(all.map((a) => a.at[k] ?? 99))}`);
+    console.log(
+      `  money after 1, 3, 10 years: ${[0, 2, 9].map((y) => Math.round(mean(all.map((a) => a.money[y])) / 1000) + 'k').join(', ')}; below -100k after 10: ${all.filter((a) => a.money[9] < -100_000).length} of ${N}`,
+    );
+    if (river) continue;
+    const poor = Array.from({ length: N }, (_, r) => life(place, r, true, false));
+    console.log(
+      `  $70k in debt: out of it after ${mid(poor.map((a) => (a.even < 0 ? 99 : a.even)))} years; still in after 10: ${poor.filter((a) => a.money[9] < 0).length} of ${N}`,
+    );
+  }
+}
+for (const p of process.argv.includes('stages') ? [] : PLACES.filter((q) => !only || q.id === only)) {
   const place = process.argv.includes('game') ? GAME[p.id] : p;
   console.log(`\n${p.name}`);
   if (sizes) {
@@ -207,12 +279,25 @@ for (const p of PLACES.filter((q) => !only || q.id === only)) {
     }
     for (const [n, silos, ...tractors] of [
       [1, 0, 1, 2],
-      [3, 1, 2, 3, 4],
-      [6, 2, 3, 5, 8],
-      [12, 3, 6, 9, 12],
+      [3, 1, 2, 3],
+      [6, 3, 4, 7],
+      [12, 5, 9, 12],
     ]) {
+      const mid = tractors[0],
+        four = PLANS['potato-canola-clover-wheat'],
+        // (potatoes take a tractor's time: fewer on a big farm)
+        eight: FarmStep[] = ['potato', 'wheat', 'canola', 'clover', 'wheat', 'canola'];
       const best = Math.max(
-        ...tractors.map((k) => play(`${n} lots, ${k} tractors`, place, farmOf(n, k, silos, PLANS['potato-canola-clover-wheat']), sellParts)),
+        ...tractors.map((k) => play(`${n} lots, ${k} tractors`, place, farmOf(n, k, silos, four), sellParts)),
+        ...(n > 1 ? tractors.map((k) => play(`${n} lots, ${k} tractors, less potato`, place, farmOf(n, k, silos, eight), sellParts)) : []),
+        ...(n > 1 ? [0.5, 1] : [1]).map((c) =>
+          play(
+            `${n} lots, ${mid} tractors, ${100 * n * c} cows`,
+            place,
+            withCows(farmOf(n, mid, silos, n > 3 ? eight : four), n * 2 * c, Math.round(n * c)),
+            sellParts,
+          ),
+        ),
       );
       console.log(`   next lot $${nextLot(n) / 1000}k: ${(nextLot(n) / best).toFixed(2)} years`);
     }

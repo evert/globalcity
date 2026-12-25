@@ -1212,8 +1212,9 @@ export class Net {
       return true;
     }
     if (m.t === 'devFarm') {
-      // {t:'devFarm', money, days}: money for my farm, and its last days over again (tools/src/farms.ts)
-      if (client.player && isNum(m.money) && isInt(m.days) && m.days >= 0 && m.days <= 20 * 360) this.game.farms.dev(client.player.id, m.money, m.days);
+      // {t:'devFarm', money, days, level?}: money for my farm, its stages up to `level`, and its last days over again (tools/src/farms.ts)
+      if (client.player && isNum(m.money) && isInt(m.days) && m.days >= 0 && m.days <= 20 * 360)
+        this.game.farms.dev(client.player.id, m.money, m.days, isInt(m.level) ? m.level : 0);
       return true;
     }
     if (m.t === 'devSetFunds') {

@@ -30,6 +30,7 @@ import {
   type FarmPlaced,
   type FarmStep,
 } from './farmcrops.ts';
+import { farmStages, stageOf, type FarmStage, type FarmThing } from './farmsteps.ts';
 
 export const FARM_W = CHUNK,
   FARM_N = CHUNK * CHUNK;
@@ -152,6 +153,9 @@ export interface FarmState {
   auto: boolean[];
   /** by ANIMALS (farms saved before there were any have none: Farm fills it in) */
   herds: FarmHerd[];
+  /** the last stage it has reached (farmsteps.ts), and $ sold in all (farms saved before there were any: reckon) */
+  level: number;
+  sold: number;
   news: { day: number; what: 'frost' | 'hail' }[];
   /** what each year made, and since the last New Year: the money then, and what was spent on the farm itself */
   years: { year: number; made: number }[];
@@ -263,6 +267,8 @@ export function newFarm(
     stock: CROPS.map(() => 0),
     auto: CROPS.map(() => true),
     herds: ANIMALS.map(noHerd),
+    level: 0,
+    sold: 0,
     news: [],
     years: [],
     opened: money,
@@ -284,6 +290,9 @@ export class Farm {
   moved = false;
   /** a strip of hail today: x at the top, slope, width */
   hailed: [number, number, number] | null = null;
+  /** what a new stage opened today */
+  opened: FarmThing[] = [];
+  readonly stages: readonly FarmStage[];
   /** ways looked for since the start (what they cost: the 50-farm measure) */
   searches = 0;
   /** 1: pasture; its tiles, by field */
@@ -305,9 +314,48 @@ export class Farm {
     readonly place: FarmPlace,
     readonly cover: Uint8Array,
   ) {
+    this.stages = farmStages(place);
+    s.level ??= 0;
+    s.sold ??= 0;
     s.herds = ANIMALS.map((_, k) => s.herds?.[k] ?? noHerd());
     this.lay();
     if (!s.tractors.length) s.tractors.push(this.parked(0));
+  }
+
+  // ---- what is open to it ----
+  opens(t: FarmThing): boolean {
+    return stageOf(this.stages, t) <= this.s.level;
+  }
+  /** The stage after this one, if any. */
+  get ahead(): FarmStage | undefined {
+    return this.stages[this.s.level + 1];
+  }
+  private climb(): void {
+    const { s } = this;
+    for (let next = this.ahead; next; next = this.ahead) {
+      if (next.needs === 'harvest' ? !s.fields.some((f) => f.cutTiles) && s.sold <= 0 : s.sold < next.needs) return;
+      s.level++;
+      this.opened.push(...next.opens);
+    }
+  }
+  /** A farm from before there were stages: about what it has sold, and open to it all that it has. */
+  reckon(): void {
+    const { s, t } = this;
+    // (a year's profit, with what its land cost to keep and to sow on top: rather too much than too little)
+    const costs = FARM_COST.keep + this.land.length * FARM_HA * 900,
+      made = s.years.reduce((n, y) => n + Math.max(0, y.made + costs), 0) + Math.max(0, s.money - s.opened + s.invested);
+    const harvest = s.years.length > 0 || s.fields.some((f) => f.cutTiles || f.log.length) || this.stored() > 0;
+    s.sold = harvest ? Math.round(made + s.stock.reduce((n, v, k) => n + this.worth(k, v), 0)) : 0;
+    this.climb();
+    const has: FarmThing[] = [
+      ...s.buildings.flatMap((b) => (b.kind === 'home' ? [] : [b.kind])),
+      ...s.fields.flatMap((f) => f.plan.filter((q) => q !== 'rest')),
+      ...CROPS.filter((_, k) => this.land.some((i) => t.crop[i] === k + 1)).map((c) => c.id),
+    ];
+    if (s.tractors.length > 1) has.push('tractor');
+    if (this.land.some((i) => this.cover[i] === Cover.Road)) has.push('road');
+    s.level = Math.max(s.level, ...has.map((q) => stageOf(this.stages, q)));
+    this.opened = [];
   }
 
   // ---- chance ----
@@ -459,7 +507,7 @@ export class Farm {
   }
   /** Lots cost by their dry land, and more the more of them the farm has. */
   lotPrice(l: number): number {
-    return Math.round((((FARM_COST.lot * this.lotLand(l)) / (LOT_W * LOT_H)) * (1 + 0.06 * (this.s.lots.length - 1))) / 1000) * 1000;
+    return Math.round((((FARM_COST.lot * this.lotLand(l)) / (LOT_W * LOT_H)) * (1 + FARM_COST.lotMore * (this.s.lots.length - 1))) / 1000) * 1000;
   }
   canBuyLot(l: number): boolean {
     if (!Number.isInteger(l) || l < 0 || l >= FARM_LOTS || this.s.lots.includes(l) || this.lotLand(l) <= 12) return false;
@@ -554,7 +602,8 @@ export class Farm {
         h.fed += (got / need - h.fed) * 0.1;
         const made = this.gives(k),
           push = made * a.push;
-        s.money += made * this.herdPrice(k) - (h.n * a.keep) / FARM_YEAR;
+        this.earn(made * this.herdPrice(k));
+        s.money -= (h.n * a.keep) / FARM_YEAR;
         h.market -= push;
         // their dung: to the pasture they are on, or with the barn's to the hungriest fields it reaches
         const dung = (h.n * a.dung) / FARM_YEAR,
@@ -623,8 +672,12 @@ export class Farm {
     const k = this.push(c, tonnes);
     return k < 1e-6 ? tonnes * this.price(c) : (tonnes * this.price(c) * (1 - Math.exp(-k))) / k;
   }
+  private earn(n: number): void {
+    this.s.money += n;
+    this.s.sold += n;
+  }
   private push(c: number, tonnes: number): number {
-    return (0.3 * tonnes) / (400 * CROPS[c].best);
+    return (0.3 * tonnes) / (CROPS[c].deep * CROPS[c].best);
   }
   /** Sell from the barn (all of it, or `tonnes`). */
   sell(c: number, tonnes = this.s.stock[c]): void {
@@ -632,7 +685,7 @@ export class Farm {
     this.s.stock[c] = Math.max(0, this.s.stock[c] - tonnes);
   }
   private sold(c: number, tonnes: number): void {
-    this.s.money += this.worth(c, tonnes);
+    this.earn(this.worth(c, tonnes));
     this.s.market[c] -= this.push(c, tonnes);
   }
 
@@ -643,6 +696,7 @@ export class Farm {
     s.day = day;
     this.hailed = null;
     this.moved = false;
+    this.opened = [];
     this.now = 0;
     for (const t of s.tractors) this.newTrail(t);
     this.weather();
@@ -651,6 +705,7 @@ export class Farm {
     this.tend();
     this.trade();
     if (this.todo.length || s.tractors.some((t) => t.job)) for (; this.now < FARM_TICKS; this.now++) for (const t of s.tractors) this.drive(t);
+    this.climb();
   }
   private tell(what: 'frost' | 'hail'): void {
     this.s.news.unshift({ day: this.s.day, what });

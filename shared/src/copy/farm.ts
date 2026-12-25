@@ -18,6 +18,13 @@ export const farm = {
     pump: 'Pump',
     lot: 'Buy land',
   },
+  // what opens later, and what it needs
+  steps: {
+    view: (name: string) => `${name} view`,
+    harvest: 'First harvest',
+    sold: (cost: number) => `$${cost >= 1e6 ? `${cost / 1e6}M` : `${n(cost / 1000)}k`} sold`,
+    lock: (needs: string) => `🔒 ${needs}`,
+  },
   // the first visit: a city or a farm
   start: {
     city: 'Build a city',
@@ -102,6 +109,7 @@ export const farm = {
     refused: (farmer: string) => `${farmer} refused your offer.`,
     sold: (city: string, cost: string) => `You sold your farm to ${city} for ${cost}.`,
     bought: (farmer: string, cost: string) => `You bought ${farmer}’s farm for ${cost}.`,
+    opened: (names: string[]) => `New on your farm: ${names.join(', ')}.`,
     released: 'Your farm was released while you were away.',
   },
   // refused
@@ -121,6 +129,7 @@ export const farm = {
     funds: 'The city can’t pay that now.',
     gone: 'That offer is gone.',
     full: 'That’s the most you can have.',
+    locked: 'Not open yet.',
   },
   giveUp: { ask: 'Give up your farm?', yes: 'Give up', no: 'Keep it' },
 };
