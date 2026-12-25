@@ -119,6 +119,7 @@ import {
   addGood,
   isMarketGood,
   type GoodsStock,
+  TRAINING_MILESTONE,
   topLevel,
   YARD_RATES,
   type ToastOpen,
@@ -2591,7 +2592,7 @@ export class Net {
     return !!this.moonBases?.launches?.canBuildMars(p);
   }
   private yardInfo(p: PlayerRecord): YardInfo {
-    return yardOf(p, this.canBuildMars(p));
+    return { ...yardOf(p, this.canBuildMars(p)), ...(this.hasYard(p.id) ? { yard: true as const } : {}) };
   }
   /** Has mayor `id`'s city a rover test yard? */
   hasYard(id: string): boolean {
@@ -2612,7 +2613,8 @@ export class Net {
    *  solutions count (yardSolves; roveryard.ts); then all of p's pages hear. One that doesn't count is told so. */
   private onYardSolve(client: Client, p: PlayerRecord, level: number, program: string): void {
     if (client.yardTries.take() > 0) return;
-    const top = topLevel(p.roverYard);
+    const top = topLevel(p.roverYard),
+      trained = unlockedOf(p).includes(TRAINING_MILESTONE.id);
     // (the base levels: only for mayors with a city, Dec 20)
     const base = !!levelById(level)?.base && p.chunks.length === 0;
     if (p.monument || base || !this.yardSolves(p) || !solveLevel(p, level, program, Date.now(), this.canBuildMars(p)))
@@ -2622,6 +2624,11 @@ export class Net {
     // (its rovers on Mars run what the yard gives: their panels hear the new instructions and memory at once)
     this.myMarsRoverChanged(p.id);
     for (const c of this.socketsOf(p.id)) if (c.marsMachine) this.sendMachine(c, p, c.marsMachine);
+    if (!trained && unlockedOf(p).includes(TRAINING_MILESTONE.id)) {
+      log(`${p.name} (${p.cityName}) reached the ${TRAINING_MILESTONE.id} milestone`);
+      this.deliverToast({ playerId: p.id, kind: 'success', msg: copy.marsBase.steps.news(TRAINING_MILESTONE.name) });
+      this.cityChanged(p);
+    }
     // (a new highest level: everyone sees it on the yard's roof)
     if (topLevel(p.roverYard) !== top && p.chunks.length > 0) this.toWatchers('earth', { t: 'claims', claims: this.players.claimInfosOf(p) });
   }

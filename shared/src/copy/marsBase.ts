@@ -158,6 +158,8 @@ export const marsBase = {
   // the milestones before the Mars base, in order: a name, and what earns it
   steps: {
     // what each needs, exactly (Dec 22, the user: "explains exactly what's expected")
+    // (the Rover Test Yard's base levels; a click on the city's rover before then says it too)
+    training: { name: 'Base training', unlock: (first: string, last: string) => `Solve levels ${first} to ${last} in the Rover Test Yard` },
     power: { name: 'Power on', unlock: 'A habitat, ice tent or fuel plant at your Mars base cabled to a solar array, running in daylight' },
     fuel: { name: 'First fuel', unlock: 'Your fuel plant makes methane using power and water from an ice tent' },
     returnFuel: {

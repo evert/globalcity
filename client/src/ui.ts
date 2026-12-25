@@ -135,7 +135,11 @@ import {
 import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, FARM_MONTH, FARM_YEAR, scienceAt } from '@globalcity/shared';
 import {
   CUSTOM_BUILDINGS,
+  MARS_LADDER,
+  marsBaseOpen,
+  TRAINING_MILESTONE,
   MARS_PEOPLE,
+  upToNext,
   STEEL_MILESTONE,
   SUSTAINED_MILESTONE,
   MARS_STEPS,
@@ -1890,7 +1894,23 @@ export class UI {
   /** The dock's Rover: the panel open, and the map on my rover. */
   private openRover(): void {
     this.mars.show(); // (centred on it: Dec 21, the user)
+    this.tellTraining();
   }
+  /** Can my city build on Mars (server launches.ts canBuildMars): the yard's base levels are open then. */
+  private get buildsOnMars(): boolean {
+    const base = !!this.state.myBase;
+    return base || (!!this.state.myMars?.claim && marsBaseOpen(this.state.stats?.unlocked ?? [], base));
+  }
+  /** My rover clicked with the base stage open and the yard's base levels not all solved: a toast says to, and a click
+   *  on it opens them (Dec 25, the user). */
+  private tellTraining(): void {
+    const st = this.state.stats;
+    if (!st || !this.buildsOnMars || st.unlocked?.includes(TRAINING_MILESTONE.id)) return;
+    const t = this.toast(TRAINING_MILESTONE.unlock, 'info');
+    this.trainingToast = t; // (clickable once the server says the city has a yard)
+    this.actions.askRoverYard();
+  }
+  private trainingToast: HTMLElement | null = null;
   /** My survey's report (its news, my site clicked): on Mars, in its card. */
   private openSurvey(): void {
     if (this.state.here.world !== 'mars') this.mars.show();
@@ -3071,6 +3091,12 @@ export class UI {
     // (on Mars: the base's own part in the Base panel; it and a machine's panel share the right side, one at a time)
     base.extra = () => (this.state.here.world === 'mars' ? this.mars.baseSection() : []);
     base.onOpen = () => this.mars.close();
+    this.mars.onMyRover = () => this.tellTraining();
+    this.state.on('roverYard', () => {
+      const t = this.trainingToast;
+      this.trainingToast = null;
+      if (t?.isConnected && this.state.roverYard?.yard) this.toastOpens(t, 'baseLevels');
+    });
     this.mars.onOpen = () => this.panels.close(base.root);
     const hud = new MoonHud(this.state, () => base.toggle());
     this.baseEnergy = new BaseEnergy(this.state, this.panels, (x, y, aside) => {
@@ -3755,20 +3781,16 @@ export class UI {
     const venus = this.venusRow();
     // the rover to Mars: once its mission shows in the Launch panel (or the city has the milestone)
     const rover = this.state.space?.cant && 'marsrover' in this.state.space.cant;
-    const mars = rover || has(ROVER_LAUNCH_MILESTONE.id) ? [tag(this.roverRow(), ROVER_LAUNCH_MILESTONE.id)] : [];
-    if (has(DEPOT_MILESTONE.id)) mars.push(tag(this.depotRow(), DEPOT_MILESTONE.id)); // (no word of it till then)
     // the Mars base: once its crew rocket shows in the Launch panel (or the city has the milestone)
-    // (its steps before it, in order, with it)
     // (or the survey complete, the repair depot: a city with no spaceport yet sees them too, Dec 22)
-    if ((this.state.space?.cant && 'marscrew' in this.state.space.cant) || has(DEPOT_MILESTONE.id) || has(MARSBASE_MILESTONE.id))
-      mars.push(
-        ...MARS_STEPS.map((m, i) => tag(this.marsStepRow(i), m.id)),
-        tag(this.marsBaseRow(), MARSBASE_MILESTONE.id),
-        ...MARS_PEOPLE.map((m) => tag(this.marsPeopleRow(m), m.id)),
-        // (once there can be a workshop to make it)
-        ...(has('marspeople8') || has(STEEL_MILESTONE.id) ? [tag(this.marsPeopleRow(STEEL_MILESTONE), STEEL_MILESTONE.id)] : []),
-        ...(has('marspeople16') ? [tag(this.sustainedRow(), SUSTAINED_MILESTONE.id)] : []),
-      );
+    const base = (this.state.space?.cant && 'marscrew' in this.state.space.cant) || has(DEPOT_MILESTONE.id) || has(MARSBASE_MILESTONE.id);
+    // what the city has of them, and only the next one to do
+    const ladder = [
+      ...(rover || has(ROVER_LAUNCH_MILESTONE.id) ? [ROVER_LAUNCH_MILESTONE.id] : []),
+      ...(base ? MARS_LADDER.filter((id) => id !== TRAINING_MILESTONE.id || has(id) || this.buildsOnMars) : []),
+    ];
+    const mars = upToNext(ladder, st?.unlocked ?? []).map((id) => tag(this.marsRow(id), id));
+    if (has(DEPOT_MILESTONE.id)) mars.push(tag(this.depotRow(), DEPOT_MILESTONE.id)); // (no word of it till then)
     rows.unshift(...moon, ...mars, ...(venus ? [tag(venus, VENUS_MILESTONE.id)] : []));
     // the discoveries: hidden until reached (they count towards the city's milestones all the same)
     for (const d of DISCOVERIES) if (st?.unlocked?.includes(d.id)) rows.unshift(tag(this.discoveryRow(d), d.id));
@@ -3881,6 +3903,15 @@ export class UI {
     );
   }
 
+  /** The row of the rover's milestone, or of one of the Mars base's (marsmilestone.ts MARS_LADDER). */
+  private marsRow(id: string): HTMLDivElement {
+    if (id === ROVER_LAUNCH_MILESTONE.id) return this.roverRow();
+    if (id === MARSBASE_MILESTONE.id) return this.marsBaseRow();
+    if (id === SUSTAINED_MILESTONE.id) return this.sustainedRow();
+    if (id === TRAINING_MILESTONE.id) return this.trainingRow();
+    const step = MARS_STEPS.findIndex((m) => m.id === id);
+    return step >= 0 ? this.marsStepRow(step) : this.marsPeopleRow(MARS_PEOPLE.find((m) => m.id === id) ?? STEEL_MILESTONE);
+  }
   /** The Mars base milestone's row (marsmilestone.ts): won when the city's Mars base can first take a crew. */
   private marsBaseRow(): HTMLDivElement {
     const st = this.state.stats;
@@ -3898,6 +3929,15 @@ export class UI {
       el('div', { class: 'ms-meta muted', text: copy.progress.milestones.tiles(fmtMoney(t.cost), toolW(t), toolH(t)) }),
       el('div', { class: `ms-status ${status.cls}`, text: status.text }),
     ]);
+  }
+  /** The base levels' row: an achievement, as the steps after it, shown by the yard they are in. */
+  private trainingRow(): HTMLDivElement {
+    const M = TRAINING_MILESTONE,
+      done = this.state.stats?.unlocked?.includes(M.id) ?? false;
+    const parts = !done
+      ? [el('div', { class: 'ms-status locked', text: M.unlock })]
+      : [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })];
+    return this.goalRow((c) => this.icons.paint(c, 'roveryard', 72), M.name, copy.marsRover.milestone.chip, done ? 'done' : 'locked', parts);
   }
   /** A Mars step's row (marsmilestone.ts MARS_STEPS): an achievement, as Fusion power's, shown by the module it's about. */
   private marsStepRow(i: number): HTMLDivElement {

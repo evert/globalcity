@@ -8,7 +8,9 @@ import {
   MARS_STEPS,
   MISSION_IND_TAX_BOOST,
   SPECIAL_MILESTONES,
+  BASE_LEVELS,
   STEEL_MILESTONE,
+  TRAINING_MILESTONE,
   TOOLS,
   TAX_PARTS,
   indBuildingCenter,
@@ -63,6 +65,19 @@ describe('the Mars base milestone', () => {
     grantMarsBase(q);
     expect(unlockedOf(q)).toEqual(expect.arrayContaining([...ids, MARSBASE_MILESTONE.id]));
     expect(grantMarsStep(q, 2)).toEqual([]);
+  });
+
+  it('starts with the yard’s base levels, all of them, for a city that sent a rover', () => {
+    const { p, players } = city();
+    const solve = (ids: number[]): void => void (p.roverYard = Object.fromEntries(ids.map((id) => [id, { size: 1, cycles: 1, power: 1, program: '' }])));
+    const all = BASE_LEVELS.map((l) => l.id);
+    p.roverLaunched = true;
+    solve(all.slice(0, -1));
+    expect(unlockedOf(p)).not.toContain(TRAINING_MILESTONE.id);
+    solve(all);
+    expect(unlockedOf(p)).toContain(TRAINING_MILESTONE.id);
+    players.abandon(p);
+    expect(unlockedOf(p), 'gone with the city').not.toContain(TRAINING_MILESTONE.id);
   });
 
   it('is followed by the population ladder: each step once, for good', () => {

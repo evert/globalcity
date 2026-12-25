@@ -5,7 +5,7 @@ import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
 import { DEPOT_MILESTONE } from './depot.ts';
 import { ROOMS, isRoomId, type DomeId, type RoomId } from './dome.ts';
 import { MARS_BASE } from './baseworld.ts';
-import { MARSBASE_MILESTONE, MARS_PEOPLE, MARS_STEPS, STEEL_MILESTONE, SUSTAINED_MILESTONE } from './marsmilestone.ts';
+import { MARSBASE_MILESTONE, MARS_PEOPLE, MARS_STEPS, STEEL_MILESTONE, SUSTAINED_MILESTONE, TRAINING_MILESTONE } from './marsmilestone.ts';
 import { STACK_FRAMES, TERMINAL_H, TERMINAL_KINDS, TERMINAL_W, TRADE_MILESTONE, terminalRailRow } from './terminal.ts';
 import {
   CRATE_HOLDS,
@@ -793,6 +793,7 @@ export const SPECIAL_MILESTONES: readonly string[] = [
   'science',
   ...DISCOVERIES.map((d) => d.id),
   MOONBASE_MILESTONE.id,
+  TRAINING_MILESTONE.id,
   ...MARS_STEPS.map((s) => s.id),
   MARSBASE_MILESTONE.id,
   ...MARS_PEOPLE.map((s) => s.id),

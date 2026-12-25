@@ -216,6 +216,8 @@ export class MarsPanel {
   private readonly nextBtn: HTMLButtonElement;
   /** it was opened (by the player: the dock, a machine clicked): the Base panel, in the same place, closes (UI) */
   onOpen: () => void = () => {};
+  /** a rover of mine was clicked on the map (the UI's) */
+  onMyRover: () => void = () => {};
   private titleEl!: HTMLElement;
 
   constructor(
@@ -474,6 +476,7 @@ export class MarsPanel {
       this.closed = false;
       this.select(mid ?? '');
       this.onOpen();
+      this.onMyRover();
       return this.fold(false);
     }
     const r = this.state.marsRovers.find((o) => o.ownerId === ownerId && o.mid === mid);

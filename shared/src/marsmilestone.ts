@@ -9,6 +9,7 @@ import { MARS_BASE } from './baseworld.ts';
 import { SUSTAINED_SOLS } from './domelife.ts';
 import { MODULES } from './lunar.ts';
 import type { ModuleId } from './lunar.ts';
+import { BASE_LEVELS } from './roveryard.ts';
 import type { ShopId } from './workshop.ts';
 
 /** A milestone a mission can wait for (missions.ts MissionDef.lockedBy): its id in the city's unlocked list, its name
@@ -23,6 +24,16 @@ const M = copy.marsBase.milestone;
 /** One crew member's fuel home (MARS_BASE.returnFuel), as the steps say it */
 const FUEL = MARS_BASE.returnFuel!;
 const S = copy.marsBase.steps;
+/** Before them all: the Rover Test Yard's base levels (B1 to B3) solved (Dec 25, the user: to make it clearer they need
+ *  doing). Not kept of its own: worked out from the levels solved (server players.ts unlockedOf). It unlocks nothing. */
+export const TRAINING_MILESTONE = {
+  id: 'marstraining',
+  name: S.training.name,
+  unlock: S.training.unlock(BASE_LEVELS[0].label, BASE_LEVELS.at(-1)!.label),
+} as const satisfies MissionMilestone;
+/** Are all the yard's base levels among those solved? */
+export const baseTrained = (solved: Readonly<Record<number, unknown>> | undefined): boolean =>
+  !!solved && BASE_LEVELS.every((l) => Object.hasOwn(solved, l.id));
 /** The steps before it (Dec 22, the user), in order, each a milestone of its own: a module at the base runs on solar
  *  power; the fuel plant made its first methane; the tanks hold one crew member's fuel home (MARS_BASE.returnFuel).
  *  Earned once each, a later one with those before it (server marsbase.ts), and kept (PlayerRecord.marsSteps: how many),
@@ -129,3 +140,17 @@ export const SUSTAINED_MILESTONE = {
   name: copy.marsBase.sustained.name,
   unlock: copy.marsBase.sustained.unlock(SUSTAINED_SOLS),
 } as const satisfies MissionMilestone;
+/** The milestones of a Mars base in the order the Milestones panel shows them, one to do at a time. The first steel comes
+ *  right after the workshop that makes it. */
+export const MARS_LADDER: readonly string[] = [
+  TRAINING_MILESTONE.id,
+  ...MARS_STEPS.map((s) => s.id),
+  MARSBASE_MILESTONE.id,
+  ...MARS_PEOPLE.flatMap((s) => (s.module === 'workshop' ? [s.id, STEEL_MILESTONE.id] : [s.id])),
+  SUSTAINED_MILESTONE.id,
+];
+/** Of milestones in order, those the city has and only the next one it doesn't. */
+export const upToNext = (ladder: readonly string[], unlocked: readonly string[]): string[] => {
+  const next = ladder.find((id) => !unlocked.includes(id));
+  return ladder.filter((id) => id === next || unlocked.includes(id));
+};

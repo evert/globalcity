@@ -75,6 +75,8 @@ import {
   marsPeopleSteps,
   STEEL_MILESTONE,
   SUSTAINED_MILESTONE,
+  TRAINING_MILESTONE,
+  baseTrained,
   marsStepIds,
   MISSION_IND_TAX_BOOST,
   HELIUM3_MILESTONE,
@@ -477,6 +479,8 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...((p.citySci ?? 0) >= SCIENCE_MILESTONE.need ? [SCIENCE_MILESTONE.id] : []),
       ...(p.discovered ?? []),
       ...(p.moonBase ? [MOONBASE_MILESTONE.id] : []),
+      // (the levels are the mayor's, kept through a fresh start: a new city's once it has sent a rover)
+      ...(p.roverLaunched && baseTrained(p.roverYard) ? [TRAINING_MILESTONE.id] : []),
       ...marsStepIds(p.marsSteps ?? 0, p.marsBase),
       ...(p.marsBase ? [MARSBASE_MILESTONE.id] : []),
       ...marsPeopleSteps(p.marsPeople ?? 0).map((s) => s.id),

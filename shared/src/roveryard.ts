@@ -582,6 +582,8 @@ export interface YardInfo {
   solved: Record<number, YardBest>;
   /** the city can build a base on Mars (its base site claimed): its base levels are open */
   building?: true;
+  /** the city has a rover test yard */
+  yard?: true;
   /** the sandbox's map (roversandbox.ts; absent: none kept yet) */
   sandbox?: SandboxMap;
 }
