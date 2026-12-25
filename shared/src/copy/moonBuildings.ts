@@ -81,6 +81,10 @@ export const moonBuildings = {
       name: 'Dome',
       blurb: 'Room for people and what they need',
     },
+    dome11: {
+      name: 'Large dome',
+      blurb: (rooms: number) => `Room for ${rooms} buildings`,
+    },
     airplant: {
       name: 'Air plant',
       blurb: 'Makes air for domes from oxygen',

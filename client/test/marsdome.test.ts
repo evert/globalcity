@@ -1,13 +1,14 @@
 // A dome's pictures (marsdome.ts): their order, and that each is there at the size it is drawn.
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DOMES, type DomeRoom } from '@globalcity/shared';
-import { DOME_IMAGES, domeBuild, domeLayers, roomImage } from '../src/marsdome.ts';
+import { DOMES, type DomeId, type DomeRoom } from '@globalcity/shared';
+import { DOME_IMAGES, domeBuild, domeLayers, domeLit, roomImage } from '../src/marsdome.ts';
 
 const rooms: DomeRoom[] = [
   { id: 'quarters', x: 3, y: 4 },
   { id: 'greenhouse', x: 4, y: 2 },
 ];
+const IDS = Object.keys(DOMES) as DomeId[];
 const names = (r: DomeRoom[], glass: boolean): string[] => domeLayers('dome7', r, glass).map((l) => l.image);
 
 describe('a dome on the map', () => {
@@ -29,30 +30,33 @@ describe('a dome on the map', () => {
     expect([l[0], l.at(-1)]).toEqual(['mars_dome7-port-n', 'mars_dome7-port-w']);
     expect(l).toHaveLength(6);
   });
-  it('has every look of the quarters in a full dome, wherever it stands', () => {
-    const four = DOMES.dome7.spots.map((s) => ({ id: 'quarters' as const, ...s }));
+  it.each(IDS)('has every look of the quarters in a full %s, wherever it stands', (id) => {
+    const full = DOMES[id].spots.map((s) => ({ id: 'quarters' as const, ...s }));
     for (const x of [0, 1, 2])
       expect(
         new Set(
-          domeLayers('dome7', four, true, [], { x })
+          domeLayers(id, full, true, [], { x })
             .filter((l) => l.image.includes('room'))
             .map((l) => l.image),
         ).size,
       ).toBe(3);
   });
   it('has every picture, 16 px a tile', () => {
-    const built = domeBuild('dome7');
-    const four = DOMES.dome7.spots.map((s) => ({ id: 'quarters' as const, ...s }));
-    const layers = [
-      ...domeLayers('dome7', rooms, true, [0, 1, 2, 3]),
-      ...domeLayers('dome7', four, true),
-      ...domeLayers('dome7', [], false),
-      { ...built, w: built.w * built.frames },
-    ];
+    const layers = IDS.flatMap((id) => {
+      const built = domeBuild(id),
+        full = DOMES[id].spots.map((s) => ({ id: 'quarters' as const, ...s }));
+      return [
+        ...domeLayers(id, [{ id: 'greenhouse', ...DOMES[id].spots[0] }], true, [0, 1, 2, 3]),
+        ...domeLayers(id, full, true),
+        { ...built, w: built.w * built.frames },
+      ];
+    });
     expect(new Set(layers.map((l) => l.image))).toEqual(new Set(DOME_IMAGES));
     for (const l of layers) {
       const png = fs.readFileSync(new URL(`../public/assets/buildings/${l.image}.png`, import.meta.url));
       expect([png.readUInt32BE(16), png.readUInt32BE(20)], l.image).toEqual([l.w * 16, l.h * 16]);
     }
+    for (const image of DOME_IMAGES.filter((n) => !n.endsWith('-build')))
+      expect(fs.existsSync(new URL(`../public/assets/buildings/${image}-night.png`, import.meta.url)), image).toBe(domeLit(image));
   });
 });

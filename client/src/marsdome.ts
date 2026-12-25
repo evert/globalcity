@@ -52,6 +52,8 @@ export function domeLayers(id: DomeId, rooms: readonly DomeRoom[], glass: boolea
     ...ports([2, 3]),
   ];
 }
+/** Has a dome's picture lights at night (a -night.png)? Not its ports, nor the 7x7's square. */
+export const domeLit = (image: string): boolean => !/-port-.$|^mars_dome7-square$/.test(image);
 /** A dome being built (art/prototype/mars/dome_build.py): a row of frames on the same canvas, those of its steel, then
  *  those of its glass. */
 const BUILD = { steel: 8, glass: 7 };

@@ -10,6 +10,7 @@
 // and the Moon's gravity on a lander leaving parking orbit, flown MISSION_SPEED times faster. Where it goes, the path
 // drawn in the space view, is flightplan.ts's.
 import { copy } from './copy/index.ts';
+import type { DomeId } from './dome.ts';
 import { LIFTOFF_MS, PAD_IGNITE_MS, climbAt, climbMs, liftoffMs } from './liftoff.ts';
 import { GOODS, MATERIAL_IDS, SPACE_GOOD_IDS, SUPPLY_IDS, isGoodId, type GoodDef, type GoodId, type GoodsStock } from './goods.ts';
 import type { FlightInfo } from './missions.ts';
@@ -69,7 +70,7 @@ export type ModuleId =
   | 'fuelplant'
   | 'store'
   | 'workshop'
-  | 'dome7'
+  | DomeId
   | 'airplant'
   | 'freight';
 export interface ModuleDef {
@@ -378,6 +379,17 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     kw: 3,
     blurb: copy.moonBuildings.modules.dome7.blurb,
   }),
+  dome11: mod({
+    id: 'dome11',
+    name: copy.moonBuildings.modules.dome11.name,
+    w: 11,
+    h: 11,
+    tonnes: 100,
+    unique: false,
+    packable: false,
+    kw: 6,
+    blurb: copy.moonBuildings.modules.dome11.blurb(8),
+  }),
   // (domelife.ts AIR_PLANT: what it makes)
   airplant: mod({
     id: 'airplant',
@@ -405,7 +417,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
   }),
 };
 /** Modules only Mars has (baseworld.ts): left out of the Moon's lists. */
-export const MARS_ONLY_MODULES: readonly ModuleId[] = ['battery', 'fuelplant', 'store', 'workshop', 'dome7', 'airplant', 'freight'];
+export const MARS_ONLY_MODULES: readonly ModuleId[] = ['battery', 'fuelplant', 'store', 'workshop', 'dome7', 'dome11', 'airplant', 'freight'];
 /** The Moon's modules (Mars has its own list: baseworld.ts MARS_BASE.modules). */
 export const MODULE_IDS = (Object.keys(MODULES) as ModuleId[]).filter((id) => !MARS_ONLY_MODULES.includes(id));
 /** Every world's. */

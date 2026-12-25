@@ -172,6 +172,7 @@ export const MARS_BASE: BaseWorld = {
     'store',
     'workshop',
     'dome7',
+    'dome11',
     'airplant',
     'freight',
     'pad',
@@ -207,7 +208,7 @@ export const MARS_BASE: BaseWorld = {
   plant: { water: perDay(9_000), methane: perDay(4_000), oxygen: perDay(16_000) },
   extraStocks: ['methane', 'kwh'],
   // (a dome after all but the habitats: people live there)
-  shedOrder: ['workshop', 'lab', 'fuelplant', 'airplant', 'freight', 'icemine', 'hydroponics', 'dome7'],
+  shedOrder: ['workshop', 'lab', 'fuelplant', 'airplant', 'freight', 'icemine', 'hydroponics', 'dome7', 'dome11'],
   returnFuel: { methane: 500, oxygen: 1_750 },
   // (1 in 10: Dec 21, the user, so a base with no pad yet can still be supplied)
   bareCrashOdds: 0.1,
@@ -239,6 +240,7 @@ export const MARS_BASE: BaseWorld = {
     pad: { steel: 3, glass: 0 },
     solar: { steel: 0.5, glass: 1 },
     dome7: { steel: 20, glass: 40 },
+    dome11: { steel: 35, glass: 65 },
     airplant: { steel: 9, glass: 0 },
     freight: { steel: 5, glass: 1 },
     // (a tile of each)

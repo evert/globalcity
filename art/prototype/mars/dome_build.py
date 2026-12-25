@@ -1,7 +1,7 @@
-"""Bake the first dome being built, stage by stage (Dec 24, the user: domes are set pieces): one row of frames, each on
+"""Bake each dome (dome.py SIZES) being built, stage by stage (Dec 24, the user: domes are set pieces): one row of frames, each on
 dome.py's canvas, for client/src/marsdome.ts DOME_BUILD.
 
-python3 art/prototype/mars/dome_build.py          # client/public/assets/buildings/mars_dome7-build.png
+python3 art/prototype/mars/dome_build.py          # client/public/assets/buildings/mars_dome<n>-build.png
 python3 art/prototype/mars/dome_build.py sheet    # and a review sheet on Mars's ground, into $SHEETS
 
 STEEL frames for its steel: the ground levelled, the footing, the slab, the ribs from the rim to the crown. Then GLASS
@@ -12,7 +12,7 @@ from dome import *  # noqa: F401,F403
 import dome as G
 
 STEEL, GLASS = 8, 7
-C = D * T / 2; R = C - 1; H = D2.dome_h(D); Z = D2.dome_z(D); RIBS = D2.geo_ribs(s=26, w=1.0)
+RIBS = D2.geo_ribs(s=26, w=1.0)
 STEEL_C, STEEL_L = (126, 128, 134), (190, 193, 200)
 AMBER, AMBER_D = (206, 148, 44), (128, 86, 26)
 PANE, PANE_L = (150, 186, 204), (214, 232, 240)
@@ -40,7 +40,7 @@ def site(sc):
             if d > R: continue
             p.mix(LEFT + x, TOP + y, (176, 118, 78), 0.5 if d < R - 3 else 0.25)
             if hsh(x, y, 'soil') % 23 == 0: p.mix(LEFT + x, TOP + y, (84, 52, 36), 0.5)
-            if 30 < d < 31.5 or 36 < d < 37.5: p.mix(LEFT + x, TOP + y, (84, 52, 36), 0.35)
+            if 30 < d * 7 / D < 30 + 10.5 / D or 36 < d * 7 / D < 36 + 10.5 / D: p.mix(LEFT + x, TOP + y, (84, 52, 36), 0.35)
     for a in range(0, 360, 15):
         t = math.radians(a); x, y = LEFT + C + (R - 1) * math.cos(t), TOP + C + (R - 1) * math.sin(t)
         p.dot(x, y, WHITE); p.dot(x, y - 1, AMBER)
@@ -61,7 +61,7 @@ def footing(sc, f):
 
 def slab(sc, f):
     """The floor, laid in squares from the north-west: `f` of them, bare concrete at the edge of the work."""
-    fl = Image.new('RGB', (D * T, D * T)); G.floor(fl, False)
+    fl = Image.new('RGB', (D * T, D * T)); G.floor(fl, D, False)
     p = Pen(sc)
     for y in range(D * T):
         for x in range(D * T):
@@ -82,10 +82,6 @@ def points():
             X, Y = math.floor(gx + z), math.floor(gy - z); dep = -gx + gy + z
             if dep > best.get((X, Y), (-1e9,))[0]: best[(X, Y)] = (dep, gx, gy, z)
     return best
-
-
-NEAR = points()
-SHELL = Shell(0, 0, D * T, D * T, Z, None)
 
 
 def ribs(sc, h):
@@ -119,7 +115,12 @@ def pane_order():
     return out
 
 
-ORDER = pane_order()
+def use(size):
+    """The dome drawn from here on: `size` tiles across."""
+    global D, C, R, H, Z, NEAR, SHELL, ORDER
+    D = size; C = D * T / 2; R = C - 1; H = D2.dome_h(D); Z = D2.dome_z(D)
+    NEAR = points(); SHELL = Shell(0, 0, D * T, D * T, Z, None)
+    ORDER = pane_order()
 
 
 def glass_on(sc, f):
@@ -133,6 +134,9 @@ def glass_on(sc, f):
         if (X + Y) % 26 in (0, 3) and b > .35: p.mix(x, y, WHITE, .7)
 
 
+JIB = {7: 38, 11: 56}
+
+
 def crane(sc, turn, up):
     """The tower crane in the middle, `up` px tall, its jib over the side `turn` (degrees)."""
     p = Pen(sc); x0, y0 = LEFT + C, TOP + C
@@ -141,12 +145,12 @@ def crane(sc, turn, up):
         p.dot(x0 + t, y0 - t, AMBER if t % 4 else AMBER_D); p.dot(x0 + t + 1, y0 - t, AMBER_D)
         p.dot(x0 + t - 1, y0 - t, AMBER)
     x1, y1 = x0 + up, y0 - up; a = math.radians(turn); u, v = math.cos(a), math.sin(a)
-    for t in range(-9, 38):
+    for t in range(-9, JIB[D]):
         p.dot(x1 + u * t, y1 + v * t, AMBER if t % 5 else AMBER_D); p.dot(x1 + u * t, y1 + v * t + 1, AMBER_D)
     for i in range(3):
         for j in range(3): p.dot(x1 - u * 9 + i - 1, y1 - v * 9 + j, DARK)
     p.dot(x1, y1 - 1, WHITE)
-    hx, hy = x1 + u * 32, y1 + v * 32
+    hx, hy = x1 + u * (JIB[D] - 6), y1 + v * (JIB[D] - 6)
     for t in range(1, 9): p.dot(hx - t * .5, hy + t, DARK)
 
 
@@ -154,6 +158,7 @@ def stacks(sc, n, kind):
     """What is still to go up, in piles on the slab."""
     p = Pen(sc)
     for i, (x, y) in enumerate(((26, 66), (70, 78), (40, 84), (76, 36))[:n]):
+        x, y = x * D // 7, y * D // 7
         x += LEFT; y += TOP
         for r in range(4):
             for k in range(13):
@@ -170,25 +175,31 @@ def frame(sc, i):
     if i >= 3 and i < STEEL: stacks(sc, STEEL - i if i > 3 else 4, 'steel')
     g = (i - STEEL + 1) / (GLASS + 1)
     if i >= STEEL: stacks(sc, math.ceil((1 - g) * 4), 'glass')
-    if i >= 3: G.gates(sc, False, G.BACK)
+    if i >= 3: G.gates(sc, D, False, G.BACK)
     h = H if i >= STEEL else (0, 0, 0, 0, .32, .58, .82, 1)[i] * H
     if i >= STEEL: glass_on(sc, g)
     if h: ribs(sc, h)
-    if i >= 3: G.gates(sc, False, G.FRONT)
+    if i >= 3: G.gates(sc, D, False, G.FRONT)
     if i >= 4 and i < STEEL: crane(sc, (0, 0, 0, 0, 200, 320, 60, 150)[i], H + 14)
     if i >= STEEL:
         crane(sc, 20 + 50 * (i - STEEL), H + 14)
 
 
 if __name__ == '__main__':
-    W, HH = canvas_size(D, D)
-    fr = [matte(W, HH, lambda sc, i=i: frame(sc, i)) for i in range(STEEL + GLASS)]
-    row = Image.new('RGBA', (W * len(fr), HH))
-    for i, f in enumerate(fr): row.paste(f, (i * W, 0))
-    row.save(os.path.join(OUT, 'mars_dome7-build.png'), optimize=True)
-    print(row.size, len(fr), 'frames')
-    if 'sheet' in sys.argv:
-        g = mars_ground(8 * 10, 2 * 10 + 1)
-        done = shown(pictures(), [], True, False)
-        for i, f in enumerate(fr + [done]): paste(g, f, 4 + (i % 8) * 160, 8 + (i // 8) * 160)
-        g.resize((g.width * 2, g.height * 2), Image.NEAREST).save(os.path.join(SHEETS, 'dome-build.png'))
+    pics = pictures() if 'sheet' in sys.argv else None
+    for size in SIZES:
+        use(size)
+        W, HH = canvas_size(D, D)
+        fr = [matte(W, HH, lambda sc, i=i: frame(sc, i)) for i in range(STEEL + GLASS)]
+        row = Image.new('RGBA', (W * len(fr), HH))
+        for i, f in enumerate(fr): row.paste(f, (i * W, 0))
+        # (a big one in 256 colours: half the download, no difference to see)
+        if D > 7: row = row.quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+        row.save(os.path.join(OUT, f'mars_dome{D}-build.png'), optimize=True)
+        print(row.size, len(fr), 'frames')
+        if pics:
+            each = W // 8 * 8 + 8
+            g = mars_ground(8 * each // T, 2 * each // T + 1)
+            for i, f in enumerate([row.convert('RGBA').crop((i * W, 0, (i + 1) * W, HH)) for i in range(len(fr))] + [shown(pics, [], True, False, D=D)]):
+                paste(g, f, 4 + (i % 8) * each, 8 + (i // 8) * each)
+            g.resize((g.width * 2, g.height * 2), Image.NEAREST).save(os.path.join(SHEETS, f'dome{D}-build.png'))

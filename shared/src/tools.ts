@@ -3,7 +3,7 @@ import * as T from './tiles.ts';
 import { isResearched } from './science.ts';
 import { DISCOVERIES, ROVER_LAUNCH_MILESTONE } from './discover.ts';
 import { DEPOT_MILESTONE } from './depot.ts';
-import { ROOMS, isRoomId, type RoomId } from './dome.ts';
+import { ROOMS, isRoomId, type DomeId, type RoomId } from './dome.ts';
 import { MARSBASE_MILESTONE, MARS_PEOPLE, MARS_STEPS, SUSTAINED_MILESTONE } from './marsmilestone.ts';
 import { STACK_FRAMES, TERMINAL_H, TERMINAL_KINDS, TERMINAL_W, TRADE_MILESTONE, terminalRailRow } from './terminal.ts';
 import {
@@ -114,7 +114,7 @@ export type ToolId =
   | 'moon_fuelplant'
   | 'moon_store'
   | 'moon_workshop'
-  | 'moon_dome7'
+  | `moon_${DomeId}`
   | 'moon_airplant'
   | 'moon_freight';
 
@@ -1040,6 +1040,7 @@ function moduleBuildings(): Record<string, CustomDef> {
     fuelplant: 2,
     workshop: 2,
     dome7: 1,
+    dome11: 1,
     airplant: 1,
     freight: 1,
   };
