@@ -117,12 +117,13 @@ def crew_ship(ship=True, lander=True, fire=0):
             px(im, x, CC - 6, WHITE)
             px(im, x, CC - 7, LIGHT)
     if lander:
-        # the crew lander docked nose to the habitat: its docking ring, the cone widening forward, the heat shield's
-        # rim and its blunt base forward
+        # the crew lander docked nose to the habitat (landers.py's blunt hull): its docking ring, the nose, the red
+        # stripe, the hull with its windows, the dark base forward
         hbody(im, [(43, 43, 2, (MID, DARK, DARK, BLACK)),
-                   (44, 52, lambda x: 2 + (x - 44) * 0.42, ROWS4),
-                   (53, 53, 6, (SAND, SAND, DARK, DARK)), (54, 55, lambda x: 5 - (x - 54) * 1.5, (DARK, DARK, BLACK, BLACK))],
-              CC)
+                   (44, 47, lambda x: 2.5 + (x - 44) * 0.7, ROWS4), (46, 46, 4, (RED, RED, RED, DARK)),
+                   (48, 53, 5, ROWS4), (54, 55, lambda x: 5 - (x - 54), (DARK, DARK, BLACK, BLACK))], CC)
+        for y in (CC - 2, CC + 1):
+            px(im, 49, y, BLACK)
     p = im.load()
     for y in range(im.height):
         for x in range(im.width):
