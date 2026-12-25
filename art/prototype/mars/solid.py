@@ -3,7 +3,7 @@
 for each a light for the night. Soil below or above the ground only darkens or lightens the map's own ground, so that
 it suits every shade of it.
 """
-import math
+import math, sys
 from collections import defaultdict
 from _mars import *  # noqa: F401,F403
 from _mars import hsh
@@ -118,9 +118,9 @@ class Solid:
                     b = -((x + .5 - cx) / r + (y + .5 - cy) / ry) * .7 + (hsh(seed, x, y, z) % 5 - 2) * .11
                     self.put(x, y, z0 + z, col[0] if b > .25 else col[1] if b > -.3 else col[2])
 
-    def hall(self, axis, s0, s1, mid, run=True):
+    def hall(self, axis, s0, s1, mid, run=True, vents=False):
         """The covered dock over the track, as the freight station's: a ribbed vault, an ochre portal with a lamp at either
-        short end. axis 'x' or 'y'; mid: the track's middle line."""
+        short end. axis 'x' or 'y'; mid: the track's middle line; vents: louvres along its ridge, bay by bay."""
         half, wall, rise = 7.5, 4.2, 6.6
         arch = lambda c, hf, w, r: w + r * math.sqrt(max(0, 1 - (c / hf) ** 2)) if abs(c) <= hf else -1
         for s in range(s0, s1):
@@ -144,6 +144,9 @@ class Solid:
                         t = tone(0, nc, nz) if axis == 'x' else tone(nc, 0, nz); l = None
                         if rib: t = DARK if t in (MID, (92, 92, 94)) else (150, 150, 150)
                         elif 2 <= z <= 3 and abs(c) > 6.4 and (s - s0) % 3 != 2 and 1 < (s - s0 - 7) % 11 < 10: t, l = DARK, WARM if run else None
+                        elif vents and abs(c) <= 2.6 and 2 <= (s - s0 - 7) % 11 <= 8:
+                            t = (74, 78, 86) if (s - s0 - 7) % 11 % 2 == 0 else (150, 152, 156)
+                            if abs(c) > 2 or (s - s0 - 7) % 11 in (2, 8): t = (196, 196, 194)
                         self.put(*i, BLACK if z == 0 else t, light=l)
 
     # ---- the picture ------------------------------------------------------------------------------------------------------
@@ -176,7 +179,7 @@ class Solid:
         if self.shadow(x, y, g): return 18, 6, 0, 80 + min(60, a) + min(60, -g * 5)
         if g < 0:
             if self.ground(x, y + 1) < g or self.ground(x - 1, y) < g: return 236, 172, 120, 185          # a step's lip in the light
-            k = 1 + g * .034 - a * .007 - (.12 if self.ground(x, y - 1) > g or self.ground(x + 1, y) > g else 0) + (hsh('dug', x, y) % 5 - 2) * .012
+            k = 1 + g * .034 - a * .007 - (.12 if self.ground(x, y - 1) > g or self.ground(x + 1, y) > g else 0) + (.03 if hsh('dug', x, y) % 7 == 0 else 0)
             return int(168 * k), int(100 * k), int(63 * k), 150
         if self.ground(x, y + 1) < g or self.ground(x - 1, y) < g: return 236, 172, 120, 150
         return (18, 6, 0, min(200, a)) if a > 0 else (255, 205, 150, min(120, -a)) if a < 0 else (0, 0, 0, 0)
@@ -206,6 +209,26 @@ class Solid:
                     for j in range(4): px_.add((x + z + dx + i, y - z + dx // 2 + j))
         for x, y, z in self.cubes.keys() - s.cubes.keys(): px_.add((x + z, y - z))
         return s.picture(False, px_, base)[0]
+
+
+def small(im):
+    """The same picture with a palette, if its colours fit in one: a third of the bytes."""
+    colours = im.getcolors(256)
+    if not colours: return im
+    at = {c: i for i, (_, c) in enumerate(sorted(colours, key=lambda q: q[1][3]))}      # (see-through ones first: a shorter tRNS)
+    out = Image.new('P', im.size); out.putpalette([v for c in at for v in c[:3]])
+    out.putdata([at[c] for c in im.getdata()]); out.info['transparency'] = bytes(c[3] for c in at)
+    assert out.convert('RGBA').tobytes() == im.tobytes()
+    return out
+
+
+def bake(name, still, lit, frames):
+    """mars_<name>.png, standing still; -night.png, its lights at work; -work.png, its frames side by side."""
+    strip = Image.new('RGBA', (still.width * len(frames), still.height))
+    for i, im in enumerate(frames): strip.paste(im, (i * still.width, 0))
+    for end, im in (('', still), ('-night', lit), ('-work', strip)):
+        at = os.path.join(ASSETS, 'buildings', f'mars_{name}{end}.png'); small(im).save(at, optimize=True)
+        print(f'mars_{name}{end}', im.size, os.path.getsize(at), 'bytes')
 
 
 def halo(lit):

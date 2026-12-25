@@ -15,13 +15,14 @@ buildings/mars_station_{n,e,s,w}.png   a dome's, at each of its gates (5 x 2, or
 """
 import os
 import train_concepts as C
-from train_concepts import FRAME, HEAD, HULL, INK, OCHRE, TAIL, WIN, guideway, lev, lev_food, lev_steel, track_sheet, turned_car
+from train_concepts import FRAME, HEAD, HULL, INK, OCHRE, TAIL, WIN, guideway, lev, lev_food, track_sheet, turned_car
+from iron import soil_car, steel_car
 from freight import OUT, VEHICLES
 from train_station import Station
 from PIL import Image
 
 TOP = 8
-CARGO = [lev_food, lev_steel]
+CARGO = [lev_food, soil_car, steel_car]                 # (marsfreight.ts CARS_DRAWN)
 
 
 def going_last(u, v, z):

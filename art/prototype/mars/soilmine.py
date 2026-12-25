@@ -1,8 +1,12 @@
 """The soil mine: robots scrape shallow terraces, tip into a hopper, a belt lifts the soil over the train's dock.
 
-    mine(n): n x n tiles (7 or 9: the robots, the dock and the belt keep their size, the pit grows)
+python3 art/prototype/mars/soilmine.py [n]     # the sprites, into client/public/assets, n x n tiles (7 or 9)
 
-The track goes through its south row; the hall over it is 5 tiles long, in the middle.
+The robots, the dock and the belt keep their size, the pit grows. The track goes through its south row; the hall over it is
+5 tiles long, in the middle.
+
+buildings/mars_soilmine.png        standing still; -night: its lights at work; -work: FRAMES frames at work
+Each on a canvas with room for what stands out past its tiles (solid.py: 8 px left and below, 24 above and right).
 """
 from iron import *  # noqa: F401,F403
 from iron import DUG, noise, charger, OCHRE, INK, IRON, ASH, PALE, WARM, BRIGHT, TOP, SOUTH, WEST, PADL, PADT, tone, hsh
@@ -170,7 +174,7 @@ def robot8(s, cx, cy, a, up=0, spin=0, tip=False):
                 if au < 1.1 and av < 1.3: put(3, BLUE if u + v < .5 else (0, 0, 150))
             if 1 < au < 2.6 and 1.9 < av < 3.1: put(0, INK); put(1, INK)
             if 3 <= au < 6 and av < 3.1:
-                r = au - 4.5; lift = up if tip or up < 5 else up
+                r = au - 4.5; lift = up
                 for k in range(3):
                     if abs(r) > .9 and k == 2: continue
                     tooth = (math.floor(v) + math.floor(u) + spin) % 3 == 0 and abs(r) > .4
@@ -181,3 +185,4 @@ def robot8(s, cx, cy, a, up=0, spin=0, tip=False):
                     for k in range(max(0, lift - 4), lift): put(k, DUG[(i + k) % 2])
 
 
+if __name__ == '__main__': bake('soilmine', *Mine(int((sys.argv + ['9'])[1])).pictures())

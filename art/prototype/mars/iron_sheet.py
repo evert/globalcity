@@ -142,9 +142,38 @@ def sizes():
         stack(out, 12).save(os.path.join(SHEETS, f'mine-sizes-{k}x.png'))
 
 
+def final(n=9, k=3):
+    """The baked sprites as the game has them: every frame at work, by day and by night, a moving picture; and still."""
+    names = ('soilmine', 'smelter', 'workshop'); W, H = n + 16, n + 3
+    dock = n                                             # the mine's track, tiles down
+    ground = mars_ground(W, H, 5, 2)
+    C.lay(ground, TRACK, {(x, dock) for x in range(-1, n + 3)} | {(n + 6, y) for y in range(-1, H + 1)})
+    at = {'soilmine': (T - PADL, T - PADT), 'smelter': ((n + 3) * T - PADL, 3 * T - PADT), 'workshop': ((n + 10) * T, 4 * T)}
+    load = lambda q: building('mars_' + q)
+    lits = {'soilmine': load('soilmine-night'), 'smelter': load('smelter-night'), 'workshop': load('workshop-melt-night').crop((0, 0, 64, 64))}
+    works = {'soilmine': load('soilmine-work'), 'smelter': load('smelter-work'), 'workshop': load('workshop-melt')}
+    count = {'soilmine': 64, 'smelter': 16, 'workshop': 64}
+    def shot(f, night):
+        sc = C.Scene(ground.copy())
+        for q in names:
+            w = works[q].width // count[q]; i = (f or 0) % count[q]
+            im = (load(q) if q != 'workshop' else load(q).crop((0, 0, 64, 64))) if f is None else works[q].crop((i * w, 0, i * w + w, works[q].height))
+            sc.put(im, lits[q] if f is not None else Image.new('RGBA', im.size), *at[q])
+        for i, (x, y) in enumerate(((n + 9, 1), (n + 14, 1), (n + 9, H - 2))): drop_rock(sc, i, x, y)
+        sc.put(load('meteorite'), Image.new('RGBA', (16, 16)), (n + 12) * T, 1 * T)
+        return sc.done(night)
+    def drop_rock(sc, i, x, y): sc.put(M.boulder(i), Image.new('RGBA', (22, 22)), x * T - 2, y * T - 2)
+    for night in (False, True):
+        fr = [big(shot(f, night), k).convert('P', palette=Image.ADAPTIVE, colors=255, dither=0) for f in range(64)]
+        fr[0].save(os.path.join(SHEETS, f'final-{n}x{n}-{"night" if night else "day"}.gif'), save_all=True, append_images=fr[1:], duration=200, loop=0)
+    stack([C.captioned(big(shot(f, night), k), 1, [(0, t)], **CAP) for f, night, t in ((None, False, 'Standing still'), (5, False, 'At work'), (36, True, 'At work, night'), (None, True, 'Standing still, night'))], 12) \
+        .save(os.path.join(SHEETS, f'final-{n}x{n}.png'))
+
+
 if __name__ == '__main__':
     scene.pics = pictures()
     if 'sizes' in sys.argv: sizes(); sys.exit()
+    if 'final' in sys.argv: final(int(sys.argv[2])); sys.exit()
     cars(); meteorites()
     sheet_of('iron-mines.png', [(mine_a, 'Mine A: terraces', 'x', 4), (mine_b, 'Mine B: lanes', 'y', 3)])
     sheet_of('iron-smelters.png', [(smelter_a, 'Smelter A: open plant', 'x', 1), (smelter_b, 'Smelter B: melt hall', 'y', 3)])
