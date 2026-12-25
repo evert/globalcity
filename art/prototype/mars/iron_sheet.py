@@ -1,0 +1,118 @@
+"""The sheets of the steel sketches (iron.py, meteorite.py), for the user to pick from.
+
+SHEETS=<folder> python3 art/prototype/mars/iron_sheet.py     # iron-mines, -smelters, -cars, -meteorite, -scene...
+"""
+import sys
+import train_concepts as C
+from dome import SHEETS, pictures
+from iron import *  # noqa: F401,F403
+from iron import mine_a, mine_b, smelter_a, smelter_b, soil_car, steel_car, PADL, PADT
+from maglev import last
+import meteorite as M
+
+TOP_ = 8
+CAP = dict(size=20, pad=30)
+TRACK = C.track_sheet(C.guideway, 2)
+BUILT = {}
+
+
+def built(fn, run=True):
+    k = fn.__name__, run
+    if k not in BUILT: BUILT[k] = fn(run).picture()
+    return BUILT[k]
+
+
+def put(sc, fn, tx, ty, run=True): sc.put(*built(fn, run), tx * T - PADL, ty * T - PADT)
+
+
+def stands(sc, name, tx, ty, frame=None):
+    im = building(name); w = im.height if frame is not None else im.width
+    im = im.crop(((frame or 0) * w, 0, (frame or 0) * w + w, im.height)); lit = Image.new('RGBA', im.size)
+    for n in (name, name.replace('-work', '')):
+        try: lit.alpha_composite(building(n + '-night').crop((0, 0) + im.size)); break
+        except FileNotFoundError: pass
+    sc.put(im, lit, tx * T, ty * T)
+
+
+def train(sc, P, front, cars):
+    row = []
+    for i, m in enumerate(cars):
+        x, y, vx, vy = C.along(P, front - i * C.GAP * T); row.append((y, x, m, C.dirs(vx, vy)))
+    for y, x, m, h in sorted(row, key=lambda r: (r[0], -r[1])): sc.put(*C.turned_car(m, TOP_, h), round(x - 16), round(y - 16))
+
+
+def big(im, k): return im.resize((im.width * k, im.height * k), Image.NEAREST)
+
+
+def sheet_of(name, designs):
+    """Each design by day, by night at work, and by night standing still, at 4x; each at 1x."""
+    rows = []
+    for fn, title, axis, at in designs:
+        def scene(night, run=True):
+            s = 5 if 'mine' in fn.__name__ else 4; w, h = s + 3, s + 3
+            g = mars_ground(w, h, 6, 3)
+            C.lay(g, TRACK, {(i, at + 1) if axis == 'x' else (at + 1, i) for i in range(-1, w + 1)}); sc = C.Scene(g); put(sc, fn, 1, 1 + (s == 4), run)
+            return sc.done(night)
+        pics = [scene(False), scene(True), scene(True, False)]
+        rows.append(side([C.captioned(p, 4, [(0, t)], **CAP) for p, t in zip(pics, (title + ', day', 'night, at work', 'night, standing still'))]
+                         + [C.captioned(stack(pics[:2], 6), 1, [(0, '1x')], **CAP)], 12))
+    stack(rows, 20).save(os.path.join(SHEETS, name))
+
+
+def scene(which, night=False):
+    """The base: mine, smelter, freight station on one line, among what stands in a base now."""
+    g = mars_ground(42, 24, 3, 2); PICS = scene.pics
+    if which == 1:
+        line_ = [(x, 10) for x in range(1, 17)] + [(16, y) for y in range(11, 19)] + [(x, 18) for x in range(17, 31)]
+        C.lay(g, TRACK, set(line_)); sc = C.Scene(g)
+        put(sc, mine_a, 2, 6); put(sc, smelter_b, 13, 12); C.put_station(sc, 'base', 23, 18); C.put_dome(sc, PICS, 22, 6)
+        stands(sc, 'mars_habitat', 31, 6); stands(sc, 'mars_icemine-work', 33, 12, 6); stands(sc, 'mars_workshop', 31, 19)
+        trains = [(9.8 * T, (C.lev, soil_car, last(soil_car))), (27.2 * T, (C.lev, steel_car, last(steel_car)))]
+    else:
+        line_ = [(5, y) for y in range(2, 15)] + [(x, 14) for x in range(6, 29)]
+        C.lay(g, TRACK, set(line_)); sc = C.Scene(g)
+        put(sc, mine_b, 2, 3); stands(sc, 'mars_habitat', 11, 7); C.put_dome(sc, PICS, 19, 4); put(sc, smelter_a, 11, 14); C.put_station(sc, 'base', 21, 14)
+        stands(sc, 'mars_icemine-work', 29, 7, 6); stands(sc, 'mars_workshop', 28, 16)
+        trains = [(11.8 * T, (C.lev, soil_car, last(soil_car))), (26.2 * T, (C.lev, steel_car, last(steel_car)))]
+    P = C.rail_line(line_)
+    for front, cars in trains: train(sc, P, front, cars)
+    return sc.done(night)
+
+
+def cars():
+    rows = []
+    for name, ms in (('Soil: mine to smelter', (C.lev, soil_car, last(soil_car))), ('Steel: smelter to station', (C.lev, steel_car, last(steel_car))),
+                     ('Now in the game: food, steel coils', (C.lev, C.lev_food, last(C.lev_steel)))):
+        g = mars_ground(14, 6, 5, 7)
+        C.lay(g, TRACK, {(x, 1) for x in range(-1, 6)} | {(7, y) for y in range(-1, 7)} | {(9 + i // 2, (i + 1) // 2) for i in range(12)}); sc = C.Scene(g)
+        train(sc, [(0, 24), (96, 24)], 84, ms); train(sc, [(120, 96), (120, 0)], 80, ms)
+        r = math.sqrt(.5); train(sc, C.rail_line([(9 + i // 2, (i + 1) // 2) for i in range(10)]), 72, ms)
+        rows.append(side([C.captioned(g, 5, [(0, name)], **CAP), C.captioned(g, 1, [(0, '1x')], **CAP)], 12))
+    stack(rows, 16).save(os.path.join(SHEETS, 'iron-cars.png'))
+
+
+def meteorites():
+    out = []
+    for name, rows in (('A: pitted loaf', M.LOAF), ('B: hollowed block', M.BLOCK)):
+        g = mars_ground(13, 8, 7, 2)
+        for i, (x, y) in enumerate(((1, 1), (4, 0), (10, 1), (2, 5), (4, 4), (8, 6), (11, 5), (8, 2))): paste(g, M.boulder(i), x * T - 2, y * T - 2)
+        paste(g, M.sprite(rows), 6 * T, 3 * T)
+        out.append((name, g))
+    top = side([C.captioned(g, 3, [(0, n)], **CAP) for n, g in out] + [C.captioned(stack([g for _, g in out], 6), 1, [(0, '1x')], **CAP)], 12)
+    g = mars_ground(8, 5, 4, 9)
+    for i, (x, y) in enumerate(((0, 0), (6, 3), (5, 0))): paste(g, M.boulder(i + 2), x * T, y * T)
+    paste(g, M.rover(), 24, 34); paste(g, M.rover(west=True), 72, 34); paste(g, M.rover(False), 48, 58)
+    parts = [C.captioned(g, 6, [(0, 'On the base rover (below: without)')], **CAP)]
+    for night in (False, True):
+        w = mars_ground(6, 5, 2, 8); sc = C.Scene(w); sc.put(*M.workshop(), 16, 8); parts.append(C.captioned(sc.done(night), 6, [(0, 'Workshop melting it' + (', night' if night else ''))], **CAP))
+    stack([top, side(parts, 12)], 16).save(os.path.join(SHEETS, 'iron-meteorite.png'))
+
+
+if __name__ == '__main__':
+    cars(); meteorites()
+    sheet_of('iron-mines.png', [(mine_a, 'Mine A: terraces', 'x', 4), (mine_b, 'Mine B: lanes', 'y', 3)])
+    sheet_of('iron-smelters.png', [(smelter_a, 'Smelter A: open plant', 'x', 1), (smelter_b, 'Smelter B: melt hall', 'y', 3)])
+    scene.pics = pictures()
+    for n in (1, 2):
+        day = scene(n); day.save(os.path.join(SHEETS, f'iron-scene{n}-1x.png')); big(day, 3).save(os.path.join(SHEETS, f'iron-scene{n}-3x.png'))
+        big(scene(n, True), 3).save(os.path.join(SHEETS, f'iron-scene{n}-night-3x.png'))
