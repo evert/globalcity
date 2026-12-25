@@ -7,6 +7,13 @@
 // wait RESCUE_MS for a lander to land, and are lost if none does.
 import {
   onPad,
+  eachTile,
+  hasPlot,
+  landOf,
+  onPlots,
+  plotsOf,
+  type Land,
+  type PlotAt,
   type BaseWorld,
   type BuildOpts,
   type BuildWorld,
@@ -176,6 +183,8 @@ export interface CoreRec {
   /** its plot; null till its first lander gets there and its mayor picks one */
   cx: number | null;
   cy: number | null;
+  /** its plots after that one, in the order claimed (plots.ts) */
+  plots?: PlotAt[];
   /** launches flown, all told */
   launches: number;
   /** landed, not yet placed */
@@ -362,7 +371,7 @@ export abstract class BaseCore<B extends CoreRec> {
   protected onWorld(at: { x: number; y: number }): { at: NewsAt } {
     return { at: { world: this.world.id, x: at.x, y: at.y } };
   }
-  /** News of base b: a click goes to it (the middle of its plot; none before it has one). */
+  /** News of base b: a click goes to it (the middle of its first plot; none before it has one). */
   protected atBase(b: Pick<CoreRec, 'cx' | 'cy'> | undefined): { at?: NewsAt } {
     return !b || b.cx === null || b.cy === null ? {} : this.onWorld({ x: b.cx * CHUNK + CHUNK / 2, y: b.cy * CHUNK + CHUNK / 2 });
   }
@@ -458,20 +467,27 @@ export abstract class BaseCore<B extends CoreRec> {
   }
 
   protected baseAt(cx: number, cy: number): B | undefined {
-    for (const b of this.bases.values()) if (b.cx === cx && b.cy === cy) return b;
+    for (const b of this.bases.values()) if (hasPlot(plotsOf(b), cx, cy)) return b;
     return undefined;
   }
 
-  /** The modules placed on the base's plot, with their keys (their top-left tiles). */
+  /** Base `b`'s land, all its plots; null: it has none yet. */
+  protected landOf(b: Pick<CoreRec, 'cx' | 'cy' | 'plots'>): Land | null {
+    const plots = plotsOf(b);
+    return plots.length ? landOf(plots) : null;
+  }
+
+  /** The modules placed on the base's land, with their keys (their top-left tiles). */
   protected placed(b: B): Placed[] {
-    if (!this.surface || b.cx === null || b.cy === null) return [];
+    const plots = plotsOf(b);
+    if (!this.surface || !plots.length) return [];
     const out: Placed[] = [];
     for (const pb of this.surface.world.buildings.list()) {
       const id = moduleOfKind(pb.kind);
       if (!id) continue;
       const { w, h } = isStationKind(pb.kind) ? stationSize(stationSide(pb.kind)) : this.def(id);
       // (the plot it stands on: its hot-spot tile's, (1, 1) in; a 1x1's own)
-      if (Math.floor((pb.x + Math.min(1, w - 1)) / CHUNK) !== b.cx || Math.floor((pb.y + Math.min(1, h - 1)) / CHUNK) !== b.cy) continue;
+      if (!onPlots(plots, pb.x + Math.min(1, w - 1), pb.y + Math.min(1, h - 1))) continue;
       const contents = canisterOfKind(pb.kind);
       out.push({ key: key(pb.x, pb.y), id, x: pb.x, y: pb.y, w, h, ...(contents ? { contents } : {}) });
     }
@@ -573,33 +589,29 @@ export abstract class BaseCore<B extends CoreRec> {
     const g = this.plotGrids(b, placed);
     if (!g) return placed.map(() => 0);
     return placed.map((p, i) => {
-      const tx = p.x - g.x0,
-        ty = p.y - g.y0;
-      return p.id !== 'canister' && tx >= 0 && ty >= 0 && tx < CHUNK && ty < CHUNK ? g.root(ty * CHUNK + tx) : -1 - i;
+      const at = p.id === 'canister' ? -1 : g.land.at(p.x, p.y);
+      return at >= 0 ? g.root(at) : -1 - i;
     });
   }
-  /** The plot's tiles as power grids (grids): each tile's root (by its index on the plot, dy * CHUNK + dx), or -1 for
-   *  one that conducts nothing. */
-  protected plotGrids(b: B, placed: readonly Placed[]): { x0: number; y0: number; root: (i: number) => number; conducts: (i: number) => boolean } | null {
-    const w = this.surface?.world;
-    if (!w || b.cx === null || b.cy === null) return null;
-    const x0 = b.cx * CHUNK,
-      y0 = b.cy * CHUNK;
-    // the plot's tiles: -1 nothing, else a union-find parent (cable and module tiles conduct)
-    const up = new Int32Array(CHUNK * CHUNK).fill(-1);
-    for (let dy = 0; dy < CHUNK; dy++)
-      for (let dx = 0; dx < CHUNK; dx++) {
-        const v = w.get(x0 + dx, y0 + dy),
-          id = v & LOMASK;
-        // (a module's own tiles conduct too, but only those of the modules asked about: see below)
-        if (v & CONDBIT && id !== CUSTOMFILL && id !== CUSTOMCENTRE) up[dy * CHUNK + dx] = dy * CHUNK + dx;
-      }
+  /** The base's tiles as power grids (grids): each tile's root (by its place on the land: plots.ts), or -1 for one that
+   *  conducts nothing. */
+  protected plotGrids(b: B, placed: readonly Placed[]): { land: Land; root: (i: number) => number; conducts: (i: number) => boolean } | null {
+    const w = this.surface?.world,
+      land = this.landOf(b);
+    if (!w || !land) return null;
+    // its tiles: -1 nothing, else a union-find parent (cable and module tiles conduct)
+    const up = new Int32Array(land.w * land.h).fill(-1);
+    eachTile(land, (x, y, i) => {
+      const v = w.get(x, y),
+        id = v & LOMASK;
+      // (a module's own tiles conduct too, but only those of the modules asked about: see below)
+      if (v & CONDBIT && id !== CUSTOMFILL && id !== CUSTOMCENTRE) up[i] = i;
+    });
     for (const p of placed)
       for (let dy = 0; dy < (p.id === 'canister' ? 0 : p.h); dy++)
         for (let dx = 0; dx < p.w; dx++) {
-          const tx = p.x + dx - x0,
-            ty = p.y + dy - y0;
-          if (tx >= 0 && ty >= 0 && tx < CHUNK && ty < CHUNK) up[ty * CHUNK + tx] = ty * CHUNK + tx;
+          const i = land.at(p.x + dx, p.y + dy);
+          if (i >= 0) up[i] = i;
         }
     const root = (i: number): number => {
       while (up[i] !== i) i = up[i] = up[up[i]];
@@ -607,10 +619,10 @@ export abstract class BaseCore<B extends CoreRec> {
     };
     for (let i = 0; i < up.length; i++) {
       if (up[i] < 0) continue;
-      if (i % CHUNK < CHUNK - 1 && up[i + 1] >= 0) up[root(i + 1)] = root(i);
-      if (i + CHUNK < up.length && up[i + CHUNK] >= 0) up[root(i + CHUNK)] = root(i);
+      if (i % land.w < land.w - 1 && up[i + 1] >= 0) up[root(i + 1)] = root(i);
+      if (i + land.w < up.length && up[i + land.w] >= 0) up[root(i + land.w)] = root(i);
     }
-    return { x0, y0, root, conducts: (i) => up[i] >= 0 };
+    return { land, root, conducts: (i) => up[i] >= 0 };
   }
 
   /** The placed modules that need power but are on a grid with nothing that makes power (switched off ones aside):
@@ -908,27 +920,26 @@ export abstract class BaseCore<B extends CoreRec> {
     return placed.find((p) => p.id === 'pad' && parked.has(p.key)) ?? placed.find((p) => p.id === 'lander') ?? placed.find((p) => p.id === 'pad') ?? mid;
   }
 
-  /** Up to `n` tiles of open ground on the base's plot (no module, no power line; not its edge), the nearest `at`
+  /** Up to `n` tiles of open ground on the base's land (no module, no power line; not its edge), the nearest `at`
    *  first: ring by ring round it, each ring from its south-west (in rows, as unloaded off a lander). */
   protected openGround(b: B, at: Rect, n: number): { x: number; y: number }[] {
-    if (!this.surface || b.cx === null || b.cy === null || n <= 0) return [];
+    const land = this.landOf(b);
+    if (!this.surface || !land || n <= 0) return [];
     const w = this.surface.world;
     const out: { x: number; y: number; d: number }[] = [];
-    for (let dy = 1; dy < CHUNK - 1; dy++)
-      for (let dx = 1; dx < CHUNK - 1; dx++) {
-        const x = b.cx * CHUNK + dx,
-          y = b.cy * CHUNK + dy;
-        if (w.buildings.at(x, y) || !isDirt(w.get(x, y)) || this.rules.blocked?.(x, y)) continue;
-        const d = Math.max(at.x - x, x - (at.x + at.w - 1), at.y - y, y - (at.y + at.h - 1));
-        out.push({ x, y, d });
-      }
+    eachTile(land, (x, y) => {
+      if (land.at(x - 1, y) < 0 || land.at(x + 1, y) < 0 || land.at(x, y - 1) < 0 || land.at(x, y + 1) < 0) return;
+      if (w.buildings.at(x, y) || !isDirt(w.get(x, y)) || this.rules.blocked?.(x, y)) return;
+      const d = Math.max(at.x - x, x - (at.x + at.w - 1), at.y - y, y - (at.y + at.h - 1));
+      out.push({ x, y, d });
+    });
     return out
       .sort((p, q) => p.d - q.d || q.y - p.y || p.x - q.x)
       .slice(0, n)
       .map(({ x, y }) => ({ x, y }));
   }
 
-  /** The middle of the plot, or the free ground nearest it: where the lander's tool puts it, and its top-left tile. */
+  /** The middle of its plot, or the free ground nearest it; with more plots, the first with room: where the lander's tool puts it, and its top-left tile. */
   protected roomForLander(b: B): { x: number; y: number; at: { x: number; y: number } } | null {
     if (!this.surface || b.cx === null || b.cy === null) return null;
     const p = this.builder(b),
@@ -944,14 +955,15 @@ export abstract class BaseCore<B extends CoreRec> {
       buildings: { at: (x, y) => w.buildings.at(x, y), add: (_kind, x, y) => (at = { x, y }), remove: () => {} },
     };
     const mid = CHUNK / 2;
-    for (let r = 0; r < mid - 2; r++)
-      for (let dy = -r; dy <= r; dy++)
-        for (let dx = -r; dx <= r; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-          const x = b.cx * CHUNK + mid + dx,
-            y = b.cy * CHUNK + mid + dy;
-          if (applyBuildRules(dry, p, this.toolOf('lander'), x, y, this.rules).ok && at) return { x, y, at };
-        }
+    for (const [cx, cy] of plotsOf(b))
+      for (let r = 0; r < mid - 2; r++)
+        for (let dy = -r; dy <= r; dy++)
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const x = cx * CHUNK + mid + dx,
+              y = cy * CHUNK + mid + dy;
+            if (applyBuildRules(dry, p, this.toolOf('lander'), x, y, this.rules).ok && at) return { x, y, at };
+          }
     return null;
   }
 
@@ -1629,11 +1641,12 @@ export abstract class BaseCore<B extends CoreRec> {
     if (this.surface) clearFootprint(this.surface.world, { cx: at.x + 1, cy: at.y + 1, w: at.w, h: at.h }, () => DIRT);
   }
 
-  /** The build rules' view of a base's city: its one plot, money no object (modules come from what has landed). */
+  /** The build rules' view of a base's city: its base's plots, money no object (modules come from what has landed). */
   protected builder(b: B): BuildPlayer {
+    const plots = plotsOf(b);
     return {
       funds: Number.MAX_SAFE_INTEGER,
-      ownsChunk: (cx, cy) => cx === b.cx && cy === b.cy,
+      ownsChunk: (cx, cy) => hasPlot(plots, cx, cy),
       unlocked: () => [],
       inSeason: () => true,
       railLinked: false,
@@ -1668,7 +1681,7 @@ export abstract class BaseCore<B extends CoreRec> {
     return this.setUp(b, p, mod, tool, x, y, now);
   }
 
-  /** What stands at (x, y) on the base's plot is taken up (Pick up): a module into the base's cargo (`keep` false: it
+  /** What stands at (x, y) on the base's land is taken up (Pick up): a module into the base's cargo (`keep` false: it
    *  goes nowhere, a machine holds it), a power line's cable back too. `gone`: destroyed, whatever would keep it there. */
   protected takeUp(b: B, x: number, y: number, now: number, keep = true, gone = false): BuildResult {
     const world = this.surface!.world;

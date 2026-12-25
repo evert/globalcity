@@ -1,7 +1,9 @@
 // The Mars workshop's loader (marsloader.ts): its way round what stands there, and where it is on it.
 import { describe, expect, it } from 'vitest';
+import { landOf } from '@globalcity/shared';
 import { LOADER_PX_MS, loaderAt, loaderWay } from '../src/marsloader.ts';
 
+const land = landOf([[1, 0]]);
 const shop = { x: 100, y: 10, w: 4, h: 4 };
 
 describe('the workshop’s loader', () => {
@@ -9,7 +11,7 @@ describe('the workshop’s loader', () => {
     const site = { x: 110, y: 12, w: 2, h: 2 };
     const solid = (r: typeof shop, x: number, y: number) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
     const wall = (x: number, y: number) => x === 107 && y < 20;
-    const way = loaderWay(64, 0, shop, site, (x, y) => solid(shop, x, y) || solid(site, x, y) || wall(x, y))!;
+    const way = loaderWay(land, shop, site, (x, y) => solid(shop, x, y) || solid(site, x, y) || wall(x, y))!;
     expect(way.some((p) => wall(p.x, p.y) || solid(shop, p.x, p.y))).toBe(false);
     for (let i = 1; i < way.length; i++) expect(Math.abs(way[i].x - way[i - 1].x) + Math.abs(way[i].y - way[i - 1].y)).toBe(1);
     expect(way.some((p) => p.y >= 20)).toBe(true);
@@ -23,7 +25,7 @@ describe('the workshop’s loader', () => {
       ].some(([dx, dy]) => solid(site, end.x + dx, end.y + dy)),
     ).toBe(true);
     // (walled in: none)
-    expect(loaderWay(64, 0, shop, site, () => true)).toBeNull();
+    expect(loaderWay(land, shop, site, () => true)).toBeNull();
   });
   it('goes out loaded, comes back empty, an art pixel at a time', () => {
     const way = [0, 1, 2].map((x) => ({ x, y: 5 }));

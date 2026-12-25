@@ -1408,6 +1408,7 @@ export class Net {
       case 'roverUplink':
       case 'roverStop':
       case 'marsClaim':
+      case 'marsPlot':
       case 'marsBase':
       case 'marsMachine':
       case 'baseUplink':
@@ -2351,6 +2352,10 @@ export class Net {
     else if (msg.t === 'roverUplink') why = mars.uplink(p, msg.program);
     else if (msg.t === 'roverStop') why = mars.stop(p);
     else if (msg.t === 'marsClaim') why = mars.claim(p, msg.id);
+    else if (msg.t === 'marsPlot') {
+      why = mars.base.claimPlot(p, msg.cx, msg.cy);
+      if (!why) this.toast(client, copy.marsBase.plots.news, 'success');
+    }
     if (why) this.toast(client, why, 'error');
   }
 
@@ -2871,6 +2876,8 @@ function parseClientMsg(raw: unknown): ClientMsg | null {
       return { t: 'roverStop' };
     case 'marsClaim':
       return typeof m.id === 'string' && m.id.length <= 64 ? { t: 'marsClaim', id: m.id } : null;
+    case 'marsPlot':
+      return isInt(m.cx) && isInt(m.cy) ? { t: 'marsPlot', cx: m.cx, cy: m.cy } : null;
     case 'marsBase':
       return { t: 'marsBase' };
     case 'marsMachine':

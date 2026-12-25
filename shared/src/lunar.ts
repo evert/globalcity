@@ -18,6 +18,7 @@ import type { DustLook } from './lunardust.ts';
 import type { LifeStocks, Resource } from './lunarlife.ts';
 import type { IceFind, RoverInfo, SurveyInfo } from './rover.ts';
 import type { BaseWorld } from './baseworld.ts';
+import type { PlotAt } from './plots.ts';
 
 /** What a launch costs. */
 export const LAUNCH_COST = 2_400_000; // (Dec 15: every mission 20% cheaper; was 3,000,000)
@@ -990,6 +991,8 @@ export interface MoonBaseInfo {
   /** its plot; null while its first lander is on its way or waiting in lunar orbit for its mayor to pick one */
   cx: number | null;
   cy: number | null;
+  /** its plots after that one (plots.ts) */
+  plots?: PlotAt[];
   /** launches flown (landed or on their way) */
   launches: number;
   /** a milestone reached */

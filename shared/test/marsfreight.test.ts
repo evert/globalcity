@@ -18,6 +18,7 @@ import {
   PIPEHRAILV,
   LHRAIL,
   CHUNK,
+  landOf,
   CUSTOM_BUILDINGS,
   fillDomes,
   trackNet,
@@ -108,6 +109,7 @@ describe('the lines', () => {
   });
 });
 
+const PLOT = landOf([[0, 0]]);
 /** Tiles and buildings by "x,y", a building on every tile of its footprint. */
 const world = (tiles: Record<string, number>, stations: { kind: string; x: number; y: number }[] = []) => {
   const on = new Map<string, { kind: string; x: number; y: number }>();
@@ -120,11 +122,24 @@ const world = (tiles: Record<string, number>, stations: { kind: string; x: numbe
 
 describe('track that crosses', () => {
   it('goes straight over a pipe', () => {
-    const n = trackNet(world({ '5,4': LVRAIL, '5,5': PIPEHRAILV, '5,6': LVRAIL, '6,5': LHRAIL, '4,5': PIPEBASE + 10, '7,5': LHPOWER }), 0, 0);
+    const n = trackNet(world({ '5,4': LVRAIL, '5,5': PIPEHRAILV, '5,6': LVRAIL, '6,5': LHRAIL, '4,5': PIPEBASE + 10, '7,5': LHPOWER }), PLOT);
     expect(n.track(5, 4)).toBe(n.track(5, 6));
     expect(n.track(6, 5)).not.toBe(n.track(5, 5));
     expect(n.track(4, 5)).toBeUndefined();
     expect(n.track(CHUNK, 5)).toBeUndefined();
+  });
+  it('goes on over the seam of a base’s plots', () => {
+    const row = world(Object.fromEntries([-2, -1, 0, 1].map((d) => [`${CHUNK + d},5`, LHRAIL])));
+    const n = trackNet(
+      row,
+      landOf([
+        [1, 0],
+        [0, 0],
+      ]),
+    );
+    expect(n.track(CHUNK - 2, 5)).toBeDefined();
+    expect(n.track(CHUNK - 2, 5)).toBe(n.track(CHUNK + 1, 5));
+    expect(trackNet(row, PLOT).track(CHUNK, 5)).toBeUndefined();
   });
 });
 
@@ -158,7 +173,7 @@ describe('a station', () => {
     const at = { kind: 'mars_station_e', x: 27, y: 21 },
       w = world({ '28,20': LVRAIL, '28,26': LVRAIL, '29,23': LHRAIL, '27,26': LHRAIL }, [dome, at]);
     expect([hallTrack(w.buildings, 28, 23), hallTrack(w.buildings, 27, 23), hallTrack(w.buildings, 22, 22)]).toEqual(['ns', undefined, undefined]);
-    const n = trackNet(w, 0, 0);
+    const n = trackNet(w, PLOT);
     expect(n.track(28, 20)).toBe(n.track(28, 26));
     expect(n.track(28, 23)).toBe(n.track(28, 20));
     expect(n.track(29, 23)).not.toBe(n.track(28, 23));

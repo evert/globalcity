@@ -27,7 +27,9 @@ import {
   lightMs,
   moduleOfKind,
   moduleTool,
+  claimClash,
   plotOf,
+  plotOwner,
   roomTool,
   tileKey,
   type Heights,
@@ -101,6 +103,10 @@ function setup({ crew = 16, habitats = 2, cargo = {} }: { crew?: number; habitat
   // (its ground clear, as if its machines had cleared it)
   const { cleared } = r.base as unknown as { cleared: Set<number> };
   for (let i = 0; i < CHUNK * CHUNK; i++) cleared.add(tileKey(plot.x + (i % CHUNK), plot.y + Math.floor(i / CHUNK)));
+  /** ... that of the plot `k` east of it too */
+  const clear = (k: number) => {
+    for (let i = 0; i < CHUNK * CHUNK; i++) cleared.add(tileKey(plot.x + k * CHUNK + (i % CHUNK), plot.y + Math.floor(i / CHUNK)));
+  };
   /** a click with a tool at (x, y) on the plot */
   const click = (tool: string, x: number, y: number) => r.base.build(p, tool as never, plot.x + x, plot.y + y, t);
   /** ... that places module `id` with its top-left there */
@@ -118,40 +124,41 @@ function setup({ crew = 16, habitats = 2, cargo = {} }: { crew?: number; habitat
   const rec = () => (r.base as unknown as { baseOf(id: string): MarsRec }).baseOf('a');
   const goods = (steel: number, glass: number) => (rec().goods = { steel, glass });
   const dome = () => r.base.mine(p, t)!.domeLife?.[0];
-  /** the dome outlined at (10, 20) and built, on the base's power */
-  const withDome = () => {
-    for (let y = 1; y <= 20; y++) click('wire', 9, y);
+  /** the dome outlined at (10, 20) and built, on the base's power; all of it `dx` further on (west: over the seam) */
+  const withDome = (dx = 0) => {
+    for (let y = 1; y <= 20; y++) click('wire', 9 + dx, y);
+    for (let x = 9 + dx; x < 1; x++) click('wire', x, 1);
     goods(40, 60);
     staff(2);
-    expect(put('dome7', 10, 20)).toEqual({ ok: true, cost: 0 });
+    expect(put('dome7', 10 + dx, 20)).toEqual({ ok: true, cost: 0 });
     run(31);
     expect(built('dome7')).toHaveLength(1);
   };
   /** ... with an air plant and a pipe from it past the water tanks, a station at its east gate and the base's, and track */
-  const pipe = () => {
-    for (let x = 7; x <= 9; x++) expect(click('pipe', x, 23)).toEqual({ ok: true, cost: 0 });
+  const pipe = (dx: number) => {
+    for (let x = 7 + dx; x <= 9 + dx; x++) expect(click('pipe', x, 23)).toEqual({ ok: true, cost: 0 });
   };
-  const withTrain = () => {
-    withDome();
+  const withTrain = (dx = 0) => {
+    withDome(dx);
     goods(40, 60);
-    expect(put('airplant', 6, 20).ok).toBe(true);
+    expect(put('airplant', 6 + dx, 20).ok).toBe(true);
     // (a click by its gate: turned to it; and one away from it)
-    expect(click('moon_freight', 17, 23)).toEqual({ ok: true, cost: 0 });
-    expect(put('freight', 20, 28)).toEqual({ ok: true, cost: 0 });
-    for (let x = 16; x <= 20; x++) expect(click('wire', x, 27).ok).toBe(true);
+    expect(click('moon_freight', 17 + dx, 23)).toEqual({ ok: true, cost: 0 });
+    expect(put('freight', 20 + dx, 28)).toEqual({ ok: true, cost: 0 });
+    for (let x = 16; x <= 20; x++) expect(click('wire', x + dx, 27).ok).toBe(true);
     for (const [x, y] of [
       [18, 26],
       [18, 27],
       [18, 28],
       [19, 28],
     ])
-      expect(click('rail', x, y).ok).toBe(true);
-    expect(put('tank', 6, 24).ok).toBe(true);
-    r.base.setTank(p, plot.x + 6, plot.y + 24, 'water', t);
-    pipe();
+      expect(click('rail', x + dx, y).ok).toBe(true);
+    expect(put('tank', 6 + dx, 24).ok).toBe(true);
+    r.base.setTank(p, plot.x + 6 + dx, plot.y + 24, 'water', t);
+    pipe(dx);
     run(13);
     expect(built('airplant')).toHaveLength(1);
-    expect(built('freight').map((s) => [s.kind, s.x - plot.x, s.y - plot.y, s.w, s.h])).toEqual([
+    expect(built('freight').map((s) => [s.kind, s.x - dx - plot.x, s.y - plot.y, s.w, s.h])).toEqual([
       ['mars_station_e', 17, 21, 2, 5],
       ['moon_freight', 20, 28, 5, 2],
     ]);
@@ -164,7 +171,7 @@ function setup({ crew = 16, habitats = 2, cargo = {} }: { crew?: number; habitat
     get base() {
       return r.base;
     },
-    ...{ p, file, world, plot, click, put, plans, built, staff, run, full, mods, rec, goods, dome, withDome, withTrain, reopen, told },
+    ...{ p, file, world, plot, clear, click, put, plans, built, staff, run, full, mods, rec, goods, dome, withDome, withTrain, reopen, told },
     now: () => t,
     life: () => r.base.mine(p, t)!.life!,
   };
@@ -572,5 +579,92 @@ describe('track', () => {
     const steel = w.rec().goods!.steel!;
     expect(w.click('bulldozer', 28, 32).ok).toBe(true);
     expect(w.rec().goods!.steel).toBeCloseTo(steel + 0.1, 9);
+  });
+});
+
+describe('a second plot', () => {
+  const C = copy.marsBase.plots.cant;
+  const { people } = MARS_PEOPLE.find((s) => s.plots)!;
+  /** a base with the people for one; its plot */
+  const grown = () => {
+    const w = setup({ crew: people, habitats: Math.ceil(people / 8) + 1, cargo: { cable: 40 } });
+    const at = w.rec();
+    return { w, cx: at.cx!, cy: at.cy!, claim: (x: number, y: number) => w.base.claimPlot(w.p, x, y) };
+  };
+
+  it('is one of the four beside the first, for good, once enough people live there', () => {
+    const few = setup({ crew: 16 });
+    expect(few.base.claimPlot(few.p, few.rec().cx! - 1, few.rec().cy!)).toBe(C.none);
+    expect(few.base.mine(few.p, few.now())!.plotsLeft).toBeUndefined();
+    expect('plots' in few.rec(), 'saved as before').toBe(false);
+
+    const { w, cx, cy, claim } = grown();
+    expect(w.base.mine(w.p, w.now())!.plotsLeft).toBe(1);
+    expect(w.click('wire', -1, 1).ok, 'not its yet').toBe(false);
+    for (const [x, y] of [
+      [cx - 1, cy - 1],
+      [cx + 2, cy],
+      [-1, cy],
+    ])
+      expect(claim(x, y)).toBe(C.beside);
+    expect(claim(cx, cy), 'its own: nothing').toBeNull();
+    expect(w.rec().plots).toBeUndefined();
+    w.rec().crew = 0;
+    expect(claim(cx - 1, cy)).toBeNull();
+    expect(w.base.mine(w.p, w.now())!.plotsLeft).toBeUndefined();
+    expect(claim(cx + 1, cy)).toBe(C.none);
+    expect(w.base.infos()[0].plots).toEqual([[cx - 1, cy]]);
+    w.reopen();
+    expect(w.rec().plots).toEqual([[cx - 1, cy]]);
+    expect(w.base.infos()[0].plots).toEqual([[cx - 1, cy]]);
+  });
+
+  it('can’t be another city’s: its site’s, or one more of its base’s; nor the poles', () => {
+    const { w, cx, cy, claim } = grown();
+    const site = {
+      reportId: 'r',
+      ownerId: 'b',
+      cityName: 'bville',
+      color: '#00ff00',
+      x: (cx + 1) * CHUNK + 5,
+      y: cy * CHUNK + 5,
+      w: 7,
+      h: 7,
+      plots: [[cx, cy + 1]],
+    };
+    w.base.marsHooks.plotOwner = (x, y) => plotOwner([site as never], x, y);
+    expect(claim(cx + 1, cy)).toBe(C.taken('bville'));
+    expect(claim(cx, cy + 1)).toBe(C.taken('bville'));
+    // (and the other way round: a site in one of mine)
+    expect(claimClash([{ ...site, ownerId: 'a' } as never], 'b', { x: cx * CHUNK + 9, y: (cy + 1) * CHUNK + 9, w: 7, h: 7 })).toBeDefined();
+    w.rec().cy = 3;
+    expect(claim(cx, 2)).toBe(C.pole);
+    expect(claim(cx, 4)).toBeNull();
+  });
+
+  it('is gone with the base, all that stood on it', () => {
+    const { w, cx, cy, claim } = grown();
+    expect(claim(cx - 1, cy)).toBeNull();
+    w.clear(-1);
+    for (let x = -5; x < 1; x++) expect(w.click('wire', x, 1).ok).toBe(true);
+    expect(w.world.get(w.plot.x - 5, w.plot.y + 1) & CONDBIT).toBeTruthy();
+    w.base.devClear('a');
+    expect(w.world.get(w.plot.x - 5, w.plot.y + 1) & CONDBIT).toBe(0);
+  });
+
+  // (the dome on both plots; the track from one to the other)
+  it.each([-13, -19])('is one piece of land with the first: power, pipe, track and train over the seam (%i)', (dx) => {
+    const { w, cx, cy, claim } = grown();
+    expect(claim(cx - 1, cy)).toBeNull();
+    w.clear(-1);
+    w.rec().crew = 16; // (the water for more isn't there)
+    w.withTrain(dx);
+    expect(w.base.infos()[0].freight).toHaveLength(1);
+    expect(w.dome()).toMatchObject({ piped: { pipe: true, air: true, water: true }, train: 'runs' });
+    // (its air plant, over there, runs on the base's power)
+    w.run(24);
+    expect(w.dome()!.stocks.air.kg).toBeGreaterThan(500);
+    w.reopen();
+    expect(w.dome()).toMatchObject({ piped: { pipe: true, air: true, water: true }, train: 'runs' });
   });
 });

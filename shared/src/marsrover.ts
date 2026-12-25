@@ -8,6 +8,7 @@ import { LEVELS, firmware } from './roveryard.ts';
 import { ACTS, type Dir, type Kit, type Op, type Why } from './rovervm.ts';
 import type { ModuleId } from './lunar.ts';
 import { marsPlotKey, type GoalProgress, type MarsGoal, type MarsGoalKind } from './marsground.ts';
+import { hasPlot, type PlotAt } from './plots.ts';
 
 /** The most instructions a rover holds (labels free). */
 export const ROVER_MEMORY = 10;
@@ -294,12 +295,21 @@ export interface MarsSite {
   h: number;
   /** its plot when not the one its middle is in (marsground marsPlotKey) */
   plot?: [number, number];
+  /** its base's plots after that one (plots.ts) */
+  plots?: PlotAt[];
   /** its base's landing pad stands on it (Dec 22): the site's square no longer drawn */
   zone?: true;
 }
-/** Another city's claimed site in the plot of a site at (x, y, w, h) (marsground marsPlotKey: a city's first plot is
- *  the one its site is in, Dec 20), if any. */
+/** The city whose Mars plot (cx, cy) is: its claimed site's, or one more of its base's. */
+export const plotOwner = (sites: readonly MarsSite[], cx: number, cy: number): MarsSite | undefined =>
+  sites.find((o) => marsPlotKey(o) === `${cx},${cy}` || (!!o.plots && hasPlot(o.plots, cx, cy)));
+/** Another city's plot a site at (x, y, w, h) is in (marsground marsPlotKey: a city's first plot is
+ *  the one its site is in, Dec 20): that city, if any. */
 export function claimClash(sites: readonly MarsSite[], ownerId: string, s: { x: number; y: number; w: number; h: number }): MarsSite | undefined {
-  const k = marsPlotKey(s);
-  return sites.find((o) => o.ownerId !== ownerId && marsPlotKey(o) === k);
+  const [cx, cy] = marsPlotKey(s).split(',').map(Number);
+  return plotOwner(
+    sites.filter((o) => o.ownerId !== ownerId),
+    cx,
+    cy,
+  );
 }

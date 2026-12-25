@@ -2,10 +2,10 @@
 // connected piece of it carries the air of every air plant it touches, and, touching a water tank or an ice mine, the
 // base's water (one shared stock), to every dome it reaches at one of its gates. It flows at each life step. Pure: the
 // server keeps the stocks (marsbase.ts). Every number a default to confirm.
-import { CHUNK } from './constants.ts';
 import { DOMES, isDomeId, type DomeId } from './dome.ts';
 import { addKept, domeHolds, kept, takeKept, type DomeLife, type DomeStock, type Kept } from './domelife.ts';
 import { moduleOfKind } from './lunar.ts';
+import { eachTile, type Land } from './plots.ts';
 import { isPipe, pipeWays } from './tiles.ts';
 
 /** The most tiles of pipe a base may have. */
@@ -77,30 +77,28 @@ export interface PipePiece {
   mines: string[];
   domes: string[];
 }
-/** The pieces of pipe on the CHUNK x CHUNK plot at (x0, y0). */
-export function pipePieces(world: PipeMap, x0: number, y0: number): PipePiece[] {
-  const on = (x: number, y: number): boolean => x >= x0 && y >= y0 && x < x0 + CHUNK && y < y0 + CHUNK;
+/** The pieces of pipe on a base's land. */
+export function pipePieces(world: PipeMap, land: Land): PipePiece[] {
   const seen = new Set<number>(),
-    at = (x: number, y: number): number => (y - y0) * CHUNK + x - x0,
     out: PipePiece[] = [];
-  for (let y = y0; y < y0 + CHUNK; y++)
-    for (let x = x0; x < x0 + CHUNK; x++) {
-      if (seen.has(at(x, y)) || !isPipe(world.get(x, y) ?? 0)) continue;
-      const ends = { airplant: new Set<string>(), tank: new Set<string>(), icemine: new Set<string>(), dome: new Set<string>() };
-      const queue: [number, number][] = [[x, y]];
-      seen.add(at(x, y));
-      for (let q; (q = queue.pop());)
-        for (const s of SIDES) {
-          const [nx, ny] = [q[0] + s.dx, q[1] + s.dy];
-          const e = endsAt(world, q[0], q[1], s);
-          if (e) ends[isDomeId(e.id) ? 'dome' : (e.id as 'airplant' | 'tank' | 'icemine')].add(`${e.x},${e.y}`);
-          if (!on(nx, ny) || seen.has(at(nx, ny)) || !joins(world, q[0], q[1], s)) continue;
-          seen.add(at(nx, ny));
-          queue.push([nx, ny]);
-        }
-      const piece = { plants: [...ends.airplant], tanks: [...ends.tank], mines: [...ends.icemine], domes: [...ends.dome] };
-      if (Object.values(piece).some((l) => l.length)) out.push(piece);
-    }
+  eachTile(land, (x, y, i) => {
+    if (seen.has(i) || !isPipe(world.get(x, y) ?? 0)) return;
+    const ends = { airplant: new Set<string>(), tank: new Set<string>(), icemine: new Set<string>(), dome: new Set<string>() };
+    const queue: [number, number][] = [[x, y]];
+    seen.add(i);
+    for (let q; (q = queue.pop());)
+      for (const s of SIDES) {
+        const [nx, ny] = [q[0] + s.dx, q[1] + s.dy],
+          n = land.at(nx, ny);
+        const e = endsAt(world, q[0], q[1], s);
+        if (e) ends[isDomeId(e.id) ? 'dome' : (e.id as 'airplant' | 'tank' | 'icemine')].add(`${e.x},${e.y}`);
+        if (n < 0 || seen.has(n) || !joins(world, q[0], q[1], s)) continue;
+        seen.add(n);
+        queue.push([nx, ny]);
+      }
+    const piece = { plants: [...ends.airplant], tanks: [...ends.tank], mines: [...ends.icemine], domes: [...ends.dome] };
+    if (Object.values(piece).some((l) => l.length)) out.push(piece);
+  });
   return out;
 }
 

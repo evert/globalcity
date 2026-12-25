@@ -525,6 +525,8 @@ export type ClientMsg =
   | { t: 'roverStop' }
   /** claim the base site of my survey report `id` as my city's on Mars (marsrover.ts MarsSite) */
   | { t: 'marsClaim'; id: string }
+  /** claim plot (cx, cy) on Mars for my base, one beside it (marsbase.ts claimPlot) */
+  | { t: 'marsPlot'; cx: number; cy: number }
   /** my Mars base (answered with 'marsBase'; marsbase.ts) */
   | { t: 'marsBase' }
   /** watch my base's machine `id` in its panel (answered with 'marsMachine', and again as it changes; '': none) */

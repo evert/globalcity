@@ -333,13 +333,13 @@ prototype. What each place gives should be something Mars is short of, or it is 
 
 People living at the city's Mars base at once, each with a bed in a powered habitat (seats in parked landers don't
 count). Each step is a milestone, kept for good even if they leave. The first three are in the game; the rest are first
-guesses. They are entries in one list, `MARS_PEOPLE` in shared/src/marsmilestone.ts, each with the module it unlocks:
+guesses. They are entries in one list, `MARS_PEOPLE` in shared/src/marsmilestone.ts, each with what it unlocks:
 
 | People | Unlocks                           |
 | ------ | --------------------------------- |
 | 8      | the workshop (built)              |
 | 16     | the 7x7 dome (built)              |
-| 40     | the 11x11 dome (built) and a plot |
+| 40     | the 11x11 dome and a plot (built) |
 | 100    | the 15x15 dome and a plot         |
 | 250    | the 19x19 dome and a plot         |
 
@@ -351,6 +351,20 @@ guesses. They are entries in one list, `MARS_PEOPLE` in shared/src/marsmilestone
 
 8 is one full crew rocket in one habitat, 16 two in two. Crew rockets (8 seats) can fill the first domes; the later
 milestones need the colony ship (docs/shipyard.md, branch shipyard: 20 colonists a ring).
+
+### A second plot (branch mars-plot)
+
+Built Dec 25. The user, Dec 24: 40 people unlock it, with the 11x11 dome. The rest are defaults to confirm.
+
+- A base's land is a list of plots (`shared/src/plots.ts`): the first is its site's, the others are in the base's record
+  as `plots` (absent for one plot: older saves are as they were). Power, pipes, track, building, landing and the rovers'
+  arms go over all of it as one piece. A step of `MARS_PEOPLE` with `plots: n` lets a base have n more.
+- **Claim a plot** in the top bar while there is one to claim, then a click on a plot beside the base. Free, for good,
+  gone with the base. Its ground is as rough as any other.
+- Not another city's (its site's plot or one more of its base's), not wholly in a polar band, not over the map's east or
+  west edge: the map isn't drawn across it.
+- Limits (domes, stations, pipe, track, tiles cleared) are a base's, however many plots.
+- My base (H) and news go to the first plot.
 
 ### The first dome (branch mars-dome)
 
@@ -628,7 +642,7 @@ One step at a time, each playable by itself:
 
 ## Open questions
 
-1. **Milestones and plots.** The people counts above, and is a new plot tied to the same milestones as the domes?
+1. **Milestones.** The people counts above.
 2. **Colonists.** Only by rocket and ship, or births too? Do they pay taxes into the Earth city's budget?
 3. **Running out.** Does a dome out of air lose people as in the prototype, or fly them home as the base does?
 4. **Limits.** Domes, people and trains a colony, with about a dozen colonies running for months.
