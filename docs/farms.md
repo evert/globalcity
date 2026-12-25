@@ -17,12 +17,14 @@ and is played in the same client with other tools.
 - **Plot.** `players.farms` reserves it; it is no claim, so the cities' simulation doesn't see it. A city can't claim it or
   build on it. One farm a player. The farm starts with one lot of 16x8 tiles and buys more next to its own. No farm can
   start where it would fail (`farmFails`): too cold, or a desert without water its first lot can pump from.
-- **Time.** A day of the farm with each step of the game (`TICK_MS`), 360 a year, whether the farmer is there or not. South
+- **Time.** A day of the farm with each step of the game (`TICK_MS`), 360 a year. Like a city it stands still once its
+  farmer has been away for `CITY_FREEZE_MS`, and goes on from the same day (`behind`: how far its date is behind the game's). South
   of the equator the farm's year is half a year on.
 - **Weather.** Made from the climate of the place (`farmclimate.ts`, baked by `tools/src/gen-farmclimate.ts`), snow
   included. The real weather isn't drawn on the plot and does nothing there.
 - **Fields.** A box of land, up to six years of crops in turn. Soil water, nutrients, pests and health go tile by tile.
-- **Tractors.** They sow, harvest and bring the crop to the barn or a silo, eight tiles a load. They look for the cheapest
+- **Tractors.** They sow, harvest and bring the crop to the barn or a silo, two rows at a time, 24 tiles a load, a field each
+  where they can, else well apart (`APART`). They look for the cheapest
   way: paved road, track, open ground, crop. Crossing a growing crop hurts that tile, except where they work.
 - **Stages.** `FARM_STAGES`: what a farm may use opens with its first harvest, then by what it has sold in all (`s.sold`). The
   server refuses the rest (`cant.locked`), the client shows only the next stage's, with a lock. A desert has the pump from

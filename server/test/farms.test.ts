@@ -9,6 +9,7 @@ import {
   farmThingName,
   DIRT,
   CHUNK,
+  CITY_FREEZE_MS,
   FARM_START_MONEY,
   LOT_W,
   RESBASE,
@@ -247,7 +248,22 @@ describe('a farmer’s work', () => {
     for (const tool of ['road', 'track', 'bulldozer'] as const) expect(farms.build(farmer, tool, X + b.x, Y + b.y).ok).toBe(false);
   });
 
-  it('grows on the map, and goes on while they are away', () => {
+  it('stands still while they are away, and goes on from the same day', () => {
+    found();
+    day(5);
+    const { s } = farms.mine(farmer.id)!,
+      seen = farmer.lastSeen;
+    farmer.lastSeen = Date.now() - CITY_FREEZE_MS;
+    day(400);
+    expect(farms.mine(farmer.id)!.s).toMatchObject({ day: s.day, money: s.money, behind: 400 });
+    // (a restart in between changes nothing)
+    farms.flush();
+    farmer.lastSeen = seen;
+    day(3);
+    expect(farms.mine(farmer.id)!.s).toMatchObject({ day: s.day + 3, behind: 400 });
+  });
+
+  it('grows on the map', () => {
     const { x, y } = found();
     ok(farmer, { op: 'field', x0: x, y0: y, x1: x + 7, y1: y + 7 });
     const before = [...world.chunkView(5, 4)];

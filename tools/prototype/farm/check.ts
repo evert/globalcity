@@ -2,6 +2,7 @@
 // They go by the game's own rules (shared/src/farm.ts) on open ground; the climates are the prototype's three places
 // (PLACES in sim.ts), or with `game` the ones the game works out for them (farmclimate.ts).
 // With `sizes`: farms of 1, 3, 6 and 12 lots run sensibly (tracks, tractors, silos, sold in parts), and what the next lot costs.
+// (LOTS=3: only that size)
 // With `stages`: one lot from the first day with its own money, using what is open to it: the year each stage opens; and a
 // farm $70k in debt after a silo, before its first harvest: when it is out of debt.
 // With `layouts`: strips side by side, the same with a gap between them, and with dirt track in the gaps.
@@ -283,6 +284,7 @@ for (const p of process.argv.includes('stages') ? [] : PLACES.filter((q) => !onl
       [6, 3, 4, 7],
       [12, 5, 9, 12],
     ]) {
+      if (process.env.LOTS && Number(process.env.LOTS) !== n) continue; // (one size: they can be run side by side)
       const mid = tractors[0],
         four = PLANS['potato-canola-clover-wheat'],
         // (potatoes take a tractor's time: fewer on a big farm)

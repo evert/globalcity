@@ -171,6 +171,27 @@ describe('tractors', () => {
     expect(layout(Cover.Track).crushed).toBe(0);
   });
 
+  it('work apart, and drive at a pace one can follow', () => {
+    const f = make();
+    box(f, ['wheat'], LOT_W, LOT_H + 4, 2 * LOT_W - 1, 2 * LOT_H - 1);
+    f.s.money = 1e7;
+    for (let k = 0; k < 2; k++) expect(f.buyTractor()).toBe(true);
+    let together = 0,
+      fastest = 0;
+    run(f, FARM_YEAR, () => {
+      const at = f.s.tractors.filter((t) => t.tile >= 0 && (t.job === 'sow' || t.job === 'cut')).map((t) => [t.tile % FARM_W, Math.floor(t.tile / FARM_W)]);
+      if (at.length > 1) together++;
+      at.forEach(([x, y], k) => at.slice(k + 1).forEach(([a, b]) => expect(Math.abs(a - x) > 3 || Math.abs(b - y) > 2).toBe(true)));
+      for (const t of f.s.tractors)
+        t.trail.slice(1).forEach(([x, y, z], k) => {
+          const [a, b, c] = t.trail[k];
+          fastest = Math.max(fastest, (Math.abs(x - a) + Math.abs(y - b)) / Math.max(0.01, z - c));
+        });
+    });
+    expect(together).toBeGreaterThan(2);
+    expect(fastest).toBeLessThan(3);
+  });
+
   it('do no harm on the tile they work', () => {
     const f = make();
     box(f, ['wheat'], LOT_W, LOT_H + 3, LOT_W + 3, LOT_H + 4);

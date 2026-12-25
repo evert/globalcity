@@ -132,7 +132,7 @@ import {
   fmtHe3,
   type He3Stats,
 } from '@globalcity/shared';
-import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
+import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, FARM_MONTH, FARM_YEAR, scienceAt } from '@globalcity/shared';
 import {
   CUSTOM_BUILDINGS,
   MARS_PEOPLE,
@@ -2287,8 +2287,15 @@ export class UI {
     t.classList.toggle('hidden', imported <= 0 && exported <= 0);
   }
 
+  /** The date: a farm's own for a farmer, as it stands still while they are away. */
+  private dateNow(): string {
+    const { farm, farming, time } = this.state;
+    if (!farm || !farming) return fmtDate(time.year, time.month);
+    const { day } = farm.farm.s;
+    return fmtDate(Math.floor(day / FARM_YEAR), Math.floor((day % FARM_YEAR) / FARM_MONTH));
+  }
   private refreshTime(): void {
-    this.date.textContent = fmtDate(this.state.time.year, this.state.time.month);
+    this.date.textContent = this.dateNow();
     this.online.textContent = String(this.state.online);
   }
 
@@ -3648,7 +3655,7 @@ export class UI {
       el(
         'div',
         { class: 'tm-clock' },
-        el('div', { class: 'tm-now', text: fmtDate(this.state.time.year, this.state.time.month) }),
+        el('div', { class: 'tm-now', text: this.dateNow() }),
         el('p', {}, copy.topbar.time.gameTimeRunsFast(dayS, mins(monthMin), mins(yearMin), yearsPerDay, START_YEAR)),
       ),
       el('h3', { text: copy.topbar.time.onRealClock }),

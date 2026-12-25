@@ -235,6 +235,7 @@ export class FarmUi {
     renderer.farmOverlay = (g, dx, dy, tile) => this.draw(g, dx, dy, tile);
     this.look(0);
     this.changed();
+    state.emit('time', undefined);
     this.h.measure();
   }
   leave(): void {
@@ -250,6 +251,7 @@ export class FarmUi {
     this.lots = '';
     this.offers.replaceChildren();
     this.built = '';
+    state.emit('time', undefined);
     this.h.measure();
   }
   private fence(): void {

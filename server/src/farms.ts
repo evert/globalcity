@@ -66,6 +66,7 @@ import {
   type MyFarm,
   type ToolId,
 } from '@globalcity/shared';
+import { config } from './config.ts';
 import { KOPPEN } from './koppen.ts';
 import { atomicWrite } from './persist.ts';
 import { spend, type PlayerRecord, type Players } from './players.ts';
@@ -318,8 +319,15 @@ export class Farms {
   // ---- the days ----
   /** A step of the game went by. */
   tick(now = Date.now()): void {
-    const day = this.today(),
+    const today = this.today(),
       shows: FarmShow[] = [];
+    const show = (r: FarmRec, v: FarmShow): void => {
+      const json = JSON.stringify(v);
+      if (json === r.shown) return;
+      r.show = v;
+      r.shown = json;
+      shows.push(v);
+    };
     for (const r of this.farms.values()) {
       const p = this.players.players.get(r.id);
       if (!p || (settings.releaseIdleCities && this.players.idleDays(p, now) >= ABANDON_FREE_DAYS)) {
@@ -327,7 +335,17 @@ export class Farms {
         if (p) this.hooks.toast({ playerId: p.id, kind: 'info', msg: copy.farm.told.released });
         continue;
       }
-      if (r.farm.s.day === day) continue;
+      const { s } = r.farm;
+      // (like a city: nothing happens while its farmer is away, and it goes on from the day it was)
+      if (now - p.lastSeen >= config.cityFreezeMs) {
+        if (today - s.day === (s.behind ?? 0)) continue;
+        s.behind = today - s.day;
+        show(r, this.stillOf(r));
+        this.dirty = true;
+        continue;
+      }
+      const day = today - (s.behind ?? 0);
+      if (s.day === day) continue;
       try {
         this.readCover(r);
         r.farm.step(day);
@@ -336,24 +354,18 @@ export class Farms {
         warn(`${p.name}'s farm:`, e);
         continue;
       }
-      const show = this.showOf(r),
-        json = JSON.stringify(show);
-      if (json !== r.shown) {
-        r.show = show;
-        r.shown = json;
-        shows.push(show);
-      }
+      show(r, this.showOf(r));
       this.hooks.day(r.id);
       if (r.farm.opened.length) {
         this.hooks.toast({ playerId: r.id, kind: 'success', big: true, msg: copy.farm.told.opened(r.farm.opened.map(farmThingName)) });
         this.hooks.mine(r.id);
       }
-      if (day % FARM_YEAR === (r.farm.place.south ? FARM_YEAR / 2 : 0) || r.farm.s.news[0]?.day === day) this.hooks.mine(r.id);
+      if (day % FARM_YEAR === (r.farm.place.south ? FARM_YEAR / 2 : 0) || s.news[0]?.day === day) this.hooks.mine(r.id);
       this.dirty = true;
     }
     if (shows.length) this.hooks.show(shows);
     // (the purses of players since forgotten)
-    if (day % FARM_YEAR === 0) for (const id of this.purses.keys()) if (!this.players.players.has(id)) this.purses.delete(id);
+    if (today % FARM_YEAR === 0) for (const id of this.purses.keys()) if (!this.players.players.has(id)) this.purses.delete(id);
     if (this.dirty && now - this.savedAt >= (this.soon ? SAVE_SOON_MS : SAVE_DAYS_MS)) this.save();
   }
   private readCover(r: FarmRec): void {
@@ -383,11 +395,20 @@ export class Farms {
       // (in three strengths: the message only goes when something shows differently)
       rain: s.temp > 0.5 ? (s.rain > 12 ? 3 : s.rain > 4 ? 2 : s.rain > 0 ? 1 : 0) : 0,
       ...(hailed ? { hail: hailed } : {}),
-      tractors: s.tractors.map((t) => ({ job: t.job, trail: t.trail.map(([x, y, at]) => [x0 + x, y0 + y, Math.round(at * 100) / 100]) })),
+      tractors: s.tractors.map((t) => ({
+        job: t.job,
+        trail: t.trail.map(([x, y, at]) => [Math.round((x0 + x) * 100) / 100, Math.round((y0 + y) * 100) / 100, Math.round(at * 100) / 100]),
+      })),
       ...(meadow?.length
         ? { cows: [x0 + (meadow[0] % FARM_W), y0 + Math.floor(meadow[0] / FARM_W), Math.min(COWS_SHOWN, Math.ceil(cows.n / 10)), meadow.length] }
         : {}),
     };
+  }
+  /** The same while it stands still: dry, its tractors where they stopped. */
+  private stillOf(r: FarmRec): FarmShow {
+    const v = this.showOf(r);
+    delete v.hail;
+    return { ...v, rain: 0, tractors: v.tractors.map((t) => ({ ...t, trail: t.trail.slice(-1) })) };
   }
   shows(has: (cx: number, cy: number) => boolean): FarmShow[] {
     return [...this.farms.values()].filter((r) => has(r.cx, r.cy)).map((r) => r.show);

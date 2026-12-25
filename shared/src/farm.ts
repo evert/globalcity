@@ -51,11 +51,13 @@ const CRUSHED = 0.94;
 /** share grown from which a crop can be crushed: seed in the ground can't */
 const SPROUTS = 0.04;
 /** a tractor's steps to cross a tile, and what its way over one counts for when it picks its way */
-const PACE = { road: 0.05, track: 0.08, bare: 0.3, crop: 0.4 };
+const PACE = { road: 0.5, track: 0.75, bare: 1.25, crop: 1.5 };
 const WAY = { road: 0.7, track: 0.75, bare: 1, trees: 6, crop: 14, fence: 40, water: 120, built: 60 };
 
 /** tiles' harvest a tractor holds before it takes it to the barn or a silo, whichever is nearer */
-const LOAD = 8;
+const LOAD = 24;
+/** how near another at work a tractor may work, tiles along the rows and across: each is over two tiles long with what it pulls */
+const APART = { x: 3, y: 2 };
 /** grass on newly fenced land; what cows can't bite off; how full a pasture is when they leave it for a fuller one */
 const GRASS_NEW = 0.4,
   GRASS_LEFT = 0.04,
@@ -163,6 +165,8 @@ export interface FarmState {
   invested: number;
   /** no upkeep before this day: its first spring (a farm begun when there is little left to sow) */
   free?: number;
+  /** steps it stood still while its farmer was away: its date is this far behind the game's */
+  behind?: number;
 }
 /** What is kept for each tile. Only an owned lot's means anything. */
 export class FarmTiles {
@@ -938,9 +942,13 @@ export class Farm {
     return best;
   }
   private newTrail(t: FarmTractor): void {
-    const past = t.trail.filter((p) => p[2] <= FARM_TICKS),
-      last = past[past.length - 1] ?? t.trail[0];
-    t.trail = [last, ...t.trail.filter((p) => p[2] > FARM_TICKS)].map(([x, y, at]) => [x, y, Math.max(0, at - FARM_TICKS)]);
+    const k = t.trail.findIndex((p) => p[2] > FARM_TICKS),
+      rest = k < 0 ? [] : t.trail.slice(k),
+      [x, y, at] = t.trail[k < 0 ? t.trail.length - 1 : Math.max(0, k - 1)];
+    // (from where it is by now, on its way between two corners)
+    const f = rest.length ? clamp((FARM_TICKS - at) / (rest[0][2] - at)) : 0;
+    const now: FarmTractor['trail'][number] = rest.length ? [x + (rest[0][0] - x) * f, y + (rest[0][1] - y) * f, 0] : [x, y, 0];
+    t.trail = [now, ...rest.map((p): [number, number, number] => [p[0], p[1], p[2] - FARM_TICKS])];
     for (const w of t.way) w.t -= FARM_TICKS;
   }
   /** Does something grow on tile i that a tractor would crush? */
@@ -968,21 +976,40 @@ export class Farm {
     }
     if (t.load >= LOAD) return this.go(t, this.barn(t), 'haul');
     if (s.snow > 5) return;
-    const here = this.t.field[t.at] || t.on;
+    const here = this.t.field[t.at] || t.on,
+      busy = s.tractors.filter((o) => o !== t && o.tile >= 0 && (o.job === 'sow' || o.job === 'cut'));
     let best = -1,
+      kept = false,
       score = 1e9,
       job: FarmTractor['job'] = '';
     for (const i of this.todo) {
-      if (s.tractors.some((o) => o.tile === i && (o.job === 'sow' || o.job === 'cut'))) continue;
       const f = this.fieldAt(i),
         w = f && this.wants(f, i);
       if (!f || !w) continue;
+      let near = 99,
+        others = 0;
+      for (const o of busy) {
+        const ox = Math.abs((o.tile % FARM_W) - (i % FARM_W)),
+          oy = Math.abs(Math.floor(o.tile / FARM_W) - Math.floor(i / FARM_W));
+        if (ox <= APART.x && oy <= APART.y) near = 0;
+        if (this.t.field[o.tile] !== f.id) continue;
+        others++;
+        near = Math.min(near, ox + oy);
+      }
+      if (!near) {
+        kept = true;
+        continue;
+      }
       const dx = Math.abs((i % FARM_W) - (t.at % FARM_W)),
         dy = Math.abs(Math.floor(i / FARM_W) - Math.floor(t.at / FARM_W));
       let v = dx + dy * 1.6 + (f.id === here ? 0 : 60);
       if (w === 'sow') v += t.job === 'sow' && f.id === here ? 100 : 160 + CROP[f.plan[f.at] as CropId].sowBy * 0.3;
+      // (a field to itself, or else the end of it furthest from who is there)
+      if (others && f.id !== here) v += 80 * others - Math.min(near, 30);
       if (v < score) [best, score, job] = [i, v, w];
     }
+    // (all there is to do is where another works: it waits)
+    if (best < 0 && kept) return;
     if (best < 0) {
       const home = this.yard(s.tractors.indexOf(t));
       if (t.at === home || !t.job || t.job === 'home') return void (t.job = '');
@@ -1001,7 +1028,7 @@ export class Farm {
       y = Math.floor(t.at / FARM_W),
       tx = to % FARM_W,
       ty = Math.floor(to / FARM_W);
-    const work = job === 'sow' ? 2 : job === 'cut' ? CROPS[this.t.crop[to] - 1].work : 0;
+    const work = job === 'sow' ? 3 : job === 'cut' ? CROPS[this.t.crop[to] - 1].work + 1 : 0;
     let at = this.now;
     t.trail.push([x, y, at]);
     if (Math.max(Math.abs(tx - x), Math.abs(ty - y)) > 1) {
@@ -1083,12 +1110,19 @@ export class Farm {
     return c.best * FARM_HA * ripe * t.health[i] * (0.3 + 0.7 * clamp(fed)) * (1 - 0.5 * Math.abs(this.ground.sand[i] - c.ground));
   }
   private finish(tr: FarmTractor): void {
-    const { s, t } = this,
-      i = tr.tile,
+    const i = tr.tile,
       f = this.fieldAt(i);
     tr.tile = -1;
     if (tr.job === 'home' || tr.job === 'haul') tr.load = 0;
-    if (!f || tr.job === 'home' || tr.job === 'haul' || this.wants(f, i) !== tr.job) return;
+    if (!f || (tr.job !== 'sow' && tr.job !== 'cut')) return;
+    this.work(tr, f, i);
+    // (what it pulls is two rows wide)
+    for (const j of [i + FARM_W, i - FARM_W]) if (j >= 0 && j < FARM_N && this.t.field[j] === f.id && this.wants(f, j) === tr.job) return this.work(tr, f, j);
+  }
+  /** Tile i of field f sown or cut, whichever the tractor is at. */
+  private work(tr: FarmTractor, f: FarmField, i: number): void {
+    const { s, t } = this;
+    if (this.wants(f, i) !== tr.job) return;
     const k = this.todo.indexOf(i);
     if (k >= 0) this.todo.splice(k, 1);
     this.changed.add(i);
