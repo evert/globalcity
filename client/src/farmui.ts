@@ -50,7 +50,7 @@ const NAMES: Partial<Record<ToolId, string>> = {
   pump: C.tools.pump,
   lot: C.tools.lot,
 };
-const KEYS = 'qfxtrbspl';
+const KEYS = 'qbfxtrspl';
 const money = (n: number): string => `${n < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
 const tonnes = (n: number): string => (n > 0 && n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString('en-US'));
 /** Field `id` as A, B ... Z, AA. */
