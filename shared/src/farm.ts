@@ -43,6 +43,8 @@ export const LOT_W = 16,
   LOT_H = 8,
   LOTS_X = FARM_W / LOT_W,
   FARM_LOTS = LOTS_X * (FARM_W / LOT_H);
+/** a lot with no more dry land than this can't be bought */
+export const LOT_LAND_MIN = 12;
 const FOOD_MAX = 220;
 /** soil this rich gets no more manure */
 const DUNG_FULL = 150;
@@ -514,7 +516,7 @@ export class Farm {
     return Math.round((((FARM_COST.lot * this.lotLand(l)) / (LOT_W * LOT_H)) * (1 + FARM_COST.lotMore * (this.s.lots.length - 1))) / 1000) * 1000;
   }
   canBuyLot(l: number): boolean {
-    if (!Number.isInteger(l) || l < 0 || l >= FARM_LOTS || this.s.lots.includes(l) || this.lotLand(l) <= 12) return false;
+    if (!Number.isInteger(l) || l < 0 || l >= FARM_LOTS || this.s.lots.includes(l) || this.lotLand(l) <= LOT_LAND_MIN) return false;
     const x = l % LOTS_X,
       y = Math.floor(l / LOTS_X);
     return this.s.lots.some((o) => Math.abs((o % LOTS_X) - x) + Math.abs(Math.floor(o / LOTS_X) - y) === 1);

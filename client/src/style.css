@@ -1344,8 +1344,7 @@ a {
 
 /* the dock (bottom centre, desktop): My city, Milestones, Research, Budget, Missions, World stats, each once it means
    something. Phones have them under ☰ instead. */
-#dock,
-#farmDock {
+#dock {
   position: fixed;
   left: 0;
   right: 0;
@@ -1845,7 +1844,7 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
   opacity: 0.6;
 }
 
-#overlays {
+:is(#overlays, #farmViews) {
   position: fixed;
   right: 8px;
   top: var(--overlay-top, 56px);
@@ -1856,75 +1855,75 @@ body.in-cockpit > #ui > :not([data-cockpit]) * {
   padding: 4px;
   max-width: 260px;
 }
-#overlays.open {
+:is(#overlays, #farmViews).open {
   align-items: stretch;
   padding: 6px;
 }
-#overlays .ov-body {
+:is(#overlays, #farmViews) .ov-body {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-#overlays .ov-body.hidden {
+:is(#overlays, #farmViews) .ov-body.hidden {
   display: none;
 }
-#overlays .ov-row {
+:is(#overlays, #farmViews) .ov-row {
   display: flex;
   gap: 4px;
 }
-#overlays .ov-toggle {
+:is(#overlays, #farmViews) .ov-toggle {
   font-size: 12px;
   padding: 3px 8px;
   white-space: nowrap;
 }
-#overlays .ov-toggle.active {
+:is(#overlays, #farmViews) .ov-toggle.active {
   background: var(--accent, #5f8bff);
   color: #fff;
   border-color: transparent;
 }
-#overlays .ov-buttons {
+:is(#overlays, #farmViews) .ov-buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
-#overlays .ov-btn {
+:is(#overlays, #farmViews) .ov-btn {
   font-size: 11px;
   padding: 3px 6px;
 }
-#overlays .ov-btn.active {
+:is(#overlays, #farmViews) .ov-btn.active {
   background: var(--accent, #5f8bff);
   color: #fff;
   border-color: transparent;
 }
-#overlays .ov-legend {
+:is(#overlays, #farmViews) .ov-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 10px;
   font-size: 11px;
 }
-#overlays .ov-key {
+:is(#overlays, #farmViews) .ov-key {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
-#overlays .ov-key i {
+:is(#overlays, #farmViews) .ov-key i {
   width: 10px;
   height: 10px;
   border-radius: 2px;
   display: inline-block;
 }
-#overlays .ov-note {
+:is(#overlays, #farmViews) .ov-note {
   margin: 2px 0 0;
   font-size: 11px;
   line-height: 1.35;
   color: var(--muted, #aab);
 }
 @media (max-width: 760px) {
-  #overlays.open {
+  :is(#overlays, #farmViews).open {
     left: 8px;
     max-width: none;
   }
-  #overlays .ov-btn {
+  :is(#overlays, #farmViews) .ov-btn {
     flex: 1;
   }
 }
@@ -6166,45 +6165,32 @@ body.on-venus #toasts {
 
 /* ---- playing a farm (farmui.ts): its own bar, tools, dock and views in the place of a city's ---- */
 #ui:not(.farming) :is(#farmMoney, #farmSky),
-#ui:not(.farming) > :is(#farmToolbar, #farmDock, #farmViews, #farmSide, #farmOffers),
-#ui.farming > :is(#toolbar, #dock, #miniwrap, #rci, #overlays, #worldMenu, #welcome),
-#ui.farming #topbar :is(#fundsStat, #popStat, .world-pop, #plots, #claimBtn, #findBtn, #cityNameBtn, #worldMenuBtn, #backBtn, .alert-pill, #menuBtn) {
+#ui:not(.farming) > :is(#farmToolbar, #farmViews, #farmSide, #farmOffers),
+#ui.farming > :is(#toolbar, #miniwrap, #rci, #overlays, #worldMenu, #welcome),
+#ui.farming #topbar :is(#fundsStat, #popStat, .world-pop, #cityNameBtn, #worldMenuBtn, #backBtn, .alert-pill) {
   display: none;
 }
 #farmMoney .bad,
 #farmSky .bad {
   color: var(--bad);
 }
-#farmViews {
-  position: fixed;
-  z-index: 20;
-  right: 8px;
-  top: var(--overlay-top, 56px);
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-}
-#farmViews .ov-btn {
-  font-size: 12px;
-  padding: 3px 8px;
-}
 #farmViews .ov-btn.locked {
   opacity: 0.45;
 }
-#farmViews .ov-btn.active {
-  background: var(--accent, #5f8bff);
-  color: #fff;
-  border-color: transparent;
-}
+/* (its dialogs stand where a city's do; a field's panel beside the map, to see the field by) */
 #farmSide {
-  left: auto;
-  right: 8px;
-  top: calc(var(--overlay-top, 56px) + 44px);
-  transform: none;
-  width: min(330px, calc(100vw - 16px));
-  max-height: calc(100vh - var(--overlay-top, 56px) - 140px);
+  width: min(400px, calc(100vw - 32px));
+  max-height: calc(100vh - 160px);
   overflow-y: auto;
   scrollbar-width: thin;
+}
+#farmSide.beside {
+  left: auto;
+  right: 8px;
+  top: var(--right-top, 100px);
+  transform: none;
+  width: min(330px, calc(100vw - 16px));
+  max-height: calc(100vh - var(--right-top, 100px) - var(--right-bottom, 8px));
   padding: 12px 14px;
 }
 #farmSide h2 {
@@ -6385,27 +6371,16 @@ form.farm-offer input {
   border-color: var(--accent);
   background: rgba(88, 196, 255, 0.15);
 }
-@media (min-width: 761px) {
-  #ui.farming :is(#toasts, #touchbar) {
-    bottom: 84px;
-  }
-}
 @media (max-width: 760px) {
-  #farmDock {
-    bottom: calc(var(--overlay-bottom, 0px) + 4px);
-  }
-  #farmDock .dock-btn {
-    min-width: 58px;
-  }
-  #farmSide {
+  #farmSide.beside {
     left: 8px;
     right: 8px;
     width: auto;
     top: auto;
-    bottom: calc(var(--overlay-bottom, 0px) + 72px);
+    bottom: calc(var(--overlay-bottom, 0px) + 8px);
     max-height: 45vh;
   }
-  /* (from the top: the views, what is to be confirmed, a city's offers; messages over the dock) */
+  /* (from the top: the views, what is to be confirmed, a city's offers; messages over the tools) */
   #farmOffers,
   #ui.farming #touchbar {
     top: calc(var(--overlay-top, 56px) + 44px);
@@ -6414,16 +6389,16 @@ form.farm-offer input {
     top: calc(var(--overlay-top, 56px) + 118px);
   }
   #ui.farming > #toasts {
-    bottom: calc(var(--overlay-bottom, 0px) + 72px);
+    bottom: calc(var(--overlay-bottom, 0px) + 8px);
     width: max-content;
     max-width: 92vw;
   }
   /* (with a panel open they would lie on its buttons: up under the views then, and what is to be answered there) */
-  #ui.farming:has(> #farmSide:not(.hidden)) > #toasts {
+  #ui.farming:has(> #farmSide.beside:not(.hidden)) > #toasts {
     bottom: auto;
     top: calc(var(--overlay-top, 56px) + 44px);
   }
-  #ui.farming:has(> #farmSide:not(.hidden)):has(> #touchbar:not(.hidden), > #farmOffers > *) > #toasts {
+  #ui.farming:has(> #farmSide.beside:not(.hidden)):has(> #touchbar:not(.hidden), > #farmOffers > *) > #toasts {
     top: calc(var(--overlay-top, 56px) + 118px);
   }
 }

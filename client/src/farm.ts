@@ -4,12 +4,14 @@ import {
   CHUNK,
   Cover,
   FARM_COST,
+  FARM_LOTS,
   FARM_N,
   FARM_W,
   Farm,
   FarmTiles,
   LOTS_X,
   LOT_H,
+  LOT_LAND_MIN,
   LOT_W,
   farmCover,
   farmGround,
@@ -166,16 +168,21 @@ export class FarmModel {
   lotAt(x: number, y: number): number | null {
     return this.has(x, y) ? farmLotOf(this.index(x, y)) : null;
   }
-  /** What `tool` costs on `tiles`, as the server charges it: trees are cleared first, a lot is one price wherever it is
-   *  pointed at. */
+  /** How many lots it could have in all: its own, and every one with land enough. */
+  get lotsMax(): number {
+    let n = 0;
+    for (let l = 0; l < FARM_LOTS; l++) if (this.farm.s.lots.includes(l) || this.farm.lotLand(l) > LOT_LAND_MIN) n++;
+    return n;
+  }
+  /** The lot at (x, y), if the farm can buy it. */
+  lotForSale(x: number, y: number): number | null {
+    const l = this.lotAt(Math.floor(x), Math.floor(y));
+    return l !== null && this.farm.canBuyLot(l) ? l : null;
+  }
+  /** What `tool` costs on `tiles`, as the server charges it: trees are cleared first. */
   price(tool: ToolId, tiles: readonly { x: number; y: number }[]): number {
-    const { farm } = this,
-      [at] = tiles;
-    if (!at) return 0;
-    if (tool === 'lot') {
-      const lot = this.lotAt(at.x, at.y);
-      return lot !== null && farm.canBuyLot(lot) ? farm.lotPrice(lot) : 0;
-    }
+    const { farm } = this;
+    if (!tiles.length) return 0;
     if (tool === 'unfield') return 0;
     if (isFarmPlaced(tool)) return farmToolCost(tool);
     this.look();
@@ -191,7 +198,6 @@ export class FarmModel {
     if (tool === 'field' || tool === 'pasture')
       return farm.free(i) && !farm.t.field[i] && farm.s.money >= farmToolCost(tool) + (farm.cover[i] === Cover.Trees ? FARM_COST.clear : 0);
     if (tool === 'unfield') return farm.t.field[i] > 0;
-    if (tool === 'lot') return farm.canBuyLot(farmLotOf(i)) && farm.s.money >= farm.lotPrice(farmLotOf(i));
     return farm.canPlace(tool, x - this.x0, y - this.y0) && farm.s.money >= FARM_COST[tool];
   }
 }

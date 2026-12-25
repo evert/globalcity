@@ -37,6 +37,9 @@ and is played in the same client with other tools.
 - **Money** is the farm's own, apart from the mayor's. No upkeep before a new farm's first spring (`free`).
 - **Buyout.** A city next door offers at least what the plot would cost it (`claimCost`). If the farmer accepts, the city
   has the plot and the farmer the money. Up to eight offers at a time, one a city.
+- **Screen.** The city's own dock (`FARM_DOCK`), ☰ on phones, top bar and Claim button serve the farm too; `farmui.ts` adds
+  only its tools, map views and panels. A lot is bought like a city's plot: with the lot in the middle of the screen (or
+  clicked), the top bar offers it.
 - **Camera.** 32 tiles beyond the lots at most (`FENCE_TILES`), steps 1, 2, 4. No globe, minimap or other world.
 
 ## Messages

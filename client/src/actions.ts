@@ -151,10 +151,6 @@ export class Actions {
       return this.farm({ op: 'field', ...box, ...(into ? { into: into.id } : {}), ...(pasture ? { pasture } : {}) });
     }
     if (tool === 'unfield') return this.farm({ op: 'unfield', ...box });
-    if (tool === 'lot') {
-      const lot = f.lotAt(a.x, a.y);
-      return lot !== null && this.farm({ op: 'lot', lot });
-    }
     const { x0, y0 } = footprintOrigin(TOOLS[tool], a.x, a.y);
     return this.farm({ op: 'place', kind: tool, x: x0, y: y0 });
   }

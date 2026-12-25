@@ -236,7 +236,9 @@ import {
   type Co2Source,
 } from './chart.ts';
 import { worldLink, worldUrl, goToWorld } from './address.ts';
-import { WORLD_DEFS, type DockItem, type Row } from './worlddefs.ts';
+import type { FarmModel } from './farm.ts';
+import type { FarmPanel, FarmUi } from './farmui.ts';
+import { FARM_DOCK, WORLD_DEFS, type DockItem, type Row } from './worlddefs.ts';
 import type { AppState } from './state.ts';
 import { addShortcuts, setCockpitKeys } from './keys.ts';
 import { MarketPanel } from './marketpanel.ts';
@@ -756,7 +758,7 @@ export class UI {
     // (the map's buttons, a base's supplies, the minimap and the dock come and go, round the panels on the right; so does a
     // toolbar: toolbar.ts)
     const bars = new ResizeObserver(() => this.measureOverlay());
-    for (const e of this.root.querySelectorAll('#overlays, #moonHud, #miniwrap, #rci, #dock')) bars.observe(e);
+    for (const e of this.root.querySelectorAll('#overlays, #farmViews, #moonHud, #miniwrap, #rci, #dock')) bars.observe(e);
   }
 
   // ---------- construction ----------
@@ -779,7 +781,7 @@ export class UI {
       this.plots,
     );
     this.claimBtn = el('button', { class: 'btn primary hidden', id: 'claimBtn' }, copy.topbar.topBar.claimThisPlot);
-    this.claimBtn.onclick = () => (this.startAs === 'farm' ? this.farmCenter() : this.claimCenter());
+    this.claimBtn.onclick = () => (this.state.farming ? this.farmUi?.buyLot() : this.startAs === 'farm' ? this.farmCenter() : this.claimCenter());
     this.findBtn = el('button', { class: 'btn hidden', id: 'findBtn', title: copy.topbar.topBar.findRandomFreePlotSomewhere }, copy.topbar.topBar.findFreePlot);
     this.findBtn.onclick = () => this.findRandom();
     // the dock (desktop; on phones the same go under ☰): each shows once it means something for this city
@@ -789,8 +791,8 @@ export class UI {
       return b;
     };
     // (on the Moon: my base and the Moon's in place of my city and the world's)
-    this.homeBtn = dockBtn('homeBtn', 'city', copy.topbar.topBar.myCity, copy.topbar.topBar.flyYourCity, () => goToWorld('earth', true));
-    this.farmBtn = dockBtn('farmBtn', 'farm', copy.farm.bar.myFarm, copy.farm.bar.myFarm, () => this.toFarm());
+    this.homeBtn = dockBtn('homeBtn', 'city', copy.topbar.topBar.myCity, copy.topbar.topBar.flyYourCity, () => this.toCity());
+    this.farmBtn = dockBtn('farmBtn', 'farm', copy.farm.bar.myFarm, copy.farm.bar.myFarm, () => this.farmUi?.enter());
     this.myBaseBtn = dockBtn('myBaseBtn', 'base', copy.topbar.topBar.myBase, copy.topbar.topBar.flyYourMoonBase, () => goToWorld('moon', true));
     this.worldBtn = dockBtn('worldBtn', 'world', copy.topbar.topBar.worldStats, copy.topbar.topBar.worldStatsHelp, () => this.toggleWorld());
     this.moonStatsBtn = dockBtn('moonStatsBtn', 'moon', copy.topbar.topBar.moonStats, copy.topbar.topBar.moonStatsHelp, () => this.moon.stats.toggle());
@@ -821,6 +823,15 @@ export class UI {
     this.missionsBtn = dockBtn('missionsBtn', 'missions', copy.topbar.topBar.missions, copy.topbar.topBar.missionsLaunchFromYourSpaceport, () =>
       this.launchPanel.toggle(),
     );
+    // (my farm's own, while I play it: FARM_DOCK)
+    const farmPanel = (p: FarmPanel) => (): void => this.farmUi?.toggle(p);
+    const F = copy.farm.bar;
+    this.farmPanelBtns = {
+      budget: dockBtn('farmBudgetBtn', 'budget', copy.topbar.topBar.budget, copy.topbar.topBar.budget, farmPanel('budget')),
+      market: dockBtn('farmMarketBtn', 'market', copy.market.title, copy.market.title, farmPanel('market')),
+      cows: dockBtn('cowsBtn', 'cow', F.cows, F.cows, farmPanel('cows')),
+      tractors: dockBtn('tractorsBtn', 'tractor', F.tractors, F.tractors, farmPanel('tractors')),
+    };
     this.dock = el(
       'nav',
       { id: 'dock', class: 'panel', 'aria-label': copy.topbar.topBar.city },
@@ -841,6 +852,7 @@ export class UI {
       this.moonStatsBtn,
       this.venusStatsBtn,
       this.marsStatsBtn,
+      ...Object.values(this.farmPanelBtns),
     );
     this.alerts = new AlertTray(this.panels);
     const discordBtn = discordLink('', 'btn ghost discord-btn');
@@ -883,13 +895,19 @@ export class UI {
       };
       return b;
     };
+    const farmItems = {
+      budget: item('budget', copy.topbar.topBar.budget, farmPanel('budget')),
+      market: item('market', copy.market.title, farmPanel('market')),
+      cows: item('cow', F.cows, farmPanel('cows')),
+      tractors: item('tractor', F.tractors, farmPanel('tractors')),
+    };
     const topMenu = el(
       'div',
       { id: 'topMenu', class: 'panel hidden', role: 'menu' },
       el('div', { class: 'menu-brand' }, copy.topbar.topBar.globalcity), // the top bar has no room for the name on phones
       (this.marsItem = item('rover', copy.marsRover.panel.dock, () => this.openRover())),
       (this.homeItem = item('city', copy.topbar.topBar.myCity, () => this.goHome())),
-      (this.farmItem = item('farm', copy.farm.bar.myFarm, () => this.toFarm())),
+      (this.farmItem = item('farm', copy.farm.bar.myFarm, () => this.farmUi?.enter())),
       (this.msItem = item('milestones', copy.topbar.topBar.milestones, () => this.toggleMilestones())),
       (this.researchItem = item('research', copy.topbar.topBar.research, () => this.toggleResearch())),
       (this.budgetItem = item('budget', copy.topbar.topBar.budget, () => this.toggleBudget())),
@@ -901,6 +919,7 @@ export class UI {
       (this.moonStatsItem = item('moon', copy.topbar.topBar.moonStats, () => this.moon.stats.toggle())),
       (this.venusStatsItem = item('venusstats', copy.topbar.topBar.venusStats, () => this.venusStats.toggle())),
       (this.marsStatsItem = item('mars', copy.topbar.topBar.marsStats, () => this.marsStats.toggle())),
+      ...Object.values(farmItems),
     ); // (each shown, and put in its world's order, by refreshDock)
     this.dockEls = {
       myCity: [this.homeBtn, this.homeItem],
@@ -911,6 +930,10 @@ export class UI {
       research: [this.researchBtn, this.researchItem],
       budget: [this.budgetBtn, this.budgetItem],
       market: [this.marketBtn, this.marketItem],
+      farmBudget: [this.farmPanelBtns.budget, farmItems.budget],
+      farmMarket: [this.farmPanelBtns.market, farmItems.market],
+      cows: [this.farmPanelBtns.cows, farmItems.cows],
+      tractors: [this.farmPanelBtns.tractors, farmItems.tractors],
       base: [this.baseBtn, this.baseItem],
       venus: [this.venusBtn, this.venusItem],
       rover: [this.marsBtn, this.marsItem],
@@ -1036,7 +1059,7 @@ export class UI {
       return r && r.width > 0 && r.height > 0 ? r : null;
     };
     const hb = shown('#topbar'),
-      ov = shown('#overlays');
+      ov = shown('#overlays') ?? shown('#farmViews');
     const top = Math.max(hb ? hb.bottom + 8 : 8, ov && ov.right > innerWidth - COL ? ov.bottom + 6 : 0);
     const below = ['#moonHud', '#miniwrap', '#rci', '#dock']
       .map(shown)
@@ -1226,8 +1249,19 @@ export class UI {
 
   private farmBtn!: HTMLButtonElement;
   private farmItem!: HTMLButtonElement;
-  /** to my farm (farmui.ts, set in main.ts) */
-  toFarm: () => void = () => {};
+  private farmPanelBtns!: Record<Exclude<FarmPanel, 'field'>, HTMLButtonElement>;
+  /** playing my farm (farmui.ts, set in main.ts) */
+  farmUi: FarmUi | null = null;
+  /** What the dock, ☰ and the top bar say of my farm, while I play it. */
+  refreshFarming(): void {
+    const open = this.farmUi?.panel ?? null;
+    for (const [p, b] of Object.entries(this.farmPanelBtns)) {
+      b.classList.toggle('on', p === open);
+      b.setAttribute('aria-pressed', String(p === open));
+    }
+    this.refreshDock();
+    this.refreshClaimButtons();
+  }
   /** what the place being picked is for */
   private startAs: 'city' | 'farm' = 'city';
   private readonly startBtns = {} as Record<'city' | 'farm', HTMLButtonElement>;
@@ -1721,8 +1755,11 @@ export class UI {
       city = this.state.hasCity,
       def = this.state.here.def.dock,
       // (on Mars once the survey is complete: the base first, then the rover)
-      layout: readonly DockItem[] =
-        this.state.here.world === 'mars' && surveyDone(this.state.myMars) ? ['base', 'rover', ...def.filter((k) => k !== 'base' && k !== 'rover')] : def;
+      layout: readonly DockItem[] = this.state.farming
+        ? FARM_DOCK
+        : this.state.here.world === 'mars' && surveyDone(this.state.myMars)
+          ? ['base', 'rover', ...def.filter((k) => k !== 'base' && k !== 'rover')]
+          : def;
     // (on another world: the city's numbers in the top bar, the dock and ☰, only for a mayor with a city)
     this.root.classList.toggle('has-city', city);
     // research shows once the city has reached the university (it can only watch before that)
@@ -1736,6 +1773,10 @@ export class UI {
     const shown: Record<DockItem, boolean> = {
       myCity: city,
       farm: !!this.state.farm,
+      farmBudget: true,
+      farmMarket: true,
+      cows: !!this.state.farm?.farm.stalls(0),
+      tractors: true,
       myBase: landed,
       myLanders: venus && this.myLanders().length > 0,
       milestones: city,
@@ -1855,9 +1896,14 @@ export class UI {
   }
   /** G: my base, my landers or my rover, with their world on the screen, else my city (wherever we are). */
   goHome(): void {
+    if (this.state.farming) return this.toCity();
     if (this.toNextLander() || this.toMyRover()) return;
     if (this.state.here.world === 'moon' && this.moon.bar.landed()) goToWorld('moon', true);
     else if (this.state.hasCity) goToWorld('earth', true);
+  }
+  private toCity(): void {
+    if (this.state.farming) this.farmUi?.toCity();
+    else goToWorld('earth', true);
   }
   /** Go to a tile, on whichever world. */
   private goToPlace({ world, x, y }: Place, zoom = 2): void {
@@ -2713,13 +2759,7 @@ export class UI {
     );
     this.root.append(this.overlayBar);
     this.refreshViews();
-    let open = false;
-    try {
-      open = localStorage.getItem('globalcity.mapViewOpen') === '1';
-    } catch {
-      /* ignore */
-    }
-    this.setOverlayOpen(open);
+    this.setOverlayOpen(this.viewsOpen());
     this.refreshWeatherBtn();
     this.refreshOverlayMode();
     this.renderer.on('camera', () => this.refreshOverlayMode());
@@ -2875,12 +2915,23 @@ export class UI {
     this.overlayBody.classList.toggle('hidden', !open);
     this.overlayToggle.setAttribute('aria-expanded', String(open));
     this.overlayBar.classList.toggle('open', open);
+    this.keepViewsOpen(open);
+    this.refreshOverlayToggle();
+  }
+  /** The map views' menu, open or shut as last left (a farm's too). */
+  viewsOpen(): boolean {
+    try {
+      return localStorage.getItem('globalcity.mapViewOpen') === '1';
+    } catch {
+      return false;
+    }
+  }
+  keepViewsOpen(open: boolean): void {
     try {
       localStorage.setItem('globalcity.mapViewOpen', open ? '1' : '0');
     } catch {
       /* ignore */
     }
-    this.refreshOverlayToggle();
   }
   private refreshOverlayToggle(): void {
     const m = this.renderer.overlay.mode,
@@ -3990,7 +4041,27 @@ export class UI {
     );
   }
 
+  /** ... and my farm's lots, bought the same way. */
+  private refreshLots(f: FarmModel): void {
+    const owned = f.farm.s.lots.length,
+      most = f.lotsMax,
+      lot = this.farmUi?.forSale() ?? null,
+      B = copy.welcome.claimButtons;
+    this.plots.textContent = `${owned}/${most}`;
+    this.plots.classList.toggle('bad', owned >= most);
+    this.plotsStat.classList.remove('hidden');
+    this.plotsStat.title = B.plotsClaimed(most);
+    this.claimBtn.classList.toggle('hidden', lot === null);
+    this.findBtn.classList.add('hidden');
+    if (lot === null) return;
+    const cost = f.farm.lotPrice(lot),
+      label = B.claimPlot(owned + 1, fmtMoney(cost));
+    this.claimBtn.textContent = label;
+    this.claimBtn.disabled = this.state.funds < cost;
+    this.claimBtn.title = this.claimBtn.disabled ? B.notEnoughFunds(owned + 1, fmtMoney(cost)) : label;
+  }
   private refreshClaimButtons(): void {
+    if (this.state.farming && this.state.farm) return this.refreshLots(this.state.farm);
     const owned = this.state.cityPlots;
     this.plots.textContent = `${owned}/${MAX_CHUNKS_PER_PLAYER}`;
     this.plots.classList.toggle('bad', owned >= MAX_CHUNKS_PER_PLAYER);

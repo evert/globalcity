@@ -127,7 +127,7 @@ export type ToolId =
   | 'moon_smelter';
 
 /** A farmer's own tools: what they do is asked of the server as a farm's order (farmmsg.ts FarmOp), not as a build. */
-export const FARM_TOOL_IDS = ['field', 'pasture', 'unfield', 'lot', 'silo', 'cowbarn', 'pump'] as const;
+export const FARM_TOOL_IDS = ['field', 'pasture', 'unfield', 'silo', 'cowbarn', 'pump'] as const;
 export type FarmToolId = (typeof FARM_TOOL_IDS)[number];
 export const isFarmTool = (id: ToolId): id is FarmToolId => (FARM_TOOL_IDS as readonly string[]).includes(id);
 
@@ -181,7 +181,6 @@ export const TOOLS: Record<ToolId, ToolDef> = {
   field: { id: 'field', name: copy.farm.tools.field, cost: 0, size: 1, hotkey: '', icon: T.DIRT },
   pasture: { id: 'pasture', name: copy.farm.tools.pasture, cost: 0, size: 1, hotkey: '', icon: T.DIRT },
   unfield: { id: 'unfield', name: copy.farm.tools.unfield, cost: 0, size: 1, hotkey: '', icon: T.DIRT },
-  lot: { id: 'lot', name: copy.farm.tools.lot, cost: 0, size: 1, hotkey: '', icon: T.DIRT },
   silo: { id: 'silo', name: copy.farm.tools.silo, cost: 60_000, size: 2, custom: 'farmsilo', hotkey: '', icon: T.DIRT },
   cowbarn: { id: 'cowbarn', name: copy.farm.tools.cowbarn, cost: 70_000, size: 2, w: 3, h: 2, custom: 'farmcowbarn', hotkey: '', icon: T.DIRT },
   pump: { id: 'pump', name: copy.farm.tools.pump, cost: 45_000, size: 1, custom: 'farmpump', hotkey: '', icon: T.DIRT },

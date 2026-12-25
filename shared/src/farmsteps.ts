@@ -5,7 +5,7 @@ import { CROP, isCropId, type CropId } from './farmcrops.ts';
 import type { FarmPlace } from './farm.ts';
 import type { FarmView } from './farmmsg.ts';
 
-type Tool = 'query' | 'bulldozer' | 'field' | 'unfield' | 'track' | 'lot' | 'silo' | 'pump' | 'pasture' | 'cowbarn' | 'road';
+type Tool = 'query' | 'bulldozer' | 'field' | 'unfield' | 'track' | 'silo' | 'pump' | 'pasture' | 'cowbarn' | 'road';
 /** A tool, a crop, a view, or more tractors. */
 export type FarmThing = Tool | CropId | FarmView | 'tractor';
 export interface FarmStage {
@@ -14,7 +14,7 @@ export interface FarmStage {
   opens: readonly FarmThing[];
 }
 export const FARM_STAGES: readonly FarmStage[] = [
-  { needs: 0, opens: ['query', 'bulldozer', 'field', 'unfield', 'track', 'lot', 'wheat', 'corn', 'clover', 'farm', 'ground'] },
+  { needs: 0, opens: ['query', 'bulldozer', 'field', 'unfield', 'track', 'wheat', 'corn', 'clover', 'farm', 'ground'] },
   // (and loans)
   { needs: 'harvest', opens: ['silo', 'tractor', 'pump', 'canola', 'soy', 'water', 'food'] },
   { needs: 500_000, opens: ['pasture', 'cowbarn', 'potato'] },
@@ -72,7 +72,7 @@ export function farmThingName(t: FarmThing): string {
   if (t === 'tractor') return F.bar.tractors;
   if (isCropId(t)) return F.crops[t];
   if (Object.hasOwn(F.views, t)) return F.steps.view(F.views[t as FarmView]);
-  return F.tools[t === 'query' ? 'select' : (t as Exclude<Tool, 'query'>)];
+  return t === 'query' ? copy.buildings.tools.query.name : F.tools[t as Exclude<Tool, 'query'>];
 }
 /** What stage `s` still needs, short, for a locked tool ("$250k sold"). */
 export const stageNeeds = (s: FarmStage): string => (s.needs === 'harvest' ? copy.farm.steps.harvest : copy.farm.steps.sold(s.needs));
