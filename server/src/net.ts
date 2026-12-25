@@ -25,6 +25,8 @@ import {
   FARM_PLAN_MAX,
   FARM_VIEWS,
   isCropId,
+  isAnimalId,
+  isFarmPlaced,
   isFarmStep,
   type FarmView,
   cleanManifest,
@@ -1215,8 +1217,9 @@ export class Net {
       return true;
     }
     if (m.t === 'devFarm') {
-      // {t:'devFarm', money, days}: money for my farm, and its last days over again (tools/src/farms.ts)
-      if (client.player && isNum(m.money) && isInt(m.days) && m.days >= 0 && m.days <= 20 * 360) this.game.farms.dev(client.player.id, m.money, m.days);
+      // {t:'devFarm', money, days, level?}: money for my farm, its stages up to `level`, and its last days over again (tools/src/farms.ts)
+      if (client.player && isNum(m.money) && isInt(m.days) && m.days >= 0 && m.days <= 20 * 360)
+        this.game.farms.dev(client.player.id, m.money, m.days, isInt(m.level) ? m.level : 0);
       return true;
     }
     if (m.t === 'devSetFunds') {
@@ -2936,7 +2939,9 @@ function farmOp(m: Record<string, unknown>): ClientMsg | null {
     case 'found':
       return at && { t, op: 'found', ...at };
     case 'field':
-      return box && (m.into === undefined || isInt(m.into)) ? { t, op: 'field', ...box, ...(isInt(m.into) ? { into: m.into } : {}) } : null;
+      return box && (m.into === undefined || isInt(m.into))
+        ? { t, op: 'field', ...box, ...(isInt(m.into) ? { into: m.into } : {}), ...(m.pasture === true ? { pasture: true } : {}) }
+        : null;
     case 'unfield':
       return box && { t, op: 'unfield', ...box };
     case 'plan':
@@ -2948,9 +2953,11 @@ function farmOp(m: Record<string, unknown>): ClientMsg | null {
     case 'lot':
       return isInt(m.lot) ? { t, op: 'lot', lot: m.lot } : null;
     case 'place':
-      return at && (m.kind === 'silo' || m.kind === 'pump') ? { t, op: 'place', kind: m.kind, ...at } : null;
+      return at && isFarmPlaced(m.kind) ? { t, op: 'place', kind: m.kind, ...at } : null;
     case 'tractor':
       return { t, op: 'tractor' };
+    case 'herd':
+      return isAnimalId(m.animal) && isInt(m.n) && m.n !== 0 ? { t, op: 'herd', animal: m.animal, n: m.n } : null;
     case 'leave':
       return { t, op: 'leave' };
     case 'sell':

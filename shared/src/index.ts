@@ -9,6 +9,7 @@ export * from './roundabout.ts';
 export * from './raildiagonal.ts';
 export * from './farmcrops.ts';
 export * from './farm.ts';
+export * from './farmsteps.ts';
 export * from './farmtiles.ts';
 export * from './farmmsg.ts';
 export * from './farmclimate.ts';

@@ -3,18 +3,28 @@ import { n } from './format.ts';
 
 export const farm = {
   crops: { wheat: 'Wheat', canola: 'Canola', corn: 'Corn', soy: 'Soybeans', potato: 'Potatoes', clover: 'Clover', rest: 'Rest' },
-  buildings: { home: 'Farm', silo: 'Silo', pump: 'Pump' },
+  buildings: { home: 'Farm', silo: 'Silo', pump: 'Pump', cowbarn: 'Cow barn' },
   // the farmer's toolbar
   tools: {
     select: 'Select',
     field: 'Field',
+    pasture: 'Pasture',
     unfield: 'Remove field',
     track: 'Dirt track',
     road: 'Road',
     bulldozer: 'Bulldozer',
     silo: 'Silo',
+    cowbarn: 'Cow barn',
     pump: 'Pump',
     lot: 'Buy land',
+  },
+  // what opens later, and what it needs
+  steps: {
+    view: (name: string) => `${name} view`,
+    harvest: 'First harvest',
+    sold: (cost: number) => `$${cost >= 1e6 ? `${cost / 1e6}M` : `${n(cost / 1000)}k`} sold`,
+    needs: (what: string, needs: string) => `${what}: ${needs}`,
+    lock: (needs: string) => `🔒 ${needs}`,
   },
   // the first visit: a city or a farm
   start: {
@@ -27,7 +37,16 @@ export const farm = {
     foundYou: 'Found you! Press "Start a farm here" in the top bar.',
   },
   // the farm's bar and buttons
-  bar: { market: 'Market', tractors: 'Tractors', years: 'Years', leave: 'Give up farm', myFarm: 'My farm', myCity: 'My city', start: 'Start a farm' },
+  bar: {
+    market: 'Market',
+    tractors: 'Tractors',
+    cows: 'Cows',
+    years: 'Years',
+    leave: 'Give up farm',
+    myFarm: 'My farm',
+    myCity: 'My city',
+    start: 'Start a farm',
+  },
   views: { farm: 'Farm', ground: 'Ground', water: 'Water', food: 'Nutrients', pests: 'Pests' },
   // a field's panel
   field: {
@@ -41,6 +60,7 @@ export const farm = {
     water: 'Water',
     food: 'Nutrients',
     cut: 'Harvest now',
+    sownIn: (month: string) => `Sown in ${month}`,
     log: 'Past years',
     perHa: (t: string) => `${t} t/ha`,
     seed: (cost: string) => `${cost}/ha`,
@@ -52,6 +72,18 @@ export const farm = {
     sell: (t: string) => `Sell ${t} t`,
     auto: 'Sell at harvest',
   },
+  // the herd
+  cows: {
+    count: (now: string, room: string) => `${now} of ${room} cows`,
+    fed: 'Fed',
+    milk: 'Milk',
+    clover: 'Clover',
+    day: (t: string) => `${t} t/day`,
+    tonnes: (t: string) => `${t} t`,
+    buy: (k: number, cost: string) => `Buy ${k}, ${cost}`,
+    sell: (k: number, cost: string) => `Sell ${k}, ${cost}`,
+  },
+  pasture: { name: (letter: string) => `Pasture ${letter}`, grass: 'Grass' },
   tractors: { count: (k: number) => `${k} ${k === 1 ? 'tractor' : 'tractors'}`, buy: (cost: string) => `Buy a tractor, ${cost}` },
   // the news on the farm's bar
   news: { frost: 'Frost', hail: 'Hail' },
@@ -59,7 +91,7 @@ export const farm = {
   farmer: (code: string) => `Farmer-${code}`,
   // on the map, and what Query says of a farm's land
   label: (name: string) => `${name}’s farm`,
-  tileNames: { soil: 'Ploughed field', stubble: 'Stubble', track: 'Dirt track' },
+  tileNames: { soil: 'Ploughed field', stubble: 'Stubble', track: 'Dirt track', pasture: 'Pasture' },
   // a city buying a farm out
   offer: {
     make: 'Offer to buy',
@@ -78,6 +110,7 @@ export const farm = {
     refused: (farmer: string) => `${farmer} refused your offer.`,
     sold: (city: string, cost: string) => `You sold your farm to ${city} for ${cost}.`,
     bought: (farmer: string, cost: string) => `You bought ${farmer}’s farm for ${cost}.`,
+    opened: (names: string[]) => `New on your farm: ${names.join(', ')}.`,
     released: 'Your farm was released while you were away.',
   },
   // refused
@@ -97,6 +130,7 @@ export const farm = {
     funds: 'The city can’t pay that now.',
     gone: 'That offer is gone.',
     full: 'That’s the most you can have.',
+    locked: 'Not open yet.',
   },
   giveUp: { ask: 'Give up your farm?', yes: 'Give up', no: 'Keep it' },
 };

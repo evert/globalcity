@@ -1,8 +1,8 @@
 // A farm in the middle of its years beside a city, on a test server (DEV_HOOKS=1): its fields on their plans, tracks, a
-// silo, tractors, and money to go on. Prints the links to play the farmer and the mayor next door. A pair for each place
+// silo, a pasture with cows, tractors, and money to go on (years `new`: only just begun, as a new farmer has it). Prints the links to play the farmer and the mayor next door. A pair for each place
 // given; more can be added any time.
 //
-// Run: npx tsx tools/src/farms.ts [server, http://localhost:8900] [the page's address for the links] [years, 3]
+// Run: npx tsx tools/src/farms.ts [server, http://localhost:8900] [the page's address for the links] [years, 3, or new]
 //      [lat,lon ...]
 import { CHUNK, FARM_VIEWS, LOTS_X, LOT_H, LOT_W, chunkOf, configureWorld, type FarmOp, type FarmStep, type ServerMsg, type ToolId } from '@globalcity/shared';
 import { Mayor, town } from './testcity.ts';
@@ -54,9 +54,15 @@ for (const [k, place] of (places.length ? places : ['52.62,1.3']).entries()) {
     if (mine) break;
   }
   if (!mine) throw new Error('no land beside the city');
+  if (years === 'new') {
+    console.log(`${place}: new farm on plot ${mine.cx},${mine.cy}\n  farmer ${link(farmer)}\n  mayor  ${link(mayor)}`);
+    farmer.ws.close();
+    mayor.ws.close();
+    continue;
+  }
   const dev = async (money: number, days: number): Promise<void> => {
     const n = farmer.log.length;
-    farmer.send({ t: 'devFarm', money, days });
+    farmer.send({ t: 'devFarm', money, days, level: 9 });
     await farmer.heard((x) => x.t === 'myFarm', n);
   };
   await dev(3_000_000, 0);
@@ -90,10 +96,16 @@ for (const [k, place] of (places.length ? places : ['52.62,1.3']).entries()) {
       [left, mid - 1],
       [mid + 1, left + 2 * LOT_W - 1],
     ]) {
-      const got = await order(farmer, { op: 'field', x0: a, y0: top + y * LOT_H, x1: b, y1: top + y * LOT_H + LOT_H - 1 });
-      const f = got?.s.fields.at(-1);
+      const pasture = y === 2 && b < mid;
+      const got = await order(farmer, { ...(pasture ? { pasture } : {}), op: 'field', x0: a, y0: top + y * LOT_H, x1: b, y1: top + y * LOT_H + LOT_H - 1 });
+      const f = pasture ? undefined : got?.s.fields.at(-1);
       if (f) await order(farmer, { op: 'plan', id: f.id, plan: PLANS[(f.id - 1) % PLANS.length], at: 0 });
     }
+  // (the barn's door gives on the pasture)
+  await order(farmer, { op: 'unfield', x0: left, y0: top + 2 * LOT_H, x1: left + 3, y1: top + 2 * LOT_H + 1 });
+  await order(farmer, { op: 'place', kind: 'cowbarn', x: left, y: top + 2 * LOT_H });
+  await order(farmer, { op: 'herd', animal: 'cow', n: 80 });
+  await order(farmer, { op: 'auto', crop: 'clover', on: false });
   for (let i = 0; i < 2; i++) await order(farmer, { op: 'tractor' });
   await dev(0, Number(years) * 360);
   await dev(400_000, 0);

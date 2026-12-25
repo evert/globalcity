@@ -84,9 +84,10 @@ export class Actions {
     const f = this.state.farm;
     if (!f) return false;
     const box = { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
-    if (tool === 'field') {
-      const { into } = f.box(a, b);
-      return this.farm({ op: 'field', ...box, ...(into ? { into: into.id } : {}) });
+    if (tool === 'field' || tool === 'pasture') {
+      const pasture = tool === 'pasture',
+        { into } = f.box(a, b, pasture);
+      return this.farm({ op: 'field', ...box, ...(into ? { into: into.id } : {}), ...(pasture ? { pasture } : {}) });
     }
     if (tool === 'unfield') return this.farm({ op: 'unfield', ...box });
     if (tool === 'lot') {

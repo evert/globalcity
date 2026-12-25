@@ -7,6 +7,7 @@ import {
   FIELD_SOILS,
   describeField,
   isFieldTile,
+  pastureOf,
   isTrack,
   type ToolId,
   type QueryInfo,
@@ -320,6 +321,7 @@ function terrainName(v: number, base: number): string {
   if (isTrack(v)) return copy.farm.tileNames.track;
   if (isFieldTile(v)) {
     const { look } = describeField(id);
+    if (pastureOf(v) >= 0) return copy.farm.tileNames.pasture;
     return look < FIELD_SOILS
       ? look < 2
         ? copy.farm.tileNames.soil

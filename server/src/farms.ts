@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import {
   ABANDON_FREE_DAYS,
+  ANIMALS,
   BULLBIT,
   CHUNK,
   CROPS,
@@ -39,7 +40,9 @@ import {
   farmGround,
   farmPlace,
   farmStart,
+  farmThingName,
   goodFarmClimate,
+  isFarmThing,
   isFieldTile,
   isRoad,
   isTrack,
@@ -49,6 +52,7 @@ import {
   paintField,
   parseChunkKey,
   putFarmBuilding,
+  springIn,
   takeFarmBuilding,
   type BuildPlayer,
   type BuildResult,
@@ -62,6 +66,7 @@ import {
   type MyFarm,
   type ToolId,
 } from '@globalcity/shared';
+import { config } from './config.ts';
 import { KOPPEN } from './koppen.ts';
 import { atomicWrite } from './persist.ts';
 import { spend, type PlayerRecord, type Players } from './players.ts';
@@ -104,6 +109,8 @@ const no = (msg: string): Answer => ({ ok: false, msg });
 const dollars = (n: number): string => `$${Math.round(n).toLocaleString('en-US')}`;
 const cityOf = (p: PlayerRecord): string => p.cityName || p.name;
 
+/** cows drawn on a pasture at most (one for ten) */
+const COWS_SHOWN = 40;
 /** plots looked at for a random one (findRandom) */
 const FIND_TRIES = 300;
 const ALL_TILES: readonly number[] = Array.from({ length: FARM_N }, (_, i) => i);
@@ -159,7 +166,8 @@ export class Farms {
   private load(r: SavedFarm): void {
     const t = new FarmTiles();
     readTiles(t, lotTiles(r.s.lots), zlib.inflateRawSync(Buffer.from(r.tiles, 'base64')));
-    const rec = this.make(r.id, r.cx, r.cy, r.s, t);
+    const old = r.s.level === undefined,
+      rec = this.make(r.id, r.cx, r.cy, r.s, t);
     rec.offers = r.offers;
     // (the map was saved at another moment)
     for (const b of r.s.buildings) {
@@ -168,6 +176,7 @@ export class Farms {
       if (this.world.buildings.at(x, y)?.kind !== FARM_BUILDINGS[b.kind].custom) putFarmBuilding(this.world, b.kind, x, y);
     }
     this.readCover(rec);
+    if (old) rec.farm.reckon();
     for (let i = 0; i < FARM_N; i++) this.paint(rec, i);
   }
   private make(id: string, cx: number, cy: number, s: FarmState, t: FarmTiles): FarmRec {
@@ -238,8 +247,7 @@ export class Farms {
     }
     // (sown from March on, from September in the south; by May a new farmer is late for some crops)
     const day = this.today(),
-      wait = (d: number): number => (d > 60 && d < 120 ? 0 : (61 - d + FARM_YEAR) % FARM_YEAR),
-      north = wait(day % FARM_YEAR) <= wait((day + FARM_YEAR / 2) % FARM_YEAR);
+      north = springIn(day % FARM_YEAR) <= springIn((day + FARM_YEAR / 2) % FARM_YEAR);
     for (const plots of north ? [this.goodPlots.north, this.goodPlots.south] : [this.goodPlots.south, this.goodPlots.north])
       for (let k = 0; k < FIND_TRIES && plots.length; k++) {
         const at = plots[Math.floor(this.rand() * plots.length)];
@@ -281,12 +289,13 @@ export class Farms {
   claims(): ClaimInfo[] {
     return [...this.farms.values()].map((r) => this.claimInfo(r));
   }
-  /** Dev only: `money` for farmer `id`, and their last `days` over again. */
-  dev(id: string, money: number, days: number): boolean {
+  /** Dev only: `money` for farmer `id`, all opened up to stage `level`, and their last `days` over again. */
+  dev(id: string, money: number, days: number, level = 0): boolean {
     const r = this.farms.get(id);
     if (!r) return false;
     r.farm.s.money += money;
     r.farm.s.opened += money;
+    r.farm.s.level = Math.max(r.farm.s.level, Math.min(level, r.farm.stages.length - 1));
     const today = r.farm.s.day;
     this.readCover(r);
     for (let d = today - days + 1; d <= today; d++) r.farm.step(d);
@@ -310,8 +319,15 @@ export class Farms {
   // ---- the days ----
   /** A step of the game went by. */
   tick(now = Date.now()): void {
-    const day = this.today(),
+    const today = this.today(),
       shows: FarmShow[] = [];
+    const show = (r: FarmRec, v: FarmShow): void => {
+      const json = JSON.stringify(v);
+      if (json === r.shown) return;
+      r.show = v;
+      r.shown = json;
+      shows.push(v);
+    };
     for (const r of this.farms.values()) {
       const p = this.players.players.get(r.id);
       if (!p || (settings.releaseIdleCities && this.players.idleDays(p, now) >= ABANDON_FREE_DAYS)) {
@@ -319,7 +335,17 @@ export class Farms {
         if (p) this.hooks.toast({ playerId: p.id, kind: 'info', msg: copy.farm.told.released });
         continue;
       }
-      if (r.farm.s.day === day) continue;
+      const { s } = r.farm;
+      // (like a city: nothing happens while its farmer is away, and it goes on from the day it was)
+      if (now - p.lastSeen >= config.cityFreezeMs) {
+        if (today - s.day === (s.behind ?? 0)) continue;
+        s.behind = today - s.day;
+        show(r, this.stillOf(r));
+        this.dirty = true;
+        continue;
+      }
+      const day = today - (s.behind ?? 0);
+      if (s.day === day) continue;
       try {
         this.readCover(r);
         r.farm.step(day);
@@ -328,20 +354,18 @@ export class Farms {
         warn(`${p.name}'s farm:`, e);
         continue;
       }
-      const show = this.showOf(r),
-        json = JSON.stringify(show);
-      if (json !== r.shown) {
-        r.show = show;
-        r.shown = json;
-        shows.push(show);
-      }
+      show(r, this.showOf(r));
       this.hooks.day(r.id);
-      if (day % FARM_YEAR === (r.farm.place.south ? FARM_YEAR / 2 : 0) || r.farm.s.news[0]?.day === day) this.hooks.mine(r.id);
+      if (r.farm.opened.length) {
+        this.hooks.toast({ playerId: r.id, kind: 'success', big: true, msg: copy.farm.told.opened(r.farm.opened.map(farmThingName)) });
+        this.hooks.mine(r.id);
+      }
+      if (day % FARM_YEAR === (r.farm.place.south ? FARM_YEAR / 2 : 0) || s.news[0]?.day === day) this.hooks.mine(r.id);
       this.dirty = true;
     }
     if (shows.length) this.hooks.show(shows);
     // (the purses of players since forgotten)
-    if (day % FARM_YEAR === 0) for (const id of this.purses.keys()) if (!this.players.players.has(id)) this.purses.delete(id);
+    if (today % FARM_YEAR === 0) for (const id of this.purses.keys()) if (!this.players.players.has(id)) this.purses.delete(id);
     if (this.dirty && now - this.savedAt >= (this.soon ? SAVE_SOON_MS : SAVE_DAYS_MS)) this.save();
   }
   private readCover(r: FarmRec): void {
@@ -351,7 +375,7 @@ export class Farms {
     for (const i of land) cover[i] = farmCover(this.world.get(x0 + (i % FARM_W), y0 + Math.floor(i / FARM_W)));
   }
   private paint(r: FarmRec, i: number): void {
-    paintField(this.world, r.farm.t, i, r.farm.ground.holds[i], r.cx * CHUNK + (i % FARM_W), r.cy * CHUNK + Math.floor(i / FARM_W));
+    paintField(this.world, r.farm.t, i, r.farm.ground.holds[i], r.cx * CHUNK + (i % FARM_W), r.cy * CHUNK + Math.floor(i / FARM_W), r.farm.fenced[i] === 1);
   }
   private paintChanged(r: FarmRec): void {
     const { changed } = r.farm;
@@ -361,7 +385,9 @@ export class Farms {
   private showOf(r: FarmRec): FarmShow {
     const { s, hailed } = r.farm,
       x0 = r.cx * CHUNK,
-      y0 = r.cy * CHUNK;
+      y0 = r.cy * CHUNK,
+      [cows] = s.herds,
+      meadow = cows.n ? r.farm.pastures.get(cows.at) : undefined;
     return {
       cx: r.cx,
       cy: r.cy,
@@ -369,8 +395,20 @@ export class Farms {
       // (in three strengths: the message only goes when something shows differently)
       rain: s.temp > 0.5 ? (s.rain > 12 ? 3 : s.rain > 4 ? 2 : s.rain > 0 ? 1 : 0) : 0,
       ...(hailed ? { hail: hailed } : {}),
-      tractors: s.tractors.map((t) => ({ job: t.job, trail: t.trail.map(([x, y, at]) => [x0 + x, y0 + y, Math.round(at * 100) / 100]) })),
+      tractors: s.tractors.map((t) => ({
+        job: t.job,
+        trail: t.trail.map(([x, y, at]) => [Math.round((x0 + x) * 100) / 100, Math.round((y0 + y) * 100) / 100, Math.round(at * 100) / 100]),
+      })),
+      ...(meadow?.length
+        ? { cows: [x0 + (meadow[0] % FARM_W), y0 + Math.floor(meadow[0] / FARM_W), Math.min(COWS_SHOWN, Math.ceil(cows.n / 10)), meadow.length] }
+        : {}),
     };
+  }
+  /** The same while it stands still: dry, its tractors where they stopped. */
+  private stillOf(r: FarmRec): FarmShow {
+    const v = this.showOf(r);
+    delete v.hail;
+    return { ...v, rain: 0, tractors: v.tractors.map((t) => ({ ...t, trail: t.trail.slice(-1) })) };
   }
   shows(has: (cx: number, cy: number) => boolean): FarmShow[] {
     return [...this.farms.values()].filter((r) => has(r.cx, r.cy)).map((r) => r.show);
@@ -396,6 +434,7 @@ export class Farms {
   day(id: string, view: FarmView = 'farm'): FarmDay | null {
     const r = this.farms.get(id);
     if (!r) return null;
+    if (!r.farm.opens(view)) view = 'farm';
     const { s, t, ground, land } = r.farm;
     const sums = new Map(s.fields.map((f) => [f.id, [0, 0, 0, 0, 0, 0]]));
     for (const i of land) {
@@ -404,6 +443,7 @@ export class Farms {
       m[0]++;
       m[4] += t.water[i] / ground.holds[i];
       m[5] += t.food[i] / 220;
+      if (r.farm.fenced[i]) m[2] += t.grown[i];
       if (!t.crop[i]) continue;
       m[1]++;
       m[2] += t.grown[i];
@@ -417,9 +457,12 @@ export class Farms {
       week: r2(s.week),
       rain: r2(s.rain),
       snow: r2(s.snow),
+      level: s.level,
+      sold: Math.round(s.sold),
       stock: s.stock.map(r2),
       market: s.market.map((v) => Math.round(v * 1e4) / 1e4),
-      fields: [...sums].map(([f, m]) => [f, m[1], r2(m[2] / (m[1] || 1)), r2(m[3] / (m[1] || 1)), r2(m[4] / (m[0] || 1)), r2(m[5] / (m[0] || 1))]),
+      herds: s.herds.map((h) => [r2(h.fed), Math.round(h.market * 1e4) / 1e4, h.at]),
+      fields: [...sums].map(([f, m]) => [f, m[1], r2(m[2] / (m[1] || m[0] || 1)), r2(m[3] / (m[1] || 1)), r2(m[4] / (m[0] || 1)), r2(m[5] / (m[0] || 1))]),
     };
     if (view === 'water' || view === 'food' || view === 'pests') {
       const at = (i: number): number =>
@@ -466,16 +509,18 @@ export class Farms {
       { s, t } = farm,
       C = copy.farm.cant,
       ok: Answer = { ok: true },
+      locked = no(C.locked),
       x0 = r.cx * CHUNK,
       y0 = r.cy * CHUNK;
     switch (op.op) {
       case 'field': {
+        if (op.pasture && !farm.opens('pasture')) return locked;
         const into = op.into === undefined ? undefined : s.fields.find((f) => f.id === op.into);
-        if (op.into !== undefined && !into) return no(C.notHere);
+        if (op.into !== undefined && (!into || !!into.pasture !== !!op.pasture)) return no(C.notHere);
         if (!into && s.fields.length >= FARM_FIELDS_MAX) return no(C.full);
-        const { tiles, cost } = farm.boxed(op.x0 - x0, op.y0 - y0, op.x1 - x0, op.y1 - y0);
+        const { tiles, cost } = farm.boxed(op.x0 - x0, op.y0 - y0, op.x1 - x0, op.y1 - y0, op.pasture);
         if (!tiles.length) return no(C.notHere);
-        return farm.layOut(tiles, cost, into) ? ok : no(C.money);
+        return farm.layOut(tiles, cost, into, op.pasture) ? ok : no(C.money);
       }
       case 'unfield': {
         const [xa, xb] = [Math.min(op.x0, op.x1) - x0, Math.max(op.x0, op.x1) - x0],
@@ -491,7 +536,9 @@ export class Farms {
       }
       case 'plan': {
         const f = s.fields.find((q) => q.id === op.id);
-        if (!f || !op.plan.length || op.plan.length > FARM_PLAN_MAX) return no(C.notHere);
+        if (!f || f.pasture || !op.plan.length || op.plan.length > FARM_PLAN_MAX) return no(C.notHere);
+        // (what its plan has already it may keep)
+        if (op.plan.some((c) => c !== 'rest' && !farm.opens(c) && !f.plan.includes(c))) return locked;
         farm.setPlan(f, op.plan);
         f.at = Math.max(0, Math.min(op.plan.length - 1, op.at));
         return ok;
@@ -508,14 +555,23 @@ export class Farms {
       case 'place': {
         const x = op.x - x0,
           y = op.y - y0;
+        if (!farm.opens(op.kind)) return locked;
         if (!farm.canPlace(op.kind, x, y)) return no(C.notHere);
         if (!farm.build(op.kind, x, y)) return no(C.money);
         putFarmBuilding(this.world, op.kind, op.x, op.y);
         return ok;
       }
       case 'tractor':
+        if (!farm.opens('tractor')) return locked;
         if (s.tractors.length >= FARM_TRACTORS_MAX) return no(C.full);
         return farm.buyTractor() ? ok : no(C.money);
+      case 'herd': {
+        const k = ANIMALS.findIndex((a) => a.id === op.animal);
+        if (op.n < 0) farm.sellAnimals(k, -op.n);
+        else if (s.herds[k].n + op.n > farm.stalls(k)) return no(C.full);
+        else if (!farm.buyAnimals(k, op.n)) return no(C.money);
+        return ok;
+      }
       case 'sell':
         farm.sell(CROP_INDEX[op.crop], op.tonnes);
         return ok;
@@ -539,6 +595,7 @@ export class Farms {
       i = (y - r.cy * CHUNK) * FARM_W + (x - r.cx * CHUNK),
       v = world.get(x, y);
     if (!farm.owns(i)) return bad(copy.farm.cant.notHere);
+    if (isFarmThing(tool) && !farm.opens(tool)) return bad(copy.farm.cant.locked);
     const b = farm.buildingAt(i);
     if (b && tool === 'bulldozer') {
       if (!farm.raze(b)) return bad(copy.farm.cant.notHere);
@@ -682,6 +739,7 @@ export class Farms {
     }
     if (price > claim.cost) spend(city, 'plots', price - claim.cost);
     CROPS.forEach((_, k) => farm.sell(k));
+    ANIMALS.forEach((_, k) => farm.sellAnimals(k, Infinity));
     this.purses.set(p.id, Math.round(Math.max(0, farm.s.money)) + price);
     this.end(r, true);
     log(`${city.name} (${city.cityName}) bought ${p.name}'s farm on ${cx},${cy} for ${price}`);

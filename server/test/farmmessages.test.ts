@@ -74,6 +74,7 @@ describe('a farm beside a city', () => {
 
   it('lays out fields its neighbour sees, and hears of each day', async () => {
     const { x, y } = lot();
+    farmer.sendRaw({ t: 'devFarm', money: 0, days: 0, level: 9 });
     farmer.send({ t: 'farm', op: 'field', x0: x, y0: y + 4, x1: x + 9, y1: y + 7 });
     await waitFor(() => f.farm!.s.fields.length === 1, 'a field');
     expect(await tiles(farmer, isFieldTile)).toBe(40);
@@ -126,6 +127,9 @@ describe('a farm beside a city', () => {
       { op: 'plan', id: 1, plan: [], at: 0 },
       { op: 'plan', id: 1, plan: Array(99).fill('wheat'), at: 0 },
       { op: 'sell', crop: 'wheat', tonnes: -5 },
+      { op: 'herd', animal: 'cow', n: 0.5 },
+      { op: 'herd', animal: 'constructor', n: 10 },
+      { op: 'place', kind: 'toString', x: X, y: Y },
       { op: 'sell', crop: '__proto__', tonnes: 5 },
       { op: 'place', kind: 'home', x: X, y: Y },
       { op: 'field', x0: 0.5, y0: 1, x1: 2, y1: 3 },

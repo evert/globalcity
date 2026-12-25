@@ -5,8 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   copy,
+  farmStages,
+  farmThingName,
   DIRT,
   CHUNK,
+  CITY_FREEZE_MS,
   FARM_START_MONEY,
   LOT_W,
   RESBASE,
@@ -17,6 +20,7 @@ import {
   claimCost,
   goodFarmClimate,
   isFieldTile,
+  pastureOf,
   isTrack,
   isRoad,
   type FarmOp,
@@ -64,9 +68,10 @@ beforeEach(() => {
   mayor.funds = 1e6;
   players.time = { year: 2000, month: 8, step: 0 }; // (spring there: the plots are south of the equator)
 });
-/** The farm, on plot 5,4; its lot is the one its south-west corner is in. */
-const found = (): { x: number; y: number; lot: number } => {
+/** The farm, on plot 5,4; its lot is the one its south-west corner is in. All is open to it, unless `level` says less. */
+const found = (level = 9): { x: number; y: number; lot: number } => {
   ok(farmer, { op: 'found', x: X + LOT_W + 2, y: Y + 10 });
+  farms.dev(farmer.id, 0, 0, level);
   const s = farms.mine(farmer.id)!.s;
   return { x: X + LOT_W, y: Y + 8, lot: s.lots[0] };
 };
@@ -114,6 +119,35 @@ describe('a place where a farm would fail', () => {
     expect(on.act(all.create(), norwich)).toEqual({ ok: true });
     for (let y = sahara.y - 32; y < sahara.y + 32; y++) big.tiles[y * big.W + sahara.x] = RIVER;
     expect(on.act(all.create(), sahara)).toEqual({ ok: true });
+  });
+});
+
+describe('what is open to a farm', () => {
+  it('is little at first; the rest is refused', () => {
+    const { x, y, lot } = found(0);
+    farms.dev(farmer.id, 1e6, 0);
+    const locked = (op: FarmOp): void => expect(farms.act(farmer, op)).toEqual({ ok: false, msg: copy.farm.cant.locked });
+    ok(farmer, { op: 'field', x0: x, y0: y + 4, x1: x + 7, y1: y + 7 });
+    ok(farmer, { op: 'plan', id: 1, plan: ['wheat', 'clover', 'corn', 'rest'], at: 0 });
+    ok(farmer, { op: 'lot', lot: lot + 1 });
+    for (const c of ['canola', 'soy', 'potato'] as const) locked({ op: 'plan', id: 1, plan: ['wheat', c], at: 0 });
+    for (const kind of ['silo', 'pump', 'cowbarn'] as const) locked({ op: 'place', kind, x, y });
+    locked({ op: 'field', x0: x + 8, y0: y + 4, x1: x + 9, y1: y + 7, pasture: true });
+    locked({ op: 'tractor' });
+    expect(farms.build(farmer, 'road', x, y)).toMatchObject({ ok: false, msg: copy.farm.cant.locked });
+    expect(farms.build(farmer, 'track', x, y).ok).toBe(true);
+    expect(farms.day(farmer.id, 'pests')!.view).toBeUndefined();
+    expect(farms.day(farmer.id, 'water')!.view).toBeUndefined();
+  });
+  it('grows with its first harvest, and says so once', () => {
+    const { x, y } = found(0);
+    ok(farmer, { op: 'field', x0: x, y0: y + 4, x1: x + 7, y1: y + 7 });
+    day(360);
+    expect(farms.mine(farmer.id)!.s.level).toBe(1);
+    const said = toasts.filter((t) => t.playerId === farmer.id).map((t) => t.msg);
+    expect(said).toEqual([copy.farm.told.opened(farmStages(farms.farms.get(farmer.id)!.farm.place)[1].opens.map(farmThingName))]);
+    ok(farmer, { op: 'plan', id: 1, plan: ['canola'], at: 0 });
+    expect(farms.day(farmer.id, 'water')!.view).toBeDefined();
   });
 });
 
@@ -214,7 +248,22 @@ describe('a farmer’s work', () => {
     for (const tool of ['road', 'track', 'bulldozer'] as const) expect(farms.build(farmer, tool, X + b.x, Y + b.y).ok).toBe(false);
   });
 
-  it('grows on the map, and goes on while they are away', () => {
+  it('stands still while they are away, and goes on from the same day', () => {
+    found();
+    day(5);
+    const { s } = farms.mine(farmer.id)!,
+      seen = farmer.lastSeen;
+    farmer.lastSeen = Date.now() - CITY_FREEZE_MS;
+    day(400);
+    expect(farms.mine(farmer.id)!.s).toMatchObject({ day: s.day, money: s.money, behind: 400 });
+    // (a restart in between changes nothing)
+    farms.flush();
+    farmer.lastSeen = seen;
+    day(3);
+    expect(farms.mine(farmer.id)!.s).toMatchObject({ day: s.day + 3, behind: 400 });
+  });
+
+  it('grows on the map', () => {
     const { x, y } = found();
     ok(farmer, { op: 'field', x0: x, y0: y, x1: x + 7, y1: y + 7 });
     const before = [...world.chunkView(5, 4)];
@@ -328,6 +377,74 @@ describe('the save', () => {
     farms = new Farms(file, world, players);
     expect([...world.chunkView(5, 4)]).toEqual(map);
     expect(world.buildings.size).toBe(1);
+  });
+
+  it('plays on with farms saved before there were cows', () => {
+    // (made by d5b7a691: three lots, fields in the middle of their year, a silo with wheat and clover)
+    fs.copyFileSync(new URL('./fixtures/farms-d5b7a691.json', import.meta.url), file);
+    const was = JSON.parse(fs.readFileSync(file, 'utf8')).farms[0];
+    farms = new Farms(file, world, players);
+    const { farm } = farms.farms.get(was.id)!;
+    expect(farm.s).toMatchObject({ day: was.s.day, money: was.s.money, stock: was.s.stock, fields: was.s.fields });
+    expect(farm.land.some((i) => farm.t.crop[i])).toBe(true);
+    for (let d = 1; d <= 720; d++) farm.step(was.s.day + d);
+    expect(farm.s.years.length).toBe(was.s.years.length + 2);
+    expect(farm.s.fields[0].log.length).toBeGreaterThan(was.s.fields[0].log.length);
+    expect(Number.isFinite(farm.s.money)).toBe(true);
+    farms.dev(was.id, 1e6, 0);
+    farms.flush();
+    expect(new Farms(file, world, players).mine(was.id)).toEqual(farms.mine(was.id));
+  });
+
+  it('leaves a farm from before there were stages all it has', () => {
+    // a silo, wheat and canola, a debt, and no harvest yet
+    const { x, y } = found();
+    farms.dev(farmer.id, 60_000, 0);
+    ok(farmer, { op: 'field', x0: x, y0: y + 3, x1: x + 7, y1: y + 7 });
+    ok(farmer, { op: 'plan', id: 1, plan: ['wheat', 'canola'], at: 0 });
+    ok(farmer, { op: 'place', kind: 'silo', x, y });
+    farms.dev(farmer.id, -210_000, 0);
+    farms.flush();
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const k of ['level', 'sold', 'herds']) delete saved.farms[0].s[k];
+    fs.writeFileSync(file, JSON.stringify(saved));
+    farms = new Farms(file, world, players);
+    toasts = [];
+    farms.hooks.toast = (t) => toasts.push(t);
+    expect(farms.mine(farmer.id)!.s).toMatchObject({ level: 1, sold: 0 });
+    ok(farmer, { op: 'plan', id: 1, plan: ['canola', 'wheat', 'canola', 'clover'], at: 0 });
+    refused(farmer, { op: 'plan', id: 1, plan: ['wheat', 'potato'], at: 0 });
+    day(1);
+    expect(toasts, 'nothing is new to it').toHaveLength(0);
+    // the same with potatoes: they stay, and what comes with them
+    saved.farms[0].s.fields[0].plan = ['potato', 'wheat'];
+    fs.writeFileSync(file, JSON.stringify(saved));
+    farms = new Farms(file, world, players);
+    expect(farms.mine(farmer.id)!.s.level).toBe(2);
+    ok(farmer, { op: 'plan', id: 1, plan: ['wheat', 'potato'], at: 0 });
+  });
+
+  it('keeps cows, their pasture and their milk price through a save', () => {
+    const { x, y } = found();
+    farms.dev(farmer.id, 1e6, 0);
+    ok(farmer, { op: 'field', x0: x, y0: y + 3, x1: x + 8, y1: y + 7, pasture: true });
+    expect(count((v) => pastureOf(v) >= 0)).toBe(45);
+    refused(farmer, { op: 'field', x0: x + 9, y0: y + 3, x1: x + 9, y1: y + 7, into: 1 });
+    refused(farmer, { op: 'plan', id: 1, plan: ['wheat'], at: 0 });
+    refused(farmer, { op: 'herd', animal: 'cow', n: 10 });
+    ok(farmer, { op: 'place', kind: 'cowbarn', x, y });
+    refused(farmer, { op: 'herd', animal: 'cow', n: 110 });
+    ok(farmer, { op: 'herd', animal: 'cow', n: 50 });
+    ok(farmer, { op: 'herd', animal: 'cow', n: -10 });
+    day(60);
+    const { farm, show } = farms.farms.get(farmer.id)!;
+    expect(farm.s.herds[0]).toMatchObject({ n: 40, at: 1 });
+    expect(show.cows!.slice(2)).toEqual([4, 45]);
+    farms.flush();
+    const was = farms.mine(farmer.id);
+    farms = new Farms(file, world, players);
+    expect(farms.mine(farmer.id)).toEqual(was);
+    expect(farms.farms.get(farmer.id)!.show.cows).toEqual(show.cows);
   });
 
   it('doesn’t start without farms it can’t read', () => {

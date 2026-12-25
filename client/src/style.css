@@ -6181,6 +6181,9 @@ body.on-venus #toasts {
   font-size: 12px;
   padding: 3px 8px;
 }
+#farmViews .ov-btn.locked {
+  opacity: 0.45;
+}
 #farmViews .ov-btn.active {
   background: var(--accent, #5f8bff);
   color: #fff;
@@ -6278,6 +6281,12 @@ body.on-venus #toasts {
 }
 .fm-table .bad {
   color: var(--bad);
+}
+#farmSide .fm-herd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
 }
 #farmSide .fm-crop {
   display: grid;
@@ -6399,6 +6408,16 @@ form.farm-offer input {
   }
   #ui.farming > #toasts {
     bottom: calc(var(--overlay-bottom, 0px) + 72px);
+    width: max-content;
+    max-width: 92vw;
+  }
+  /* (with a panel open they would lie on its buttons: up under the views then, and what is to be answered there) */
+  #ui.farming:has(> #farmSide:not(.hidden)) > #toasts {
+    bottom: auto;
+    top: calc(var(--overlay-top, 56px) + 44px);
+  }
+  #ui.farming:has(> #farmSide:not(.hidden)):has(> #touchbar:not(.hidden), > #farmOffers > *) > #toasts {
+    top: calc(var(--overlay-top, 56px) + 118px);
   }
 }
 .start-farm {

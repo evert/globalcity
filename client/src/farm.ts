@@ -15,6 +15,8 @@ import {
   farmGround,
   farmLotOf,
   from64,
+  isFarmPlaced,
+  isFarmTool,
   lotTiles,
   WORLD_H,
   WORLD_W,
@@ -107,7 +109,19 @@ export class FarmModel {
   }
   day(d: FarmDay): void {
     const { s } = this.farm;
-    Object.assign(s, { day: d.day, money: d.money, temp: d.temp, week: d.week, rain: d.rain, snow: d.snow, stock: d.stock, market: d.market });
+    Object.assign(s, {
+      day: d.day,
+      money: d.money,
+      temp: d.temp,
+      week: d.week,
+      rain: d.rain,
+      snow: d.snow,
+      stock: d.stock,
+      market: d.market,
+      level: d.level,
+      sold: d.sold,
+    });
+    d.herds.forEach(([fed, market, at], k) => Object.assign(s.herds[k], { fed, market, at }));
     this.today.clear();
     for (const [id, sown, growth, health, water, food] of d.fields) this.today.set(id, { sown, growth, health, water, food });
     this.view = null;
@@ -136,11 +150,12 @@ export class FarmModel {
   fieldAt(x: number, y: number): FarmField | undefined {
     return this.has(x, y) ? this.farm.fieldAt(this.index(x, y)) : undefined;
   }
-  /** What a box from tile a to tile b would add to a field, and its price; `into`: the field it starts on. */
-  box(a: { x: number; y: number }, b: { x: number; y: number }): { tiles: number; cost: number; into?: FarmField } {
+  /** What a box from tile a to tile b would add to a field (or pasture), and its price; `into`: the field it starts on. */
+  box(a: { x: number; y: number }, b: { x: number; y: number }, pasture = false): { tiles: number; cost: number; into?: FarmField } {
     this.look();
-    const { tiles, cost } = this.farm.boxed(a.x - this.x0, a.y - this.y0, b.x - this.x0, b.y - this.y0);
-    return { tiles: tiles.length, cost, into: this.fieldAt(a.x, a.y) };
+    const { tiles, cost } = this.farm.boxed(a.x - this.x0, a.y - this.y0, b.x - this.x0, b.y - this.y0, pasture),
+      on = this.fieldAt(a.x, a.y);
+    return { tiles: tiles.length, cost, into: on && !!on.pasture === pasture ? on : undefined };
   }
   /** May road, track or the bulldozer go on (x, y)? */
   open(x: number, y: number): boolean {
@@ -162,23 +177,23 @@ export class FarmModel {
       return lot !== null && farm.canBuyLot(lot) ? farm.lotPrice(lot) : 0;
     }
     if (tool === 'unfield') return 0;
-    if (tool === 'silo' || tool === 'pump') return farmToolCost(tool);
+    if (isFarmPlaced(tool)) return farmToolCost(tool);
     this.look();
     return tiles.reduce((n, t) => n + farmToolCost(tool) + (this.has(t.x, t.y) && farm.cover[this.index(t.x, t.y)] === Cover.Trees ? FARM_COST.clear : 0), 0);
   }
   /** Can `tool` be used with its top left tile on (x, y)? null: not a farm's own tool. */
   can(tool: ToolId, x: number, y: number): boolean | null {
     const { farm } = this;
-    if (tool !== 'field' && tool !== 'unfield' && tool !== 'lot' && tool !== 'silo' && tool !== 'pump') return null;
+    if (!isFarmTool(tool)) return null;
     if (!this.has(x, y)) return false;
     this.look();
     const i = this.index(x, y);
-    if (tool === 'field') return farm.free(i) && !farm.t.field[i] && (farm.cover[i] !== Cover.Trees || farm.s.money >= FARM_COST.clear);
+    if (tool === 'field' || tool === 'pasture')
+      return farm.free(i) && !farm.t.field[i] && farm.s.money >= farmToolCost(tool) + (farm.cover[i] === Cover.Trees ? FARM_COST.clear : 0);
     if (tool === 'unfield') return farm.t.field[i] > 0;
     if (tool === 'lot') return farm.canBuyLot(farmLotOf(i)) && farm.s.money >= farm.lotPrice(farmLotOf(i));
     return farm.canPlace(tool, x - this.x0, y - this.y0) && farm.s.money >= FARM_COST[tool];
   }
 }
 /** What `tool` costs a farm on open ground. */
-export const farmToolCost = (tool: ToolId): number =>
-  tool === 'track' ? FARM_COST.track : tool === 'road' ? FARM_COST.road : tool === 'silo' ? FARM_COST.silo : tool === 'pump' ? FARM_COST.pump : 0;
+export const farmToolCost = (tool: ToolId): number => (tool === 'track' || tool === 'road' || tool === 'pasture' || isFarmPlaced(tool) ? FARM_COST[tool] : 0);

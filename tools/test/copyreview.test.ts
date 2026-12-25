@@ -11,7 +11,9 @@ describe('rewrites', () => {
     expect(drops(text, '🔬 {name} ({year}) is {pct}% done{?unlocked:  (see [the research list])}{?year = null: }')).toEqual([]);
     expect(drops(text, '🔬 needs {name} ({year}): {pct}%{?unlocked:  (see [Research])}')).toEqual(['{?year = null: …}']);
     expect(drops(text, 'needs {name}{?year = null:  |  ({year})}: {pct}%{?unlocked:  (see Research)}')).toEqual(['🔬', '[Research]']);
-    expect(drops('{crew} crew{?lander: . {lander.text}{?lander.fix: . {lander.fix}}}', '{crew} crew{?lander: . {lander.text}. {lander.fix}}')).toEqual(['{?lander.fix: …}']);
+    expect(drops('{crew} crew{?lander: . {lander.text}{?lander.fix: . {lander.fix}}}', '{crew} crew{?lander: . {lander.text}. {lander.fix}}')).toEqual([
+      '{?lander.fix: …}',
+    ]);
     expect(drops('Costs ${price} a year', 'Costs money')).toEqual(['{price}']);
     expect(drops('Meet us on [our Discord].', 'Meet us on ')).toEqual(['[our Discord]']);
     expect(drops('☀️ {kw} in sunlight', '☀ {kw} by day')).toEqual([]);

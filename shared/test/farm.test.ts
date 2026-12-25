@@ -99,6 +99,31 @@ describe('a year on a farm', () => {
     expect(farmFails(sahara, true)).toBe(null);
   });
 
+  it('pays no upkeep before its first spring', () => {
+    const made = (day: number, days: number, p = place): number => {
+      const ground = new FarmGround(() => false, 1000, 3000);
+      const { s, t } = newFarm(ground, p, 5, { x: 2 * LOT_W - 5, y: LOT_H }, day, 7, 100_000);
+      const f = new Farm(s, t, ground, p, new Uint8Array(FARM_N));
+      run(f, days);
+      return Math.round(s.money - 100_000);
+    };
+    const year = FARM_YEAR * 3;
+    expect(made(year + 142, FARM_YEAR + 60 - 142), 'from May to the end of February').toBe(0);
+    expect(made(year + 142, FARM_YEAR + 60 - 142 + 90), 'and from March on').toBe(-FARM_COST.keep / 4);
+    expect(made(year + 75, 90), 'begun in time to sow').toBe(-FARM_COST.keep / 4);
+    expect(made(year + 200, 41, farmPlace(15, -34.6, -58.4)), 'in the south until September').toBeGreaterThan(-200);
+  });
+
+  it('knows the month a field is sown next', () => {
+    const f = make();
+    const wheat = box(f, ['wheat', 'rest', 'corn'], LOT_W, LOT_H + 4, LOT_W + 9, LOT_H + 7);
+    expect(f.nextSown(wheat)).toBe(3); // (March is still under 5 degC there)
+    run(f, 100);
+    expect(f.nextSown(wheat), 'corn, two years on').toBe(4);
+    f.setPlan(wheat, ['rest']);
+    expect(f.nextSown(wheat)).toBeNull();
+  });
+
   it('has its summer half a year later south of the equator', () => {
     const south = farmPlace(15, -34.6, -58.4);
     expect(south.south).toBe(true);
@@ -144,6 +169,27 @@ describe('tractors', () => {
     expect(layout(null).crushed).toBeGreaterThan(0);
     expect(layout(Cover.Open).crushed).toBe(0);
     expect(layout(Cover.Track).crushed).toBe(0);
+  });
+
+  it('work apart, and drive at a pace one can follow', () => {
+    const f = make();
+    box(f, ['wheat'], LOT_W, LOT_H + 4, 2 * LOT_W - 1, 2 * LOT_H - 1);
+    f.s.money = 1e7;
+    for (let k = 0; k < 2; k++) expect(f.buyTractor()).toBe(true);
+    let together = 0,
+      fastest = 0;
+    run(f, FARM_YEAR, () => {
+      const at = f.s.tractors.filter((t) => t.tile >= 0 && (t.job === 'sow' || t.job === 'cut')).map((t) => [t.tile % FARM_W, Math.floor(t.tile / FARM_W)]);
+      if (at.length > 1) together++;
+      at.forEach(([x, y], k) => at.slice(k + 1).forEach(([a, b]) => expect(Math.abs(a - x) > 3 || Math.abs(b - y) > 2).toBe(true)));
+      for (const t of f.s.tractors)
+        t.trail.slice(1).forEach(([x, y, z], k) => {
+          const [a, b, c] = t.trail[k];
+          fastest = Math.max(fastest, (Math.abs(x - a) + Math.abs(y - b)) / Math.max(0.01, z - c));
+        });
+    });
+    expect(together).toBeGreaterThan(2);
+    expect(fastest).toBeLessThan(3);
   });
 
   it('do no harm on the tile they work', () => {
