@@ -38,7 +38,7 @@ import { toolGrip } from './toolgrip.ts';
 import { uiIcon, type UiIcon } from './uiicons.ts';
 
 const C = copy.farm;
-const TOOL_IDS: readonly ToolId[] = ['query', 'field', 'unfield', 'track', 'road', 'bulldozer', 'silo', 'pump', 'lot'];
+const TOOL_IDS: readonly ToolId[] = ['query', 'bulldozer', 'field', 'unfield', 'track', 'road', 'silo', 'pump', 'lot'];
 const NAMES: Partial<Record<ToolId, string>> = {
   query: C.tools.select,
   field: C.tools.field,
