@@ -107,7 +107,7 @@ import {
   chunkOf,
   lonLatToTile,
 } from '@globalcity/shared';
-import { DISASTERS, DISASTER_KINDS, Disaster, baseWorldOf, type WorldStats } from '@globalcity/shared';
+import { DISASTERS, DISASTER_KINDS, isDisaster, Disaster, asteroidHits, baseWorldOf, type WorldStats } from '@globalcity/shared';
 import {
   DISCOVERIES,
   ROVER_LAUNCH_MILESTONE,
@@ -132,7 +132,7 @@ import {
   fmtHe3,
   type He3Stats,
 } from '@globalcity/shared';
-import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, scienceAt } from '@globalcity/shared';
+import { TICK_MS, STEPS_PER_MONTH, START_YEAR, CITY_FREEZE_MS, FARM_MONTH, FARM_YEAR, scienceAt } from '@globalcity/shared';
 import {
   CUSTOM_BUILDINGS,
   MARS_PEOPLE,
@@ -211,6 +211,8 @@ import { uiIcon, type UiIcon } from './uiicons.ts';
 import { precipMmH } from './weather.ts';
 import { PushBell } from './pushbell.ts';
 import { lowGraphics, lowGraphicsSwitch, onLowGraphics } from './lowgfx.ts';
+import { ResumePart } from './resume.ts';
+import { soundSwitch } from './sound.ts';
 import { appKind } from './push.ts';
 import type { Net } from './net.ts';
 import type { Renderer } from './renderer.ts';
@@ -446,7 +448,7 @@ const isSeaport = (id: number): boolean => id >= PORTBASE && id <= LASTPORT;
 export class UI {
   readonly root: HTMLElement;
   /** every dialog: one way to open and close them (panels.ts) */
-  private readonly panels = new Panels();
+  readonly panels = new Panels();
   /** the 🔔: the mayor's own news, kept (inbox.ts) */
   inbox!: Inbox;
   private funds!: HTMLElement;
@@ -488,7 +490,7 @@ export class UI {
   private toolButtons = new Map<ToolId, HTMLButtonElement>();
   private toolGroups: ToolGroupUi[] = [];
   private openGroup: ToolGroupUi | null = null;
-  private icons!: ToolIcons;
+  icons!: ToolIcons;
   private autoOverlay: OverlayMode | null = null; // map view opened by clicking a station
   private rciBars!: Record<'r' | 'c' | 'i', HTMLElement>;
   private rciBoost!: Record<'r' | 'c' | 'i', HTMLElement>;
@@ -510,6 +512,7 @@ export class UI {
   private monumentCity!: HTMLElement;
   /** the mayor dialog (behind the mayor name): rename the mayor and the city; abandon the city, or retire a big one as a monument, to start over */
   private mayorPanel!: HTMLElement;
+  resume!: ResumePart;
   private mayorName!: HTMLInputElement;
   private mayorCity!: HTMLInputElement;
   private mayorCityRow!: HTMLElement;
@@ -704,6 +707,7 @@ export class UI {
     this.root.dataset.home = this.state.here.def.home ?? 'none'; // (style.css: what shows only where a city can be)
     this.refreshViews();
     this.refreshWorldSwitch();
+    this.refreshPopulation();
     this.refreshDock();
     this.refreshAlerts();
     this.refreshClaimButtons();
@@ -788,7 +792,7 @@ export class UI {
       this.plots,
     );
     this.claimBtn = el('button', { class: 'btn primary hidden', id: 'claimBtn' }, copy.topbar.topBar.claimThisPlot);
-    this.claimBtn.onclick = () => this.claimCenter();
+    this.claimBtn.onclick = () => (this.startAs === 'farm' ? this.farmCenter() : this.claimCenter());
     this.findBtn = el('button', { class: 'btn hidden', id: 'findBtn', title: copy.topbar.topBar.findRandomFreePlotSomewhere }, copy.topbar.topBar.findFreePlot);
     this.findBtn.onclick = () => this.findRandom();
     // the dock (desktop; on phones the same go under ☰): each shows once it means something for this city
@@ -799,6 +803,7 @@ export class UI {
     };
     // (on the Moon: my base and the Moon's in place of my city and the world's)
     this.homeBtn = dockBtn('homeBtn', 'city', copy.topbar.topBar.myCity, copy.topbar.topBar.flyYourCity, () => goToWorld('earth', true));
+    this.farmBtn = dockBtn('farmBtn', 'farm', copy.farm.bar.myFarm, copy.farm.bar.myFarm, () => this.toFarm());
     this.myBaseBtn = dockBtn('myBaseBtn', 'base', copy.topbar.topBar.myBase, copy.topbar.topBar.flyYourMoonBase, () => goToWorld('moon', true));
     this.worldBtn = dockBtn('worldBtn', 'world', copy.topbar.topBar.worldStats, copy.topbar.topBar.worldStatsHelp, () => this.toggleWorld());
     this.moonStatsBtn = dockBtn('moonStatsBtn', 'moon', copy.topbar.topBar.moonStats, copy.topbar.topBar.moonStatsHelp, () => this.moon.stats.toggle());
@@ -835,6 +840,7 @@ export class UI {
       // (each world's in its own order: WORLD_DEFS dock, refreshDock)
       this.marsBtn,
       this.homeBtn,
+      this.farmBtn,
       this.myBaseBtn,
       this.landersBtn,
       this.msBtn,
@@ -896,6 +902,7 @@ export class UI {
       el('div', { class: 'menu-brand' }, copy.topbar.topBar.globalcity), // the top bar has no room for the name on phones
       (this.marsItem = item('rover', copy.marsRover.panel.dock, () => this.openRover())),
       (this.homeItem = item('city', copy.topbar.topBar.myCity, () => this.goHome())),
+      (this.farmItem = item('farm', copy.farm.bar.myFarm, () => this.toFarm())),
       (this.msItem = item('milestones', copy.topbar.topBar.milestones, () => this.toggleMilestones())),
       (this.researchItem = item('research', copy.topbar.topBar.research, () => this.toggleResearch())),
       (this.budgetItem = item('budget', copy.topbar.topBar.budget, () => this.toggleBudget())),
@@ -910,6 +917,7 @@ export class UI {
     ); // (each shown, and put in its world's order, by refreshDock)
     this.dockEls = {
       myCity: [this.homeBtn, this.homeItem],
+      farm: [this.farmBtn, this.farmItem],
       myBase: [this.myBaseBtn, this.homeItem],
       myLanders: [this.landersBtn, this.homeItem],
       milestones: [this.msBtn, this.msItem],
@@ -972,7 +980,7 @@ export class UI {
           role: 'button',
           tabindex: '0',
         },
-        el('span', { class: 'ico' }, '🌍'),
+        (this.worldPopIco = el('span', { class: 'ico' }, '🌍')),
         this.worldPop,
       )),
       this.plotsStat,
@@ -1018,7 +1026,9 @@ export class UI {
   measureOverlay(): void {
     const topbar = this.root.querySelector<HTMLElement>('#topbar');
     // (the one showing: the Moon has its own)
-    const tb = [...this.root.querySelectorAll<HTMLElement>('#toolbar, #moonToolbar')].map((e) => e.getBoundingClientRect()).find((b) => b.width > 0),
+    const tb = [...this.root.querySelectorAll<HTMLElement>('#toolbar, #moonToolbar, #farmToolbar')]
+        .map((e) => e.getBoundingClientRect())
+        .find((b) => b.width > 0),
       hb = topbar?.getBoundingClientRect();
     // the toolbar sits along the left edge on desktop, along the bottom on phones
     const left = tb && tb.width > 0 && tb.top < window.innerHeight / 2 && tb.right < window.innerWidth / 2 ? tb.right : 0;
@@ -1335,6 +1345,8 @@ export class UI {
 
   private buildWelcome(): void {
     this.welcomeStatus = el('div', { class: 'wstatus' });
+    const codeBtn = el('button', { class: 'btn', type: 'button' }, copy.welcome.welcome.haveCode);
+    codeBtn.onclick = () => this.openResume();
     const locBtn = el('button', { class: 'btn primary' }, copy.welcome.welcome.useMyLocation);
     locBtn.onclick = () => this.useMyLocation();
     const pickBtn = el('button', { class: 'btn' }, copy.welcome.welcome.pickSpotOnMap);
@@ -1343,6 +1355,12 @@ export class UI {
     freeBtn.onclick = () => this.findRandom();
     const close = el('button', { class: 'btn ghost round close', title: copy.welcome.welcome.close }, '×');
     close.onclick = () => this.panels.close(this.welcome);
+    // a city or a farm: the same ways to a place for it
+    for (const as of ['city', 'farm'] as const) {
+      const b = el('button', { class: 'btn start-as', type: 'button' }, uiIcon(as, 2), copy.farm.start[as]);
+      b.onclick = () => this.setStartAs(as);
+      this.startBtns[as] = b;
+    }
     this.welcome = el(
       'div',
       { id: 'welcome', class: 'panel card hidden' },
@@ -1351,13 +1369,31 @@ export class UI {
       el('p', {
         text: copy.welcome.welcome.wholeEarthOneGiantSimcity,
       }),
-      el('div', { class: 'row' }, locBtn, pickBtn, freeBtn),
+      el('div', { class: 'row start-choice' }, this.startBtns.city, this.startBtns.farm),
+      el('div', { class: 'row' }, locBtn, pickBtn, freeBtn, codeBtn),
       this.welcomeStatus,
       el('p', { class: 'muted community' }, ...linked(copy.welcome.welcome.meetYourNeighbours, (t) => discordLink(t))),
     );
     // (it stacks: it comes and goes with the game's state, refreshWelcome; closing it is dismissing it)
     this.panels.register(this.welcome, { stacks: true, onClose: () => (this.welcomeDismissed = true) });
     this.root.append(this.welcome);
+    this.setStartAs('city');
+  }
+
+  private farmBtn!: HTMLButtonElement;
+  private farmItem!: HTMLButtonElement;
+  /** to my farm (farmui.ts, set in main.ts) */
+  toFarm: () => void = () => {};
+  /** what the place being picked is for */
+  private startAs: 'city' | 'farm' = 'city';
+  private readonly startBtns = {} as Record<'city' | 'farm', HTMLButtonElement>;
+  setStartAs(as: 'city' | 'farm'): void {
+    this.startAs = as;
+    for (const k of ['city', 'farm'] as const) {
+      this.startBtns[k].classList.toggle('on', k === as);
+      this.startBtns[k].setAttribute('aria-pressed', String(k === as));
+    }
+    this.refreshClaimButtons();
   }
 
   private buildAbout(): void {
@@ -1464,7 +1500,14 @@ export class UI {
       },
     });
     this.root.append(this.leaderboard);
-    const open = () => this.openWorld('stats');
+    // (the stats of the world on the screen)
+    const open = (): void => {
+      const w = this.state.here.world;
+      if (w === 'moon') this.moon.stats.toggle();
+      else if (w === 'mars') this.marsStats.toggle();
+      else if (w === 'venus') this.venusStats.toggle();
+      else this.openWorld('stats');
+    };
     this.worldPopStat.onclick = open;
     this.worldPopStat.onkeydown = (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -1476,6 +1519,7 @@ export class UI {
 
   // ---------- the World panel: stats, top cities, monuments ----------
   private worldPopStat!: HTMLElement;
+  private worldPopIco!: HTMLElement;
   private wsBody!: HTMLElement;
   /** the World stats graphs' range (GRAPH_RANGES) */
   private wsRange = GRAPH_RANGE;
@@ -1719,10 +1763,17 @@ export class UI {
     });
     this.state.on('moon', () => {
       this.refreshWeatherShown();
+      this.refreshPopulation();
       this.refreshDock();
       this.refreshAlerts();
     });
     this.state.on('flares', () => this.refreshAlerts());
+    this.state.on('asteroid', () => {
+      this.refreshAlerts();
+      // (the last minutes by the second)
+      clearInterval(this.asteroidTick);
+      if (this.state.asteroid && !this.state.asteroid.end) this.asteroidTick = setInterval(() => this.refreshAlerts(), 1000);
+    });
     // a Moon base's supplies and a solar storm's countdown run down by the clock, not by messages
     setInterval(() => {
       if (this.state.myMoonBase || this.state.flares.length) this.refreshAlerts();
@@ -1737,11 +1788,23 @@ export class UI {
       this.refreshMilestones();
     });
     this.state.on('venus', () => this.refreshMilestones());
+    let had: boolean | undefined;
+    this.state.on('farm', () => {
+      const has = this.state.farm === undefined ? undefined : !!this.state.farm;
+      if (has === had) return; // (not with each day of it)
+      had = has;
+      if (has) this.setStartAs('city');
+      this.farmStartRow.classList.toggle('hidden', !!has);
+      this.refreshClaimButtons();
+      this.refreshWelcome();
+      this.refreshDock();
+    });
     this.state.on('moon', () => this.refreshWorldSwitch());
     this.state.on('me', () => this.refreshWorldSwitch());
     this.state.on('venus', () => this.refreshWorldSwitch());
     this.state.on('mars', () => {
       this.refreshWorldSwitch();
+      this.refreshPopulation();
       if (this.state.flares.length) this.refreshAlerts();
     });
     this.state.on('worlds', () => this.refreshWorldSwitch());
@@ -1771,7 +1834,7 @@ export class UI {
       this.refreshWelcome();
       this.miniDirty = true;
       this.scheduleMini();
-      this.refreshWorldPop();
+      this.refreshPopulation();
       this.refreshLeaderboard();
     });
     // The status label only shows while not connected ("Connecting…", "Reconnecting…"): online is the normal state.
@@ -1828,6 +1891,7 @@ export class UI {
       venus = open || this.state.venusCities.length > 0;
     const shown: Record<DockItem, boolean> = {
       myCity: city,
+      farm: !!this.state.farm,
       myBase: landed,
       myLanders: venus && this.myLanders().length > 0,
       milestones: city,
@@ -2113,14 +2177,34 @@ export class UI {
         base: (w) => ((this.state.here.world === 'mars') === (w === 'mars') ? this.moon.base.toggle() : goToWorld(w, true)),
       }),
     );
+    out.unshift(...this.asteroidAlert());
     this.alerts.set(out);
+  }
+
+  private asteroidTick: ReturnType<typeof setInterval> | undefined;
+  /** The asteroid on its way (asteroid.ts): when it hits, and how many rockets have hit it. */
+  private asteroidAlert(): Alert[] {
+    const a = this.state.asteroid,
+      left = a ? a.hitsAt - Date.now() - this.state.asteroidOffset : 0;
+    if (!a || a.end || left <= 0) return [];
+    // (minutes and more: without the seconds)
+    const when = fmtDuration(left < 5 * 60_000 ? left : Math.floor(left / 60_000) * 60_000);
+    return [
+      {
+        id: 'asteroid',
+        icon: '☄️',
+        text: copy.asteroid.alert(a.city, when, asteroidHits(a), a.need),
+        level: a.ownerId === this.state.me?.id ? 'bad' : 'warn',
+        act: { label: copy.asteroid.show, run: () => this.goToEarthTile(a.x, a.y, 1) },
+      },
+    ];
   }
 
   private refreshStats(): void {
     const s = this.state.stats;
     this.funds.textContent = fmtMoney(this.state.funds);
     this.funds.classList.toggle('bad', this.state.funds < 0);
-    this.pop.textContent = (s?.population ?? 0).toLocaleString('en-US');
+    this.refreshPopulation();
     const d = s?.demand ?? { r: 0, c: 0, i: 0 };
     const rail = s?.railDemand ?? 0;
     for (const k of ['r', 'c', 'i'] as const) {
@@ -2214,8 +2298,15 @@ export class UI {
     t.classList.toggle('hidden', imported <= 0 && exported <= 0);
   }
 
+  /** The date: a farm's own for a farmer, as it stands still while they are away. */
+  private dateNow(): string {
+    const { farm, farming, time } = this.state;
+    if (!farm || !farming) return fmtDate(time.year, time.month);
+    const { day } = farm.farm.s;
+    return fmtDate(Math.floor(day / FARM_YEAR), Math.floor((day % FARM_YEAR) / FARM_MONTH));
+  }
   private refreshTime(): void {
-    this.date.textContent = fmtDate(this.state.time.year, this.state.time.month);
+    this.date.textContent = this.dateNow();
     this.online.textContent = String(this.state.online);
   }
 
@@ -2269,6 +2360,16 @@ export class UI {
         btn.title = built
           ? copy.toolbar.tools.missionControlBuilt
           : copy.toolbar.tools.missionControlHelp(priceLabel(id), Math.round(MISSION_IND_TAX_BOOST * 100));
+        continue;
+      }
+      if (id === 'asteroidstone') {
+        // a city's whose rocket helped push an asteroid away (asteroid.ts); hidden until then
+        const built = (st?.built?.asteroidstone ?? 0) >= 1;
+        btn.classList.toggle('hidden', !(st?.unlocked?.includes(id) ?? false));
+        btn.classList.toggle('built', built);
+        const cost = btn.querySelector('.cost');
+        if (cost) cost.textContent = built ? copy.toolbar.tools.built : priceLabel(id);
+        btn.title = `${TOOLS[id].name} — ${priceLabel(id)}.`;
         continue;
       }
       if (id === 'helibase' || id === 'groundstation' || id === 'depot') {
@@ -2450,15 +2551,17 @@ export class UI {
       el('option', { value: 'here' }, 'The city in the middle of the screen'),
       el('option', { value: 'random' }, 'A random city'),
     );
-    const kinds = Array.from({ length: DISASTER_KINDS }, (_, kind) => {
-      const d = DISASTERS[kind as Disaster];
-      const b = el('button', { class: 'btn td-kind', type: 'button' }, el('span', { class: 'td-emoji', text: d.emoji }), el('span', { text: d.name }));
-      b.onclick = () => {
-        const msg = where.value === 'here' ? { t: 'testDisaster' as const, kind, ...this.renderer.centerChunk() } : { t: 'testDisaster' as const, kind };
-        if (!this.net.send(msg)) this.toast('Not connected — try again in a moment.', 'error');
-      };
-      return b;
-    });
+    const kinds = Array.from({ length: DISASTER_KINDS }, (_, kind) => kind)
+      .filter(isDisaster)
+      .map((kind) => {
+        const d = DISASTERS[kind as Disaster];
+        const b = el('button', { class: 'btn td-kind', type: 'button' }, el('span', { class: 'td-emoji', text: d.emoji }), el('span', { text: d.name }));
+        b.onclick = () => {
+          const msg = where.value === 'here' ? { t: 'testDisaster' as const, kind, ...this.renderer.centerChunk() } : { t: 'testDisaster' as const, kind };
+          if (!this.net.send(msg)) this.toast('Not connected — try again in a moment.', 'error');
+        };
+        return b;
+      });
     const panel = el(
       'div',
       { id: 'testDisasters', class: 'panel card hidden' },
@@ -2546,6 +2649,7 @@ export class UI {
     this.panels.register(this.monumentPanel);
     this.root.append(this.monumentPanel);
   }
+  private readonly farmStartRow = el('div', { class: 'row' });
   private buildMayor(): void {
     const close = el('button', { class: 'btn ghost round close', title: copy.mayorPanel.mayor.close, type: 'button' }, '×');
     close.onclick = () => this.panels.close(this.mayorPanel);
@@ -2567,6 +2671,13 @@ export class UI {
       this.saveMayor();
     };
 
+    const startFarm = el('button', { class: 'btn start-farm', type: 'button' }, uiIcon('farm', 1), copy.farm.bar.start);
+    startFarm.onclick = () => {
+      this.panels.close(this.mayorPanel);
+      this.setStartAs('farm');
+      this.toast(copy.farm.start.pick, 'info');
+    };
+    this.farmStartRow.append(startFarm);
     this.mayorStartText = el('p');
     this.mayorAbandonBtn = el('button', { class: 'btn danger', type: 'button' }, copy.mayorPanel.mayor.abandonMyCity);
     this.mayorAbandonBtn.onclick = () => this.showAbandonConfirm(true);
@@ -2601,16 +2712,25 @@ export class UI {
       this.mayorConfirm,
     );
 
+    this.resume = new ResumePart(this.net, {
+      leaving: (farm) =>
+        this.state.hasCity ? this.state.cityName || copy.mayorPanel.mayorStart.yourCity : farm ? copy.farm.label(this.state.me?.name ?? '') : null,
+      open: () => this.openResume(),
+      toast: (msg, kind) => void this.toast(msg, kind),
+    });
     this.mayorPanel = el(
       'div',
       { id: 'mayorPanel', class: 'panel card hidden' },
       close,
       el('h2', { text: copy.mayorPanel.mayor.mayor }),
       form,
+      this.farmStartRow,
       this.mayorStart,
+      this.resume.root,
+      soundSwitch(),
       lowGraphicsSwitch(),
     );
-    this.panels.register(this.mayorPanel);
+    this.panels.register(this.mayorPanel, { onClose: () => this.resume.reset() });
     this.root.append(this.mayorPanel);
   }
 
@@ -2627,6 +2747,14 @@ export class UI {
     const field = focus === 'city' && this.state.cityName ? this.mayorCity : this.mayorName;
     this.panels.open(this.mayorPanel, focus === 'abandon' ? this.mayorConfirmBtn : field);
     if (focus !== 'abandon') field.select();
+  }
+
+  /** The mayor dialog, at the place for a code from another device. */
+  private openResume(): void {
+    if (this.panels.isOpen(this.mayorPanel)) this.panels.close(this.mayorPanel);
+    this.toggleMayor('mayor');
+    this.resume.input.focus();
+    this.resume.root.scrollIntoView({ block: 'nearest' });
   }
 
   private saveMayor(): void {
@@ -3088,7 +3216,10 @@ export class UI {
     });
     hud.onEnergy = () => this.baseEnergy?.toggle();
     hud.render();
-    this.dateStat.after(...hud.stats);
+    // (its crew, in place of my population: style.css)
+    const [crew, ...rest] = hud.stats;
+    this.dateStat.before(crew);
+    this.dateStat.after(...rest);
     this.root.append(
       this.launchPanel.root,
       this.roverYard.root,
@@ -3552,7 +3683,7 @@ export class UI {
       el(
         'div',
         { class: 'tm-clock' },
-        el('div', { class: 'tm-now', text: fmtDate(this.state.time.year, this.state.time.month) }),
+        el('div', { class: 'tm-now', text: this.dateNow() }),
         el('p', {}, copy.topbar.time.gameTimeRunsFast(dayS, mins(monthMin), mins(yearMin), yearsPerDay, START_YEAR)),
       ),
       el('h3', { text: copy.topbar.time.onRealClock }),
@@ -4092,6 +4223,15 @@ export class UI {
           : copy.welcome.claimButtons.claimChunk(cx, cy);
       }
     }
+    // (a farm: on any plot nobody has; the server says no to those with too little land)
+    if (this.startAs === 'farm') {
+      const { cx, cy } = this.renderer.centerChunk();
+      showClaim = tileMode && !!this.state.me && !this.state.farm && this.state.here.world === 'earth' && !this.state.here.claimAt(cx, cy);
+      showFind = false;
+      this.claimBtn.textContent = copy.farm.start.here;
+      this.claimBtn.disabled = false;
+      this.claimBtn.title = '';
+    }
     // no city yet: a way to one is always there (zoomed out and on the globe too), Claim here or Find one elsewhere
     if (owned === 0 && this.state.me && !showClaim) showFind = true;
     this.claimBtn.classList.toggle('hidden', !showClaim);
@@ -4128,18 +4268,22 @@ export class UI {
     }
     if (!this.state.me || !this.state.stats) return; // wait for the server to say what I have
     this.sawNoPlots = true;
-    const show = (!welcomed || owned === 0) && !this.welcomeDismissed && this.welcomeMode !== 'pick';
+    const show = (!welcomed || owned === 0) && this.state.farm === null && !this.welcomeDismissed && this.welcomeMode !== 'pick';
     this.welcome.classList.toggle('hidden', !show);
   }
 
   // ---------- behaviours ----------
+  private farmCenter(): void {
+    const { x, y } = this.renderer.cam;
+    if (!this.actions.farm({ op: 'found', x: Math.floor(x), y: Math.floor(y) })) this.toast(copy.welcome.claimCenter.notConnectedCannotClaimRight, 'error');
+  }
   private claimCenter(): void {
     const { cx, cy } = this.renderer.centerChunk();
     if (!this.actions.claim(cx, cy)) this.toast(copy.welcome.claimCenter.notConnectedCannotClaimRight, 'error');
   }
 
   private findRandom(): void {
-    if (this.actions.findRandom()) this.setWelcomeStatus(copy.welcome.findRandom.lookingForFreePlotSomewhere);
+    if (this.actions.findRandom(this.startAs === 'farm')) this.setWelcomeStatus(copy.welcome.findRandom.lookingForFreePlotSomewhere);
     else this.toast(copy.welcome.findRandom.notConnectedTryAgainIn, 'error');
   }
 
@@ -4160,7 +4304,7 @@ export class UI {
         if (claim) {
           this.setWelcomeStatus(copy.welcome.useMyLocation.plotAtYourLocationBelongs(claim.ownerName), true);
         } else {
-          this.setWelcomeStatus(copy.welcome.useMyLocation.foundYou);
+          this.setWelcomeStatus(this.startAs === 'farm' ? copy.farm.start.foundYou : copy.welcome.useMyLocation.foundYou);
           this.welcomeDismissed = true;
           setTimeout(() => this.hide(this.welcome), 1500);
         }
@@ -4183,7 +4327,7 @@ export class UI {
     this.welcomeMode = 'pick';
     this.hide(this.welcome);
     if (this.renderer.isTileMode()) this.renderer.showWorld();
-    this.toast(copy.welcome.pickOnMap.doubleClickAnywhereOnWorld, 'info');
+    this.toast(this.startAs === 'farm' ? copy.farm.start.zoomIn : copy.welcome.pickOnMap.doubleClickAnywhereOnWorld, 'info');
   }
 
   private setWelcomeStatus(text: string, bad = false): void {
@@ -4203,7 +4347,7 @@ export class UI {
     this.actions.flyToChunk(cx, cy, 1, 900);
     this.welcomeDismissed = true;
     this.hide(this.welcome);
-    this.toast(copy.welcome.freeSpot.foundFreePlotPressClaim, 'success');
+    this.toast(this.startAs === 'farm' ? copy.farm.start.found : copy.welcome.freeSpot.foundFreePlotPressClaim, 'success');
   }
 
   // ---------- leaderboard ----------
@@ -4221,11 +4365,26 @@ export class UI {
     else this.openLeaderboard();
   }
 
-  private refreshWorldPop(): void {
-    const { total, cities } = this.state.here.population();
+  /** The top bar's two populations, mine and everyone's: of the world on the screen. */
+  private refreshPopulation(): void {
+    const w = this.state.here.world,
+      { mine, total, places } = this.state.populationHere(),
+      c = copy.worldPanel.worldPop;
+    this.pop.textContent = mine.toLocaleString('en-US');
     this.worldPop.textContent = fmtCompact(total);
-    this.worldPop.parentElement!.title = copy.worldPanel.worldPop.worldPopulation(total, cities);
+    this.worldPopStat.title =
+      w === 'moon'
+        ? c.moonPopulation(total, places)
+        : w === 'mars'
+          ? c.marsPopulation(total, places)
+          : w === 'venus'
+            ? c.venusPopulation
+            : c.worldPopulation(total, places);
+    if (w === this.popWorld) return;
+    this.popWorld = w;
+    this.worldPopIco.replaceChildren(w === 'earth' ? '🌍' : worldIcon(w));
   }
+  private popWorld: WorldId = 'earth';
 
   private refreshLeaderboard(): void {
     if (!this.isLeaderboardOpen()) return;
@@ -4476,9 +4635,10 @@ export class UI {
       return;
     }
     const t = TOOLS[this.state.tool],
-      moon = this.state.here.def.home === 'base';
+      moon = this.state.here.def.home === 'base',
+      cost = this.state.farming && this.state.farm ? this.state.farm.price(t.id, [tile]) : t.cost;
     // (nothing costs money on the Moon)
-    this.touchWhat.textContent = moon ? moonToolName(t.id, baseWorldOf(this.state.here.world)) : `${t.name}${t.cost ? ` · ${fmtMoney(t.cost)}` : ''}`;
+    this.touchWhat.textContent = moon ? moonToolName(t.id, baseWorldOf(this.state.here.world)) : `${t.name}${cost ? ` · ${fmtMoney(cost)}` : ''}`;
     this.touchBuild.textContent = touchVerb(t.id, moon);
     this.touchBuild.disabled = false;
     this.touchBar.classList.remove('hidden');
@@ -4599,7 +4759,7 @@ export class UI {
     q.replaceChildren(
       el('div', { class: 'qname', text: info.name }),
       el('div', { class: 'qrow', text: copy.query.query.tile(info.x, info.y, info.tile) }),
-      ...(here.grid
+      ...(here.grid && !info.farmer && info.name !== CUSTOM_BUILDINGS.crater.name && info.name !== CUSTOM_BUILDINGS.asteroidstone.name
         ? [el('div', { class: `qrow ${info.powered ? 'good' : 'bad'}`, text: info.powered ? copy.query.query.powered : copy.query.query.unpowered })]
         : []),
       el('div', { class: 'qrow', text: this.ownerLine(info) }),
@@ -4635,10 +4795,11 @@ export class UI {
       ...this.spaceportRow(info),
       ...(info.elev !== undefined ? [el('div', { class: 'qrow', text: here.elevation(info.elev) })] : []),
       ...this.plantRow(info),
-      ...[...this.weatherRows(info.x, info.y), ...here.surface(info.x, info.y, info.elev, info.rough)].map((r) =>
+      ...[...(info.farmer ? [] : this.weatherRows(info.x, info.y)), ...here.surface(info.x, info.y, info.elev, info.rough)].map((r) =>
         el('div', { class: `qrow${r.muted ? ' muted' : ''}`, text: r.text, ...(r.title ? { title: r.title } : {}) }),
       ),
       ...this.turbineRow(info.x, info.y, id, !!info.power),
+      ...this.farmOfferRows(info),
     );
     if (info.owner) (q.firstElementChild as HTMLElement).style.color = info.owner.color;
     if (id >= CITYHALLBASE && id <= LASTCITYHALL && info.owner && info.owner.id === this.state.me?.id) {
@@ -4724,7 +4885,46 @@ export class UI {
     return [row];
   }
   /** Whose land a queried tile is. */
+  /** Another's farm: my city's offer for it (the server says no where the city doesn't border it). */
+  private farmOfferRows(info: QueryInfo): HTMLElement[] {
+    const { state, actions } = this,
+      cx = Math.floor(info.x / CHUNK),
+      cy = Math.floor(info.y / CHUNK),
+      c = state.here.claimAt(cx, cy),
+      O = copy.farm.offer;
+    if (!c?.farm || state.here.ownsFarm(cx, cy) || !state.hasCity || !state.here.isAdjacentToMine(cx, cy)) return [];
+    const had = state.farmOffers.find((o) => o.cx === cx && o.cy === cy);
+    const row = el('div', { class: 'qrow qactions farm-offer' });
+    const form = (): void => {
+      const least = claimCost(state.cityPlots),
+        amount = el('input', { type: 'number', min: String(least), step: '1000', value: String(had?.price ?? least), 'aria-label': O.amount });
+      const send = el('button', { class: 'btn primary', type: 'submit' }, O.send),
+        f = el('form', { class: 'farm-offer' }, el('label', {}, el('span', { class: 'muted small', text: O.amount }), amount), send);
+      f.onsubmit = (e) => {
+        e.preventDefault();
+        actions.farm({ op: 'offer', cx, cy, price: Number(amount.value) });
+        this.hideQuery();
+      };
+      row.replaceChildren(f);
+      if (this.queryTimer) clearTimeout(this.queryTimer); // (it stays while it is filled in)
+      this.queryTimer = null;
+      amount.focus();
+      amount.select();
+    };
+    const make = el('button', { class: 'btn', type: 'button' }, O.make);
+    make.onclick = form;
+    if (had) {
+      const take = el('button', { class: 'btn', type: 'button' }, O.withdraw);
+      take.onclick = () => {
+        actions.farm({ op: 'withdraw', cx, cy });
+        this.hideQuery();
+      };
+      row.append(el('span', { text: O.yours(fmtMoney(had.price)) }), take);
+    } else row.append(make);
+    return [row];
+  }
   private ownerLine(info: QueryInfo): string {
+    if (info.farmer) return copy.farm.label(info.farmer);
     const { here } = this.state,
       c = here.claimAt(Math.floor(info.x / CHUNK), Math.floor(info.y / CHUNK));
     const who = c ? { name: c.ownerName, cityName: c.cityName } : info.owner;

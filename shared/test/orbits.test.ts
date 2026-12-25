@@ -17,6 +17,7 @@ import {
   transferAt,
   type FlightInfo,
   type LaunchKind,
+  tripOf,
 } from '../src/index.ts';
 
 const P = [0, 1, 0];
@@ -38,6 +39,7 @@ function flight(kind: LaunchKind, speed = 10): FlightInfo {
   return {
     id: `f-${kind}`,
     kind,
+    ...tripOf(kind),
     ownerId: 'o',
     cityName: 'Toronto',
     mayor: 'Mayor',

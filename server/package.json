@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@globalcity/shared": "*",
+    "@photostructure/tz-lookup": "^11.8.0",
     "ws": "^8"
   },
   "devDependencies": {

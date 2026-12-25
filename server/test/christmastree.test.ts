@@ -1,9 +1,9 @@
 // Christmas tree: a 2x4 custom building unlocked at 20,000 people that can only be built in December: placed in
 // December, refused in November though unlocked. It is not a milestone (a city can reach every milestone in any month):
-// it doesn't count towards them, and its notice comes when December does.
+// it doesn't count towards them, and its notice comes when December does. In January it becomes a park.
 import { describe, it, expect, beforeAll } from 'vitest';
-import { LOMASK, ZONEBIT, CUSTOMFILL, CUSTOMCENTRE, MILESTONE_BUILDINGS, copy } from '@globalcity/shared';
-import { TestClient, resetServer, settle, waitFor, ticks } from './support/client.ts';
+import { LOMASK, ZONEBIT, CUSTOMFILL, CUSTOMCENTRE, MILESTONE_BUILDINGS, copy, isParkTile } from '@globalcity/shared';
+import { TestClient, resetServer, configure, settle, waitFor, ticks } from './support/client.ts';
 import { at } from './support/fixture.ts';
 
 const toastsText = (r: { toasts: { kind: string; msg: string }[] }): string => r.toasts.map((t) => `${t.kind}: ${t.msg}`).join(' | ');
@@ -82,6 +82,20 @@ describe('the Christmas tree in December', () => {
     expect(A.kind(X + 4, Y + 1), `a second tree (${toastsText(r)})`).toBe(CUSTOMCENTRE);
     await waitFor(() => A.stats!.built.christmastree === 2, 'the built count', ticks(3)).catch(() => undefined); // (checked below)
     expect(A.stats!.built.christmastree, 'built count').toBe(2);
+  });
+
+  it('becomes a park in January', async () => {
+    const A = s.A(),
+      { X, Y } = s.at();
+    const tiles = () => [0, 3].flatMap((ox) => Array.from({ length: 8 }, (_, i) => A.tile(X + ox + (i % 2), Y + (i >> 1))! & LOMASK));
+    await configure({ seasonMonth: 1 });
+    await waitFor(() => tiles().every(isParkTile), 'both trees parks', ticks(3)).catch(() => undefined); // (checked below)
+    expect(
+      tiles().filter((id) => !isParkTile(id)),
+      'tiles that are no park',
+    ).toEqual([]);
+    expect(A.buildingEvents, 'the building layer drops the tree').toContain(`remove christmastree ${X},${Y}`);
+    expect(A.buildingEvents).toContain(`remove christmastree ${X + 3},${Y}`);
   });
 });
 

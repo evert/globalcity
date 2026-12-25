@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHUNK } from '@globalcity/shared';
+import { CHUNK, tripOf } from '@globalcity/shared';
 import { SpaceFlights, flightNews, type FlightRec } from '../src/spaceflights.ts';
 import { atCity, cityPlace, type PlayerRecord } from '../src/players.ts';
 import { milestoneNews } from '../src/sim.ts';
@@ -15,9 +15,9 @@ const flight = (id: string, ownerId: string, launchAt: number): FlightRec =>
 
 describe('news targets', () => {
   it("a flight's news: follow it, else where it came down, else its spaceport", () => {
-    expect(flightNews({ id: 'f' })).toEqual({ open: { flight: 'f' } });
-    expect(flightNews({ id: 'f', pad: { x: 1, y: 2 } })).toEqual({ open: { flight: 'f' }, at: { x: 1, y: 2 } });
-    expect(flightNews({ id: 'f', pad: { x: 1, y: 2 }, splash: { x: 3, y: 4 } })).toEqual({ open: { flight: 'f' }, at: { x: 3, y: 4 } });
+    expect(flightNews({ id: 'f', ...tripOf('crewed') })).toEqual({ open: { flight: 'f' } });
+    expect(flightNews({ id: 'f', ...tripOf('crewed', { x: 1, y: 2 }) })).toEqual({ open: { flight: 'f' }, at: { x: 1, y: 2 } });
+    expect(flightNews({ id: 'f', ...tripOf('crewed', { x: 1, y: 2 }, { x: 3, y: 4 }) })).toEqual({ open: { flight: 'f' }, at: { x: 3, y: 4 } });
   });
 
   it("a mayor's newest flight is the one their liftoff news follows", () => {

@@ -92,6 +92,9 @@ import {
   type InboxItem,
   copy,
   topLevel,
+  RESUME_CODE_LENGTH,
+  readResumeCode,
+  resumeCodeFrom,
 } from '@globalcity/shared';
 import { World } from './world.ts';
 import type { Places } from './places.ts';
@@ -143,6 +146,8 @@ export interface PlayerRecord {
   fusionPower?: boolean;
   /** its solar watch probe got to its place (sunwatch.ts): it unlocks the ground station, for the city's life */
   sunWatch?: boolean;
+  /** a rocket of its hit an asteroid that then missed the Earth (asteroids.ts): the monument, for the city's life */
+  asteroidHit?: boolean;
   /** when its first Mars rover lifted off (the Moon's clock, launches.ts; one that failed on its climb too) */
   roverLiftoffAt?: number;
   /** ...and YARD_AFTER_LAUNCH_MS after that, the rover milestone (discover.ts ROVER_LAUNCH_MILESTONE), which unlocks
@@ -195,7 +200,9 @@ export interface PlayerRecord {
   inboxSeen?: number;
   /** game months the city has spent past the first facility threshold (facilities.ts: the grace, the complaints) */
   facilityMonths?: number;
-  token: string; // secret, never sent except in 'welcome' to its owner
+  token: string; // secret, never sent except to its owner ('welcome', 'yardHello', 'resumed', 'resumeCode')
+  /** opens this mayor on another device (shared/src/resume.ts), as secret as the token; absent until asked for */
+  resumeCode?: string;
   name: string;
   /** city name: '' until the first claim, then defaulted from the nearest populated place; kept when claims are released */
   cityName: string;
@@ -479,6 +486,7 @@ export function unlockedOf(p: PlayerRecord): string[] {
       ...(venusDone(p.fireLevel ?? 0) ? [VENUS_MILESTONE.id] : []),
       ...(fireHelicopters(p.fireLevel ?? 0) ? ['helibase'] : []),
       ...(p.sunWatch ? ['groundstation'] : []),
+      ...(p.asteroidHit ? ['asteroidstone'] : []),
     ]),
   ];
 }
@@ -609,6 +617,8 @@ export function lifelineDebtOk(p: PlayerRecord): boolean {
 export class Players {
   readonly players = new Map<string, PlayerRecord>();
   readonly claims = new Map<string, string>();
+  /** plots that are farms (chunk key -> the farmer's id; farms.ts): not claims, nor free */
+  readonly farms = new Map<string, string>();
   time: GameTime = { year: START_YEAR, month: 0, step: 0 };
   /** a city is gone (released, abandoned) or retired (`monument`, its new record): its Moon base hears (moonbases.ts) */
   cityEnded: (p: PlayerRecord, monument: PlayerRecord | null) => void = () => {};
@@ -688,10 +698,11 @@ export class Players {
   prune(now = Date.now()): number {
     const founders = new Set<string>();
     for (const p of this.players.values()) if (p.monument) founders.add(p.monument.founderId);
+    const farmers = new Set(this.farms.values());
     let n = 0;
     for (const p of this.players.values()) if (trimInbox(p, now)) this.dirty = true; // (news too old to keep)
     for (const p of this.players.values()) {
-      if (p.chunks.length > 0 || p.monument || founders.has(p.id) || (p.science ?? 0) > 0 || p.namesLocked || onYardBoards(p)) continue;
+      if (p.chunks.length > 0 || p.monument || founders.has(p.id) || (p.science ?? 0) > 0 || p.namesLocked || onYardBoards(p) || farmers.has(p.id)) continue;
       const visitor = !p.cityName && !p.leftPlots && !p.notice;
       if (now - p.lastSeen < (visitor ? PRUNE_VISITOR_DAYS : PRUNE_MAYOR_DAYS) * this.dayMs) continue;
       this.players.delete(p.id);
@@ -722,6 +733,30 @@ export class Players {
     p.lastSeen = Date.now();
     this.progress = true;
     return p;
+  }
+
+  /** The mayor's resume code, made if they have none. */
+  resumeCodeOf(p: PlayerRecord): string {
+    if (!p.resumeCode) {
+      p.resumeCode = resumeCodeFrom(crypto.randomBytes(RESUME_CODE_LENGTH));
+      this.dirty = true;
+    }
+    return p.resumeCode;
+  }
+
+  /** A new resume code and a new token: neither the old code nor a device signed in till now opens the mayor. */
+  renewSecrets(p: PlayerRecord): void {
+    delete p.resumeCode;
+    p.token = crypto.randomBytes(16).toString('hex');
+    this.resumeCodeOf(p);
+    this.dirty = true;
+  }
+
+  /** Whose resume code this is, as typed. */
+  byResumeCode(text: string): PlayerRecord | null {
+    const code = readResumeCode(text);
+    if (code) for (const p of this.players.values()) if (p.resumeCode === code && !p.monument) return p;
+    return null;
   }
 
   /** Rename the mayor; false when the admin has locked this player's names. */
@@ -807,7 +842,9 @@ export class Players {
 
   /** Unclaimed and at least `minLand` land tiles (defaults to the stricter founding-plot rule). */
   isClaimable(cx: number, cy: number, minLand = MIN_LAND_TILES_FIRST_CLAIM): boolean {
-    return this.world.validChunk(cx, cy) && !this.claims.has(chunkKey(cx, cy)) && this.world.hasEnoughLand(cx, cy, minLand);
+    return (
+      this.world.validChunk(cx, cy) && !this.claims.has(chunkKey(cx, cy)) && !this.farms.has(chunkKey(cx, cy)) && this.world.hasEnoughLand(cx, cy, minLand)
+    );
   }
 
   /**
@@ -821,6 +858,7 @@ export class Players {
     if (this.claims.has(key)) {
       return { ok: false, msg: this.claims.get(key) === p.id ? copy.mayors.claim.youAlreadyOwnThisChunk : copy.mayors.claim.chunkAlreadyClaimed };
     }
+    if (this.farms.has(key)) return { ok: false, msg: copy.farm.cant.farmLand };
     if (p.leftPlots && Date.now() >= p.leftPlots.until) {
       delete p.leftPlots;
       this.dirty = true;
@@ -865,7 +903,7 @@ export class Players {
   }
 
   /** Zones and buildings (their centre tiles) standing in a chunk. */
-  private zoneCentres(cx: number, cy: number): number {
+  zoneCentres(cx: number, cy: number): number {
     const t = this.world.tiles;
     let n = 0;
     for (let dy = 0; dy < CHUNK; dy++) {
@@ -914,6 +952,7 @@ export class Players {
     delete p.fuelled;
     delete p.fusionPower;
     delete p.sunWatch;
+    delete p.asteroidHit;
     delete p.roverLiftoffAt; // (its space program goes with the city: launches.ts cityEnded)
     delete p.roverLaunched;
     delete p.marsDone; // (its Mars records go with the city: marsrovers.ts cityEnded)

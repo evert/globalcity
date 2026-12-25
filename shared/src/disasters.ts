@@ -2,7 +2,7 @@
 // which kinds are possible there (data/world-*/hazards.bin, one byte of HAZARD bits per chunk), from plate
 // boundaries, elevation, climate and storm regions. Disasters strike about every 15 minutes in the whole world,
 // always a city whose mayor is online, and everyone playing is told. A disaster only touches the plots of the
-// city it strikes.
+// city it strikes, but a tornado or a monster can cross into the next, if its mayor is online too.
 
 import { copy } from './copy/index.ts';
 
@@ -17,11 +17,16 @@ export enum Disaster {
   Meltdown = 6,
   /** not on the hazard map: the ground opens under a dense downtown (sinkhole.ts) */
   Sinkhole = 7,
+  /** not a natural disaster, and rarer by itself than any (the monsters setting): drawn to pollution, it walks through the city (server/src/monster.ts) */
+  Monster = 8,
+  /** not random either, an admin's command alone: asteroid.ts */
+  Asteroid = 9,
 }
 /** the natural disasters (0..DISASTER_COUNT-1): these strike at random, where the hazard map allows */
 export const DISASTER_COUNT = 6;
-/** every kind, the meltdown and the sinkhole included */
-export const DISASTER_KINDS = 8;
+/** one past the last kind (a number may be unused: isDisaster) */
+export const DISASTER_KINDS = 10;
+export const isDisaster = (kind: number): kind is Disaster => DISASTERS[kind as Disaster] !== undefined;
 /** hazards.bin bits: the disasters possible in a chunk */
 export const hazardBit = (d: Disaster): number => 1 << d;
 
@@ -39,6 +44,8 @@ export const DISASTERS: Record<Disaster, DisasterInfo> = {
   [Disaster.Blizzard]: { name: copy.disasters.disasters.Blizzard.name, emoji: '❄️', verb: copy.disasters.disasters.Blizzard.verb },
   [Disaster.Meltdown]: { name: copy.disasters.disasters.Meltdown.name, emoji: '☢️', verb: copy.disasters.disasters.Meltdown.verb },
   [Disaster.Sinkhole]: { name: copy.disasters.disasters.Sinkhole.name, emoji: '🕳️', verb: copy.disasters.disasters.Sinkhole.verb },
+  [Disaster.Monster]: { name: copy.disasters.disasters.Monster.name, emoji: '🦎', verb: copy.disasters.disasters.Monster.verb },
+  [Disaster.Asteroid]: { name: copy.disasters.disasters.Asteroid.name, emoji: '☄️', verb: copy.disasters.disasters.Asteroid.verb },
 };
 
 // ---- nuclear meltdown ----

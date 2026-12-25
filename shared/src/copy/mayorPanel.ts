@@ -52,6 +52,26 @@ export const mayorPanel = {
     mayor: '🎩 Mayor',
     // (a checkbox at the bottom, for this device: no clouds, auroras or soft dusk)
     lowGraphics: 'Low graphics',
+    sound: 'Sound',
+  },
+  // (playing the same city on a phone and a computer: a code, also as a QR code)
+  devices: {
+    title: 'Other devices',
+    show: 'Show my code',
+    hide: 'Hide',
+    keepSecret: 'Anyone with this code can play your city.',
+    renew: 'New code',
+    renewWarning: 'Your other devices will be signed out.',
+    renewYes: 'Make a new code',
+    renewed: 'New code made',
+    cancel: 'Cancel',
+    enter: 'Code from another device',
+    go: 'Continue',
+    wrong: 'That code is not right',
+    already: 'This device already plays that city',
+    leave: (from: string, to: string) => `Leave ${from} for ${to}? You need the code of ${from} to come back.`,
+    leaveYes: 'Leave',
+    signedOut: 'Signed out: a new code was made on another device',
   },
   saveMayor: {
     yourMayorNeedsName: 'Your mayor needs a name',

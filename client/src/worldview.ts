@@ -33,7 +33,12 @@ export class WorldView {
   }
   /** May I build on this plot (one of mine; the server has the final say). */
   canBuildOn(cx: number, cy: number): boolean {
-    return this.ownsChunk(cx, cy);
+    return this.ownsChunk(cx, cy) || this.ownsFarm(cx, cy);
+  }
+  /** Is my farm on this plot? */
+  ownsFarm(cx: number, cy: number): boolean {
+    const c = this.claimAt(cx, cy);
+    return !!c?.farm && !!this.game.me && c.ownerId === `farm:${this.game.me.id}`;
   }
   /** My plots on this world. */
   myChunks(): ClaimInfo[] {

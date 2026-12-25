@@ -384,6 +384,8 @@ export interface SkyView {
   night: { levelAt(lat: number, lon: number): number };
   /** the weather over the world on the screen */
   readonly sky: WeatherLayer;
+  /** the farms' land on the screen (CSS px): it has its own weather */
+  farmSkies(): readonly { x: number; y: number; w: number; h: number; rain: number }[];
 }
 
 /**
@@ -405,6 +407,8 @@ export class WeatherOverlay {
   private shadowsAt: { t: number; x: number; y: number; px: number } | null = null;
   private raining = false;
   private drops: Drop[] = [];
+  /** a farm's rain */
+  private farmDrops: Drop[] = [];
   private running = false;
   private last = 0;
   /** how far the cloud shadows have drifted, tiles (with the wind at the camera, frame by frame) */
@@ -433,7 +437,7 @@ export class WeatherOverlay {
   }
 
   /** What to draw now, or null (zoomed out, nothing to show, or reduced motion). `day` is the sunlight at the camera. */
-  private sky(): { w: WeatherHere; day: number; shadows: boolean } | null {
+  private sky(): { w: WeatherHere; day: number; shadows: boolean; farms: ReturnType<SkyView['farmSkies']> } | null {
     if (reducedMotion() || document.hidden || !this.view.isTileMode()) return null;
     const { x, y } = this.view.cam;
     const w = this.view.sky.at(x, y);
@@ -458,7 +462,8 @@ export class WeatherOverlay {
           break;
         }
     }
-    return w.precip >= 0.15 || shadows ? { w, day, shadows } : null;
+    const farms = this.view.farmSkies();
+    return w.precip >= 0.15 || shadows || farms.some((f) => f.rain) ? { w, day, shadows, farms } : null;
   }
 
   /** The view moved or zoomed: start animating if there is now something to show. */
@@ -485,7 +490,8 @@ export class WeatherOverlay {
         this.shadowsAt = null;
         this.raining = false;
       }
-    const rain = !!sky && sky.w.precip >= 0.15;
+    const farmRain = sky?.farms.reduce((m, f) => Math.max(m, f.rain), 0) ?? 0,
+      rain = !!sky && (sky.w.precip >= 0.15 || farmRain > 0);
     if (this.raining && !rain) this.rg.clearRect(0, 0, cw, ch);
     this.raining = rain;
     if (!sky?.shadows && this.shadowsAt) {
@@ -494,7 +500,7 @@ export class WeatherOverlay {
     }
     if (!sky) {
       this.running = false;
-      this.drops = [];
+      this.drops = this.farmDrops = [];
       return;
     }
     const dt = Math.min(0.1, (now - this.last) / 1000);
@@ -508,13 +514,25 @@ export class WeatherOverlay {
     if (sky.shadows && (!at || at.x !== x || at.y !== y || at.px !== px || now - at.t >= SHADOW_STILL_MS)) {
       this.g.clearRect(0, 0, cw, ch);
       this.drawShadows(sky.day, dpr, cw, ch);
+      for (const f of sky.farms) this.g.clearRect(f.x * dpr, f.y * dpr, f.w * dpr, f.h * dpr);
       this.shadowsAt = { t: now, x, y, px };
       perfEnd('sky.shadows', t0);
       t0 = perfNow();
     }
     if (rain) {
       this.rg.clearRect(0, 0, cw, ch);
-      this.drawPrecipitation(sky.w, dt, dpr, cw, ch);
+      if (sky.w.precip >= 0.15) this.drawPrecipitation(sky.w, this.drops, dt, dpr, cw, ch);
+      if (sky.farms.length) {
+        for (const f of sky.farms) this.rg.clearRect(f.x * dpr, f.y * dpr, f.w * dpr, f.h * dpr);
+        if (farmRain) {
+          this.rg.save();
+          this.rg.beginPath();
+          for (const f of sky.farms) if (f.rain) this.rg.rect(f.x * dpr, f.y * dpr, f.w * dpr, f.h * dpr);
+          this.rg.clip();
+          this.drawPrecipitation({ precip: farmRain / 4, snow: false, windU: 2 }, this.farmDrops, dt, dpr, cw, ch);
+          this.rg.restore();
+        }
+      }
       perfEnd('sky.rain', t0);
     }
     requestAnimationFrame((t) => this.frame(t));
@@ -574,20 +592,20 @@ export class WeatherOverlay {
     g.drawImage(this.low, 0, 0, lw * step, lh * step);
   }
 
-  private drawPrecipitation(w: WeatherHere, dt: number, dpr: number, cw: number, ch: number): void {
+  private drawPrecipitation(w: Pick<WeatherHere, 'precip' | 'snow' | 'windU'>, drops: Drop[], dt: number, dpr: number, cw: number, ch: number): void {
     const g = this.rg;
     // rain leans with the wind (a 20 m/s wind: about 30 degrees), snow drifts with it
     const slant = Math.max(-0.6, Math.min(0.6, w.windU / 20));
     // drops per screen: from a drizzle to a downpour, scaled with the screen's area
     const want = Math.round((w.snow ? 260 : 420) * w.precip * ((cw * ch) / (1600 * 1000 * dpr * dpr)) + 20);
-    while (this.drops.length < want) this.drops.push(this.spawn(cw, ch, w.snow, true));
-    if (this.drops.length > want) this.drops.length = want;
+    while (drops.length < want) drops.push(this.spawn(cw, ch, w.snow, true));
+    if (drops.length > want) drops.length = want;
     if (w.snow) {
       // one colour, one fill: the small flakes as squares, the bigger ones as circles in a single path
       g.fillStyle = 'rgba(255,255,255,0.85)';
       g.beginPath();
       const small = 1.5 * dpr;
-      for (const d of this.drops) {
+      for (const d of drops) {
         d.y += d.v * dt;
         d.ph += dt;
         d.x += (Math.sin(d.ph * 1.3) * 18 + w.windU * 6) * dt * dpr;
@@ -605,7 +623,7 @@ export class WeatherOverlay {
       g.strokeStyle = 'rgba(190,205,240,0.45)';
       g.lineWidth = Math.max(1, dpr);
       g.beginPath();
-      for (const d of this.drops) {
+      for (const d of drops) {
         d.y += d.v * dt;
         d.x += d.v * slant * dt;
         if (d.x < -40) d.x += cw + 80;

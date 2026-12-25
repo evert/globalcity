@@ -1,10 +1,34 @@
 // The game's state, shared by net, renderer, input and ui: the mayor, their city and base, the date, the research, the
 // flights, the same whichever world is on the screen. What only that world's map has is in `here` (worldview.ts).
-import type { ClaimInfo, FlareInfo, GameTime, LeaderboardEntry, MonumentEntry, PlayerPublic, PlayerStats, Presence, ToolId, WorldId } from '@globalcity/shared';
-import { ABANDON_IDLE_DAYS, ABANDON_FREE_DAYS, chunkKey, parseChunkKey, STARTING_FUNDS, START_YEAR, WORLD_IDS, copy, groundLegAt } from '@globalcity/shared';
+import type {
+  ClaimInfo,
+  AsteroidInfo,
+  FlareInfo,
+  GameTime,
+  LeaderboardEntry,
+  MonumentEntry,
+  PlayerPublic,
+  PlayerStats,
+  Presence,
+  ToolId,
+  WorldId,
+} from '@globalcity/shared';
+import {
+  ABANDON_IDLE_DAYS,
+  ABANDON_FREE_DAYS,
+  chunkKey,
+  parseChunkKey,
+  STARTING_FUNDS,
+  START_YEAR,
+  WORLD_IDS,
+  copy,
+  groundLegAt,
+  homeward,
+} from '@globalcity/shared';
 import { Emitter } from './emitter.ts';
 import { WorldView } from './worldview.ts';
 import { WORLD_DEFS } from './worlddefs.ts';
+import type { FarmModel } from './farm.ts';
 import { ServerClock } from './serverclock.ts';
 import {
   awaitingSite,
@@ -64,6 +88,8 @@ export type StateEvents = {
   venus: void;
   /** a solar flare flashed, or one is over (flares.ts) */
   flares: void;
+  /** an asteroid was found, a rocket hit it, or it is over (asteroid.ts) */
+  asteroid: void;
   /** my rover test yard's solved levels came (roveryard.ts) */
   roverYard: void;
   /** a yard level's leaderboard, or my ranks on them, came */
@@ -74,6 +100,10 @@ export type StateEvents = {
   mars: void;
   /** every city's rover on Mars came (the Mars stats) */
   marsStats: void;
+  /** my farm changed, a day went by on it, or I went to or from it (farm.ts) */
+  farm: void;
+  /** my city's offers for farms changed */
+  farmOffers: void;
 };
 
 export interface LeaderboardMe {
@@ -111,11 +141,13 @@ export function claimIdleState(c: ClaimInfo): ClaimIdle {
 
 /** Short label: the city name if the mayor has one, else the mayor. */
 export function claimShortLabel(c: ClaimInfo): string {
+  if (c.farm) return copy.farm.label(c.ownerName);
   return claimCity(c) || c.ownerName;
 }
 
 /** Full label for the tile view: "Tilburg — Evert (you) (abandoned, up for grabs in 19 days)". */
 export function claimLabel(c: ClaimInfo, own: boolean): string {
+  if (c.farm) return copy.farm.label(c.ownerName);
   const city = claimCity(c);
   let s = city ? `${city} — ${c.ownerName}` : c.ownerName;
   if (own) s += copy.state.claimLabel.you;
@@ -145,7 +177,24 @@ export class AppState extends Emitter<StateEvents> {
   monuments: MonumentEntry[] | null = null;
   leaderboardAt = 0; // performance.now() of the last update, 0 = never
 
+  /** my farm (null: none; undefined: not heard), and am I playing it now (the map kept to its land: farmui.ts) */
+  farm: FarmModel | null | undefined = undefined;
+  farming = false;
+  setFarm(f: FarmModel | null): void {
+    this.farm = f;
+    if (!f) this.farming = false;
+    this.emit('farm', undefined);
+  }
+  /** my city's offers for farms */
+  farmOffers: { cx: number; cy: number; price: number }[] = [];
+  setFarmOffers(list: AppState['farmOffers']): void {
+    this.farmOffers = list;
+    this.emit('farmOffers', undefined);
+  }
+
+  /** what there is to build with: my city's, or my farm's while I play that */
   get funds(): number {
+    if (this.farming && this.farm) return this.farm.farm.s.money;
     return this.stats?.funds ?? STARTING_FUNDS;
   }
   get cityName(): string {
@@ -239,6 +288,17 @@ export class AppState extends Emitter<StateEvents> {
     this.flares = list;
     this.flaresOffset = now - Date.now();
     this.emit('flares', undefined);
+  }
+  /** the asteroid on its way to a city, or just over (asteroid.ts), and the server's clock less ours as it came */
+  asteroid: AsteroidInfo | null = null;
+  asteroidOffset = 0;
+  /** those that went by, on their way out of the solar system */
+  asteroidsLeaving: readonly AsteroidInfo[] = [];
+  setAsteroid(a: AsteroidInfo | null, now: number, leaving: readonly AsteroidInfo[] = []): void {
+    this.asteroid = a;
+    this.asteroidsLeaving = leaving;
+    this.asteroidOffset = now - Date.now();
+    this.emit('asteroid', undefined);
   }
   /** Has my city's lander reached the Moon: landed at its base, or in lunar orbit waiting for me to pick a plot?
    *  (Till then the Moon is only seen from space.) */
@@ -426,6 +486,24 @@ export class AppState extends Emitter<StateEvents> {
     if (this.here.world === 'mars') return this.myBase ?? null;
     return (this.here.def.home === 'base' && this.myMoonBase) || null;
   }
+  /** The people on the world on the screen: mine, everyone's, and in how many cities (on another world: bases with a crew;
+   *  nobody lives on Venus). */
+  populationHere(): { mine: number; total: number; places: number } {
+    const w = this.here.world;
+    if (w === 'earth') {
+      const { total, cities } = this.here.population();
+      return { mine: this.stats?.population ?? 0, total, places: cities };
+    }
+    const bases: readonly MoonBaseInfo[] = w === 'moon' ? this.moonBases : w === 'mars' ? this.marsBases : [];
+    const lived = bases.filter((b) => b.cx !== null && b.crew > 0),
+      me = this.me?.id,
+      base = this.baseHere;
+    return {
+      mine: base?.life?.crew ?? base?.crew ?? lived.find((b) => !!me && b.ownerId === me)?.crew ?? 0,
+      total: lived.reduce((t, b) => t + b.crew, 0),
+      places: lived.length,
+    };
+  }
   /** My base its panels show: the one on the screen, else the Moon's. */
   get baseShown(): MyMoonBase | null | undefined {
     return this.here.world === 'mars' ? this.myBase : this.myMoonBase;
@@ -444,7 +522,7 @@ export class AppState extends Emitter<StateEvents> {
   }
   /** How many landers are on their way to base `b`. */
   landersTo(b: MoonBaseInfo): number {
-    return this.flights.filter((f) => f.kind === 'lander' && !f.home && f.cx === b.cx && f.cy === b.cy).length;
+    return this.flights.filter((f) => f.kind === 'lander' && !homeward(f) && f.cx === b.cx && f.cy === b.cy).length;
   }
   hasMoonBase(): boolean {
     if (this.myMoonBase) return this.myMoonBase.cx !== null;

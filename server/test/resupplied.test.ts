@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CHUNK, moduleTool, nextSunChange, tileToLonLat, PWRBIT, type Manifest } from '@globalcity/shared';
+import { CHUNK, moduleTool, nextSunChange, tileToLonLat, PWRBIT, type Manifest, homeward } from '@globalcity/shared';
 import { MoonBases, RESUPPLIED_FILE } from '../src/moonbases.ts';
 import { World } from '../src/world.ts';
 import type { Launches } from '../src/launches.ts';
@@ -64,7 +64,7 @@ function setup(backfill?: Record<string, number>, more: object = {}) {
   /** launch `cargo` and tick till it has landed: when it did */
   const land = (cargo: Manifest): number => {
     expect(mb.launch(p, cargo, 0, DAY_T)).toBeNull();
-    const f = mb.flights.all().find((x) => x.kind === 'lander' && !x.home)!;
+    const f = mb.flights.all().find((x) => x.kind === 'lander' && !homeward(x))!;
     mb.tick(f.arriveAt + 1000);
     expect(mb.flights.all().filter((x) => x.kind === 'lander')).toHaveLength(0);
     return f.arriveAt + 1000;

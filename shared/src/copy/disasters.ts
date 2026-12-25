@@ -32,5 +32,13 @@ export const disasters = {
       name: 'Sinkhole',
       verb: 'A sinkhole opened in',
     },
+    Monster: {
+      name: 'Monster',
+      verb: 'A monster is loose in',
+    },
+    Asteroid: {
+      name: 'Asteroid',
+      verb: 'An asteroid hit',
+    },
   },
 };

@@ -1,7 +1,7 @@
 // What the test city tools share (venus-cities.ts, mars-cities.ts): a mayor on a test server (DEV_HOOKS=1), a free plot,
 // and a small town with a spaceport, an observatory and a university on it.
 import WebSocket from 'ws';
-import { CHUNK, TOOLS, chunkKey, decodeChunk, isWater, type ClientMsg, type ServerMsg, type ToolId } from '@globalcity/shared';
+import { CHUNK, TOOLS, chunkKey, decodeChunk, isWater, lonLatToTile, type ClientMsg, type ServerMsg, type ToolId } from '@globalcity/shared';
 
 export class Mayor {
   readonly log: ServerMsg[] = [];
@@ -44,12 +44,22 @@ export class Mayor {
 
 const W = 34,
   H = 18;
-/** A free plot with room for the city: its top-left tile. */
-async function land(m: Mayor): Promise<{ x: number; y: number }> {
+/** A free plot with room for the city, anywhere or `near` a place (lat, lon): its top-left tile. */
+async function land(m: Mayor, near?: readonly [number, number]): Promise<{ x: number; y: number }> {
   for (let i = 0; i < 60; i++) {
     let n = m.log.length;
-    m.send({ t: 'findRandom' });
-    const { cx, cy } = await m.heard<Extract<ServerMsg, { t: 'freeSpot' }>>((x) => x.t === 'freeSpot', n);
+    let cx: number | null, cy: number | null;
+    if (near) {
+      // (outwards from there, a plot at a time, in a spiral)
+      const c = lonLatToTile(near[1], near[0]),
+        r = Math.sqrt(i),
+        a = i * 2.39996;
+      cx = Math.floor(c.x / CHUNK) + Math.round(r * Math.cos(a));
+      cy = Math.floor(c.y / CHUNK) + Math.round(r * Math.sin(a));
+    } else {
+      m.send({ t: 'findRandom' });
+      ({ cx, cy } = await m.heard<Extract<ServerMsg, { t: 'freeSpot' }>>((x) => x.t === 'freeSpot', n));
+    }
     if (cx === null || cy === null) continue;
     m.send({ t: 'sub', chunks: [[cx, cy]] });
     for (let k = 0; k < 100 && !m.tiles.has(chunkKey(cx, cy)); k++) await new Promise((ok) => setTimeout(ok, 20));
@@ -68,10 +78,10 @@ async function land(m: Mayor): Promise<{ x: number; y: number }> {
   throw new Error('no dry plot found');
 }
 
-/** A small town of mayor m's on a free plot, named `name`, with the money to go on. */
-export async function town(m: Mayor, name: string): Promise<void> {
+/** A small town of mayor m's on a free plot (`near` a place, if given), named `name`, with the money to go on. */
+export async function town(m: Mayor, name: string, near?: readonly [number, number]): Promise<void> {
   m.send({ t: 'devSetFunds', amount: 90_000_000 });
-  const { x, y } = await land(m);
+  const { x, y } = await land(m, near);
   m.send({ t: 'renameCity', name });
   for (let i = 0; i < W; i++) await m.place('road', x + i, y + 8);
   await m.place('coal', x + 1, y + 5);

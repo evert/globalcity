@@ -1,5 +1,6 @@
 export { alerts } from './alerts.ts';
 export { app } from './app.ts';
+export { asteroid } from './asteroid.ts';
 export { baseEnergy } from './baseEnergy.ts';
 export { buildRules } from './buildRules.ts';
 export { buildings } from './buildings.ts';
@@ -14,6 +15,7 @@ export { disasterEvents } from './disasterEvents.ts';
 export { disasters } from './disasters.ts';
 export { discoveries } from './discoveries.ts';
 export { facilities } from './facilities.ts';
+export { farm } from './farm.ts';
 export { inbox } from './inbox.ts';
 export { launchEvents } from './launchEvents.ts';
 export { lunarlife } from './lunarlife.ts';

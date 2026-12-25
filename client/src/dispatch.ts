@@ -2,6 +2,7 @@
 // so synthetic messages take exactly the same path as real ones.
 import { syncSeen } from './bodiesseen.ts';
 import { CHUNK, WORLD_W, WORLD_H, configureWorld, type ServerMsg } from '@globalcity/shared';
+import { FarmModel } from './farm.ts';
 import type { TileMap } from './map.ts';
 import type { Renderer } from './renderer.ts';
 import { setReleaseIdleCities, type AppState } from './state.ts';
@@ -73,6 +74,9 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
     case 'flares':
       state.setFlares(msg.list, msg.now);
       renderer.invalidate();
+      break;
+    case 'asteroid':
+      state.setAsteroid(msg.asteroid, msg.now, msg.leaving);
       break;
     case 'moonBases':
       state.setMoonBases(msg.bases, msg.flights ?? [], msg.now, msg.splashdowns ?? [], msg.pads ?? [], msg.bursts ?? []);
@@ -193,6 +197,10 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
       renderer.santaLayer.set(msg.trees, msg.now);
       renderer.invalidate();
       break;
+    case 'newYear':
+      renderer.fireworks.set(msg.cities, msg.now);
+      renderer.invalidate();
+      break;
     case 'shipping':
       renderer.shipLayer.set(msg.ports, msg.routes, msg.now);
       renderer.invalidate();
@@ -248,6 +256,21 @@ export function handleServerMsg(msg: ServerMsg, t: DispatchTargets): void {
     case 'settings':
       setReleaseIdleCities(msg.releaseIdleCities);
       state.replaceClaims([...state.here.claims.values()]); // redraw the claims
+      break;
+    case 'myFarm':
+      if (msg.name) ui.actions.named(msg.name);
+      state.setFarm(msg.farm ? new FarmModel(msg.farm, map, state.farm) : null);
+      break;
+    case 'farmDay':
+      state.farm?.day(msg.day);
+      state.emit('farm', undefined);
+      break;
+    case 'farmShow':
+      renderer.farmLayer.heard(msg.list);
+      renderer.invalidate();
+      break;
+    case 'farmOffers':
+      state.setFarmOffers(msg.list);
       break;
     case 'pong':
       break;

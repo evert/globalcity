@@ -17,6 +17,8 @@ import {
   onPad,
   tileToLonLat,
   type Manifest,
+  homeward,
+  spotOn,
 } from '@globalcity/shared';
 import { MoonBases } from '../src/moonbases.ts';
 import { config } from '../src/config.ts';
@@ -157,11 +159,11 @@ describe('a hop', () => {
     expect(p.funds, 'no launch to pay').toBe(funds);
     expect(mb.mine(p, DAY_T)).toMatchObject({ crew: 2, landers: 0, inFlight: [] });
     const [f] = mb.flights.list();
-    expect(f).toMatchObject({ rescue: true, hop: onPad(at), launchAt: DAY_T, arriveAt: DAY_T + SPAN(HOP_MS) });
+    expect(f).toMatchObject({ rescue: true, from: { on: 'moon', at: onPad(at) }, launchAt: DAY_T, arriveAt: DAY_T + SPAN(HOP_MS) });
     // (the Moon's map shows it lift off, then come down there)
     expect(landersNow([f], DAY_T + 1000)).toMatchObject([{ ...onPad(at), up: true }]);
     expect(landersNow([f], (f.launchAt + f.arriveAt) / 2)).toEqual([]);
-    expect(landersNow([f], f.arriveAt - 1000)).toMatchObject([f.land!]);
+    expect(landersNow([f], f.arriveAt - 1000)).toMatchObject([spotOn(f.to, 'moon')!]);
     run(f.arriveAt + 1000);
     expect(theirs()).toMatchObject({ crew: 0, stranded: null, lost: 0, landers: 0 });
     expect(theirs().homeward).toMatchObject([{ crew: 3 }]);
@@ -217,7 +219,7 @@ describe('a hop', () => {
       expect(there).toEqual([p.id]);
       // (its crew home on it, unless it crashed)
       const home = mb.flights.list()[0];
-      expect(!!home?.home).toBe(!crash);
+      expect(!!home && homeward(home)).toBe(!crash);
       if (home) run(home.arriveAt + 1000);
       expect(there).toEqual([p.id]);
       if (!crash) continue;
@@ -250,7 +252,7 @@ describe('a base with no room left', () => {
     const [f] = mb.flights.list();
     expect(f.bare).toBe(true);
     // (where it comes down, for the map: on the building in the middle)
-    const down = f.land!;
+    const down = spotOn(f.to, 'moon')!;
     const under = before.life!.modules.find((m) => m.x === down.x && m.y === down.y)!;
     expect(under.id).toBe('solar');
     run(f.arriveAt + 1000);

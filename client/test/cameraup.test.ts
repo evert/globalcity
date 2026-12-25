@@ -1,7 +1,7 @@
 // The camera that follows a flight to a planet never flips over: whenever it leaves, north comes up slowly and stays up,
 // and so does the pole of its orbit once there (cameraup.ts).
 import { describe, it, expect } from 'vitest';
-import { cruiseStart, earthAt, flightMsAt, orbitAt, orbitPlan, planetAt, planetOf, planetProbeAt, planetTransfer } from '@globalcity/shared';
+import { cruiseStart, earthAt, flightMsAt, orbitAt, orbitPlan, planetAt, planetOf, planetProbeAt, planetTransfer, tripOf } from '@globalcity/shared';
 import { cameraUp, type CameraUp } from '../src/cameraup.ts';
 
 const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -19,7 +19,16 @@ describe('the camera following a flight to a planet', () => {
       it(`to ${kind} at ${speed}x turns slowly, to north up`, () => {
         for (let d = 0; d < 26; d++) {
           const launchAt = Date.UTC(2026, 11, 14) + d * 30.3 * 86_400_000;
-          const f = { id: `m${d}`, kind, ownerId: 'o', launchAt, arriveAt: launchAt + flightMsAt(kind, launchAt) / speed, leaveAt: null, endAt: null };
+          const f = {
+            id: `m${d}`,
+            kind,
+            ...tripOf(kind),
+            ownerId: 'o',
+            launchAt,
+            arriveAt: launchAt + flightMsAt(kind, launchAt) / speed,
+            leaveAt: null,
+            endAt: null,
+          };
           const plan = orbitPlan(f, NORTH, PAD),
             tr = planetTransfer(f, plan, clock),
             t0 = cruiseStart(f);

@@ -1,4 +1,4 @@
-import { n } from './format.ts';
+import { and, n } from './format.ts';
 
 export const cityEvents = {
   milestoneNews: {
@@ -54,6 +54,10 @@ export const cityEvents = {
       `🏫 Residents now expect ${schoolText}: ${school} of homes have one. See 🏫 Facilities in the map views.`,
     parkWoodsOrWater: 'park, woods or water',
     residentsComplain: (share: string, what: string) => `${share} homes have no ${what} nearby.`,
+  },
+  newYear: {
+    happyNewYearIn: (cities: string[], more: number) =>
+      `🎆 Happy New Year in ${and(more ? [...cities, `${n(more)} more ${more === 1 ? 'city' : 'cities'}`] : cities)}!`,
   },
   crimeNews: {
     crimeHurtingYourCity:

@@ -15,6 +15,9 @@ import {
   chunkKey,
   baseIsFrozen,
   mathRandInt,
+  isFarmTool,
+  footprintOrigin,
+  TOOLS,
   type BuildBuilding,
   type BuildPlayer,
   type RoadSet,
@@ -38,6 +41,13 @@ export interface PredictCustoms {
   predict(seq: number, op: 'add' | 'remove', b: CustomBuilding): void;
   settle(seq?: number): void;
 }
+/** What it needs of my farm (farm.ts). */
+export interface PredictFarm {
+  has(x: number, y: number): boolean;
+  open(x: number, y: number): boolean;
+  can(tool: ToolId, x: number, y: number): boolean | null;
+  readonly farm: { readonly s: { readonly money: number } };
+}
 /** What the predictor needs to know about me (state.ts). */
 export interface PredictState {
   readonly funds: number;
@@ -46,6 +56,8 @@ export interface PredictState {
   readonly science?: { pool: number } | null;
   /** my base on the world on the screen: its pads' landers */
   readonly baseHere?: Pick<MyMoonBase, 'life'> | null;
+  /** my farm (farm.ts): its land is built on by its rules, with its money */
+  readonly farm?: PredictFarm | null;
   /** the plots on the world built on (worldview.ts) */
   readonly here: {
     ownsChunk(cx: number, cy: number): boolean;
@@ -163,6 +175,17 @@ export class Predictor {
   private rules(world: ScratchWorld, tool: ToolId, x: number, y: number, opts: BuildOpts, rng: BuildRng, funds?: number): BuildResult {
     ({ tool, x, y } = this.placeAs(tool, x, y));
     const p = funds === undefined ? this.player(world) : { ...this.player(world), funds };
+    const { farm } = this.state;
+    if (farm?.has(x, y))
+      return applyBuildRules(
+        world,
+        { ...p, funds: farm.farm.s.money, ownsChunk: () => true },
+        tool,
+        x,
+        y,
+        { ...opts, farm: true, blocked: (bx, by) => !farm.open(bx, by) },
+        rng,
+      );
     // (an extra lander goes on a free pad)
     if (this.moonBase && (tool === 'moon_lander' || tool === 'mars_lander')) {
       const mods = this.state.baseHere?.life?.modules;
@@ -190,6 +213,10 @@ export class Predictor {
     return out;
   }
   canPlace(tool: ToolId, x: number, y: number, opts: BuildOpts = {}): boolean | null {
+    if (isFarmTool(tool)) {
+      const { x0, y0 } = footprintOrigin(TOOLS[tool], x, y);
+      return this.state.farm?.can(tool, x0, y0) ?? false;
+    }
     ({ tool, x, y } = this.placeAs(tool, x, y));
     const key = `${tool}|${x}|${y}|${opts.variant ?? ''}|${opts.max ?? ''}|${this.map.revision}|${this.state.funds}|${this.pending.length}|${this.state.stats?.unlocked?.length ?? 0}|${this.state.baseHere?.life?.padsFree ?? 0}`;
     if (key === this.placeKey) return this.placeOk;

@@ -2,6 +2,7 @@
 // Pure tile logic behind small interfaces, so the server applies it to the world and the client can run the
 // same rules on its copy of the map to show a build straight away (a prediction the server then confirms).
 
+import { IMPACT } from './asteroid.ts';
 import { copy } from './copy/index.ts';
 import { isResearched, techFor, techTitle, SCIENCE_MILESTONE } from './science.ts';
 import {
@@ -90,6 +91,9 @@ import {
   plainRoadId,
   inRoadSet,
   isBikeRoad,
+  isTrack,
+  isTrackId,
+  TRACKBASE,
   type RoadSet,
   PIPEBASE,
   PIPEHPOWERV,
@@ -129,6 +133,7 @@ import {
   BIG_PARKS,
   GRAND_CENTRAL,
   roomOfTool,
+  isFarmTool,
 } from './tools.ts';
 
 // ---- what the rules need ----
@@ -202,6 +207,8 @@ export interface BuildOpts {
   blocked?: (x: number, y: number) => boolean;
   /** (a base on Mars) its freight track can be laid */
   track?: boolean;
+  /** a farm's land (farm.ts): only roads, tracks and taking them up, where `blocked` lets it (its fields don't) */
+  farm?: boolean;
   fill?: boolean;
   variant?: number;
   /** the bulldozer: the most this tile may cost, the price the mayor said yes to. A sinkhole is filled in only with one that
@@ -417,6 +424,13 @@ const hallMask = (world: BuildWorld, x: number, y: number): number =>
     if (!inWorld(tx, ty, world.W, world.H) || !isCustomTile(world.get(tx, ty))) return m;
     return hallTrack(world.buildings, tx, ty) === (s.dy ? 'ns' : 'ew') ? m | s.bit : m;
   }, 0);
+/** The dirt track piece for (x, y): it joins track, paved roads, and the way out of the farm's yard (the second tile of its
+ *  south side). */
+function trackPiece(world: BuildWorld, x: number, y: number): number {
+  const yard = y > 0 ? world.buildings.at(x, y - 1) : undefined;
+  return TRACKBASE + (neighbourMask(world, x, y, (v) => roadLike(v) || isTrack(v)) | (yard?.kind === 'farmhouse' && yard.x + 1 === x ? 1 : 0));
+}
+
 /** Re-table a plain road/rail/wire tile from its same-kind neighbours (Micropolis fixSingle). */
 export function fixTile(world: BuildWorld, x: number, y: number): void {
   if (!inWorld(x, y, world.W, world.H)) return;
@@ -442,6 +456,9 @@ export function fixTile(world: BuildWorld, x: number, y: number): void {
   } else if (isPlainPipe(id)) {
     const to = PIPEBASE + pipeSides(world, x, y);
     if (to !== id) world.set(x, y, to | flags);
+  } else if (isTrackId(id)) {
+    const t = trackPiece(world, x, y);
+    if (t !== id) world.set(x, y, t | flags);
   } else if (isSinkhole(v)) {
     const h = sinkholePiece(world, x, y);
     if (h !== id) world.set(x, y, h | flags);
@@ -646,6 +663,17 @@ export function applyBuildRules(
     return { ok: true, cost: 0 };
   }
   if (mod || toolId === 'pipe') return fail(copy.buildRules.applyBuildRules.moonBaseModulesBuiltOn, 'info');
+  if (opts.farm) {
+    const v = world.get(x, y);
+    if (opts.blocked?.(x, y)) return fail(copy.farm.cant.notHere, 'info');
+    if (toolId === 'bulldozer')
+      return isRoad(v) || isTrack(v) || isTree(v) || isRubble(v)
+        ? bulldoze(world, p, x, y, rng, opts.max)
+        : fail(copy.buildRules.bulldoze.nothingBulldoze, 'info');
+    if (isWater(v)) return fail(copy.farm.cant.notHere, 'info');
+    return toolId === 'track' ? layTrack(world, p, x, y) : toolId === 'road' ? layRoad(world, p, x, y) : fail(copy.buildRules.applyBuildRules.unknownTool);
+  }
+  if (toolId === 'track' || isFarmTool(toolId)) return fail(copy.buildRules.applyBuildRules.unknownTool);
   // The Moon rock museum: unlocked by the Moon base milestone (lunar.ts); one per city.
   if (toolId === 'moonrockmuseum' && !opts.ignoreMilestones) {
     if (!p.unlocked().includes(MOONBASE_MILESTONE.id)) return fail(copy.buildRules.applyBuildRules.moonRockMuseumUnlocksWhen);
@@ -666,6 +694,12 @@ export function applyBuildRules(
   if (toolId === 'groundstation' && !opts.ignoreMilestones) {
     if (!p.unlocked().includes('groundstation')) return fail(copy.buildRules.applyBuildRules.unknownTool);
     if (p.countCustom('groundstation') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasGroundStation);
+  }
+
+  // The asteroid monument: a city has it once an asteroid its rocket hit has missed the Earth (asteroid.ts), one.
+  if (toolId === 'asteroidstone' && !opts.ignoreMilestones) {
+    if (!p.unlocked().includes('asteroidstone')) return fail(copy.buildRules.applyBuildRules.unknownTool);
+    if (p.countCustom('asteroidstone') >= 1) return fail(copy.buildRules.applyBuildRules.yourCityAlreadyHasAsteroidMonument);
   }
 
   // The rover test yard: one per city (it needs the research and Mars found: below).
@@ -760,6 +794,7 @@ export function applyBuildRules(
     case 'missioncontrol':
     case 'helibase':
     case 'groundstation':
+    case 'asteroidstone':
     case 'roveryard':
     case 'depot':
     case 'tidal':
@@ -782,6 +817,7 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
     // a building's rail row: the track belongs to the building and is kept when the building goes
     return fail(copy.buildRules.bulldoze.trackRunsThroughBuilding(CUSTOM_BUILDINGS[inside.kind]?.name), 'info');
   }
+  if (inside?.kind === 'crater' && !IMPACT.craterClears) return fail(copy.buildRules.bulldoze.cantBulldozeThat, 'info');
   if (isBuildingTile(v)) {
     const z = findZoneCenter(world, x, y);
     if (!z) {
@@ -835,7 +871,8 @@ function bulldoze(world: BuildWorld, p: BuildPlayer, x: number, y: number, rng: 
     fixZone(world, x, y);
     return { ok: true, cost: 1 };
   }
-  const clearable = isRoad(v) || isRail(v) || isWire(v) || isTree(v) || isRubble(v) || isHouse(v) || isParkTile(id) || (id >= FLOOD && id <= LASTFLOOD);
+  const clearable =
+    isRoad(v) || isTrack(v) || isRail(v) || isWire(v) || isTree(v) || isRubble(v) || isHouse(v) || isParkTile(id) || (id >= FLOOD && id <= LASTFLOOD);
   if (!clearable) return fail(copy.buildRules.bulldoze.cantBulldozeThat, 'info');
   if (p.funds < 1) return fail(copy.buildRules.bulldoze.notEnoughFunds);
   world.set(x, y, DIRT);
@@ -865,13 +902,26 @@ function layRoad(world: BuildWorld, p: BuildPlayer, x: number, y: number): Build
   } else if (isRoad(v) || id === HRAILROAD || id === VRAILROAD) {
     return already(copy.buildRules.layRoad.alreadyRoad);
   } else {
-    const extra = clearCost(v);
+    const extra = isTrack(v) ? 0 : clearCost(v);
     if (extra < 0) return fail(copy.buildRules.layRoad.cantBuildRoadHere);
     tile = ROADS | BLBNBIT;
     cost = TOOLS.road.cost + extra;
   }
   if (p.funds < cost) return fail(copy.buildRules.layRoad.notEnoughFunds);
   world.set(x, y, tile);
+  fixZone(world, x, y);
+  return { ok: true, cost };
+}
+
+/** A farm's dirt track. */
+function layTrack(world: BuildWorld, p: BuildPlayer, x: number, y: number): BuildResult {
+  const v = world.get(x, y);
+  if (roadLike(v) || isTrack(v)) return already(copy.buildRules.layRoad.alreadyRoad);
+  const extra = clearCost(v);
+  if (extra < 0) return fail(copy.farm.cant.notHere, 'info');
+  const cost = TOOLS.track.cost + extra;
+  if (p.funds < cost) return fail(copy.buildRules.layRoad.notEnoughFunds);
+  world.set(x, y, TRACKBASE | BULLBIT);
   fixZone(world, x, y);
   return { ok: true, cost };
 }

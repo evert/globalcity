@@ -14,12 +14,12 @@ export interface Run<S> extends Leg<S> {
   off: number;
   there: number;
 }
-export interface Round<S> {
+export interface TrainRound<S> {
   runs: Run<S>[];
   ms: number;
 }
 /** The round along `legs`, at `speed` tiles a second, standing `stopMs` before each. */
-export function makeRound<S>(legs: readonly Leg<S>[], speed: number, stopMs: number): Round<S> {
+export function makeRound<S>(legs: readonly Leg<S>[], speed: number, stopMs: number): TrainRound<S> {
   let ms = 0;
   const runs = legs.map((l): Run<S> => {
     const off = ms + stopMs;
@@ -39,7 +39,7 @@ export interface TrainNow<S> {
   left: number;
 }
 /** Where a round's train is at `now` (the server's clock); null: a round of nothing. */
-export function roundAt<S>({ runs, ms }: Round<S>, now: number): TrainNow<S> | null {
+export function roundAt<S>({ runs, ms }: TrainRound<S>, now: number): TrainNow<S> | null {
   if (!(ms > 0)) return null;
   const t = ((now % ms) + ms) % ms;
   const r = runs.find((q) => t < q.there) ?? runs[runs.length - 1];
@@ -47,4 +47,5 @@ export function roundAt<S>({ runs, ms }: Round<S>, now: number): TrainNow<S> | n
   return { from: r.from, to: r.to, pts: r.pts, d: r.d0 + gone * (r.d1 - r.d0), left: r.there - t };
 }
 /** The rounds it ended after `from`, up to `to`. */
-export const roundsDone = ({ ms }: Round<unknown>, from: number, to: number): number => (ms > 0 && to > from ? Math.floor(to / ms) - Math.floor(from / ms) : 0);
+export const roundsDone = ({ ms }: TrainRound<unknown>, from: number, to: number): number =>
+  ms > 0 && to > from ? Math.floor(to / ms) - Math.floor(from / ms) : 0;

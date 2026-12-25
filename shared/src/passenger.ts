@@ -2,7 +2,7 @@
 // The server says which lines there are (server/src/passengers.ts); where a train is follows from its line and the
 // server's clock, the same for everyone (client/src/passengertrain.ts).
 import { lineLength } from './trade.ts';
-import { makeRound, roundAt, type Round, type TrainNow } from './trainround.ts';
+import { makeRound, roundAt, type TrainRound, type TrainNow } from './trainround.ts';
 
 export interface PassengerStop {
   cityName: string;
@@ -44,9 +44,9 @@ export function reversedLine(pts: readonly number[]): number[] {
   return out;
 }
 
-const rounds = new WeakMap<PassengerLine, Round<PassengerStop>>();
+const rounds = new WeakMap<PassengerLine, TrainRound<PassengerStop>>();
 /** The line's round, there and back. */
-function roundOf(l: PassengerLine): Round<PassengerStop> {
+function roundOf(l: PassengerLine): TrainRound<PassengerStop> {
   let r = rounds.get(l);
   if (r) return r;
   const legs = l.track.map((t, i) => ({ from: l.stops[i], to: l.stops[i + 1], t }));

@@ -8,6 +8,8 @@ import {
   MOON_BASE,
   type FlareWorld,
   stormHeard,
+  PAD_COUNTDOWN_MS,
+  asteroidTrip,
   climbEnd,
   arrivesAt,
   awaitingSite,
@@ -143,6 +145,7 @@ import {
   roomsKw,
   roomFits,
   type DomeInfo,
+  homeward,
 } from '@globalcity/shared';
 import { versioned } from './assets.ts';
 import { roomImage } from './marsdome.ts';
@@ -362,7 +365,7 @@ const flightBar = (pct: number): HTMLElement[] =>
 const LAUNCH_HEARD_MS = 10_000;
 /** My flight that wasn't there `before`, on its way out (not a crew's way home, which starts by itself); none: undefined. */
 export const launchedFlight = (flights: readonly FlightInfo[], me: string | undefined, before: ReadonlySet<string>): FlightInfo | undefined =>
-  flights.find((f) => !!me && f.ownerId === me && !f.home && !before.has(f.id));
+  flights.find((f) => !!me && f.ownerId === me && !homeward(f) && !before.has(f.id));
 
 /** The spaceport's Launch panel (the dock's Missions, on every world's page): a destination (launchplaces.ts), what to
  *  send there (a mission, or a rocket to pack for my base, or for a stranded one), and one foot for every launch; and
@@ -526,6 +529,7 @@ export class LaunchPanel {
           this.timer = null;
         } else if (
           this.waiting !== this.rocketWait() ||
+          (this.state.asteroid && !this.state.asteroid.end) || // (its flight gets shorter)
           this.state.myMoonBase?.inFlight.length ||
           this.state.myMoonBase?.homeward.length ||
           this.myFlights().length ||
@@ -1203,22 +1207,28 @@ export class LaunchPanel {
     const k = place.flies(0),
       mine = this.underWay(k);
     if (this.finished(k) || (mine && MISSIONS[k].satellite) || (k === 'marsrover' && this.roverMark())) return [];
+    // (to the asteroid: shorter the closer it is, by the clock, whatever the missions' pace; the server says the last)
+    const rock = k === 'asteroid' ? this.state.asteroid : null,
+      trip = rock && asteroidTrip(rock, Date.now() + this.state.asteroidOffset + PAD_COUNTDOWN_MS);
     return this.launchFoot({
       place,
       kind: k,
-      why: this.state.space ? (this.state.space.cant[k] ?? null) : copy.moonPanel.launchPanel.askingMissionControl,
-      ms: flightMsAt(k, this.now()),
+      why: this.state.space
+        ? (this.state.space.cant[k] ?? (rock && trip === null ? copy.asteroid.cant.late : null))
+        : copy.moonPanel.launchPanel.askingMissionControl,
+      // (without the seconds but for the last minutes)
+      ms: trip ? (trip < 5 * 60_000 ? trip : Math.round(trip / 60_000) * 60_000) * MISSION_SPEED : rock ? null : flightMsAt(k, this.now()),
       launch: () => k !== 'lander' && this.actions.launchMission(k),
     });
   }
   /** Every launch's foot: its payload (`load`, `clear`: empty it), what stops it, its rocket, price, steel and hydrogen, the way
-   *  there (`ms`, at the real pace) and the odds, and Launch. `bare`: the chance it crashes for want of a free pad, which
+   *  there (`ms`, at the real pace; null: none, too late) and the odds, and Launch. `bare`: the chance it crashes for want of a free pad, which
    *  Launch asks about first (0: none); `starter`: a starter load, which has no odds to tell. */
   private launchFoot(f: {
     place: LaunchPlace;
     kind: MissionKind;
     why: string | null;
-    ms: number;
+    ms: number | null;
     load?: Pack;
     clear?: () => void;
     bare?: number;
@@ -1265,7 +1275,7 @@ export class LaunchPanel {
     if (stop) out.push(el('p', { class: 'mb-why', text: `⚠ ${stop}` }));
     if (f.bare) out.push(padRisk(f.bare));
     const facts = [
-      B.flight(fmtDuration(f.ms / MISSION_SPEED)),
+      ...(f.ms === null ? [] : [B.flight(fmtDuration(f.ms / MISSION_SPEED))]),
       ...(placeMayFail(f.place) && !f.starter ? [B.fails(Math.round((this.state.space?.failChance ?? 0) * 100))] : []),
     ];
     const to = `${f.place.id} ${this.rescueId ?? ''}`,
@@ -1318,18 +1328,22 @@ export class LaunchPanel {
     if (stage === 'up') {
       head = toMars
         ? copy.moonPanel.flightCard.onWayMars
-        : f.kind === 'sunprobe' && now >= climbEnd(f)
-          ? copy.moonPanel.flightCard.onWaySun
-          : isPlanetKind(f.kind)
-            ? copy.moonPanel.flightCard.onWayVenus
-            : copy.moonPanel.flightCard.climbingOrbit;
+        : f.kind === 'asteroid' && now >= climbEnd(f)
+          ? copy.asteroid.flight.onWay
+          : f.kind === 'sunprobe' && now >= climbEnd(f)
+            ? copy.moonPanel.flightCard.onWaySun
+            : isPlanetKind(f.kind)
+              ? copy.moonPanel.flightCard.onWayVenus
+              : copy.moonPanel.flightCard.climbingOrbit;
       line = toMars
         ? copy.moonPanel.flightCard.reachesMarsIn(fmtDuration(f.arriveAt - now))
         : f.kind === 'venus' || f.kind === 'venusprobe'
           ? copy.moonPanel.flightCard.reachesVenusIn(fmtDuration(f.arriveAt - now))
-          : f.kind === 'sunprobe'
-            ? copy.moonPanel.flightCard.reachesPlaceIn(fmtDuration(f.arriveAt - now))
-            : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
+          : f.kind === 'asteroid'
+            ? copy.asteroid.flight.hitsIn(fmtDuration(f.arriveAt - now))
+            : f.kind === 'sunprobe'
+              ? copy.moonPanel.flightCard.reachesPlaceIn(fmtDuration(f.arriveAt - now))
+              : copy.moonPanel.flightCard.inOrbitIn(fmtDuration(f.arriveAt - now));
     } else if (stage === 'there' && m.satellite) {
       // (at work for good: no bar)
       from = to = f.arriveAt;
@@ -1377,8 +1391,8 @@ export class LaunchPanel {
       head = f.kind === 'probe' ? copy.moonPanel.flightCard.inOrbitBeeping : copy.moonPanel.flightCard.inOrbitOnly;
       line = f.kind === 'probe' ? copy.moonPanel.flightCard.burnsUpIn(fmtDuration(to - now)) : copy.moonPanel.flightCard.leavesForHomeIn(fmtDuration(to - now));
     } else {
-      from = f.leaveAt ?? f.arriveAt;
-      to = f.endAt ?? from;
+      from = f.leaveAt ?? f.launchAt;
+      to = f.endAt ?? f.arriveAt;
       head = copy.moonPanel.flightCard.comingHome;
       line = copy.moonPanel.flightCard.splashdownIn(fmtDuration(to - now));
     }
@@ -1408,8 +1422,8 @@ export class LaunchPanel {
     const now = this.now();
     const f = missionFlight(m, now);
     const pct = Math.max(0, Math.min(100, ((now - m.launchAt) / Math.max(1, m.arriveAt - m.launchAt)) * 100));
-    const waiting = !m.home && awaitingSite(m, now);
-    if (m.home)
+    const waiting = !homeward(m) && awaitingSite(m, now);
+    if (homeward(m))
       return el(
         'div',
         { class: 'mb-flight home' },

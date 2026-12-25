@@ -7,6 +7,7 @@ import {
   WORLD_W,
   WORLD_H,
   TILE_PX,
+  IMPACT,
   VENUS_SQUARE,
   MAX_SUBSCRIBED_CHUNKS,
   LOMASK,
@@ -44,10 +45,13 @@ import {
   MELTDOWN_RADIUS,
   TICK_MS,
   type ActiveDisaster,
+  type AsteroidInfo,
   type FlareInfo,
   stormsOn,
   DIRT,
   isCustomTile,
+  isRoad,
+  isFieldTile,
   SLEIGH_TILES,
   SLEIGH_PX,
   SLEIGH_NOSE,
@@ -79,6 +83,7 @@ import {
   isRoomId,
   roomOfTool,
   MARS_CREW_LANDER_KIND,
+  spotOn,
 } from '@globalcity/shared';
 import { DOME_KINDS, domeLayers, domeLit, roomImage, type DomeLayer } from './marsdome.ts';
 import { CAR, MARS_PIPE, MARS_TRACK, MARS_TRAIN, MARS_TRAIN_LIGHTS, freightCars, pipeFrame, trackFrame, underLine, type CarNow } from './marsfreight.ts';
@@ -117,6 +122,9 @@ import type { SpriteEngine } from './sprites.ts';
 import { FireHeliLayer, drawFireHeli, drawSteam } from './firehelis.ts';
 import { FlightLayer, ShipLayer, SantaLayer } from './flights.ts';
 import { drawBurst } from './burst.ts';
+import { Fireworks, RISE_S, type FireworkHeard } from './fireworks.ts';
+import { fireworkSounds } from './sound.ts';
+import { FALL_MS, asteroidMoves, drawAsteroid } from './asteroidview.ts';
 import { LANDING_REACH_TILES, LandingLayer, drawLanderFar, drawLanding } from './landings.ts';
 import { SplashLayer, drawCapsuleDown, drawSplashdown } from './splashdown.ts';
 import { AT_SEA, drawPixels, drawToSea } from './capsule.ts';
@@ -164,6 +172,8 @@ import { LOADER_IMAGE, MarsLoader } from './marsloader.ts';
 import { CREW_IMAGE, CREW_MIN_TILE, CrewLayer, drawParked } from './crews.ts';
 import { MarsRockLayer, type MarsHeights } from './marsrocks.ts';
 import { MAX_ZOOM, TILE_MODE_ZOOM, closeness, craftScale, craftSpot } from './zoom.ts';
+import { FarmLayer, farmBiome, farmLook, hasFarmArt, nearPlots } from './farmart.ts';
+import { fenceMinZoom, fencedAt, type Fence, FENCE_MAX_ZOOM } from './fence.ts';
 import { drawYardNumber } from './yardnumber.ts';
 import { drawYardRover } from './yardrover.ts';
 import { MARS_ROVER } from './marsroversprite.ts';
@@ -190,6 +200,7 @@ const NIGHT_MAP_LIGHTS = 0.8;
 const LIGHTS_ON = 0.5;
 import { MapTileLayer } from './maptiles.ts';
 import { AHEAD_MS, BAND, BUILD_MS, BUILD_STILL_MS, Heading, buildOrder, buildUntil, plainPixels, type Wanted } from './chunkbuild.ts';
+import { DETAIL_DIR, DETAIL_PX, Detail, isWoods, swapColours } from './detail.ts';
 import { PUT_DONE, PUT_NOT } from './skins.ts';
 import { perfEnd, perfNow } from './perf.ts';
 import { WORLD_W as FLIGHT_WORLD_W, flightTrail } from '@globalcity/shared';
@@ -254,6 +265,8 @@ const TRACK_MS = 700,
  *  (zoomed out to the tile view's limit on a standard-density screen), which is a quarter of the pixels. */
 const chunkRes = (devicePxPerTile: number): number => (devicePxPerTile <= TILE_PX / 2 + 1e-6 ? TILE_PX / 2 : TILE_PX);
 const MAX_CHUNK_CANVASES = 120;
+/** (at 32 px a tile a plot takes 16 MB: those a farmer can see, and no more) */
+const MAX_SHARP_CANVASES = 9;
 /** Time for drawing plots' night lights anew in a frame (ms; one at least). */
 const LIGHTS_MS = 4;
 const SETTLE_MS = 150;
@@ -271,6 +284,10 @@ const MOVING_FRAME_MS = 33;
 /** Tile animation cadence (Micropolis animates at ~5 fps). */
 export const ANIM_MS = 200;
 const FLASH_MS = 2000;
+/** A monster fades in and out this long. */
+const MONSTER_FADE_MS = 1500;
+/** ...and is drawn at least this wide (CSS px), to be found zoomed out. */
+const MONSTER_LEAST_PX = 28;
 
 type RendererEvents = { camera: Camera; settle: Camera; hover: TilePos | null; touchCursor: TilePos | null };
 
@@ -297,6 +314,9 @@ interface ChunkCanvas {
   ring: Uint8Array;
   /** tile index -> the piece of a roundabout or of diagonal track drawn there */
   round: Map<number, number>;
+  /** a farm's plot, or one beside it (farmart.ts); the farm is on this one */
+  farm: boolean;
+  farmed: boolean;
   /** to be drawn anew (its tiles came again, or have another owner); it stands in until that is done */
   stale: boolean;
 }
@@ -319,6 +339,17 @@ export function snowyLook(look: number): number {
   if (d.kind === 'ice') return look; // ice against open water
   if (d.kind === 'skin' && (d.biome === Biome.Boreal || d.biome === Biome.Snow)) return look;
   return skinLook(Biome.Boreal, d.kind === 'skin' && d.frozen);
+}
+
+const ALL_SNOW = new Uint8Array(CHUNK * CHUNK).fill(1);
+
+/** A farm's land on the screen (CSS px), and how hard it rains there (0-3). */
+export interface FarmSky {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rain: number;
 }
 
 const RING_W = ringWidth(CHUNK);
@@ -398,7 +429,20 @@ export interface DrawnPresence {
 
 /** Tools whose hover box skips the build rules (canPlace): the drag tools, the query and the bulldozer. (Not
  *  input.ts LINE_TOOLS, the drags that lock to one axis.) */
-const NO_PLACE_CHECK_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['query', 'bulldozer', 'road', 'bikelane', 'rail', 'wire', 'pipe', 'buried']);
+const NO_PLACE_CHECK_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>([
+  'query',
+  'bulldozer',
+  'road',
+  'bikelane',
+  'rail',
+  'wire',
+  'pipe',
+  'buried',
+  'track',
+  'field',
+  'pasture',
+  'unfield',
+]);
 
 /** The status chips on my Moon base's modules that aren't running (drawModuleState): a 9x9 pixel glyph on a coloured
  *  square, in the game's own palette. */
@@ -506,6 +550,8 @@ export class Renderer extends Emitter<RendererEvents> {
   private readonly openWater = (x: number, y: number): boolean => isWater(this.map.get(x, y) ?? 0);
   /** Santa's sleigh in December (see shared/santa.ts) and its sprite */
   readonly santaLayer = new SantaLayer();
+  /** New Year's fireworks over the celebrating cities */
+  readonly fireworks = new Fireworks();
   /** capsules floating at sea after their splashdown (the Earth's map) */
   readonly splashLayer = new SplashLayer();
   /** the fire stations' helicopters, out to a fire (firehelis.ts) */
@@ -590,6 +636,8 @@ export class Renderer extends Emitter<RendererEvents> {
   onMinimap: () => void = () => {};
   /** natural disasters on the go (server 'disasters' messages); `from`: where a tornado was, to glide from */
   private disasters: { d: ActiveDisaster; from: { x: number; y: number }; at: number }[] = [];
+  /** monsters: which way each faces, since when it has been here, and since when it is gone (it fades) */
+  private monsters = new Map<number, { d: ActiveDisaster; vx: number; vy: number; since: number; gone: number }>();
   private disasterTimer: ReturnType<typeof setTimeout> | null = null;
   /** every tile in every look (shared/src/looks.ts); until it loads, tiles are drawn from the plain sheet */
   /** the tiles in their looks (biomes, ice, borders), made as they are needed; null: the plain sheet */
@@ -728,6 +776,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.openMap();
     state.on('world', () => this.newWorld());
     this.customs.load();
+    this.farmLayer.onChange = (key) => this.farmsChanged(key);
     this.overlay.isOwn = (cx, cy) => this.state.here.ownsChunk(cx, cy);
     map.on('tiles', () => this.invalidate());
     map.on('drop', (key) => {
@@ -809,10 +858,29 @@ export class Renderer extends Emitter<RendererEvents> {
     return Math.min(this.cssW / (WORLD_W * TILE_PX), this.cssH / (WORLD_H * TILE_PX));
   }
   minZoom(): number {
-    return Math.min(this.fitZoom(), TILE_MODE_ZOOM);
+    return this.fence ? fenceMinZoom(this.fence, this.cssW, this.cssH) : Math.min(this.fitZoom(), TILE_MODE_ZOOM);
+  }
+  maxZoom(): number {
+    return this.fence ? FENCE_MAX_ZOOM : MAX_ZOOM;
+  }
+  /** all that can be looked at (a farmer's land and a little round it), or null: the whole map */
+  private fence: Fence | null = null;
+  /** Keep the camera in `f`. */
+  setFence(f: Fence | null): void {
+    this.fence = f;
+    this.setDetail(f !== null);
+    this.setCamera(this.cam.x, this.cam.y, this.cam.zoom);
+    this.invalidate();
+  }
+  get fenced(): boolean {
+    return this.fence !== null;
   }
 
   zoomLevels(): number[] {
+    if (this.fence) {
+      const least = this.minZoom();
+      return [...new Set([least, 1, 2, FENCE_MAX_ZOOM])].filter((z) => z >= least).sort((a, b) => a - b);
+    }
     const fit = this.fitZoom();
     const levels = [MAX_ZOOM, 2, 1, TILE_MODE_ZOOM];
     let z = TILE_MODE_ZOOM;
@@ -825,7 +893,7 @@ export class Renderer extends Emitter<RendererEvents> {
   }
 
   setCamera(atX: number, atY: number, zoom: number): void {
-    zoom = clamp(zoom, this.minZoom(), MAX_ZOOM);
+    zoom = clamp(zoom, this.minZoom(), this.maxZoom());
     const { x, y } = this.within(atX, atY, zoom);
     const changed = x !== this.cam.x || y !== this.cam.y || zoom !== this.cam.zoom;
     this.cam = { x, y, zoom };
@@ -842,6 +910,7 @@ export class Renderer extends Emitter<RendererEvents> {
 
   /** The middle of the map (tiles) when it is to show (x, y) there at `zoom`: no further than its edges. */
   within(x: number, y: number, zoom: number): { x: number; y: number } {
+    if (this.fence) return fencedAt(this.fence, x, y, this.cssW / (TILE_PX * zoom), this.cssH / (TILE_PX * zoom));
     const halfW = this.cssW / 2 / (TILE_PX * zoom);
     const halfH = this.cssH / 2 / (TILE_PX * zoom);
     return {
@@ -874,7 +943,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** Zoom on the craft followed. */
   trackZoom(to: number, ms: number, ease: (t: number) => number, hold = false, done?: () => void): void {
     this.trackOut = false;
-    this.trackGlide = { from: this.cam.zoom, to: clamp(to, this.minZoom(), MAX_ZOOM), t0: performance.now(), ms, ease, hold, done };
+    this.trackGlide = { from: this.cam.zoom, to: clamp(to, this.minZoom(), this.maxZoom()), t0: performance.now(), ms, ease, hold, done };
     this.invalidate();
   }
   /** Follow no craft: the camera stays where it is. */
@@ -1055,7 +1124,7 @@ export class Renderer extends Emitter<RendererEvents> {
       return;
     }
     this.fly = null;
-    zoom = clamp(zoom, this.minZoom(), MAX_ZOOM);
+    zoom = clamp(zoom, this.minZoom(), this.maxZoom());
     // (by the camera itself, not the whole pixel the picture is drawn on: a pinch is many small steps)
     const per = 1 / this.tilePx() - 1 / (TILE_PX * zoom);
     this.setCamera(this.cam.x + (cssX - this.cssW / 2) * per, this.cam.y + (cssY - this.cssH / 2) * per, zoom);
@@ -1067,7 +1136,7 @@ export class Renderer extends Emitter<RendererEvents> {
   private zoomGlide: { from: number; to: number; t0: number; ms: number; x: number; y: number } | null = null;
   /** Glide to `zoom` round a screen point (CSS px). */
   glideZoom(cssX: number, cssY: number, zoom: number, ms = ZOOM_GLIDE_MS): void {
-    zoom = clamp(zoom, this.minZoom(), MAX_ZOOM);
+    zoom = clamp(zoom, this.minZoom(), this.maxZoom());
     if (ms <= 0) return this.zoomAround(cssX, cssY, zoom);
     this.fly = null;
     this.zoomGlide = { from: this.cam.zoom, to: zoom, t0: performance.now(), ms, x: cssX, y: cssY };
@@ -1104,7 +1173,7 @@ export class Renderer extends Emitter<RendererEvents> {
 
   flyTo(x: number, y: number, zoom: number, ms = 700): void {
     this.letGo();
-    zoom = clamp(zoom, this.minZoom(), MAX_ZOOM);
+    zoom = clamp(zoom, this.minZoom(), this.maxZoom());
     this.fly = { from: { ...this.cam }, to: { x, y, zoom }, t0: performance.now(), ms };
     this.invalidate();
   }
@@ -1245,11 +1314,13 @@ export class Renderer extends Emitter<RendererEvents> {
     this.ovCache = null;
     this.subscribed = new Set();
     this.disasters = [];
+    this.monsters.clear();
     this.flightLayer.set([], Date.now());
     this.shipLayer.set([], [], Date.now());
     this.tradeLayer.clear();
     this.passengerLayer.clear();
     this.santaLayer.set([], Date.now());
+    this.fireworks.set([], Date.now());
     this.splashLayer.set([], [], 0);
     this.fireHelis.set([], Date.now(), true);
     this.crews.set([], Date.now(), true);
@@ -1262,6 +1333,7 @@ export class Renderer extends Emitter<RendererEvents> {
     this.customs.set([]);
     this.overlay.invalidate();
     this.sprites?.clear();
+    this.farmLayer.clear();
     this.night.setWorld(this.state.here.world);
     this.marsRocks.clear();
     this.mapTiles.close();
@@ -1307,6 +1379,38 @@ export class Renderer extends Emitter<RendererEvents> {
     else this.invalidate();
   }
 
+  /** The asteroid on its way (asteroidview.ts), the server's clock less ours: drawn on the Earth. */
+  private asteroid: AsteroidInfo | null = null;
+  private asteroidOffset = 0;
+  private asteroidTimer: ReturnType<typeof setTimeout> | undefined;
+  setAsteroid(a: AsteroidInfo | null, offset: number): void {
+    this.asteroid = a;
+    this.asteroidOffset = offset;
+    clearTimeout(this.asteroidTimer);
+    // (still till it comes down)
+    const wait = a ? a.hitsAt - FALL_MS - (Date.now() + offset) : 0;
+    if (wait > 0 && wait < 2 ** 31) this.asteroidTimer = setTimeout(() => this.invalidate(), wait);
+    this.invalidate();
+  }
+  private renderAsteroid(g: CanvasRenderingContext2D): void {
+    const a = this.asteroid;
+    if (!a || this.state.here.world !== 'earth') return;
+    const now = Date.now() + this.asteroidOffset,
+      d = this.dpr,
+      tile = this.tilePx() * d,
+      s = Math.max(1, this.cam.zoom) * d,
+      margin = Math.max(IMPACT.reach * 2 * tile, 700 * s);
+    const y = this.dy(a.y + 0.5);
+    if (y < -margin || y > this.canvas.height + margin) return;
+    for (const off of [0, -FLIGHT_WORLD_W, FLIGHT_WORLD_W]) {
+      const x = this.dx(a.x + 0.5 + off);
+      if (x < -margin || x > this.canvas.width + margin) continue;
+      const night = this.nightAtChunk(Math.floor(a.x / CHUNK), Math.floor(a.y / CHUNK)) >= LIGHTS_ON;
+      drawAsteroid(g, a, now, x, y, tile, s, d, night, reducedMotion());
+      if (asteroidMoves(a, now)) this.invalidate();
+    }
+  }
+
   /** The solar flares that show (flares.ts), the server's clock less ours: auroras while a storm is at the Earth. */
   setFlares(list: readonly FlareInfo[], offset: number): void {
     this.aurora.setFlares(list, offset);
@@ -1328,7 +1432,50 @@ export class Renderer extends Emitter<RendererEvents> {
       const from = old ? this.disasterPos(old, t) : { x: d.x, y: d.y };
       return { d, from, at: t };
     });
+    this.trackMonsters(t);
     this.invalidate();
+  }
+
+  /** Which way the monsters face now, those just come and those just gone. */
+  private trackMonsters(t: number): void {
+    const here = new Set<number>();
+    for (const { d, from } of this.disasters) {
+      if (d.kind !== Disaster.Monster) continue;
+      here.add(d.id);
+      const old = this.monsters.get(d.id);
+      const vx = d.x - from.x,
+        vy = d.y - from.y;
+      const m = old ?? { d, vx: 0, vy: 1, since: t, gone: 0 };
+      m.d = d;
+      if (vx || vy) [m.vx, m.vy] = [vx, vy];
+      if (!old) this.monsters.set(d.id, m);
+    }
+    for (const [id, m] of this.monsters) if (!here.has(id)) m.gone ||= t;
+  }
+
+  /** The monsters, over the city: they fade in and out, and swim darker in the water. True while there is one in view. */
+  private renderMonsters(g: CanvasRenderingContext2D, now: number, still: boolean): boolean {
+    let shown = false;
+    const tp = this.tilePx() * this.dpr;
+    for (const [id, m] of this.monsters) {
+      if (m.gone && now - m.gone > MONSTER_FADE_MS) {
+        this.monsters.delete(id);
+        continue;
+      }
+      const e = this.disasters.find((o) => o.d.id === id);
+      const p = e ? this.disasterPos(e, now) : m.d;
+      const x = this.dx(p.x + 0.5),
+        y = this.dy(p.y + 0.5);
+      if (x < -tp * 3 || y < -tp * 3 || x > this.canvas.width + tp * 3 || y > this.canvas.height + tp * 3) continue;
+      const fade = Math.min(1, (now - m.since) / MONSTER_FADE_MS) * (m.gone ? 1 - (now - m.gone) / MONSTER_FADE_MS : 1);
+      // (swimming: water all under it, not a stream it steps over)
+      const wet = [-1, 1].every((dx) => [-1, 1].every((dy) => this.openWater(Math.floor(p.x) + dx, Math.floor(p.y) + dy)));
+      g.globalAlpha = Math.max(0, fade) * (wet ? 0.55 : 1);
+      this.sprites?.drawMonster(g, x, y, Math.max(tp * 3, MONSTER_LEAST_PX * this.dpr), m.vx, m.vy, still || !e ? 0 : now);
+      g.globalAlpha = 1;
+      shown = true;
+    }
+    return shown;
   }
 
   /** Where a disaster is drawn right now (tornadoes move between server steps). */
@@ -1343,7 +1490,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const v = this.viewRect(),
       now = Date.now();
     for (const { d } of this.disasters) {
-      if (d.kind !== Disaster.Earthquake || now > d.until) continue;
+      if ((d.kind !== Disaster.Earthquake && d.kind !== Disaster.Asteroid) || now > d.until) continue;
       if (d.x < v.x0 - 64 || d.x > v.x1 + 64 || d.y < v.y0 - 64 || d.y > v.y1 + 64) continue;
       const a = Math.min(1, (d.until - now) / 3000) * 4 * this.dpr;
       return { x: Math.round((Math.random() - 0.5) * a * 2), y: Math.round((Math.random() - 0.5) * a * 2) };
@@ -1353,7 +1500,7 @@ export class Renderer extends Emitter<RendererEvents> {
 
   /** Tornadoes, snow and rain over the cities they hit; zoomed out, a marker for each disaster. */
   private renderDisasters(g: CanvasRenderingContext2D, now: number): void {
-    if (!this.disasters.length) return;
+    if (!this.disasters.length && !this.monsters.size) return;
     const tile = this.isTileMode(),
       d = this.dpr,
       W = this.canvas.width,
@@ -1361,6 +1508,7 @@ export class Renderer extends Emitter<RendererEvents> {
     let animate = false;
     // with reduced motion: a still picture (the rings don't pulse, the snow and rain don't fall)
     const still = reducedMotion();
+    if (tile && this.monsters.size && this.renderMonsters(g, now, still)) animate = true;
     for (const e of this.disasters) {
       const p = this.disasterPos(e, now),
         x = this.dx(p.x),
@@ -1499,6 +1647,7 @@ export class Renderer extends Emitter<RendererEvents> {
     }
     if (this.trackedFar) this.drawTracked(g);
     this.renderDisasters(g, now);
+    this.renderAsteroid(g);
     if (!this.scenic) {
       this.renderPresence(g, now);
       this.renderFlash(g, now);
@@ -1586,7 +1735,17 @@ export class Renderer extends Emitter<RendererEvents> {
     const capsules = this.splashLayer.now(this.wall);
     const helis = this.isTileMode() && this.fireHelis.any;
     this.bursts = this.bursts.filter((b) => this.wall < b.at + BURST_MS);
-    if (!flights.length && !ships.length && !sleigh && !capsules.length && !helis && !this.bursts.length && !trade && !this.passengerLayer.lines.length) {
+    if (
+      !flights.length &&
+      !ships.length &&
+      !sleigh &&
+      !capsules.length &&
+      !helis &&
+      !this.bursts.length &&
+      !trade &&
+      !this.passengerLayer.lines.length &&
+      !this.fireworks.any
+    ) {
       if (this.flightLayer.interCity || this.shipLayer.routes.length || this.santaLayer.active || this.splashLayer.any) this.scheduleFlights(2000);
       return;
     }
@@ -1731,11 +1890,45 @@ export class Renderer extends Emitter<RendererEvents> {
         );
       if (sleigh) this.drawSleigh(g, sleigh, toPx, Math.round(30 * d));
     }
+    if (this.fireworks.any && this.animated) visible += this.drawFireworks(g, toPx);
     if (visible > 0) {
       if (tile) this.invalidateMoving();
       else this.scheduleFlights(100);
     } else this.scheduleFlights(1000);
   }
+
+  /** New Year's fireworks (fireworks.ts), above everything else that moves. Returns how much of it is on the screen. */
+  private drawFireworks(g: CanvasRenderingContext2D, toPx: (tx: number, ty: number) => { x: number; y: number } | null): number {
+    const d = this.dpr;
+    if (!this.isTileMode()) return this.fireworks.drawFar(g, this.wall, Math.max(1, Math.round(d)), toPx);
+    // (a plot below the view, too: its shells burst up in it)
+    const r = this.visibleChunkRect(1),
+      plots: { cx: number; cy: number; owner: string }[] = [];
+    for (let cy = r.cy0; cy <= r.cy1; cy++)
+      for (let cx = r.cx0; cx <= r.cx1; cx++) {
+        const owner = this.state.here.claimAt(cx, cy)?.ownerId;
+        if (owner) plots.push({ cx, cy, owner });
+      }
+    return this.fireworks.drawNear(
+      g,
+      plots,
+      this.wall,
+      Math.max(1, this.cam.zoom) * d,
+      (tx, ty) => ({ x: this.dx(tx), y: this.dy(ty) }),
+      this.viewRect(),
+      this.fireworkHeard,
+    );
+  }
+  /** A shell sounds from where it is on the screen: softer (and a touch later) away from the middle and further out. */
+  private readonly fireworkHeard: FireworkHeard = (what, x, y, crackles) => {
+    const sounds = fireworkSounds();
+    if (!sounds) return;
+    const across = (2 * x) / this.canvas.width - 1,
+      far = Math.hypot(across, (2 * y) / this.canvas.height - 1);
+    const gain = Math.min(1, 0.45 + 0.35 * this.cam.zoom) / (1 + far * far);
+    if (what === 'launch') sounds.launch({ pan: across * 0.7, gain, late: far * 0.12 }, RISE_S);
+    else sounds.burst({ pan: across * 0.7, gain, late: far * 0.12 }, crackles);
+  };
 
   /** Santa's sleigh, `w` device px wide, flying over its position (it faces west, the way it always flies), fading
    *  in and out as it arrives and leaves. At night the lead reindeer's nose glows red. */
@@ -1890,6 +2083,7 @@ export class Renderer extends Emitter<RendererEvents> {
       const life = this.state.baseHere?.life ?? null;
       const mods = life ? new Map(life.modules.map((m) => [`${m.x},${m.y}`, m])) : null;
       this.terminalsAtWork.length = 0;
+      const sharp = this.detailed;
       const standing: Item[] = [],
         stations: { b: CustomBuilding & Box; i: number }[] = [],
         out = onMars ? 2 : 0; // (Mars' domes and stations stand out up-right past their tiles)
@@ -1901,7 +2095,11 @@ export class Renderer extends Emitter<RendererEvents> {
           sunny = tent && this.sunAtTile(b.x + b.w / 2, b.y + b.h / 2);
         const art = tent && !sunny ? ICE_TENT.dark : artOf(b.kind, this.state.here.world);
         const img =
-          (look && this.customs.ready((onMars ? MARS_DUSTY_SOLAR : DUSTY_SOLAR)[look])) || (onMars && this.customs.ready(art)) || this.customs.ready(b.kind);
+          (look && this.customs.ready((onMars ? MARS_DUSTY_SOLAR : DUSTY_SOLAR)[look])) ||
+          (onMars && this.customs.ready(art)) ||
+          (this.farmLayer.any && this.farmLayer.snowAt(Math.floor(b.x / CHUNK), Math.floor(b.y / CHUNK)) && this.farmLayer.snowy(b.kind, sharp)) ||
+          (sharp && (this.farmLayer.bare(b.kind) ?? this.detail!.building(b.kind))) ||
+          this.customs.ready(b.kind);
         const x0 = this.dx(b.x),
           y0 = this.dy(b.y),
           x1 = this.dx(b.x + b.w),
@@ -2057,13 +2255,34 @@ export class Renderer extends Emitter<RendererEvents> {
     if (this.state.here.world === 'mars') this.syncMarsCleared();
     if (this.state.here.world === 'mars' && (this.state.marsBases.length || this.marsGhosts?.land)) this.drawMarsBases(g);
     if (this.state.here.world === 'mars') this.drawMarsRovers(g);
+    // the farms' tractors
+    if (this.farmLayer.any && this.isTileMode()) {
+      const v = this.viewRect(),
+        t = this.tilePx() * this.dpr;
+      const to = (x: number, y: number): { x: number; y: number } | null =>
+        x < v.x0 - 2 || x > v.x1 + 2 || y < v.y0 - 2 || y > v.y1 + 2 ? null : { x: this.dx(x), y: this.dy(y) };
+      Object.assign(this.farmLayer.eye, { x: this.cam.x, y: this.cam.y });
+      const cows = this.farmLayer.drawCows(g, this.mapGet, to, t, reducedMotion() || !this.animated);
+      if (this.animated) customAnimMs = Math.min(customAnimMs, Math.max(MOVING_FRAME_MS + 1, cows));
+      if (this.farmLayer.drawTractors(g, to, t, reducedMotion()) && this.animated) customAnimMs = Math.min(customAnimMs, MOVING_FRAME_MS);
+    }
     // (custom buildings' next frame: scheduled once the rockets have had their say, 1c)
     lap('r.customs');
     // 1a. weather: the city dims where it rains (snow lying is drawn in the tiles themselves; cloud shadows and what
     // falls are drawn over everything, see WeatherOverlay)
     if (this.sky.shadeShown) {
       g.imageSmoothingEnabled = true;
+      const farms = this.farmSkies();
+      if (farms.length) {
+        // (not over a farm's land)
+        g.save();
+        g.beginPath();
+        g.rect(0, 0, W, H);
+        for (const f of farms) g.rect(f.x * this.dpr, f.y * this.dpr, f.w * this.dpr, f.h * this.dpr);
+        g.clip('evenodd');
+      }
       this.drawWorldImage(g, this.sky.shade, this.sky.shade.width, this.sky.shade.height, 0, 0, W, H);
+      if (farms.length) g.restore();
       g.imageSmoothingEnabled = false;
     }
     lap('r.rainshade');
@@ -2216,6 +2435,7 @@ export class Renderer extends Emitter<RendererEvents> {
     const labelled = new Set<string>();
     this.forVisibleChunks(this.scenic ? EMPTY_RECT : r, (cx, cy, x0, y0, x1, y1) => {
       const claim = this.state.here.claimAt(cx, cy);
+      if (claim && this.farmOverlay && claim.farm && claim.ownerId === `farm:${me?.id}`) return; // (its own outline: farmOverlay)
       if (claim) {
         const own = !!me && claim.ownerId === me.id;
         const st = claimStyle(claim, own);
@@ -2277,6 +2497,12 @@ export class Renderer extends Emitter<RendererEvents> {
     g.strokeStyle = this.scenic ? 'transparent' : 'rgba(255,255,255,0.25)';
     g.strokeRect(this.dx(0) + 0.5, this.dy(0) + 0.5, this.dx(WORLD_W) - this.dx(0) - 1, this.dy(WORLD_H) - this.dy(0) - 1);
     lap('r.claims');
+    this.farmOverlay?.(
+      g,
+      (x) => this.dx(x),
+      (y) => this.dy(y),
+      this.tilePx() * this.dpr,
+    );
     // 4. tool footprint
     if (!this.scenic) this.renderCursor(g);
     lap('r.cursor');
@@ -2291,7 +2517,7 @@ export class Renderer extends Emitter<RendererEvents> {
   private renderCursor(g: CanvasRenderingContext2D): void {
     this.renderPlan(g);
     const h = this.hover;
-    if (!h || !inWorld(h.x, h.y) || this.state.here.def.arrivals === 'venus' || this.plotPick) return; // (Venus' is a landing square: drawVenus; a plot picked: drawPlotPick)
+    if (!h || !inWorld(h.x, h.y) || this.state.here.def.arrivals === 'venus' || this.plotPick || this.state.tool === 'lot') return; // (Venus' is a landing square: drawVenus; a plot picked: drawPlotPick; land comes a lot at a time: farmui.ts)
     const as = this.placeAs(this.state.tool, h.x, h.y),
       tool = TOOLS[as.tool];
     // (an extra lander goes in the middle of the landing pad under the pointer)
@@ -2722,9 +2948,15 @@ export class Renderer extends Emitter<RendererEvents> {
   /** A custom building's image in the colours of the biome under its north-west tile (CustomDef.biomeArt), made
    *  once per kind and biome. */
   private biomeImage(kind: string, img: HTMLImageElement, x: number, y: number): CanvasImageSource {
-    const biome = (this.map.terrainAt(x, y) ?? 0) & BASE_BIOME_MASK;
+    let biome = this.biomeAt(x, y),
+      snow = false;
+    if (kind.startsWith('farm')) {
+      snow = this.farmLayer.snowAt(Math.floor(x / CHUNK), Math.floor(y / CHUNK));
+      biome = farmBiome(biome, snow);
+    }
     if (!biome) return img;
-    const key = `${kind}|${biome}`;
+    const sharp = this.detail !== null && img.src.includes(DETAIL_DIR);
+    const key = `${kind}|${biome}${snow ? '|snow' : ''}${sharp ? '|32' : ''}`;
     let c = this.biomeImages.get(key);
     if (!c) {
       const t0 = perfNow();
@@ -2735,7 +2967,8 @@ export class Renderer extends Emitter<RendererEvents> {
       g.drawImage(img, 0, 0);
       const data = g.getImageData(0, 0, c.width, c.height);
       // a park's lawn takes the biome's lawn; a building on bare ground ('ground') the biome's ground
-      recolourPixels(data.data, biome * 2, CUSTOM_BUILDINGS[kind]?.biomeArt === 'ground' ? CUSTOMCENTRE : PARKBASE);
+      if (sharp) swapColours(data.data, this.detail!.swap(CUSTOM_BUILDINGS[kind]?.biomeArt === 'ground' ? 'other' : 'buildings', biome));
+      else recolourPixels(data.data, biome * 2, CUSTOM_BUILDINGS[kind]?.biomeArt === 'ground' ? CUSTOMCENTRE : PARKBASE);
       g.putImageData(data, 0, 0);
       this.biomeImages.set(key, c);
       perfEnd('custom.biome', t0);
@@ -3295,7 +3528,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** The bases on Mars, without the lander lifting off that is followed out to space (drawTracked has it). */
   private marsBasesDrawn(): readonly MarsBaseInfo[] {
     const t = this.track,
-      up = this.trackedFar && t!.look === 'marsup' ? this.flights().list.find((f) => f.id === t!.id)?.marsUp : undefined;
+      up = this.trackedFar && t!.look === 'marsup' ? spotOn(this.flights().list.find((f) => f.id === t!.id)?.from, 'mars') : undefined;
     if (!up) return this.state.marsBases;
     return this.state.marsBases.map((b) => (b.leaving ? { ...b, leaving: b.leaving.filter((q) => q.x !== up.x || q.y !== up.y) } : b));
   }
@@ -3432,6 +3665,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** The look of tile `idx` (biome, ice, border: looks.ts), from the chunk's landscape, with the snow lying on it. */
   private lookOf(cc: ChunkCanvas, terrain: Uint8Array, idx: number, kind: number): number {
     const look = lookIn(terrain, RING_W, ringIndex(idx % CHUNK, Math.floor(idx / CHUNK), CHUNK), kind);
+    if (cc.farmed && !cc.snow) return farmLook(look);
     return cc.snow?.[idx] ? snowyLook(look) : look; // snow lying (real weather): the tile in the snowy biome's art
   }
   /** Tile `idx` was drawn with a stand-in for its look. */
@@ -3454,12 +3688,34 @@ export class Renderer extends Emitter<RendererEvents> {
     // (Mars' ground, the power line they cross, then the track and the pipe)
     if (lines) frameId = v = underLine(v);
     const custom = isCustomTile(v),
-      kind = custom ? DIRT : frameId;
+      farm = hasFarmArt(v),
+      kind = custom || farm ? DIRT : frameId;
     const terrain = this.skins ? this.map.terrain.get(cc.key) : undefined;
-    if (terrain) {
-      const look = this.lookOf(cc, terrain, idx, custom ? DIRT : v & LOMASK);
+    if (r === DETAIL_PX) {
+      const { cx, cy } = parseChunkKey(cc.key),
+        look = terrain ? this.lookOf(cc, terrain, idx, custom || farm ? DIRT : v & LOMASK) : skinLook(Biome.Temperate, false);
+      this.detail?.draw(cc.g, look, artKind(kind), this.mapGet, cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK), tx, ty);
+    } else if (terrain) {
+      const look = this.lookOf(cc, terrain, idx, custom || farm ? DIRT : v & LOMASK);
       if (!this.skins!.draw(cc.g, look, artKind(kind), tx, ty, r, r)) this.waitFor(cc, look, idx);
     } else drawTile(cc.g, this.sheet, artKind(kind), tx, ty, r, r);
+    if (farm || (cc.farm && isRoad(v))) {
+      const { cx, cy } = parseChunkKey(cc.key),
+        x = cx * CHUNK + (idx % CHUNK),
+        y = cy * CHUNK + Math.floor(idx / CHUNK);
+      this.farmLayer.drawOn(
+        cc.g,
+        this.mapGet,
+        v,
+        x,
+        y,
+        isFieldTile(v) ? this.biomeAt((cx + 0.5) * CHUNK, (cy + 0.5) * CHUNK) : this.biomeAt(x, y),
+        !!cc.snow?.[idx],
+        tx,
+        ty,
+        r,
+      );
+    }
     // (a custom building's bolt is the custom layer's, which knows the ones that need no power: a Moon module's
     // see-through art would show this one)
     if (lines) for (const l of lines) cc.g.drawImage(l.img, l.x * 16, l.y * 16, 16, 16, tx, ty, r, r);
@@ -3478,7 +3734,7 @@ export class Renderer extends Emitter<RendererEvents> {
     o: number,
     stride: number,
   ): boolean {
-    if (this.marsLines(v, frameId)) return false;
+    if (this.marsLines(v, frameId) || hasFarmArt(v) || (cc.farm && isRoad(v))) return false;
     const custom = isCustomTile(v),
       kind = artKind(custom ? DIRT : frameId);
     if (terrain) {
@@ -3556,7 +3812,7 @@ export class Renderer extends Emitter<RendererEvents> {
   /** Draw the plots on the screen (`r`) that aren't yet, or are to be drawn anew, for as long as a frame has time, and
    *  then those about to come into view (chunkbuild.ts). */
   private buildChunks(r: ChunkRect, now: number): void {
-    const res = chunkRes(this.tilePx() * this.dpr);
+    const res = this.detailed ? DETAIL_PX : chunkRes(this.tilePx() * this.dpr);
     const { moving } = this.heading;
     this.heading.frame(this.cam.x, this.cam.y, this.cam.zoom, now);
     const t0 = performance.now();
@@ -3583,7 +3839,7 @@ export class Renderer extends Emitter<RendererEvents> {
   private wantChunk(cx: number, cy: number, res: number, want: Wanted[]): void {
     const key = chunkKey(cx, cy),
       cc = this.chunkCanvases.get(key);
-    if (cc && !cc.stale && cc.res >= res) {
+    if (cc && !cc.stale && cc.res >= res && (cc.res === DETAIL_PX) === (res === DETAIL_PX)) {
       if (cc.snowVer === this.sky.snowVersion) return;
       // (a new hour's weather, and mostly the same snow)
       if (sameSnow(cc.snow, this.snowOn(cx, cy))) {
@@ -3598,6 +3854,8 @@ export class Renderer extends Emitter<RendererEvents> {
 
   /** Per tile of plot (cx, cy): does snow lie there (real weather); null: nowhere. */
   private snowOn(cx: number, cy: number): Uint8Array | null {
+    // (a farm's land has the farm's own seasons, not the real weather)
+    if (this.isFarm(cx, cy)) return this.farmLayer.snowAt(cx, cy) ? ALL_SNOW : null;
     if (!this.sky.ready) return null;
     const t0 = perfNow();
     const snow = new Uint8Array(CHUNK * CHUNK);
@@ -3635,14 +3893,17 @@ export class Renderer extends Emitter<RendererEvents> {
         snowVer: this.sky.snowVersion,
         ring: new Uint8Array(CHUNK * CHUNK),
         round: new Map(),
+        farm: nearPlots(w.cx, w.cy).some(([x, y]) => this.isFarm(x, y)),
+        farmed: this.isFarm(w.cx, w.cy),
         stale: false,
       };
       b = this.building = { cc, cx: w.cx, cy: w.cy, tiles: w.tiles, row: 0 };
     }
     const { cc, tiles } = b,
       N = CHUNK * res;
-    if (this.band?.width !== N) this.band = new ImageData(N, BAND * res);
-    const out = new Uint32Array(this.band.data.buffer);
+    const sharp = res === DETAIL_PX; // (all of it by drawFrame)
+    if (!sharp && this.band?.width !== N) this.band = new ImageData(N, BAND * res);
+    const out = sharp ? null : new Uint32Array(this.band!.data.buffer);
     const own = this.state.here.ownsChunk(b.cx, b.cy),
       level = this.fireLevelAt(b.cx, b.cy),
       terrain = this.skins ? this.map.terrain.get(w.key) : undefined;
@@ -3656,9 +3917,9 @@ export class Renderer extends Emitter<RendererEvents> {
       for (let tx = 0; tx < CHUNK; tx++, idx++) {
         const v = tiles[idx],
           f = this.frameFor(cc, v, idx, x0 + tx, y0 + b.row + ty, get, level);
-        if (!this.putTile(cc, terrain, v, idx, f, own, out, ty * res * N + tx * res, N)) drawn.push(idx, f);
+        if (!out || !this.putTile(cc, terrain, v, idx, f, own, out, ty * res * N + tx * res, N)) drawn.push(idx, f);
       }
-    cc.g.putImageData(this.band, 0, b.row * res);
+    if (out) cc.g.putImageData(this.band!, 0, b.row * res);
     for (let i = 0; i < drawn.length; i += 2) this.drawFrame(cc, tiles[drawn[i]], drawn[i], drawn[i + 1], own);
     b.row += BAND;
     const done = b.row >= CHUNK;
@@ -3693,7 +3954,8 @@ export class Renderer extends Emitter<RendererEvents> {
   private processDirty(): void {
     if (this.map.dirty.size === 0) return;
     const t0 = perfNow();
-    const dirty = this.map.takeDirty();
+    const dirty = this.map.takeDirty(),
+      farmed: number[] = [];
     for (const [key, idxs] of dirty) {
       this.nightLights?.markDirty(key);
       if (!this.chunkCanvases.has(key) && this.building?.cc.key !== key) continue;
@@ -3709,11 +3971,79 @@ export class Renderer extends Emitter<RendererEvents> {
         for (const cc of this.drawnOn(key, idx)) {
           const was = cc.ring[idx];
           this.drawTileAt(cc, tiles, idx, own);
+          if (cc.farm || cc.res === DETAIL_PX) farmed.push(cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK));
           // a road came or went (traffic doesn't count): roundabouts and diagonal track round it may have too
           if (cc.ring[idx] !== was) this.redrawAround(cx * CHUNK + (idx % CHUNK), cy * CHUNK + Math.floor(idx / CHUNK), ROUNDABOUT_REACH, ROUNDABOUT_REACH);
         }
     }
+    if (farmed.length) this.redrawFarmed(farmed);
     perfEnd('dirty', t0);
+  }
+  /** Tiles on or beside a farm changed (x, y, ...): the fields', ruts' and tracks' edges round them may have
+   *  too (and the woods', drawn sharp). */
+  private redrawFarmed(at: number[]): void {
+    const done = new Set<number>();
+    for (let i = 0; i < at.length; i += 2)
+      for (let y = at[i + 1] - 1; y <= at[i + 1] + 1; y++)
+        for (let x = at[i] - 1; x <= at[i] + 1; x++) {
+          const v = this.map.get(x, y);
+          if (v === undefined || (!hasFarmArt(v) && !isRoad(v) && !(this.detail && isWoods(v))) || done.has(y * WORLD_W + x)) continue;
+          done.add(y * WORLD_W + x);
+          const cx = Math.floor(x / CHUNK),
+            cy = Math.floor(y / CHUNK),
+            tiles = this.map.getChunk(cx, cy),
+            idx = (y - cy * CHUNK) * CHUNK + x - cx * CHUNK;
+          if (tiles) for (const cc of this.drawnOn(chunkKey(cx, cy), idx)) this.drawTileAt(cc, tiles, idx, this.state.here.ownsChunk(cx, cy));
+        }
+  }
+
+  // ---------- farms (farmart.ts) ----------
+  readonly farmLayer = new FarmLayer();
+  /** the land's pictures for a farmer, twice as sharp (detail.ts); null: a city's view, which never asks for them */
+  private detail: Detail | null = null;
+  /** Drawn at 32 px a tile now? (only where the screen has as many) */
+  private get detailed(): boolean {
+    return this.detail !== null && this.detail.ready && this.isTileMode() && this.tilePx() * this.dpr >= DETAIL_PX - 1e-6;
+  }
+  private setDetail(on: boolean): void {
+    if (on === (this.detail !== null)) return;
+    this.detail = on
+      ? new Detail(() => {
+          this.farmLayer.setDetail({ dir: DETAIL_DIR, px: DETAIL_PX, vehicle: 2.25, oddTrack: true, swap: (part, biome) => this.detail!.swap(part, biome) });
+          this.invalidate();
+        })
+      : null;
+    if (on) return;
+    this.farmLayer.setDetail(null);
+    for (const [k, cc] of this.chunkCanvases) if (cc.res === DETAIL_PX) this.chunkCanvases.delete(k);
+    for (const k of this.biomeImages.keys()) if (k.endsWith('|32')) this.biomeImages.delete(k);
+    this.building = null;
+  }
+  /** what the farm's panels draw over its land (farmui.ts), over the shade of the night; `tile`: device px a tile */
+  farmOverlay: ((g: CanvasRenderingContext2D, dx: (x: number) => number, dy: (y: number) => number, tile: number) => void) | null = null;
+  private isFarm(cx: number, cy: number): boolean {
+    return this.state.here.claimAt(cx, cy)?.farm === true;
+  }
+  private biomeAt(x: number, y: number): number {
+    return (this.map.terrainAt(x, y) ?? 0) & BASE_BIOME_MASK;
+  }
+  private farmsChanged(key: string | null): void {
+    if (key) this.redraw(key);
+    else for (const [k, cc] of this.chunkCanvases) if (cc.farm) this.redraw(k);
+    if (this.building?.cc.farm) this.building = null;
+    this.invalidate();
+  }
+  /** The farms' land on the screen, in CSS px, with what falls there (WeatherOverlay: it has no real weather). */
+  farmSkies(): FarmSky[] {
+    if (!this.farmLayer.any || !this.isTileMode()) return [];
+    const out: FarmSky[] = [];
+    this.forVisibleChunks(this.visibleChunkRect(0), (cx, cy, x0, y0, x1, y1) => {
+      if (!this.isFarm(cx, cy)) return;
+      const show = this.farmLayer.at(cx, cy),
+        d = this.dpr;
+      out.push({ x: x0 / d, y: y0 / d, w: (x1 - x0) / d, h: (y1 - y0) / d, rain: show?.rain ?? 0 });
+    });
+    return out;
   }
 
   /** The wind view's arrows: one in each weather square on screen (fewer when they would crowd), pointing the way the
@@ -3847,12 +4177,16 @@ export class Renderer extends Emitter<RendererEvents> {
   }
 
   rebuildChunk(cx: number, cy: number): void {
-    this.redraw(chunkKey(cx, cy));
+    const farm = this.isFarm(cx, cy) || this.chunkCanvases.get(chunkKey(cx, cy))?.farmed;
+    if (!farm && !this.detail) this.redraw(chunkKey(cx, cy));
+    else for (const [x, y] of nearPlots(cx, cy)) this.redraw(chunkKey(x, y));
+    if (!this.isFarm(cx, cy)) this.farmLayer.gone(cx, cy);
     this.invalidate();
   }
 
   private evictCanvases(): void {
-    if (this.chunkCanvases.size <= MAX_CHUNK_CANVASES) return;
+    const most = this.detail ? MAX_SHARP_CANVASES : MAX_CHUNK_CANVASES;
+    if (this.chunkCanvases.size <= most) return;
     const ccx = this.cam.x / CHUNK,
       ccy = this.cam.y / CHUNK;
     const entries = [...this.chunkCanvases.entries()]
@@ -3862,7 +4196,7 @@ export class Renderer extends Emitter<RendererEvents> {
         return { key, cc, d: (cx + 0.5 - ccx) ** 2 + (cy + 0.5 - ccy) ** 2 };
       })
       .sort((a, b) => b.d - a.d);
-    const n = this.chunkCanvases.size - MAX_CHUNK_CANVASES;
+    const n = this.chunkCanvases.size - most;
     for (let i = 0; i < n && i < entries.length; i++) this.chunkCanvases.delete(entries[i].key);
   }
 
@@ -3872,7 +4206,9 @@ export class Renderer extends Emitter<RendererEvents> {
     for (const cc of this.chunkCanvases.values()) bytes += cc.canvas.width * cc.canvas.height * 4;
     return {
       zoom: +this.cam.zoom.toFixed(3),
-      view: this.isTileMode() ? `tiles@${chunkRes(this.tilePx() * this.dpr)}` : `map L${MapTileLayer.levelFor(this.tilePx() * this.dpr)}`,
+      view: this.isTileMode()
+        ? `tiles@${this.detailed ? DETAIL_PX : chunkRes(this.tilePx() * this.dpr)}`
+        : `map L${MapTileLayer.levelFor(this.tilePx() * this.dpr)}`,
       canvas: `${this.canvas.width}x${this.canvas.height}`,
       dpr: +this.dpr.toFixed(2),
       pending: this.pendingBuilds,

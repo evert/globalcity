@@ -1,6 +1,6 @@
 // The cockpit's feed (cockpitfeed.ts): the stages each mission's lamps show, and where a flight to the Moon is.
 import { describe, expect, it } from 'vitest';
-import { FLIGHT_H, FLIGHT_MS, MARS_ENTRY_MS, MISSION_KINDS, MISSIONS, copy, type FlightInfo } from '@globalcity/shared';
+import { FLIGHT_H, FLIGHT_MS, MARS_ENTRY_MS, MISSION_KINDS, MISSIONS, copy, type FlightInfo, tripOf } from '@globalcity/shared';
 import { SHIP_SEATS, SHIP_SUPPLY_DAYS, bodiesOf, lifeLamp, lunarFeed, shipFeed, shipStages, stagesOf } from '../src/cockpitfeed.ts';
 
 const H = 3_600_000;
@@ -14,7 +14,7 @@ const lander = (launchAt: number, cx: number | null = 10): FlightInfo => ({
   n: 1,
   crew: 0,
   bare: false,
-  home: false,
+  ...tripOf('lander'),
   launchAt,
   arriveAt: launchAt + FLIGHT_MS,
   leaveAt: null,
@@ -79,6 +79,7 @@ describe('shipFeed', () => {
     ...{
       id: 's1',
       kind: 'marscrew',
+      ...tripOf('marscrew'),
       cityName: 'Testville',
       mayor: 'Tester',
       color: '#f00',

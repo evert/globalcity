@@ -26,6 +26,63 @@ C = {'K': BLACK, 'D': DARK, 'M': MID, 'L': LIGHT, 'W': WHITE, 'd': DIRT, 's': SA
 
 # '.' is clear; the outline pass turns clear pixels next to a shape black
 ICONS = {
+    # My farm: the red barn, its roof up and to the right
+    'farm': [
+        '................',
+        '................',
+        '.....MMMMMMMMM..',
+        '....MLLLLLLLLM..',
+        '...MLLLLLLLLM...',
+        '..MLLLLLLLLMn...',
+        '.MLLLLLLLLMnn...',
+        '.WrrrrrrrrWnn...',
+        '.WrrWWWWrrWnn...',
+        '.WrrWrrWrrWnn...',
+        '.WrrWrrWrrWn....',
+        '.WrrWrrWrrW.....',
+        '................',
+        '.gfgfgfgfgfgfg..',
+        '.fgfgfgfgfgfgf..',
+        '................',
+    ],
+    # Cows: one from its side, grazing
+    'cow': [
+        '................',
+        '................',
+        '................',
+        '................',
+        '..WWWWDDDWWW....',
+        '.WWWWDDDDDWWDD..',
+        '.WDDWWDDDWWWDDD.',
+        '.WDDDWWWWWWWWDD.',
+        '.WDDDWWWWWWD.DD.',
+        '.WWWWWWWWWDD.WW.',
+        '.W.WWWWWWWW..WW.',
+        '...WW.sWWW......',
+        '...W.W..W.W.....',
+        '...W.W..W.W.....',
+        '................',
+        '................',
+    ],
+    # Tractors: one from its side
+    'tractor': [
+        '................',
+        '................',
+        '...rrrrrr.......',
+        '...rwwwwr.......',
+        '...rwwwwr..D....',
+        '...rwwwwr..D....',
+        '...rwwwwrrrrrr..',
+        '..rrrrrrrrrrrr..',
+        '..DDDDrrrrrnnn..',
+        '.DMMMMDnnnDDD...',
+        '.DMLLMDnnDMMMD..',
+        '.DMLLMDnnDMLMD..',
+        '.DMMMMD..DMMMD..',
+        '..DDDD....DDD...',
+        '................',
+        '................',
+    ],
     # Market: shipping containers, stacked
     'market': [
         '................',
@@ -434,7 +491,7 @@ PLANETS = {
     ]),
 }
 NAMES = ['city', 'milestones', 'research', 'budget', 'missions', 'world', 'menu', 'moon', 'base', 'control', 'landers', 'orbiter', 'venusstats',
-         'phone', 'rover', 'earth', 'mars', 'venus', 'market']
+         'phone', 'rover', 'earth', 'mars', 'venus', 'market', 'farm', 'tractor', 'cow']
 CELL = 18
 PANEL = (14, 18, 28)  # --panel in client/src/style.css, for the preview
 
