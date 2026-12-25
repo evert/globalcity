@@ -156,6 +156,7 @@ import { fireStationRows } from './firestations.ts';
 import { fireSpot, isFireNews } from './firespot.ts';
 import { VenusPanel, landedRows } from './venuspanel.ts';
 import { MarsPanel } from './marspanel.ts';
+import { PlotPicker } from './marsplots.ts';
 import { keepToolsOnScreen, toolGrip } from './toolgrip.ts';
 import { gameYard } from './roverhost.ts';
 import { RoverYardPanel } from './roveryard.ts';
@@ -3007,6 +3008,7 @@ export class UI {
   /** my landers on Venus, beside its map */
   venus!: VenusPanel;
   mars!: MarsPanel;
+  plotPicker!: PlotPicker;
   /** the goods market, opened from my seaport or Grand Central */
   market!: MarketPanel;
   private venusStats!: VenusStats;
@@ -3103,7 +3105,8 @@ export class UI {
       this.marsStats.root,
       this.survey.root,
     );
-    this.backBtn.after(bar.landBtn);
+    this.plotPicker = new PlotPicker(this.state, this.actions, this.renderer);
+    this.backBtn.after(bar.landBtn, this.plotPicker.btn);
     bar.refresh();
   }
 
@@ -3896,10 +3899,10 @@ export class UI {
       : [el('ul', { class: 'ms-benefits' }, el('li', { text: M.unlock })), el('div', { class: 'ms-status done', text: copy.progress.goalRow.reached })];
     return this.goalRow(marsModuleArt(mod), M.name, copy.marsRover.milestone.chip, done ? 'done' : 'locked', parts);
   }
-  /** A step of the Mars population ladder's row (marsmilestone.ts MARS_PEOPLE), shown by the module it unlocks. */
+  /** A step of the Mars population ladder's row (marsmilestone.ts MARS_PEOPLE), shown by the module it unlocks (more land: by a home). */
   private marsPeopleRow(m: MarsPeopleStep): HTMLDivElement {
     const done = this.state.stats?.unlocked?.includes(m.id) ?? false;
-    return this.goalRow(marsModuleArt(m.module), m.name, copy.marsRover.milestone.chip, done ? 'ready' : 'locked', [
+    return this.goalRow(marsModuleArt(m.module ?? 'habitat'), m.name, copy.marsRover.milestone.chip, done ? 'ready' : 'locked', [
       el('ul', { class: 'ms-benefits' }, ...m.benefits.map((x) => el('li', { text: x }))),
       el('div', { class: `ms-status ${done ? 'ready' : 'locked'}`, text: done ? m.unlocked : m.unlock }),
     ]);

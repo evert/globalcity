@@ -1,6 +1,7 @@
 // The cities' Mars bases (docs/mars-colony.md, stage 3; docs/base-engine.md): the Moon's base engine (basecore.ts) on
 // Mars (baseworld.ts MARS_BASE). A base stands in the Mars world's tiles as a Moon base stands in the Moon's: its modules
-// are custom buildings, its power lines wire tiles, its plot the CHUNK x CHUNK plot its claimed site is in. Once a city's
+// are custom buildings, its power lines wire tiles, its first plot the CHUNK x CHUNK plot its claimed site is in, with more
+// claimed beside it as its people grow in number (claimPlot). Once a city's
 // rover survey is complete (marsrovers.ts; its Base Building rockets once the site is claimed: missions.ts), its cargo
 // rockets (launches.ts `marscargo`) wait in orbit till the mayor sends
 // Land, which reaches Mars a light time later, on a free landing pad (or, with none, on the bare ground). The drilled
@@ -26,6 +27,15 @@ import {
   LANDER_UP_MS,
   BASE_WRECKS_MAX,
   CHUNK,
+  eachTile,
+  hasPlot,
+  marsPlotsMax,
+  onPlots,
+  plotsBeside,
+  plotsOf,
+  type PlotAt,
+  MARS_H,
+  MARS_W,
   CLEARED_MAX,
   CLEARED_ALL_MAX,
   CONDBIT,
@@ -377,6 +387,8 @@ export interface MarsBaseHooks {
   roverAt(x: number, y: number, not?: string): boolean;
   /** a lander came down on `at` at t: the survey rovers under it are crushed (marsrovers.ts) */
   crush(at: Rect, t: number): void;
+  /** whose plot (cx, cy) is (marsrovers.ts sites) */
+  plotOwner(cx: number, cy: number): { cityName: string } | undefined;
   /** the claimed sites changed: one is under its base's landing pad now (MarsSite zone) */
   sites(): void;
   /** a survey rover (any city's, at work or parked: not a wreck) on (x, y): it can drive off */
@@ -422,6 +434,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     science: () => {},
     roverAt: () => false,
     crush: () => {},
+    plotOwner: () => undefined,
     sites: () => {},
     movable: () => false,
     moveOff: () => {},
@@ -599,17 +612,18 @@ export class MarsBases extends BaseCore<MarsRec> {
 
   // ---- the ground ----
 
-  /** The crates on the base's plot, the nearest its middle first. */
+  /** The crates on the base's land, the nearest the middle of its first plot first. */
   private crates(b: MarsRec): { id: ModuleId; x: number; y: number }[] {
     const w = this.surface?.world;
     if (!w || b.cx === null || b.cy === null) return [];
     const mx = b.cx * CHUNK + CHUNK / 2,
-      my = b.cy * CHUNK + CHUNK / 2;
+      my = b.cy * CHUNK + CHUNK / 2,
+      plots = plotsOf(b);
     return w.buildings
       .list()
       .flatMap((q) => {
         const id = crateOfKind(q.kind);
-        return id && Math.floor(q.x / CHUNK) === b.cx && Math.floor(q.y / CHUNK) === b.cy ? [{ id, x: q.x, y: q.y }] : [];
+        return id && onPlots(plots, q.x, q.y) ? [{ id, x: q.x, y: q.y }] : [];
       })
       .sort((p, q) => Math.hypot(p.x - mx, p.y - my) - Math.hypot(q.x - mx, q.y - my));
   }
@@ -662,13 +676,11 @@ export class MarsBases extends BaseCore<MarsRec> {
       lb.modules.forEach((m) => {
         if ((m.id === 'solar' && f.sunUp) || (m.id === 'battery' && stockOf(b.stocks, 'kwh') > 0)) live.add(m.grid!);
       });
-      for (let i = 0; i < CHUNK * CHUNK; i++) {
-        if (!g.conducts(i) || !live.has(g.root(i))) continue;
-        const x = g.x0 + (i % CHUNK),
-          y = g.y0 + Math.floor(i / CHUNK);
+      eachTile(g.land, (x, y, i) => {
+        if (!g.conducts(i) || !live.has(g.root(i))) return;
         tiles.add(tileKey(x, y));
         for (let d = 0; d < 4; d++) tiles.add(tileKey(x + DX[d], y + DY[d]));
-      }
+      });
     }
     this.charging.set(b.id, { at, tiles });
     return tiles;
@@ -687,6 +699,35 @@ export class MarsBases extends BaseCore<MarsRec> {
     b.site = { ...b.site, plot };
     [b.cx, b.cy] = plot;
     this.dirty = true;
+  }
+  /** Mayor id's base's plots after its first. */
+  morePlots(id: string): PlotAt[] {
+    return this.baseOf(id)?.plots ?? [];
+  }
+  /** How many plots base b may claim now (marsmilestone.ts MARS_PEOPLE). */
+  private plotsLeft(b: MarsRec): number {
+    return Math.max(0, marsPlotsMax(b.people ?? 0) - plotsOf(b).length);
+  }
+  /** Mayor p claims plot (cx, cy) for their base: one beside those it has, for good, its ground as it lies. Why not, or
+   *  null. */
+  claimPlot(p: PlayerRecord, cx: number, cy: number): string | null {
+    const C = copy.marsBase.plots.cant,
+      b = this.baseOf(p.id);
+    if (!b) return this.says.noBase;
+    const plots = plotsOf(b);
+    if (hasPlot(plots, cx, cy)) return null;
+    if (!plots.length || !this.plotsLeft(b)) return C.none;
+    if (!hasPlot(plotsBeside(plots, this.surface?.world.W ?? MARS_W, MARS_H), cx, cy)) return C.beside;
+    if (offMap(cy * CHUNK) && offMap(cy * CHUNK + CHUNK - 1)) return C.pole;
+    const owner = this.marsHooks.plotOwner(cx, cy) ?? this.baseAt(cx, cy);
+    if (owner) return C.taken(owner.cityName);
+    (b.plots ??= []).push([cx, cy]);
+    log(`${p.name} (${p.cityName}) claimed plot ${cx},${cy} for their Mars base`);
+    this.saveNow();
+    this.marsHooks.mine(p.id);
+    this.marsHooks.bases();
+    this.marsHooks.sites();
+    return null;
   }
   /** Mayor id's base for the Mars stats: its machines at work, its crew on Mars; null: none. */
   statOf(id: string): { machines: number; crew: number } | null {
@@ -870,13 +911,14 @@ export class MarsBases extends BaseCore<MarsRec> {
       this.dirty = true;
       log(`Mars base ${b.cityName}: ${news ? `${people} people housed` : `has what ${people} people unlock already`}`);
       this.marsHooks.people(id, people, news);
+      this.marsHooks.mine(id); // (a plot to claim)
     };
     if (b.crew >= next[0].people) {
       const most = marsPeopleSteps(this.flowsNow(b, now).f.housed).at(-1);
       if (most && most.people > had) return reach(most.people, true);
     }
     // (one that has a step's module, or has it on its way, from before it was locked, keeps it: that step is reached)
-    const old = next.filter((s) => this.hasModule(b, s.module) || b.machines.some((r) => !r.lost && r.carry === s.module)).at(-1);
+    const old = next.filter(({ module: m }) => m && (this.hasModule(b, m) || b.machines.some((r) => !r.lost && r.carry === m))).at(-1);
     if (old) reach(old.people, false);
   }
   /** Mayor id's survey rover, parked (its survey complete), joins their base at t as one of its rovers. Whether it did. */
@@ -1516,24 +1558,26 @@ export class MarsBases extends BaseCore<MarsRec> {
 
   // ---- their life support ----
 
-  /** The tiles of a line (`is`) on b's plot. */
+  /** The tiles of a line (`is`) on b's land. */
   private tilesOf(b: MarsRec, is: (v: number) => boolean): number {
-    const w = this.surface?.world;
-    if (!w || b.cx === null || b.cy === null) return 0;
+    const w = this.surface?.world,
+      land = this.landOf(b);
     let n = 0;
-    for (let y = b.cy * CHUNK; y < (b.cy + 1) * CHUNK; y++) for (let x = b.cx * CHUNK; x < (b.cx + 1) * CHUNK; x++) if (is(w.get(x, y))) n++;
+    if (w && land) eachTile(land, (x, y) => is(w.get(x, y)) && n++);
     return n;
   }
   /** Its freight lines (marsfreight.ts), worked out again when its track, stations or domes may have changed. */
   private linesOf(b: MarsRec): FreightLine[] {
-    const w = this.surface?.world;
-    if (!w || b.cx === null || b.cy === null || !b.domes) return [];
+    const w = this.surface?.world,
+      land = b.domes && this.landOf(b);
+    if (!w || !land) return [];
     const stations = this.stationsOf(b);
     if (!stations.some((s) => s.dome) || stations.every((s) => s.dome)) return [];
-    const net = trackNet(w, b.cx * CHUNK, b.cy * CHUNK);
+    const net = trackNet(w, land);
     let track = '';
-    for (let y = b.cy * CHUNK; y < (b.cy + 1) * CHUNK; y++)
-      for (let x = b.cx * CHUNK; x < (b.cx + 1) * CHUNK; x++) if (net.track(x, y) !== undefined) track += `${tileKey(x, y)}:${w.get(x, y) & LOMASK} `;
+    eachTile(land, (x, y) => {
+      if (net.track(x, y) !== undefined) track += `${tileKey(x, y)}:${w.get(x, y) & LOMASK} `;
+    });
     const of = `${track}|${stations.map((s) => `${s.id}:${s.dome ?? ''}`).join(' ')}`,
       was = this.lines.get(b.id);
     if (was?.of === of) return was.lines;
@@ -1545,18 +1589,20 @@ export class MarsBases extends BaseCore<MarsRec> {
 
   /** Its pieces of pipe (marspipe.ts), worked out again when its pipes or what they end at may have changed. */
   private pipesOf(b: MarsRec): PipePiece[] {
-    const w = this.surface?.world;
-    if (!w || b.cx === null || b.cy === null) return [];
+    const w = this.surface?.world,
+      land = this.landOf(b);
+    if (!w || !land) return [];
     let of = '';
-    for (let y = b.cy * CHUNK; y < (b.cy + 1) * CHUNK; y++)
-      for (let x = b.cx * CHUNK; x < (b.cx + 1) * CHUNK; x++) if (isPipe(w.get(x, y))) of += `${tileKey(x, y)}:${w.get(x, y) & LOMASK} `;
+    eachTile(land, (x, y) => {
+      if (isPipe(w.get(x, y))) of += `${tileKey(x, y)}:${w.get(x, y) & LOMASK} `;
+    });
     if (!of) return [];
     of += this.placed(b)
       .map((p) => `${p.id}${p.key}`)
       .join(' ');
     const was = this.pipes.get(b.id);
     if (was?.of === of) return was.pieces;
-    const pieces = pipePieces(w, b.cx * CHUNK, b.cy * CHUNK);
+    const pieces = pipePieces(w, land);
     this.pipes.set(b.id, { of, pieces });
     return pieces;
   }
@@ -2154,7 +2200,7 @@ export class MarsBases extends BaseCore<MarsRec> {
     if (op === 'GRAB') {
       if (r.carry) return 'full';
       const at = offMap(ay) ? undefined : w!.buildings.at(ax, ay);
-      if (!at || !inBase(b.site, ax, ay)) return 'nothing';
+      if (!at || !onPlots(plotsOf(b), ax, ay)) return 'nothing';
       const crate = crateOfKind(at.kind);
       if (crate) {
         // (a crate: off the ground into its arm, out of the base's cargo)
@@ -2196,14 +2242,14 @@ export class MarsBases extends BaseCore<MarsRec> {
         delete r.carry;
         return this.acted(b);
       }
-      if (!inBase(b.site, ax, ay)) return 'far';
+      if (!onPlots(plotsOf(b), ax, ay)) return 'far';
       if (!applyBuildRules(w!, this.builder(b), crateKind(held) as ToolId, ax, ay, this.rules).ok) return 'blocked';
       b.stock = addManifest(b.stock, { [held]: 1 });
       delete r.carry;
       return this.acted(b);
     }
     if (op === 'CABLE') {
-      if (!inBase(b.site, x, y)) return 'far';
+      if (!onPlots(plotsOf(b), x, y)) return 'far';
       if (w!.get(x, y) & CONDBIT) return 'laid';
       if ((b.stock.cable ?? 0) < 1) return 'noCable';
       const lay = (): BuildResult => applyBuildRules(w!, this.builder(b), 'wire', x, y, this.cableRules);
@@ -2389,6 +2435,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       color: b.color,
       cx: b.cx,
       cy: b.cy,
+      ...(b.plots?.length ? { plots: b.plots } : {}),
       launches: b.launches,
       complete: false,
       crew: b.crew,
@@ -2518,6 +2565,7 @@ export class MarsBases extends BaseCore<MarsRec> {
       tracking: false,
       life: this.life(b, now),
       clean: b.clean,
+      ...(this.plotsLeft(b) ? { plotsLeft: this.plotsLeft(b) } : {}),
       ...(this.nextBare(b) ? { nextBare: true as const } : {}),
       cargo,
       machines: b.machines.map((r) => this.summary(r)),
@@ -2621,18 +2669,20 @@ export class MarsBases extends BaseCore<MarsRec> {
     this.marsHooks.bases();
     this.marsHooks.map();
   }
-  /** Everything base b built on its plot gone: its modules, crates, landers, power lines. */
+  /** Everything base b built on its land gone: its modules, crates, landers, power lines, track and pipes. */
   private clearPlot(b: MarsRec): void {
-    const w = this.surface?.world;
-    if (!w || b.cx === null || b.cy === null) return;
-    const x0 = b.cx * CHUNK,
-      y0 = b.cy * CHUNK;
+    const w = this.surface?.world,
+      land = this.landOf(b);
+    if (!w || !land) return;
     for (const q of w.buildings.list()) {
       const at = w.buildings.at(q.x, q.y);
-      if (at && Math.floor(q.x / CHUNK) === b.cx && Math.floor(q.y / CHUNK) === b.cy && (moduleOfKind(q.kind) || crateOfKind(q.kind)))
+      if (at && land.at(q.x, q.y) >= 0 && (moduleOfKind(q.kind) || crateOfKind(q.kind)))
         clearFootprint(w, { cx: q.x + 1, cy: q.y + 1, w: at.w, h: at.h }, () => DIRT);
     }
-    for (let y = y0; y < y0 + CHUNK; y++) for (let x = x0; x < x0 + CHUNK; x++) if (w.get(x, y) & CONDBIT || isRail(w.get(x, y))) w.set(x, y, DIRT);
+    eachTile(land, (x, y) => {
+      const v = w.get(x, y);
+      if (v & CONDBIT || isRail(v) || isPipe(v)) w.set(x, y, DIRT);
+    });
   }
   /** devBase: mayor id's base lives `ms` on at once (its times moved back). */
   devSkip(id: string, ms: number, now = this.now()): boolean {

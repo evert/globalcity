@@ -120,6 +120,7 @@ import {
   MARSBASE_MILESTONE,
   marsModuleLock,
   onPad,
+  onPlots,
   type MyMarsBase,
   cargoIdsOf,
   defOf,
@@ -1531,10 +1532,11 @@ function cardOf(t: EventTarget | null): HTMLElement | null {
   return t instanceof Element ? t.closest<HTMLElement>('[data-follow]') : null;
 }
 
-/** The middle of my base: of its modules, or of its plot while it has none. */
+/** The middle of my base: of its modules, or of its plot while it has none; with more plots, of its first. */
 export function baseCentre(b: MyMoonBase | null): { x: number; y: number } | null {
   if (!b || b.cx === null || b.cy === null) return null;
-  const mods = b.life?.modules ?? [];
+  const { cx, cy } = b;
+  const mods = (b.life?.modules ?? []).filter((m) => !b.plots?.length || onPlots([[cx, cy]], m.x, m.y));
   if (!mods.length) return { x: (b.cx + 0.5) * CHUNK, y: (b.cy + 0.5) * CHUNK };
   let x0 = Infinity,
     y0 = Infinity,

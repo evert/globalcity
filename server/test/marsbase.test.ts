@@ -53,6 +53,7 @@ import {
   type ModuleId,
   type ToolId,
   type NewsAt,
+  type PlotAt,
 } from '@globalcity/shared';
 import { stormsFrom } from '../src/flares.ts';
 import { MarsRovers } from '../src/marsrovers.ts';
@@ -767,6 +768,29 @@ describe('blueprints', () => {
     expect(kinds(w, (k) => moduleOfKind(k) === 'solar').map((q) => [q.x, q.y])).toEqual([[x + 3, y + 4]]);
     expect(w.r.base.mine(a, t)!.plans).toBeUndefined();
     expect(b.stock.solar ?? 0).toBe(0);
+  });
+
+  it('a rover carries a crate over to the base’s next plot, and builds on the seam and past it', () => {
+    const o = blueprintBase({ solar: 2 });
+    const { w, a, plot, b, crateAt, run, last } = o;
+    let t = o.t;
+    const x = plot.x + CHUNK,
+      y = plot.y + 10;
+    const { cleared } = w.r.base as unknown as { cleared: Set<number> };
+    for (let i = 0; i < 100; i++) cleared.add(tileKey(x + (i % 10), y - 2 + Math.floor(i / 10)));
+    expect(plan(w, a, 'solar', x - 1, y, t).ok, 'not its land yet').toBe(false);
+    (b as { plots?: PlotAt[] }).plots = [[b.cx! + 1, b.cy!]];
+    for (const [to, drive] of [
+      [x + 4, 'FWD\nFWD\nFWD\nFWD\nFWD\nFWD\nFWD'],
+      [x - 1, 'FWD\nFWD'],
+    ] as const) {
+      crateAt('solar', x - 3, y);
+      expect(plan(w, a, 'solar', to, y, t).ok).toBe(true);
+      t = run(`GRAB\n${drive}\nDROP`, x - 4, y, 1, t);
+      expect(last(t).why).toBe('end');
+      expect(kinds(w, (k) => moduleOfKind(k) === 'solar').some((q) => q.x === to && q.y === y)).toBe(true);
+    }
+    expect(w.r.base.mine(a, t)!.life!.modules.filter((m) => m.id === 'solar' && m.x >= x - 1)).toHaveLength(2);
   });
 
   it('a rover stops at a store the others can’t take the goods of, and at a supply crate', () => {

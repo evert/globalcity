@@ -17,7 +17,10 @@ import {
   planRect,
   stationKind,
   type StationSide,
+  CHUNK,
+  hasPlot,
   plotOf,
+  type PlotAt,
   type Dir,
   type MarsBaseInfo,
   type MarsWreck,
@@ -377,6 +380,12 @@ function drawLinePlans(g: CanvasRenderingContext2D, v: RoverView, plans: readonl
   }
 }
 
+/** Base `b`'s plots, its site's first (it has that one before anything has landed too). */
+const landOfBase = (b: MarsBaseInfo): PlotAt[] => {
+  const p = plotOf(b.site);
+  return [[p.cx, p.cy], ...(b.plots ?? [])];
+};
+
 /** The landers in view: parked on the bases' pads, and coming down. Returns ms till one coming down needs drawing again
  *  (Infinity: none). */
 export function drawMarsBases(
@@ -393,12 +402,12 @@ export function drawMarsBases(
   let next = Infinity;
   const u = v.tile / 16;
   for (const b of bases) {
-    const p = plotOf(b.site);
-    const px = near(p.x, v);
+    const plots = landOfBase(b),
+      x0 = plots[0][0] * CHUNK,
+      dxw = near(x0, v) - x0;
     // (its landers in the air are up and to the right of it)
     const air = b.leaving?.length ? CLIMB_PX / 16 : b.coming?.length ? 13 : 0;
-    if (!inView(px - 4, p.y - 4 - air, p.w + 8 + air, p.h + 8 + air, v)) continue;
-    const dxw = px - p.x;
+    if (!plots.some(([cx, cy]) => inView(cx * CHUNK + dxw - 4, cy * CHUNK - 4 - air, CHUNK + 8 + air, CHUNK + 8 + air, v))) continue;
     const list: { y: number; f: () => void }[] = [];
     if (close) {
       const cargo = new Set((b.parkedCargo ?? []).map((q) => `${q.x},${q.y}`));
@@ -828,7 +837,7 @@ export function cargoThumb(id: string): HTMLCanvasElement {
   return c;
 }
 
-/** The bases' plots (plotOf: the CHUNK x CHUNK plot each claimed site is in), outlined in their cities' colours. */
+/** The bases' plots, outlined in their cities' colours: round all of a base's as one, its name on the first in view. */
 export function drawMarsPlots(
   g: CanvasRenderingContext2D,
   v: RoverView,
@@ -840,25 +849,52 @@ export function drawMarsPlots(
   g.save();
   const font = `${Math.round(12 * dpr)}px ui-monospace, Menlo, Consolas, monospace`;
   for (const b of bases) {
-    const p = plotOf(b.site);
-    const x = near(p.x, v);
-    if (!inView(x, p.y, p.w, p.h, v)) continue;
+    const plots = landOfBase(b),
+      first = plots[0][0] * CHUNK,
+      dxw = near(first, v) - first;
+    const seen = plots.filter(([cx, cy]) => inView(cx * CHUNK + dxw, cy * CHUNK, CHUNK, CHUNK, v));
+    if (!seen.length) continue;
     // (as the Earth's plots: the city's colour over a dark edge, mine thicker, its name in a chip at the top left)
     const own = b.ownerId === myId;
     const bw = Math.max(2, Math.round((own ? 3 : 2) * dpr)),
       inset = bw / 2 + 1;
-    const x0 = Math.round(v.dx(x)) + inset,
-      y0 = Math.round(v.dy(p.y)) + inset,
-      x1 = Math.round(v.dx(x + p.w)) - inset,
-      y1 = Math.round(v.dy(p.y + p.h)) - inset;
+    // (each plot's sides that face land not the base's, in from them; on along a side that goes on)
+    const box = ([cx, cy]: PlotAt): [number, number, number, number] => {
+      const on = (dx: number, dy: number): number => (hasPlot(plots, cx + dx, cy + dy) ? 0 : inset);
+      return [
+        Math.round(v.dx(cx * CHUNK + dxw)) + on(-1, 0),
+        Math.round(v.dy(cy * CHUNK)) + on(0, -1),
+        Math.round(v.dx((cx + 1) * CHUNK + dxw)) - on(1, 0),
+        Math.round(v.dy((cy + 1) * CHUNK)) - on(0, 1),
+      ];
+    };
+    g.beginPath();
+    for (const p of seen) {
+      const [ax, ay, bx, by] = box(p),
+        [cx, cy] = p;
+      if (plots.length === 1) {
+        g.rect(ax, ay, bx - ax, by - ay);
+        continue;
+      }
+      const side = (dx: number, dy: number, ...l: [number, number, number, number]): void => {
+        if (hasPlot(plots, cx + dx, cy + dy)) return;
+        g.moveTo(l[0], l[1]);
+        g.lineTo(l[2], l[3]);
+      };
+      side(0, -1, ax, ay, bx, ay);
+      side(1, 0, bx, ay, bx, by);
+      side(0, 1, bx, by, ax, by);
+      side(-1, 0, ax, by, ax, ay);
+    }
     for (const [style, lw] of [
       ['rgba(0,0,0,0.45)', bw + Math.max(2, Math.round(2 * dpr))],
       [b.color, bw],
     ] as [string, number][]) {
       g.strokeStyle = style;
       g.lineWidth = lw;
-      g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      g.stroke();
     }
+    const [x0, y0, x1, y1] = box(seen[0]);
     if (x1 - x0 < 90 * dpr) continue;
     g.font = font;
     g.textBaseline = 'top';
@@ -890,4 +926,41 @@ export function yardModImage(w: number, h: number): CanvasImageSource | null {
     yardSolar.src = '/assets/buildings/moon_solar.png';
   }
   return yardSolar.complete && yardSolar.naturalWidth ? yardSolar : null;
+}
+
+/** The plots my base can have one of (marsplots.ts), in dashes in my city's colour; the one pointed at tinted. */
+export function drawPlotPick(
+  g: CanvasRenderingContext2D,
+  v: RoverView,
+  plots: readonly PlotAt[],
+  color: string,
+  at: { x: number; y: number } | null,
+  dpr: number,
+): void {
+  g.save();
+  const bw = Math.max(2, Math.round(2 * dpr)),
+    inset = bw / 2 + 1 + Math.round(2 * dpr);
+  for (const [cx, cy] of plots) {
+    if (!inView(cx * CHUNK, cy * CHUNK, CHUNK, CHUNK, v)) continue;
+    const x0 = Math.round(v.dx(cx * CHUNK)) + inset,
+      y0 = Math.round(v.dy(cy * CHUNK)) + inset,
+      w = Math.round(v.dx((cx + 1) * CHUNK)) - inset - x0,
+      h = Math.round(v.dy((cy + 1) * CHUNK)) - inset - y0;
+    if (at && Math.floor(at.x / CHUNK) === cx && Math.floor(at.y / CHUNK) === cy) {
+      g.globalAlpha = 0.25;
+      g.fillStyle = color;
+      g.fillRect(x0, y0, w, h);
+      g.globalAlpha = 1;
+    }
+    for (const [style, lw] of [
+      ['rgba(0,0,0,0.45)', bw + Math.max(2, Math.round(2 * dpr))],
+      [color, bw],
+    ] as [string, number][]) {
+      g.setLineDash([Math.round(10 * dpr), Math.round(7 * dpr)]);
+      g.strokeStyle = style;
+      g.lineWidth = lw;
+      g.strokeRect(x0, y0, w, h);
+    }
+  }
+  g.restore();
 }

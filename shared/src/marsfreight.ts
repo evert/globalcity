@@ -7,7 +7,7 @@ import type { DomeId } from './dome.ts';
 import { addKept, domeHolds, takeKept, type DomeLife, type DomeStock, type Kept } from './domelife.ts';
 import { fillDomes, shareOut } from './marspipe.ts';
 import { hallTrack } from './marsstation.ts';
-import { CHUNK } from './constants.ts';
+import { eachTile, type Land } from './plots.ts';
 import { LOMASK, PIPEHRAILV, PIPEVRAILH, RAILHPOWERV, RAILVPOWERH, isRail } from './tiles.ts';
 import { lineLength } from './trade.ts';
 import { trackLines, type RailNet } from './trackline.ts';
@@ -50,16 +50,14 @@ export interface FreightLine {
   track: number[][];
 }
 
-/** The track on the CHUNK x CHUNK plot at (x0, y0), through its freight stations too: track beside track is joined, but
+/** The track on a base's land, through its freight stations too: track beside track is joined, but
  *  where it crosses a power line or a pipe, and in a station, there only straight on. */
 export function trackNet(
   world: { W: number; H: number; get(x: number, y: number): number | undefined; readonly buildings: Parameters<typeof hallTrack>[0] },
-  x0: number,
-  y0: number,
+  land: Land,
 ): RailNet {
-  const at = (x: number, y: number): number => (y - y0) * CHUNK + x - x0;
-  const on = (x: number, y: number): boolean => x >= x0 && y >= y0 && x < x0 + CHUNK && y < y0 + CHUNK;
-  const rail = (x: number, y: number): boolean => on(x, y) && (isRail(world.get(x, y) ?? 0) || !!hallTrack(world.buildings, x, y));
+  const { at } = land;
+  const rail = (x: number, y: number): boolean => at(x, y) >= 0 && (isRail(world.get(x, y) ?? 0) || !!hallTrack(world.buildings, x, y));
   // (whether a tile's track goes that way: a crossing's only one way)
   const goes = (x: number, y: number, ew: boolean): boolean => {
     const hall = hallTrack(world.buildings, x, y);
@@ -69,25 +67,23 @@ export function trackNet(
   };
   const joined = (x: number, y: number, nx: number, ny: number): boolean => rail(x, y) && rail(nx, ny) && goes(x, y, y === ny) && goes(nx, ny, y === ny);
   const pieces = new Map<number, number>();
-  for (let y = y0; y < y0 + CHUNK; y++)
-    for (let x = x0; x < x0 + CHUNK; x++) {
-      if (pieces.has(at(x, y)) || !rail(x, y)) continue;
-      const piece = at(x, y),
-        queue: [number, number][] = [[x, y]];
-      pieces.set(piece, piece);
-      for (let q; (q = queue.pop());)
-        for (const [nx, ny] of [
-          [q[0], q[1] - 1],
-          [q[0] + 1, q[1]],
-          [q[0], q[1] + 1],
-          [q[0] - 1, q[1]],
-        ]) {
-          if (pieces.has(at(nx, ny)) || !joined(q[0], q[1], nx, ny)) continue;
-          pieces.set(at(nx, ny), piece);
-          queue.push([nx, ny]);
-        }
-    }
-  return { W: world.W, H: world.H, track: (x, y) => (on(x, y) ? pieces.get(at(x, y)) : undefined), joined };
+  eachTile(land, (x, y, piece) => {
+    if (pieces.has(piece) || !rail(x, y)) return;
+    const queue: [number, number][] = [[x, y]];
+    pieces.set(piece, piece);
+    for (let q; (q = queue.pop());)
+      for (const [nx, ny] of [
+        [q[0], q[1] - 1],
+        [q[0] + 1, q[1]],
+        [q[0], q[1] + 1],
+        [q[0] - 1, q[1]],
+      ]) {
+        if (pieces.has(at(nx, ny)) || !joined(q[0], q[1], nx, ny)) continue;
+        pieces.set(at(nx, ny), piece);
+        queue.push([nx, ny]);
+      }
+  });
+  return { W: world.W, H: world.H, track: (x, y) => pieces.get(at(x, y)), joined };
 }
 
 /** The lines of a base with these stations: one from each of its own whose piece of track has none yet, to those at domes
